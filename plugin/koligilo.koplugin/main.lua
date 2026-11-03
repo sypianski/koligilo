@@ -372,6 +372,16 @@ function Koligilo:addToMainMenu(menu_items)
                     separator = true,
                 },
             }
+            -- TASK-65: extra_plugin_paths bez katalogu danych → instalowane wtyczki nie działają
+            local okl, loaded = pcall(self.pluginLoadStatus, self)
+            if okl and loaded == false then
+                table.insert(items, 1, {
+                    text = _("Uwaga: wtyczki koligilo nie są wczytywane — napraw…"),
+                    keep_menu_open = true,
+                    callback = function() self:fixPluginPath() end,
+                    separator = true,
+                })
+            end
             if self:isPaired() then
                 table.insert(items, {
                     text = _("Synchronizuj teraz"),
@@ -689,25 +699,60 @@ end
 local function plugin_base(dir) return (dir:gsub("%.koplugin$", "")) end
 
 -- Katalog, do którego instalujemy (i jedyny, w którym cokolwiek usuwamy):
--- <dane KOReadera>/plugins — PluginLoader zawsze go przegląda (na Kindle/Kobo
--- dane = katalog KOReadera, na Androidzie /sdcard/koreader).
+-- <dane KOReadera>/plugins (na Kindle/Kobo dane = katalog KOReadera, na Androidzie
+-- /sdcard/koreader). UWAGA (TASK-65): PluginLoader przegląda go tylko wtedy, gdy
+-- extra_plugin_paths nie jest ustawione albo go zawiera — zob. pluginLoadStatus().
 function Koligilo:pluginRoot()
     return DataStorage:getDataDir() .. "/plugins"
 end
 
---- Inwentarz: dir → { managed, sha256, name, version } ze wszystkich katalogów
--- wtyczek (wbudowane w „plugins” obok KOReadera + katalog danych).
-Koligilo.BUILTIN_PLUGINS_DIR = "plugins" -- katalog wtyczek wbudowanych (obok KOReadera); w testach podmieniany
+--- Katalog wtyczek wbudowanych, BEZWZGLĘDNIE (TASK-66). PluginLoader szuka ich pod
+-- napisem "plugins" względem cwd procesu, a ten plik jest wczytywany w tym samym
+-- przebiegu PluginLoader:loadPlugins (to samo cwd, np. /app/lib/koreader we Flatpaku),
+-- więc rozwiązujemy go tu, RAZ. Nie DataStorage:getDataDir(): to katalog danych
+-- użytkownika, nie instalacji (Flatpak, Android, Linux mają je osobno).
+local function builtin_plugins_dir()
+    local r = ffiutil.realpath and ffiutil.realpath("plugins")
+    if type(r) == "string" and r ~= "" then return r end
+    local cwd = lfs.currentdir and lfs.currentdir()
+    return cwd and (cwd .. "/plugins") or "plugins"
+end
+Koligilo.BUILTIN_PLUGINS_DIR = builtin_plugins_dir() -- w testach podmieniany
+
+--- Wartość extra_plugin_paths z settings.reader.lua (nil, string albo tabela).
+function Koligilo:extraPluginPaths()
+    local grs = rawget(_G, "G_reader_settings")
+    if not grs then return nil end
+    return grs:readSetting("extra_plugin_paths")
+end
+
+--- Czy PluginLoader wczyta katalog instalacji koligilo (TASK-65) i jakie katalogi
+-- z extra_plugin_paths przegląda poza nim. Zwraca loaded, extras (bezwzględne).
+function Koligilo:pluginLoadStatus()
+    return Sync.pluginRootStatus(self:pluginRoot(), self.BUILTIN_PLUGINS_DIR, self:extraPluginPaths(),
+        DataStorage:getDataDir(), is_dir, ffiutil.realpath)
+end
+
+--- Inwentarz: dir → { managed, sha256, name, version, origin } ze wszystkich katalogów,
+-- które przegląda PluginLoader: wbudowane („plugins” obok KOReadera), katalogi z
+-- extra_plugin_paths (TASK-65: zawsze ręczne — koligilo tam nie instaluje) i katalog
+-- danych (pluginRoot, jedyny ze znacznikami). Ta sama nazwa w dwóch katalogach =
+-- konflikt: koligilo nie zainstaluje drugiej kopii.
 function Koligilo:pluginInventory()
     local root = self:pluginRoot()
-    local root_real = ffiutil.realpath(root) or root
+    local realpath = ffiutil.realpath
+    local root_real = Sync.pathNorm(root, realpath)
     local inv = {}
-    local from_install, from_data = {}, {} -- gdzie znaleziono wpis (TASK-43: pochodzenie)
-    local function scan(path, own)
+    local from_install, from_data, from_extra = {}, {}, {} -- gdzie znaleziono wpis (TASK-43: pochodzenie)
+    local function scan(path, kind)
         if not is_dir(path) then return end
+        local own = kind == "data"
         for entry in lfs.dir(path) do
             local p = path .. "/" .. entry
-            if entry:sub(1, 1) ~= "." and entry:match("%.koplugin$") and is_dir(p) then
+            -- wpis z extra_plugin_paths, który jest tym samym katalogiem co w pluginRoot
+            -- (np. symlink /opt/…/vortpaf.koplugin → <dane>/plugins/vortpaf.koplugin), to nie kopia
+            local alias = kind == "extra" and Sync.pathNorm(p, realpath) == Sync.pathNorm(root .. "/" .. entry, realpath)
+            if entry:sub(1, 1) ~= "." and entry:match("%.koplugin$") and is_dir(p) and not alias then
                 local meta = read_file(p .. "/_meta.lua", 65536)
                 local item = {
                     dir = entry, managed = false,
@@ -721,7 +766,9 @@ function Koligilo:pluginInventory()
                     item.sha256 = m.sha256
                     item.version = item.version or m.version
                 end
-                if own then from_data[entry] = true else from_install[entry] = true end
+                if own then from_data[entry] = true
+                elseif kind == "extra" then from_extra[entry] = true
+                else from_install[entry] = true end
                 local prev = inv[entry]
                 -- ta sama nazwa w dwóch katalogach: jeśli choć jedna kopia nie
                 -- jest nasza, całość traktujemy jak ręczną (konflikt, nie ruszamy)
@@ -731,13 +778,148 @@ function Koligilo:pluginInventory()
         end
     end
     local builtin = self.BUILTIN_PLUGINS_DIR
-    local same_dir = (ffiutil.realpath(builtin) or builtin) == root_real
-    if not same_dir then scan(builtin, false) end
-    scan(root, true)
+    local same_dir = Sync.pathNorm(builtin, realpath) == root_real
+    if not same_dir then scan(builtin, "builtin") end
+    local okx, _loaded, extras = pcall(self.pluginLoadStatus, self)
+    for _i, x in ipairs(okx and extras or {}) do scan(x, "extra") end
+    scan(root, "data")
     for entry, item in pairs(inv) do
-        item.origin = Sync.pluginOrigin(from_install[entry], from_data[entry], item.managed, same_dir)
+        item.origin = Sync.pluginOrigin(from_install[entry], from_data[entry], item.managed, same_dir, from_extra[entry])
     end
     return inv
+end
+
+--- Inne niż pluginRoot katalogi PluginLoadera, w których leży wtyczka o nazwie dir
+-- (wbudowane + extra_plugin_paths). Sprawdzane tuż przed instalacją (TASK-66).
+-- with_alias: zgłoś też dowiązanie do NASZEGO katalogu (np. symlink w /opt → pluginRoot);
+-- zwraca wtedy katalog i true. PluginLoader liczy wpisy po ścieżce, nie po realpath,
+-- więc po dopisaniu pluginRoot taka wtyczka wczytałaby się dwa razy.
+function Koligilo:pluginElsewhere(dir, with_alias)
+    local realpath = ffiutil.realpath
+    local root_real = Sync.pathNorm(self:pluginRoot(), realpath)
+    local mine = Sync.pathNorm(self:pluginRoot() .. "/" .. dir, realpath)
+    local dirs = {}
+    if Sync.pathNorm(self.BUILTIN_PLUGINS_DIR, realpath) ~= root_real then dirs[1] = self.BUILTIN_PLUGINS_DIR end
+    local okx, _loaded, extras = pcall(self.pluginLoadStatus, self)
+    for _i, x in ipairs(okx and extras or {}) do dirs[#dirs + 1] = x end
+    for _i, d in ipairs(dirs) do
+        local p = d .. "/" .. dir
+        if is_dir(p) then
+            if Sync.pathNorm(p, realpath) ~= mine then return d end
+            if with_alias then return d, true end
+        end
+    end
+    return nil
+end
+
+--- Co zacznie się wczytywać po dopisaniu pluginRoot do extra_plugin_paths (TASK-65).
+-- Zwraca { load = {…}, dup_managed = {…}, dup_manual = {…} }; wpis: { dir, version, managed, other }.
+-- dup_* = ta sama nazwa leży też w innym katalogu PluginLoadera (other) — KOReader
+-- wczytałby wtedy OBIE kopie (dwie instancje, wspólne moduły z require).
+function Koligilo:pluginRootPreview()
+    local root = self:pluginRoot()
+    local out = { load = {}, dup_managed = {}, dup_manual = {} }
+    if not is_dir(root) then return out end
+    local names = {}
+    for entry in lfs.dir(root) do
+        if entry:sub(1, 1) ~= "." and entry:match("%.koplugin$") and is_dir(root .. "/" .. entry) then
+            names[#names + 1] = entry
+        end
+    end
+    table.sort(names)
+    for _i, entry in ipairs(names) do
+        local p = root .. "/" .. entry
+        local managed = entry ~= Sync.SELF_PLUGIN and is_file(p .. "/" .. Sync.PLUGIN_MARKER)
+        local version = Sync.metaField(read_file(p .. "/_meta.lua", 65536), "version")
+        if not version and managed then version = Sync.markerDecode(read_file(p .. "/" .. Sync.PLUGIN_MARKER, 4096)).version end
+        local other, alias = self:pluginElsewhere(entry, true)
+        local rec = { dir = entry, version = version, managed = managed, other = other, alias = alias }
+        -- dowiązanie nie jest naszą kopią: nie usuwamy go ani katalogu, na który wskazuje
+        local list = not other and out.load or ((managed and not alias) and out.dup_managed or out.dup_manual)
+        list[#list + 1] = rec
+    end
+    return out
+end
+
+local function preview_line(r)
+    local who = r.managed and _("koligilo") or _("ręczna")
+    return "• " .. plugin_base(r.dir) .. " " .. (r.version or "?") .. " (" .. who .. ")"
+        .. (r.other and (" — " .. T(r.alias and _("dowiązanie do niej w %1") or _("druga kopia w %1"), r.other)) or "")
+end
+
+--- Naprawa za zgodą na czytniku (TASK-65): dopisuje pluginRoot do extra_plugin_paths
+-- (istniejących ścieżek nie usuwa), wcześniej pokazuje, które wtyczki zaczną się
+-- wczytywać i w jakich wersjach. Zarządzane duplikaty (nazwa jest też w innym
+-- katalogu, z którego KOReader czyta dziś) usuwa z pluginRoot — zostaje kopia, której
+-- czytnik używa teraz. Ręcznych duplikatów nie rusza: wtedy odmawia i mówi, co zrobić.
+function Koligilo:fixPluginPath()
+    local okl, loaded = pcall(self.pluginLoadStatus, self)
+    if not okl then
+        logger.warn("koligilo: ścieżki wtyczek", loaded)
+        return UIManager:show(InfoMessage:new{ text = _("Nie udało się odczytać ustawień ścieżek wtyczek KOReadera.") })
+    end
+    if loaded then
+        return UIManager:show(InfoMessage:new{ text = _("KOReader już wczytuje wtyczki z katalogu koligilo. Nic nie trzeba zmieniać.") })
+    end
+    local grs = rawget(_G, "G_reader_settings")
+    if not grs then return end
+    local root = self:pluginRoot()
+    local extra = self:extraPluginPaths()
+    local shown_paths = type(extra) == "table" and table.concat(extra, ", ") or tostring(extra)
+    local pv = self:pluginRootPreview()
+    if #pv.dup_manual > 0 then
+        local lines = { T(_("W katalogu %1 są wtyczki, które KOReader już wczytuje z innego katalogu (ręczna kopia albo dowiązanie):"), root), "" }
+        for _i, r in ipairs(pv.dup_manual) do lines[#lines + 1] = preview_line(r) end
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = _("Po dopisaniu katalogu KOReader wczytałby je dwa razy naraz. Usuń ręcznie drugą kopię albo dowiązanie (koligilo nie rusza plików poza swoim katalogiem) i spróbuj ponownie. Nic nie zostało zmienione.")
+        return UIManager:show(InfoMessage:new{ text = table.concat(lines, "\n") })
+    end
+    local lines = {
+        T(_("KOReader nie wczytuje wtyczek z katalogu %1, bo extra_plugin_paths = %2 (katalog danych jest dokładany tylko, gdy to ustawienie jest puste)."), root, shown_paths),
+        "",
+        _("Dopiszę ten katalog do extra_plugin_paths. Obecne ścieżki zostaną."),
+    }
+    if #pv.load > 0 then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = _("Po ponownym uruchomieniu KOReader zacznie wczytywać:")
+        for _i, r in ipairs(pv.load) do lines[#lines + 1] = preview_line(r) end
+    end
+    if #pv.dup_managed > 0 then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = _("Te wtyczki koligilo mają już kopię w katalogu, z którego KOReader czyta dziś — usunę je z katalogu koligilo, żeby nie wczytały się dwa razy:")
+        for _i, r in ipairs(pv.dup_managed) do lines[#lines + 1] = preview_line(r) end
+    end
+    local pending = self.settings:readSetting("plugin_pending_dirs")
+    if type(pending) == "table" and #pending > 0 then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = T(_("Czekają jeszcze zmiany wtyczek z panelu: %1. Zalecane: wybierz „Nie teraz”, potem „Synchronizuj teraz” i zatwierdź zmiany, żeby te wtyczki były w docelowych wersjach, zanim KOReader zacznie je wczytywać."),
+            table.concat(pending, ", "))
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = _("Wtyczki to programy z pełnym dostępem do czytnika.")
+    UIManager:show(ConfirmBox:new{
+        text = table.concat(lines, "\n"),
+        ok_text = #pv.dup_managed > 0 and _("Usuń duplikaty i dopisz") or _("Dopisz katalog"),
+        cancel_text = _("Nie teraz"),
+        ok_callback = function()
+            local results, failures = {}, {}
+            for _i, r in ipairs(pv.dup_managed) do
+                local okc, ok, err = pcall(self.applyPluginOp, self, "remove", { dir = r.dir })
+                if not okc then ok, err = nil, tostring(ok) end
+                results[#results + 1] = { dir = r.dir, action = "remove", status = ok and "ok" or "error", error = not ok and tostring(err) or nil }
+                if not ok then failures[#failures + 1] = r.dir .. ": " .. tostring(err) end
+            end
+            self:addPluginResults(results)
+            if #failures > 0 then
+                return UIManager:show(InfoMessage:new{ text = _("Nie udało się usunąć duplikatów, więc ścieżek nie zmieniłem:") .. "\n" .. table.concat(failures, "\n") })
+            end
+            local new_paths = Sync.addPluginPath(self:extraPluginPaths(), root, ffiutil.realpath)
+            grs:saveSetting("extra_plugin_paths", new_paths)
+            grs:flush()
+            logger.warn("koligilo: extra_plugin_paths →", table.concat(new_paths, ", "))
+            UIManager:askForRestart(T(_("Dopisano %1 do ścieżek wtyczek KOReadera. KOReader musi się uruchomić ponownie, aby wczytać wtyczki koligilo."), root))
+        end,
+    })
 end
 
 local function inventory_list(inv)
@@ -847,7 +1029,21 @@ function Koligilo:applyPluginOp(action, p, Archiver)
             return nil, _("katalog nie ma znacznika .koligilo — nie ruszam wtyczki zainstalowanej ręcznie")
         end
     elseif lfs.attributes(target, "mode") ~= nil then
-        return nil, _("na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie — koligilo jej nie nadpisze")
+        -- TASK-66: „ręcznie zainstalowana” tylko dla katalogu BEZ znacznika. Katalog ze
+        -- znacznikiem jest nasz (np. zainstalowany w poprzednim przebiegu, a plan liczono
+        -- ze starszego inwentarza): ta sama wersja = nic do roboty, inna = podmiana jak update.
+        if not is_dir(target) or not is_file(marker) or dir == Sync.SELF_PLUGIN then
+            return nil, _("na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie — koligilo jej nie nadpisze")
+        end
+        if Sync.markerDecode(read_file(marker, 4096)).sha256 == p.sha256 then return true end
+    end
+    if action == "install" then
+        -- TASK-65/66: druga kopia tej samej nazwy w innym katalogu PluginLoadera (wbudowane,
+        -- extra_plugin_paths) wczytałaby się RAZEM z pierwszą — nie instalujemy, nic nie zapisujemy
+        local other = self:pluginElsewhere(dir)
+        if other then
+            return nil, T(_("na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie (w %1) — koligilo jej nie nadpisze"), other)
+        end
     end
 
     if action == "remove" then
@@ -903,6 +1099,15 @@ function Koligilo:applyPluginOp(action, p, Archiver)
     end
     if had_old then purge(old) end
     return true
+end
+
+--- Sprzątanie katalogów roboczych jednej wtyczki (po wyjątku w applyPluginOp).
+-- Nigdy nie dotyka samego katalogu *.koplugin.
+function Koligilo:cleanupPluginWork(dir)
+    if type(dir) ~= "string" or not Sync.pluginDirOK(dir) then return end
+    local root, base = self:pluginRoot(), plugin_base(dir)
+    purge(root .. "/.koligilo-new-" .. base)
+    purge(root .. "/.koligilo-dl-" .. base .. ".zip")
 end
 
 ---------------------------------------------------------------- wysyłka wtyczki na serwer (TASK-13)
@@ -1060,7 +1265,7 @@ local function plugin_label(p, with_old)
     return T("  • %1 %2 (%3)", name, v, p.dir)
 end
 
-local function plan_text(plan)
+local function plan_text(plan, root_unloaded)
     local lines = { _("koligilo chce zmienić wtyczki na tym czytniku:") }
     local sections = {
         { "install", _("Zainstalować:") }, { "update", _("Zaktualizować:") }, { "remove", _("Usunąć:") },
@@ -1074,6 +1279,10 @@ local function plan_text(plan)
     end
     lines[#lines + 1] = ""
     lines[#lines + 1] = _("Wtyczki to programy z pełnym dostępem do czytnika. Zgódź się tylko, jeśli to Ty przypisałeś je w panelu koligilo.")
+    if root_unloaded then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = T(_("Uwaga: KOReader nie wczytuje katalogu %1 (ustawienie extra_plugin_paths go pomija). Wtyczki zostaną tam zainstalowane, ale zadziałają dopiero po dopisaniu katalogu: menu koligilo → „Uwaga: wtyczki koligilo nie są wczytywane…”."), root_unloaded)
+    end
     return table.concat(lines, "\n")
 end
 
@@ -1100,6 +1309,13 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
         errs[#errs + 1] = { dir = p.dir, sha256 = p.sha256, action = "install", status = "error", error = p.error }
     end
     self:addPluginResults(errs)
+    -- co czeka na zmianę (do okna naprawy ścieżek, TASK-65: najpierw stan docelowy)
+    local pending = {}
+    for _i, k in ipairs({ "install", "update" }) do
+        for _j, p in ipairs(plan[k]) do pending[#pending + 1] = p.dir end
+    end
+    self.settings:saveSetting("plugin_pending_dirs", #pending > 0 and pending or nil)
+    self.settings:flush()
     if Sync.pluginPlanEmpty(plan) or plugin_dialog_open then return false end
 
     local key = Sync.pluginPlanKey(plan)
@@ -1125,7 +1341,10 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
 
     plugin_dialog_open = true
     UIManager:show(ConfirmBox:new{
-        text = plan_text(plan),
+        text = plan_text(plan, (function()
+            local okl, loaded = pcall(self.pluginLoadStatus, self)
+            if okl and loaded == false then return self:pluginRoot() end
+        end)()),
         ok_text = _("Zmień wtyczki"),
         cancel_text = _("Nie teraz"),
         ok_callback = function()
@@ -1139,7 +1358,10 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
                 for _i, action in ipairs({ "remove", "update", "install" }) do
                     for _j, p in ipairs(plan[action]) do
                         local okc, ok, err = pcall(self.applyPluginOp, self, action, p, Archiver)
-                        if not okc then ok, err = nil, tostring(ok) end
+                        if not okc then
+                            ok, err = nil, tostring(ok)
+                            self:cleanupPluginWork(p.dir) -- wyjątek w połowie: bez katalogów roboczych (TASK-66)
+                        end
                         local r = { dir = p.dir, sha256 = p.sha256, action = action, status = ok and "ok" or "error" }
                         if ok then
                             n_ok = n_ok + 1
@@ -1773,6 +1995,13 @@ function Koligilo:sync(silent, after_move)
         if #installed > 0 then
             body.plugins = { installed = installed }
             if #sent_results > 0 then body.plugins.results = sent_results end
+            -- TASK-65: czy KOReader w ogóle wczytuje katalog, do którego instalujemy
+            local okl, loaded, extras = pcall(self.pluginLoadStatus, self)
+            if okl then
+                body.plugins.root = self:pluginRoot()
+                body.plugins.root_loaded = loaded and true or false
+                if #extras > 0 then body.plugins.extra_paths = extras end
+            end
         end
     end
     if fonts_allowed then

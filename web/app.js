@@ -1120,12 +1120,26 @@ function consentChips(d) {
       label, h("span", { class: "sr" }, d[k] ? " (pozwolone na czytniku)" : " (niepozwolone na czytniku)"))));
 }
 
+// TASK-65: KOReader na czytniku nie wczytuje katalogu, do którego koligilo instaluje wtyczki
+// (extra_plugin_paths ustawione bez katalogu danych). Naprawa wyłącznie na czytniku (PC-004).
+const ROOT_UNLOADED_SHORT = "wtyczki koligilo nie są wczytywane";
+function rootUnloadedTitle(d) {
+  const extra = (d.plugin_extra_paths || []).join(", ");
+  return `KOReader na tym czytniku nie wczytuje katalogu ${d.plugin_root || "wtyczek koligilo"}` +
+    (extra ? ` (extra_plugin_paths = ${extra})` : "") +
+    `, więc zainstalowane przez koligilo wtyczki nie działają. Na czytniku: ${MENU_PATH} → „Uwaga: wtyczki koligilo nie są wczytywane — napraw…”.`;
+}
+function rootUnloadedBadge(d) {
+  return d.plugin_root_unloaded && h("span", { class: "badge warn", title: rootUnloadedTitle(d) }, ROOT_UNLOADED_SHORT);
+}
+
 // Wersja wtyczki koligilo na czytniku (TASK-49); stara wtyczka nie zgłasza numeru.
 function koligiloVer(d) {
   const cur = S.state?.server_plugin_version, v = d.plugin_version;
   if (!v) return h("span", { class: "muted" }, "koligilo: nieznana wersja (stara wtyczka)");
   return h("span", {}, "koligilo " + v,
-    verOlder(v, cur) && h("span", { class: "badge warn", title: `Na serwerze jest wersja ${cur}.` }, "nieaktualna"));
+    verOlder(v, cur) && h("span", { class: "badge warn", title: `Na serwerze jest wersja ${cur}.` }, "nieaktualna"),
+    rootUnloadedBadge(d));
 }
 
 // „Co czytnik dostaje” zamiast liczników z ostatniej synchronizacji (dawniej „Wysłał / pobrał 0 / 3”):
@@ -3599,8 +3613,12 @@ const CONSENT_SHORT = "czytnik jeszcze nie pozwolił na wtyczki";
 
 function plugCell(d, dir) {
   const inv = (d.plugin_inventory || []).find(p => p.dir === dir);
-  const res = (d.plugin_results || []).find(r => r.dir === dir);
   const sha = (d.plugins || {})[dir];
+  // TASK-66: wynik operacji czytnik wysyła dopiero przy następnej synchronizacji, a inwentarz
+  // z tego samego raportu jest od niego świeższy. Gdy inwentarz ma już docelową wersję
+  // (zarządzaną), błąd/odmowa z wcześniejszego przebiegu jest nieaktualny — nie pokazujemy go.
+  let res = (d.plugin_results || []).find(r => r.dir === dir);
+  if (res && res.status !== "ok" && sha && inv && inv.managed && inv.sha256 === sha) res = null;
   const tv = sha ? pluginByHash(sha) : null;
   let k = "none";
   if (res && res.status === "error") k = "err";
@@ -3709,7 +3727,8 @@ function pluginTable(rows, devs) {
       h("thead", {}, h("tr", {},
         h("th", { scope: "col" }, "Wtyczka"),
         devs.map(d => h("th", { scope: "col", class: "cell" }, d.name,
-          !d.plugins_allowed && h("span", { class: "badge warn", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, "bez zgody na wtyczki"))))),
+          !d.plugins_allowed && h("span", { class: "badge warn", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, "bez zgody na wtyczki"),
+          rootUnloadedBadge(d))))),
       h("tbody", {},
         both && grp("Wymaga uwagi na czytniku", need), need.map(dir => pluginMatrixRow(dir, devs)),
         both && grp("Bez zmian", rest), rest.map(dir => pluginMatrixRow(dir, devs)))))];

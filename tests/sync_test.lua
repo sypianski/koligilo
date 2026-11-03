@@ -490,5 +490,66 @@ check("origin: wspólny katalog (Kindle/Kobo) = nieznane", O(true, true, false, 
 check("origin: zarządzana = nieznane", O(false, true, true, false) == nil)
 check("origin: nigdzie = nieznane", O(false, false, false, false) == nil)
 
+check("origin: katalog z extra_plugin_paths = manual (TASK-65)", O(false, false, false, false, true) == "manual"
+    and O(true, false, false, false, true) == "manual" and O(false, false, false, true, true) == "manual")
+check("origin: zarządzana z kopią w extra = nieznane", O(false, true, true, false, true) == nil)
+
+-- ścieżki PluginLoadera i katalog koligilo (TASK-65) --------------------------------
+do
+    local DATA = "/home/deck/.var/app/rocks.koreader.KOReader/config/koreader"
+    local ROOT = DATA .. "/plugins"
+    local BUILTIN = "/app/lib/koreader/plugins"
+    local dirs = { [ROOT] = true, [ROOT .. "/"] = true, ["/opt/koreader-shared/plugins/"] = true,
+        ["/opt/koreader-shared/plugins"] = true, ["/opt/link"] = true, ["/opt/link/"] = true, [BUILTIN] = true }
+    local function is_dir(p) return dirs[p] == true end
+    -- realpath: /opt/link → katalog danych; inne bez zmian (nil = jak C realpath dla nieistniejących)
+    local function realpath(p)
+        if p == "/opt/link" or p == "/opt/link/" then return ROOT end
+        if dirs[p] and p ~= "/opt/link/" then return (p:gsub("/+$", "")) end
+        return nil
+    end
+    local St = function(extra, data) return Sync.pluginRootStatus(ROOT, BUILTIN, extra, data or DATA, is_dir, realpath) end
+    check("ścieżki: pathNorm zdejmuje końcowe /", Sync.pathNorm("/a/b//") == "/a/b" and Sync.pathNorm("/") == "/" and Sync.pathNorm("") == nil)
+    check("ścieżki: pathNorm przez realpath", Sync.pathNorm("/opt/link/", realpath) == ROOT)
+    local loaded, extras = St(nil)
+    check("ścieżki: extra nil → katalog danych wczytywany", loaded == true and #extras == 0)
+    loaded = St(nil, ".")
+    check("ścieżki: extra nil, dane = \".\" (bez osobnego katalogu) → niewczytywany, o ile ≠ wbudowane", loaded == false)
+    loaded = Sync.pluginRootStatus("./plugins", "./plugins", nil, ".", is_dir, nil)
+    check("ścieżki: Kindle/Kobo (dane = katalog KOReadera) → wczytywany", loaded == true)
+    loaded, extras = St({ "/opt/koreader-shared/plugins/" })
+    check("ścieżki: Deck — tabela bez katalogu danych → niewczytywany", loaded == false and #extras == 1 and extras[1] == "/opt/koreader-shared/plugins")
+    loaded, extras = St("/opt/koreader-shared/plugins/")
+    check("ścieżki: string jak tabela", loaded == false and #extras == 1)
+    loaded, extras = St({ "/opt/koreader-shared/plugins/", ROOT .. "/" })
+    check("ścieżki: katalog danych z końcowym / → wczytywany", loaded == true and #extras == 1)
+    loaded = St({ ROOT })
+    check("ścieżki: katalog danych bez końcowego /", loaded == true)
+    loaded = St({ "/opt/link/" })
+    check("ścieżki: symlink na katalog danych (realpath) → wczytywany", loaded == true)
+    loaded, extras = St({ "/nie/ma/takiego", "plugins", "/opt/koreader-shared/plugins", "/opt/koreader-shared/plugins/" })
+    check("ścieżki: nieistniejące i \"plugins\" pominięte, bez duplikatów", loaded == false and #extras == 1)
+    loaded, extras = St({})
+    check("ścieżki: pusta tabela → niewczytywany", loaded == false and #extras == 0)
+    loaded = St(42)
+    check("ścieżki: śmieć w ustawieniu → tylko wbudowane", loaded == false)
+    loaded, extras = St({ BUILTIN })
+    check("ścieżki: katalog wbudowanych w extra nie jest „ręcznym”", loaded == false and #extras == 0)
+    local lk = Sync.pluginLookupDirs(nil, DATA, is_dir)
+    check("ścieżki: lookup jak PluginLoader (wbudowane + dane)", #lk == 2 and lk[1].path == "plugins" and lk[2].path == DATA .. "/plugins/")
+
+    local np, added = Sync.addPluginPath({ "/opt/koreader-shared/plugins/" }, ROOT, realpath)
+    check("naprawa: dopisuje, nie usuwa", added and #np == 2 and np[1] == "/opt/koreader-shared/plugins/" and np[2] == ROOT .. "/")
+    np, added = Sync.addPluginPath("/opt/koreader-shared/plugins/", ROOT, realpath)
+    check("naprawa: string → tabela", added and #np == 2 and np[1] == "/opt/koreader-shared/plugins/")
+    np, added = Sync.addPluginPath({ "/opt/x", ROOT .. "/" }, ROOT, realpath)
+    check("naprawa: już jest (z /) → bez zmian", not added and #np == 2)
+    np, added = Sync.addPluginPath({ "/opt/link" }, ROOT, realpath)
+    check("naprawa: już jest przez symlink → bez zmian", not added and #np == 1)
+    local orig = { "/opt/a" }
+    np = Sync.addPluginPath(orig, ROOT .. "/", realpath)
+    check("naprawa: nowa tabela, oryginał nietknięty, jeden końcowy /", #orig == 1 and np[2] == ROOT .. "/")
+end
+
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)

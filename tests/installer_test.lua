@@ -259,6 +259,81 @@ K.BUILTIN_PLUGINS_DIR = ROOT -- ten sam katalog co dane (Kindle/Kobo): pochodzen
 local inv_s = K:pluginInventory()
 check("origin: wspólny katalog = puste", inv_s["reczna.koplugin"].origin == nil and inv_s["foo.koplugin"].origin == nil)
 K.BUILTIN_PLUGINS_DIR = nil -- wraca wartość z klasy
+check("BUILTIN_PLUGINS_DIR bezwzględny (nie zależy od cwd, TASK-66)", Koligilo.BUILTIN_PLUGINS_DIR:sub(1, 1) == "/")
+
+-- 6b) TASK-65/66: extra_plugin_paths — katalog danych niewczytywany, ręczne kopie w extra
+local EX = TMP .. "/shared/plugins"
+sh("mkdir -p " .. q(EX .. "/kopad.koplugin") .. " " .. q(EX .. "/foo.koplugin"))
+spit(EX .. "/kopad.koplugin/_meta.lua", 'return { name = "kopad", version = "7" }')
+spit(EX .. "/foo.koplugin/_meta.lua", 'return { name = "foo", version = "0" }')
+local extra_val
+K.extraPluginPaths = function() return extra_val end
+check("ścieżki: bez extra_plugin_paths katalog danych wczytywany", K:pluginLoadStatus() == true)
+extra_val = { EX .. "/" }
+local ld, exs = K:pluginLoadStatus()
+check("ścieżki: Deck — katalog danych niewczytywany", ld == false and #exs == 1 and exs[1] == EX, tostring(ld))
+extra_val = { EX .. "/", ROOT .. "/" }
+check("ścieżki: z dopisanym katalogiem danych wczytywany", K:pluginLoadStatus() == true)
+extra_val = EX -- string, bez końcowego /
+local inv_x = K:pluginInventory()
+check("inwentarz: wtyczka z extra_plugin_paths = ręczna", inv_x["kopad.koplugin"] and not inv_x["kopad.koplugin"].managed
+    and inv_x["kopad.koplugin"].origin == "manual" and inv_x["kopad.koplugin"].version == "7")
+check("inwentarz: zarządzana z ręczną kopią w extra = konflikt (nie ruszamy)", inv_x["foo.koplugin"] and not inv_x["foo.koplugin"].managed)
+local kz = make_zip("kopad.koplugin", "8.0")
+local plan_x = Sync.pluginPlan({ kz }, inv_x)
+check("plan: kopia w extra → konflikt, nie instalacja", #plan_x.install == 0 and #plan_x.conflict == 1)
+ok, err = K:applyPluginOp("install", kz, Archiver)
+check("install przy kopii w extra: odmowa z katalogiem, bez plików", not ok and tostring(err):find(EX, 1, true)
+    and not sh("test -e " .. q(ROOT .. "/kopad.koplugin")) and no_leftovers(), err)
+
+-- naprawa (dopisanie ścieżki) — tylko po potwierdzeniu, bez usuwania istniejących ścieżek
+K.extraPluginPaths = nil -- metoda z klasy czyta G_reader_settings
+local grs_data = { extra_plugin_paths = { EX .. "/" } }
+_G.G_reader_settings = { readSetting = function(_, k) return grs_data[k] end,
+    saveSetting = function(_, k, v) grs_data[k] = v end, flush = function() end }
+local bar = make_zip("bar.koplugin", "3.1")
+check("naprawa: bar zainstalowany do katalogu danych", K:applyPluginOp("install", bar, Archiver))
+-- ręczna kopia (bez znacznika) w obu katalogach: odmowa, nic nie zmienione
+sh("mkdir -p " .. q(ROOT .. "/kopad.koplugin"))
+shown = {}
+K:fixPluginPath()
+check("naprawa: ręczny duplikat → odmowa bez zmian", #shown == 1 and shown[1].kind == "info"
+    and #grs_data.extra_plugin_paths == 1 and sh("test -d " .. q(ROOT .. "/kopad.koplugin")), shown[1] and shown[1].text)
+sh("rm -rf " .. q(ROOT .. "/kopad.koplugin"))
+shown = {}
+K:fixPluginPath()
+local cb = shown[1]
+check("naprawa: okno potwierdzenia z listą wersji i duplikatem", cb and cb.kind == "confirm"
+    and cb.text:find("bar 3.1 (koligilo)", 1, true) and cb.text:find("foo 2.0 (koligilo)", 1, true)
+    and cb.text:find(EX, 1, true) and cb.ok_text == "Usuń duplikaty i dopisz", cb and cb.text)
+check("naprawa: przed potwierdzeniem nic nie zmienione", #grs_data.extra_plugin_paths == 1 and sh("test -d " .. q(ROOT .. "/foo.koplugin")))
+cb.ok_callback()
+local np = grs_data.extra_plugin_paths
+check("naprawa: dopisany katalog danych, stara ścieżka została", #np == 2 and np[1] == EX .. "/" and np[2] == ROOT .. "/")
+check("naprawa: zarządzany duplikat usunięty, reszta została, restart", not sh("test -e " .. q(ROOT .. "/foo.koplugin"))
+    and sh("test -d " .. q(ROOT .. "/bar.koplugin")) and shown[#shown].kind == "restart")
+check("naprawa: po dopisaniu wczytywany", K:pluginLoadStatus() == true)
+shown = {}
+K:fixPluginPath()
+check("naprawa: drugi raz — nic do zrobienia", #shown == 1 and shown[1].kind == "info" and #grs_data.extra_plugin_paths == 2)
+_G.G_reader_settings = nil
+settings_data.plugin_results = nil
+-- foo wraca (zarządzana, jak przed 6b), reszta sprzątnięta
+sh("rm -rf " .. q(TMP .. "/shared") .. " " .. q(ROOT .. "/bar.koplugin"))
+check("6b: foo z powrotem", K:applyPluginOp("install", foo2, Archiver))
+
+-- 6c) TASK-66: install na katalog ZE znacznikiem (zainstalowany w poprzednim przebiegu)
+local n_req = #requested
+ok, err = K:applyPluginOp("install", foo2, Archiver)
+check("install na nasz katalog, ta sama wersja: ok bez pobierania", ok and #requested == n_req
+    and (main_of("foo.koplugin") or ""):find("2.0") and no_leftovers(), err)
+local foo3 = make_zip("foo.koplugin", "3.0")
+ok, err = K:applyPluginOp("install", foo3, Archiver)
+check("install na nasz katalog, inna wersja: podmiana jak update", ok and (main_of("foo.koplugin") or ""):find("3.0")
+    and Sync.markerDecode(slurp(ROOT .. "/foo.koplugin/.koligilo")).sha256 == foo3.sha256 and no_leftovers(), err)
+ok, err = K:applyPluginOp("install", rz, Archiver)
+check("install na katalog bez znacznika: nadal „ręcznie zainstalowana”", not ok and tostring(err):find("ręcznie"), err)
+check("6c: foo z powrotem w 2.0", K:applyPluginOp("update", foo2, Archiver) and (main_of("foo.koplugin") or ""):find("2.0"))
 
 -- 7) handlePlugins: bez potwierdzenia nic się nie zmienia; odmowa → rejected
 local bar = make_zip("bar.koplugin", "1.0")

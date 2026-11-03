@@ -39,6 +39,11 @@ type Device struct {
 	PluginInventory []InstalledPlugin `json:"plugin_inventory,omitempty"`
 	PluginResults   []PluginResult    `json:"plugin_results,omitempty"`
 	PluginReportAt  *time.Time        `json:"plugin_report_at,omitempty"`
+	// TASK-65: czytnik zgłosił, że KOReader NIE wczytuje katalogu, do którego koligilo
+	// instaluje (extra_plugin_paths bez katalogu danych). Zgłasza wyłącznie czytnik.
+	PluginRootUnloaded bool     `json:"plugin_root_unloaded,omitempty"`
+	PluginRoot         string   `json:"plugin_root,omitempty"`
+	PluginExtraPaths   []string `json:"plugin_extra_paths,omitempty"`
 
 	// Czcionki (fonts.go, PC-018). FontsAllowed ustawia wyłącznie czytnik.
 	FontsAllowed  bool            `json:"fonts_allowed"`

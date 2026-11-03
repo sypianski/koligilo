@@ -549,11 +549,94 @@ end
 --   * wtyczka zarządzana przez koligilo → nil (jej źródłem jest serwer),
 --   * jest w katalogu danych (także gdy ma kopię w instalacji) → "manual",
 --   * jest tylko w katalogu instalacji → "builtin".
-function Sync.pluginOrigin(in_install, in_data, managed, same_dir)
-    if same_dir or managed then return nil end
+--   * leży w katalogu z extra_plugin_paths (TASK-65, np. /opt/…/plugins na Decku) → "manual"
+--     (to zawsze ręczna kopia: koligilo instaluje wyłącznie do pluginRoot()).
+function Sync.pluginOrigin(in_install, in_data, managed, same_dir, in_extra)
+    if managed then return nil end
+    if in_extra then return "manual" end
+    if same_dir then return nil end
     if in_data then return "manual" end
     if in_install then return "builtin" end
     return nil
+end
+
+---------------------------------------------------------------- ścieżki PluginLoadera (TASK-65)
+-- KOReader (frontend/pluginloader.lua, PluginLoader:_discover) przegląda:
+--   1. "plugins" względem cwd (wtyczki wbudowane, DEFAULT_PLUGIN_PATH),
+--   2. extra_plugin_paths z settings.reader.lua: string albo tabela, tylko ISTNIEJĄCE
+--      katalogi i różne od napisu "plugins",
+--   3. <dane>/plugins/ — WYŁĄCZNIE gdy extra_plugin_paths == nil (i dane ≠ "."); wtedy
+--      KOReader od razu zapisuje { "<dane>/plugins/" } jako extra_plugin_paths.
+-- Kto ręcznie wpisał tam własną ścieżkę (Steam Deck: /opt/koreader-shared/plugins/),
+-- ten wyłączył katalog danych — a koligilo instaluje właśnie tam (pluginRoot()).
+
+--- Ścieżka do porównań: realpath (gdy istnieje), bez końcowych "/" (oprócz samego "/").
+function Sync.pathNorm(p, realpath)
+    if type(p) ~= "string" or p == "" then return nil end
+    local r = realpath and realpath(p) or nil
+    if type(r) ~= "string" or r == "" then r = p end
+    r = r:gsub("/+$", "")
+    if r == "" then r = "/" end
+    return r
+end
+
+--- Lista katalogów, które przejrzy PluginLoader, w jego kolejności. Zwraca listę
+-- { path = <jak w ustawieniach>, extra = true|nil, data = true|nil }.
+-- extra = wartość extra_plugin_paths (nil | string | tabela | śmieć), data_dir =
+-- DataStorage:getDataDir(), is_dir(p) → bool (wstrzykiwane, żeby testować bez lfs).
+function Sync.pluginLookupDirs(extra, data_dir, is_dir)
+    local out = { { path = "plugins", builtin = true } }
+    if extra == nil then
+        if data_dir and data_dir ~= "." then out[#out + 1] = { path = data_dir .. "/plugins/", data = true } end
+        return out
+    end
+    if type(extra) == "string" then extra = { extra } end
+    if type(extra) ~= "table" then return out end -- KOReader: logger.err i nic więcej
+    for _, p in ipairs(extra) do
+        if type(p) == "string" and p ~= "plugins" and is_dir(p) then
+            out[#out + 1] = { path = p, extra = true }
+        end
+    end
+    return out
+end
+
+--- Czy katalog instalacji koligilo (root) jest wśród katalogów PluginLoadera.
+-- Zwraca loaded (bool) i listę katalogów z extra_plugin_paths (do inwentarza), już
+-- znormalizowanych, bez root i bez katalogu wbudowanych. builtin = bezwzględny katalog
+-- wtyczek wbudowanych (napis "plugins" PluginLoadera rozwiązany względem jego cwd).
+function Sync.pluginRootStatus(root, builtin, extra, data_dir, is_dir, realpath)
+    local root_n = Sync.pathNorm(root, realpath)
+    local builtin_n = Sync.pathNorm(builtin, realpath)
+    local loaded = root_n ~= nil and root_n == builtin_n -- Kindle/Kobo: dane = katalog KOReadera
+    local extras, seen = {}, {}
+    for _, d in ipairs(Sync.pluginLookupDirs(extra, data_dir, is_dir)) do
+        local n = d.builtin and builtin_n or Sync.pathNorm(d.path, realpath)
+        if n and n == root_n then
+            loaded = true
+        elseif d.extra and n and n ~= builtin_n and not seen[n] then
+            seen[n] = true
+            extras[#extras + 1] = n
+        end
+    end
+    return loaded, extras
+end
+
+--- Nowa wartość extra_plugin_paths z dopisanym root (naprawa za zgodą, TASK-65).
+-- Nigdy nie usuwa istniejących ścieżek; string → tabela; nic nie dopisuje, gdy root
+-- już jest (po normalizacji). Zwraca nową tabelę i true, gdy coś dopisano.
+function Sync.addPluginPath(extra, root, realpath)
+    local out = {}
+    if type(extra) == "string" then
+        out[1] = extra
+    elseif type(extra) == "table" then
+        for _, p in ipairs(extra) do out[#out + 1] = p end
+    end
+    local root_n = Sync.pathNorm(root, realpath)
+    for _, p in ipairs(out) do
+        if type(p) == "string" and Sync.pathNorm(p, realpath) == root_n then return out, false end
+    end
+    out[#out + 1] = (root:gsub("/+$", "")) .. "/"
+    return out, true
 end
 
 --- Pole z _meta.lua wtyczki czytane WYŁĄCZNIE wyrażeniem regularnym

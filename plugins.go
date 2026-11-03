@@ -107,7 +107,16 @@ type PluginResult struct {
 type PluginReport struct {
 	Installed []InstalledPlugin `json:"installed"`
 	Results   []PluginResult    `json:"results"`
+	// TASK-65: katalog, do którego koligilo instaluje (pluginRoot), i czy PluginLoader
+	// KOReadera go wczytuje (extra_plugin_paths ustawione bez katalogu danych → nie).
+	// Starszy plugin nie wysyła root_loaded (nil) — wtedy nic nie wiemy i nie ostrzegamy.
+	Root       string   `json:"root"`
+	RootLoaded *bool    `json:"root_loaded"`
+	ExtraPaths []string `json:"extra_paths"`
 }
+
+// maxPluginResults: ile wyników operacji (po jednym na katalog) pamiętamy na urządzenie.
+const maxPluginResults = 300
 
 // Wtyczki wbudowane w KOReadera (plugins/ w wydaniu). Lista niepełna i tylko
 // pomocnicza — o tym, czego nie ruszać, decyduje głównie czytnik (znacznik
@@ -816,25 +825,66 @@ func (st *Store) ReportPlugins(d *Device, rep *PluginReport) error {
 	sort.Slice(inv, func(i, j int) bool { return inv[i].Dir < inv[j].Dir })
 	d.PluginInventory = inv // nowe slice'y, nie modyfikacja w miejscu
 	d.PluginReportAt = &now
-	if len(rep.Results) > 0 {
-		res := []PluginResult{}
-		for _, r := range rep.Results {
-			if len(res) >= 300 {
+	// TASK-65: ostrzeżenie „wtyczki koligilo nie są wczytywane na tym czytniku”
+	d.PluginRootUnloaded = rep.RootLoaded != nil && !*rep.RootLoaded
+	d.PluginRoot, d.PluginExtraPaths = "", nil
+	if d.PluginRootUnloaded {
+		d.PluginRoot = clip(rep.Root, 300)
+		for _, p := range rep.ExtraPaths {
+			if len(d.PluginExtraPaths) >= 10 {
 				break
 			}
-			switch r.Status {
-			case "ok", "rejected", "error":
-			default:
-				r.Status = "error"
-			}
-			res = append(res, PluginResult{
-				Dir: clip(r.Dir, 80), SHA256: clip(r.SHA256, 64), Action: clip(r.Action, 20),
-				Status: r.Status, Error: clip(r.Error, 300), At: now,
-			})
+			d.PluginExtraPaths = append(d.PluginExtraPaths, clip(p, 300))
 		}
-		d.PluginResults = res
+	}
+	if len(rep.Results) > 0 {
+		d.PluginResults = mergePluginResults(d.PluginResults, rep.Results, now)
 	}
 	return st.saveLocked()
+}
+
+// mergePluginResults (TASK-66): wyniki łączymy PER KATALOG, nowszy wygrywa — zamiast
+// zastępować całą listę. Czytnik wysyła wyniki dopiero przy następnej synchronizacji
+// (POST idzie przed instalacją), a kolejne raporty niosą tylko nowe zdarzenia; bez
+// łączenia raport z samym „vortpaf ok” kasowałby błąd kopada i odwrotnie — stary błąd
+// zostawałby w panelu jako stan bieżący, choć następny przebieg wtyczkę zainstalował.
+// W jednym raporcie wpisy są chronologiczne, więc późniejszy wpis o tym samym katalogu wygrywa.
+func mergePluginResults(prev []PluginResult, in []PluginResult, now time.Time) []PluginResult {
+	byDir := map[string]PluginResult{}
+	for _, r := range prev {
+		byDir[r.Dir] = r
+	}
+	for i, r := range in {
+		if i >= maxPluginResults {
+			break
+		}
+		switch r.Status {
+		case "ok", "rejected", "error":
+		default:
+			r.Status = "error"
+		}
+		dir := clip(r.Dir, 80)
+		byDir[dir] = PluginResult{
+			Dir: dir, SHA256: clip(r.SHA256, 64), Action: clip(r.Action, 20),
+			Status: r.Status, Error: clip(r.Error, 300), At: now,
+		}
+	}
+	out := make([]PluginResult, 0, len(byDir))
+	for _, r := range byDir {
+		out = append(out, r)
+	}
+	// najnowsze pierwsze; przy limicie odpadają najstarsze
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].At.Equal(out[j].At) {
+			return out[i].At.After(out[j].At)
+		}
+		return out[i].Dir < out[j].Dir
+	})
+	if len(out) > maxPluginResults {
+		out = out[:maxPluginResults]
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Dir < out[j].Dir })
+	return out
 }
 
 // PluginForDevice: ścieżka ZIP-a, o ile urządzenie ma zgodę i tę wersję przypisaną.

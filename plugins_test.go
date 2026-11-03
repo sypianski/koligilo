@@ -345,7 +345,12 @@ func TestPluginAssignSyncReport(t *testing.T) {
 	if len(inv) == 1 && inv[0].(map[string]any)["fullname"] != "Foo — coś" {
 		t.Errorf("fullname z czytnika = %v, chcę przyciętą nazwę", inv[0])
 	}
-	if len(res) != 3 || res[1].(map[string]any)["status"] != "rejected" || res[2].(map[string]any)["status"] != "error" {
+	// TASK-66: wyniki łączone per katalog (posortowane po katalogu), nie w kolejności raportu
+	resBy := map[string]string{}
+	for _, r := range res {
+		resBy[r.(map[string]any)["dir"].(string)] = r.(map[string]any)["status"].(string)
+	}
+	if len(res) != 3 || resBy["foo.koplugin"] != "ok" || resBy["bar.koplugin"] != "rejected" || resBy["x.koplugin"] != "error" {
 		t.Errorf("wyniki = %v", dev["plugin_results"])
 	}
 	if dev["plugins_allowed"] != true || dev["plugins"].(map[string]any)["foo.koplugin"] != foo {
@@ -560,5 +565,104 @@ func TestReportPluginsOrigin(t *testing.T) {
 	b, _ := json.Marshal(d.PluginInventory)
 	if !strings.Contains(string(b), `"origin":"manual"`) || strings.Contains(string(b), `"origin":""`) {
 		t.Errorf("JSON inwentarza: %s", b)
+	}
+}
+
+// TASK-66: wyniki z kolejnych raportów łączą się per katalog — nowszy wygrywa, a raport
+// bez wpisu o danym katalogu nie kasuje jego poprzedniego wyniku.
+func TestReportPluginsMergesResults(t *testing.T) {
+	st, _, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Device{}
+	inst := []InstalledPlugin{{Dir: "calibre.koplugin"}}
+	// raport 1 (23:20:01 na Decku): błąd kopada z wcześniejszego przebiegu + vortpaf ok
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
+		{Dir: "kopad.koplugin", SHA256: "e97e", Action: "install", Status: "error", Error: "ręcznie"},
+		{Dir: "vortpaf.koplugin", SHA256: "fedc", Action: "update", Status: "ok"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	first := d.PluginResults
+	// raport 2: następny przebieg zainstalował kopada; o vortpaf nic nowego
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
+		{Dir: "kopad.koplugin", SHA256: "e97e", Action: "install", Status: "ok"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]PluginResult{}
+	for _, r := range d.PluginResults {
+		got[r.Dir] = r
+	}
+	if len(d.PluginResults) != 2 || got["kopad.koplugin"].Status != "ok" || got["kopad.koplugin"].Error != "" {
+		t.Fatalf("kopad: nowszy wynik ma wygrać: %+v", d.PluginResults)
+	}
+	if got["vortpaf.koplugin"].Status != "ok" || got["vortpaf.koplugin"].SHA256 != "fedc" {
+		t.Fatalf("vortpaf: starszy wynik innego katalogu ma zostać: %+v", d.PluginResults)
+	}
+	if first[0].Status != "error" {
+		t.Fatalf("poprzedni slice zmieniony w miejscu: %+v", first)
+	}
+	// w jednym raporcie późniejszy wpis o tym samym katalogu wygrywa; nieznany status = error
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
+		{Dir: "kopad.koplugin", Action: "update", Status: "error", Error: "x"},
+		{Dir: "kopad.koplugin", Action: "update", Status: "rejected"},
+		{Dir: "obca.koplugin", Status: "<script>"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	got = map[string]PluginResult{}
+	for _, r := range d.PluginResults {
+		got[r.Dir] = r
+	}
+	if got["kopad.koplugin"].Status != "rejected" || got["obca.koplugin"].Status != "error" {
+		t.Fatalf("kolejność w raporcie / status: %+v", d.PluginResults)
+	}
+	// raport bez wyników nie kasuje niczego
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst}); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.PluginResults) != 3 {
+		t.Fatalf("raport bez wyników skasował wyniki: %+v", d.PluginResults)
+	}
+}
+
+// TASK-65: ostrzeżenie o katalogu, którego KOReader nie wczytuje — tylko gdy czytnik jawnie
+// zgłosił root_loaded=false; stary plugin (bez pola) i root_loaded=true czyszczą je.
+func TestReportPluginsRootUnloaded(t *testing.T) {
+	st, _, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Device{}
+	inst := []InstalledPlugin{{Dir: "calibre.koplugin"}}
+	var rep PluginReport
+	body := `{"installed":[{"dir":"calibre.koplugin"}],"root":"/home/deck/.var/app/rocks.koreader.KOReader/config/koreader/plugins","root_loaded":false,"extra_paths":["/opt/koreader-shared/plugins"]}`
+	if err := json.Unmarshal([]byte(body), &rep); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReportPlugins(d, &rep); err != nil {
+		t.Fatal(err)
+	}
+	if !d.PluginRootUnloaded || !strings.HasSuffix(d.PluginRoot, "/koreader/plugins") || len(d.PluginExtraPaths) != 1 {
+		t.Fatalf("ostrzeżenie nie zapisane: %+v", d)
+	}
+	b, _ := json.Marshal(d)
+	if !strings.Contains(string(b), `"plugin_root_unloaded":true`) {
+		t.Fatalf("brak pola w JSON-ie panelu: %s", b)
+	}
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst}); err != nil { // stary plugin
+		t.Fatal(err)
+	}
+	if d.PluginRootUnloaded || d.PluginRoot != "" || d.PluginExtraPaths != nil {
+		t.Fatalf("stary plugin: ostrzeżenie ma zniknąć: %+v", d)
+	}
+	yes := true
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Root: "/x", RootLoaded: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if d.PluginRootUnloaded || d.PluginRoot != "" {
+		t.Fatalf("root_loaded=true: bez ostrzeżenia: %+v", d)
 	}
 }
