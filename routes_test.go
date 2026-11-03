@@ -93,6 +93,11 @@ func TestCatalogMatches(t *testing.T) {
 		"settings/opds.lua#servers":                "", // servers to wpis Key (|), nie Prefix (#)
 		"settings/rosetta.lua|paraligilo_path":     "", // ścieżka urządzenia — celowo poza katalogiem
 		"settings/rosetta.lua|book__x":             "", // klucze per-książka — celowo poza katalogiem
+		"settings.reader.lua|vortpaf_target_lang":  "vortpaf_ustawienia",
+		"settings.reader.lua|vortpaf_api_key":      "vortpaf_klucze",
+		"settings.reader.lua|vortpaf_ingest_token": "vortpaf_klucze",
+		"settings.reader.lua|vortpaf_db_path":      "", // ścieżka urządzenia — lokalna
+		"settings.reader.lua|vortpaf_export_dir":   "", // j.w.
 	}
 	for id, want := range cases {
 		got := ""
@@ -119,7 +124,7 @@ var deviceKeys = map[string]map[string]bool{
 		"dev_no_sw_dither": true, "closed_rotation_mode": true, "fm_rotation_mode": true,
 		"lock_rotation": true, "copt_rotation_mode": true,
 		"frontlight_intensity": true, "frontlight_warmth": true, "is_frontlight_on": true,
-		"night_mode": true,
+		"night_mode":         true,
 		"wifi_enable_action": true, "wifi_disable_action": true, "wifi_was_on": true,
 		"auto_restore_wifi": true, "auto_disable_wifi": true,
 		"kindle_hall_effect_sensor_enabled": true, "system_fonts": true,

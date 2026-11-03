@@ -124,7 +124,7 @@ func TestAdminStateMarksSecretGroups(t *testing.T) {
 		t.Fatal("pusty katalog w adminState")
 	}
 	want := map[string]bool{"konto_kosync": true, "konto_wallabag": true, "konta_chmura": true,
-		"konto_opds": true, "konto_statystyki": true, "rosetta_klucze": true}
+		"konto_opds": true, "konto_statystyki": true, "rosetta_klucze": true, "vortpaf_klucze": true}
 	got := map[string]bool{}
 	for _, gi := range catalog {
 		g, _ := gi.(map[string]any)

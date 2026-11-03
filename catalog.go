@@ -207,6 +207,18 @@ var Catalog = []Group{
 		Entries: keys("settings/rosetta.lua", "ai_api_key", "ai_base_url", "ai_max_tokens",
 			"ai_model", "ai_temperature", "api_key"),
 	},
+	{
+		ID: "vortpaf_ustawienia", Category: "wtyczki", Name: "Vortpaf — ustawienia słówek",
+		Description: "Preferencje wtyczki Vortpaf (wyszukane słowa z glosą AI na marginesie, zasilające wspólną bazę słówek Vortuyo): język, na który AI tłumaczy znaczenia, adres API i model. Plik bazy i folder eksportu zostają na urządzeniu.",
+		Entries:     keys(readerFile, "vortpaf_target_lang", "vortpaf_base_url", "vortpaf_model"),
+	},
+	{
+		ID: "vortpaf_klucze", Category: "wtyczki", Name: "Vortpaf — klucz API i Vortuyo",
+		Description: "Klucz API modelu AI Vortpafa oraz adres i token usługi vortuyo-ingest, do której każdy czytnik wysyła wyszukane słowa (wspólna baza Vortuyo).",
+		Warning:     "Klucz API i token to sekrety — włączaj tylko między urządzeniami, którym ufasz.",
+		Secret:      true,
+		Entries:     keys(readerFile, "vortpaf_api_key", "vortpaf_ingest_url", "vortpaf_ingest_token"),
+	},
 }
 
 // NeverSynced — pokazywane w UI jako „zostaje na urządzeniu”, z uzasadnieniem.
