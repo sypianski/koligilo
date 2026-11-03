@@ -257,7 +257,7 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
   eq("B nie ma akcji domyślnej", P.DEFAULT_ACTIONS.b, null);
   eq("domyślnie: strony i menu jak w README kopada",
     [P.DEFAULT_ACTIONS.rb, P.DEFAULT_ACTIONS.lb, P.DEFAULT_ACTIONS.rt, P.DEFAULT_ACTIONS.lt, P.DEFAULT_ACTIONS.select, P.DEFAULT_ACTIONS.start],
-    ["next_page", "prev_page", "next_page", "prev_page", "top_menu", "footer_menu"]);
+    ["next_page", "prev_page", "next_page", "prev_page", "top_menu", "config_menu"]);
 
   // efektywne / nadpisania / różnice
   eq("efektywne bez nadpisań = domyślne", P.effectiveActions({}), P.DEFAULT_ACTIONS);

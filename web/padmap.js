@@ -46,11 +46,12 @@ const Padmap = (() => {
   ];
   const ACTION_IDS = ACTION_GROUPS.flatMap(g => g.ids);
 
-  // Co rola robi w czytaniu bez nadpisania (padmap.lua DEFAULT_ACTIONS). B: kopad
-  // nic tam nie robi, działa Wstecz KOReadera — brak identyfikatora akcji (null).
+  // Co rola robi w czytaniu bez nadpisania (padmap.lua DEFAULT_ACTIONS). B: brak
+  // identyfikatora akcji (null); od kopad TASK-11 wraca do poprzedniego miejsca.
+  // Start = config_menu od kopad TASK-13 (wcześniej footer_menu).
   const DEFAULT_ACTIONS = {
     a: "sentence_select", b: null, x: "x_modifier", y: "highlights",
-    select: "top_menu", start: "footer_menu",
+    select: "top_menu", start: "config_menu",
     lb: "prev_page", rb: "next_page", lt: "prev_page", rt: "next_page",
   };
 
@@ -68,8 +69,8 @@ const Padmap = (() => {
     goto_page: "Idź do strony…",
     skim: "Przeglądanie (skok po książce)",
     top_menu: "Menu górne (ustawienia)",
-    footer_menu: "Menu dolne (stopka)",
-    config_menu: "Panel wyglądu (czcionka, marginesy)",
+    footer_menu: "Tryb paska stopki (przełącz)",
+    config_menu: "Menu dolne (czcionka, marginesy)",
     toc: "Spis treści",
     bookmarks: "Zakładki",
     toggle_bookmark: "Dodaj / usuń zakładkę na stronie",
@@ -177,8 +178,8 @@ const Padmap = (() => {
     goto_page: "idź do strony",
     skim: "przeglądanie",
     top_menu: "menu górne",
-    footer_menu: "menu dolne",
-    config_menu: "panel wyglądu",
+    footer_menu: "tryb stopki",
+    config_menu: "menu dolne",
     toc: "spis treści",
     bookmarks: "zakładki",
     toggle_bookmark: "zakładka na stronie",

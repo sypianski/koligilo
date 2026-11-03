@@ -59,11 +59,12 @@ var padmapActions = []string{
 }
 
 // Co każda rola robi w czytaniu bez nadpisania (padmap.lua DEFAULT_ACTIONS).
-// Brak B: kopad nic tam nie robi, działa Wstecz KOReadera.
+// Brak B: nie ma identyfikatora akcji; od kopad TASK-11 B wraca do poprzedniego
+// miejsca (jak back_location). Start = config_menu od kopad TASK-13 (wcześniej footer_menu).
 var padmapDefaultActions = map[string]string{
 	"a": "sentence_select", "x": "x_modifier", "y": "highlights",
 	"lb": "prev_page", "rb": "next_page", "lt": "prev_page", "rt": "next_page",
-	"select": "top_menu", "start": "footer_menu",
+	"select": "top_menu", "start": "config_menu",
 }
 
 func inList(list []string, s string) bool {
