@@ -96,6 +96,8 @@ func TestCatalogMatches(t *testing.T) {
 		"settings.reader.lua|vortpaf_target_lang":  "vortpaf_ustawienia",
 		"settings.reader.lua|vortpaf_api_key":      "vortpaf_klucze",
 		"settings.reader.lua|vortpaf_ingest_token": "vortpaf_klucze",
+		"settings.reader.lua|vortpaf_base_url":     "vortpaf_klucze", // adres tylko razem z kluczem
+		"settings.reader.lua|vortpaf_ingest_url":   "vortpaf_klucze",
 		"settings.reader.lua|vortpaf_db_path":      "", // ścieżka urządzenia — lokalna
 		"settings.reader.lua|vortpaf_export_dir":   "", // j.w.
 	}

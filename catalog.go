@@ -209,15 +209,18 @@ var Catalog = []Group{
 	},
 	{
 		ID: "vortpaf_ustawienia", Category: "wtyczki", Name: "Vortpaf — ustawienia słówek",
-		Description: "Preferencje wtyczki Vortpaf (wyszukane słowa z glosą AI na marginesie, zasilające wspólną bazę słówek Vortuyo): język, na który AI tłumaczy znaczenia, adres API i model. Plik bazy i folder eksportu zostają na urządzeniu.",
-		Entries:     keys(readerFile, "vortpaf_target_lang", "vortpaf_base_url", "vortpaf_model"),
+		Description: "Preferencje wtyczki Vortpaf (wyszukane słowa z glosą AI na marginesie, zasilające wspólną bazę słówek Vortuyo): język, na który AI tłumaczy znaczenia. Plik bazy i folder eksportu zostają na urządzeniu.",
+		Entries:     keys(readerFile, "vortpaf_target_lang"),
 	},
 	{
+		// Adresy (API, ingest) jadą wyłącznie razem z kluczami: adres w grupie
+		// jawnej pozwoliłby jednemu urządzeniu przekierować cudzy klucz na obcy serwer.
 		ID: "vortpaf_klucze", Category: "wtyczki", Name: "Vortpaf — klucz API i Vortuyo",
-		Description: "Klucz API modelu AI Vortpafa oraz adres i token usługi vortuyo-ingest, do której każdy czytnik wysyła wyszukane słowa (wspólna baza Vortuyo).",
+		Description: "Dostęp do modelu AI Vortpafa (adres API, model, klucz) oraz adres i token usługi vortuyo-ingest, do której każdy czytnik wysyła wyszukane słowa (wspólna baza Vortuyo).",
 		Warning:     "Klucz API i token to sekrety — włączaj tylko między urządzeniami, którym ufasz.",
 		Secret:      true,
-		Entries:     keys(readerFile, "vortpaf_api_key", "vortpaf_ingest_url", "vortpaf_ingest_token"),
+		Entries: keys(readerFile, "vortpaf_api_key", "vortpaf_base_url", "vortpaf_model",
+			"vortpaf_ingest_url", "vortpaf_ingest_token"),
 	},
 }
 
