@@ -235,13 +235,14 @@ ok("bad nie niesie układów", P.parse('{["layouts"]={["xbox"]={["south"]="b"},[
 const ACTIONS_EXAMPLE = '{["actions"]={["rb"]="top_menu",["select"]="next_page"},["version"]=1}';
 const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]={["east"]="b",["south"]="a"}},["version"]=1}';
 {
-  eq("48 akcji w kolejności UI", P.ACTION_IDS, [
+  eq("52 akcje w kolejności UI", P.ACTION_IDS, [
     "next_page", "prev_page", "pages_forward_10", "pages_back_10", "next_chapter", "prev_chapter",
     "first_page", "last_page", "back_location", "forward_location", "goto_page", "skim", "top_menu",
     "footer_menu", "config_menu", "toc", "bookmarks", "toggle_bookmark", "next_bookmark", "prev_bookmark",
     "book_map", "page_browser", "fulltext_search", "book_status", "book_info", "reading_progress", "history",
     "file_browser", "last_book", "favorites", "collections", "sentence_select", "highlights", "word_walk",
-    "crosshair", "dict_lookup", "font_bigger", "font_smaller", "night_mode", "rotate", "full_refresh",
+    "crosshair", "dict_lookup", "font_bigger", "font_smaller", "zoom_in", "zoom_out", "zoom_fit_width",
+    "zoom_fit_page", "night_mode", "rotate", "full_refresh",
     "frontlight_toggle", "frontlight_up", "frontlight_down", "screenshot", "cheat_sheet", "x_modifier",
     "none",
   ]);

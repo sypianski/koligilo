@@ -54,7 +54,7 @@ var padmapActions = []string{
 	"fulltext_search", "book_status", "book_info", "reading_progress", "history",
 	"file_browser", "last_book", "favorites", "collections", "sentence_select",
 	"highlights", "word_walk", "crosshair", "dict_lookup", "font_bigger", "font_smaller",
-	"night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up",
+	"zoom_in", "zoom_out", "zoom_fit_width", "zoom_fit_page", "night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up",
 	"frontlight_down", "screenshot", "cheat_sheet", "x_modifier", "none",
 }
 
