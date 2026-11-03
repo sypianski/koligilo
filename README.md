@@ -55,7 +55,7 @@ Accounts are entered once in the panel: kosync, Wallabag, Dropbox (sign-in with 
 
 You pick setting groups per device: appearance, font size and margins, style tweaks, fonts, footer and progress bar, dictionaries, gestures, keyboard shortcuts, profiles, file browser, statistics options, accounts, KOPad, on-screen keyboard, AI assistant, Rosetta. Your Kindle can share dictionaries and gestures but keep its own font size.
 
-The KOPad group shares one thing: the gamepad button mapping — which control of each known pad layout (Xbox, PlayStation, Nintendo, Valve) plays which role, and what each role does while you read (for example RB opening the top menu instead of turning the page) — which you edit in the panel under Wtyczki → “Ustawienia wtyczek”. Whether KOPad is switched on, and which layout a pad uses, stay on each device.
+The KOPad group shares one thing: the gamepad button mapping — which control of each known pad layout (Xbox, PlayStation, Nintendo, Valve) plays which role, what each role does while you read (for example RB opening the top menu instead of turning the page), and the quick-action wheel under the right stick (one set for reading, one for the file browser) — which you edit in the panel under Wtyczki → “Ustawienia wtyczek”. Whether KOPad is switched on, and which layout a pad uses, stay on each device.
 
 Settings are merged key by key. Settings that belong to one device (screen DPI, frontlight, paths, Wi-Fi, rotation, night mode) are never synced. If more than half of the synced settings disappear at once, for example because of a damaged file, the reader stops and sends nothing.
 

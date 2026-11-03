@@ -56,7 +56,7 @@ const S = {
   valDev: null,        // czytnik wybrany na pasku „Pokaż dla” (id) albo null = wszystkie (TASK-32)
   grp: { cats: { wyglad: true }, rows: {}, menu: null, snack: null, never: false, busy: false }, // widok „Co synchronizować” (TASK-30): rozwinięte sekcje i wiersze, otwarte menu „⋯”, pasek „Cofnij”
   ctl: {},             // szkice pól liczbowych/tekstowych kontrolek: id(+część) -> tekst
-  pad: { view: "btn", layout: "xbox", drafts: {}, fresh: false, msg: null, busy: false, actDraft: null, actMsg: null }, // edytor mapowania gamepada (TASK-25): drafts układ -> {kontrolka: rola}; actDraft (TASK-27) rola -> akcja w czytaniu
+  pad: { view: "btn", layout: "xbox", drafts: {}, fresh: false, msg: null, busy: false, actDraft: null, actMsg: null, qDraft: null, qMsg: null }, // edytor mapowania gamepada (TASK-25): drafts układ -> {kontrolka: rola}; actDraft (TASK-27) rola -> akcja w czytaniu; qDraft (kopad TASK-26) zestaw -> {kierunek: akcja}
 
   // wtyczki (TASK-10/11); TASK-33: jedna strona + arkusz „Dodaj wtyczkę”,
   // TASK-20: gwiazdki ulubionych.
@@ -2951,20 +2951,21 @@ function valuesTab() {
 //
 // Wspólna wartość settings/kopad.lua|padmap (PC-011, PC-014): nadpisania względem
 // domyślnego mapowania układu (`layouts`: przycisk → rola) i względem domyślnych
-// akcji ról w czytaniu (`actions`: rola → akcja, TASK-27). Logika (czytanie,
+// akcji ról w czytaniu (`actions`: rola → akcja, TASK-27) i koło szybkich akcji pod
+// prawą gałką (`quick`: zestaw → kierunek → akcja, PC-021, kopad TASK-26). Logika (czytanie,
 // mapowanie efektywne, różnice, składanie literału) jest w web/padmap.js i testowana
 // w node; tu tylko DOM.
-// Szkic edycji układu żyje w S.pad.drafts, szkic akcji w S.pad.actDraft — przeżywają
-// przerysowania z odświeżania stanu. Obie karty zapisują TĘ SAMĄ wartość, więc każdy
-// zapis składa literał ze świeżego stanu serwera: zapis układu zachowuje zapisane akcje,
-// zapis akcji — zapisane układy (i żaden nie rusza cudzych niezapisanych szkiców).
+// Szkic edycji układu żyje w S.pad.drafts, szkic akcji w S.pad.actDraft, szkic koła w
+// S.pad.qDraft — przeżywają przerysowania z odświeżania stanu. Wszystkie trzy zakładki
+// zapisują TĘ SAMĄ wartość, więc każdy zapis składa literał ze świeżego stanu serwera
+// i zachowuje zapisane pozostałe części (i żaden nie rusza cudzych niezapisanych szkiców).
 
 // Stan zapisanej wartości: {state: "loading"|"absent"|"ok"|"bad", layouts, reason}
 function padSaved() {
   const v = S.state.values.find(x => x.id === Padmap.ID);
   const cv = currentValue(v);
-  if (cv.state === "loading") return { state: "loading", layouts: {}, actions: {} };
-  if (cv.state === "absent") return { state: "absent", layouts: {}, actions: {} };
+  if (cv.state === "loading") return { state: "loading", layouts: {}, actions: {}, quick: {} };
+  if (cv.state === "absent") return { state: "absent", layouts: {}, actions: {}, quick: {} };
   if (cv.state === "bad") return { state: "bad", reason: "to nie jest poprawny literał Lua" };
   return Padmap.fromValue(cv.value);
 }
@@ -2978,6 +2979,11 @@ function padBase(saved) {
 // Zapisane nadpisania akcji (rola → akcja); przy „zacznij od zera” puste.
 function padSavedActions(saved) {
   return saved.state === "ok" || saved.state === "absent" ? (saved.actions || {}) : {};
+}
+
+// Zapisane nadpisania koła (zestaw → kierunek → akcja); przy „zacznij od zera” puste.
+function padSavedQuick(saved) {
+  return saved.state === "ok" || saved.state === "absent" ? (saved.quick || {}) : {};
 }
 
 // Akcje efektywne do wyświetlenia: szkic (jeszcze niezapisany) albo zapisane + domyślne.
@@ -3074,7 +3080,7 @@ async function padSave(layout) {
   const map = P.drafts[layout];
   if (!map || base === null) return;
   // wartość składana z ŚWIEŻEGO stanu serwera: inne układy zostają nietknięte
-  const lit = Padmap.toLiteral(Padmap.withLayout(base, layout, map), padSavedActions(saved));
+  const lit = Padmap.toLiteral(Padmap.withLayout(base, layout, map), padSavedActions(saved), padSavedQuick(saved));
   P.busy = true; P.msg = null; render();
   try {
     if (lit === null) {
@@ -3100,6 +3106,7 @@ async function padSave(layout) {
 function padIntro(k) {
   const on = S.state.devices.filter(d => d.groups && d.groups.kopad).map(d => d.name);
   const text = k === 1 ? "Wybierz układ pada i ustaw rolę każdej kontrolki. Zapisujemy tylko różnice względem domyślnych."
+    : k === 3 ? "Wychylenie prawej gałki otwiera koło z akcjami: kierunek wskazuje wycinek, A go uruchamia, B zamyka. Puste kierunki znikają z koła."
     : "Ustaw, co rola robi podczas czytania. Akcja należy do roli, nie do przycisku.";
   return [
     h("p", { class: "muted small padintro" }, text + " ", h("button", { type: "button", class: "linkbtn", onclick: () => showHow("kopad") }, "Jak to działa ›")),
@@ -3120,7 +3127,7 @@ function padmapBody() {
       h("div", { class: "padwarn", role: "alert" },
         h("p", {}, h("strong", {}, "Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie")),
         h("p", { class: "small" }, `Powód: ${saved.reason}. Nie zmieniam jej po cichu — możesz ją obejrzeć w Ustawienia czytników → „Zaawansowane” (klucz kopad.lua | padmap) albo zacząć od zera: pierwszy zapis zastąpi dotychczasową wartość.`),
-        h("button", { type: "button", onclick: () => { P.fresh = true; P.drafts = {}; P.actDraft = null; render(); } }, "Zacznij od zera"))];
+        h("button", { type: "button", onclick: () => { P.fresh = true; P.drafts = {}; P.actDraft = null; P.qDraft = null; render(); } }, "Zacznij od zera"))];
   }
   const L = P.layout, map = P.drafts[L] || Padmap.effective(base, L);
   const dirty = !!P.drafts[L] && Padmap.differs(base, L, P.drafts[L]);
@@ -3128,7 +3135,7 @@ function padmapBody() {
   return [head,
     P.fresh && saved.state === "bad" && h("div", { class: "padwarn" },
       h("p", { class: "small" }, "Zaczynasz od zera: pierwszy zapis zastąpi zapisaną wartość, której edytor nie rozumiał."),
-      h("button", { type: "button", onclick: () => { P.fresh = false; P.drafts = {}; P.actDraft = null; render(); } }, "Wróć bez zmian")),
+      h("button", { type: "button", onclick: () => { P.fresh = false; P.drafts = {}; P.actDraft = null; P.qDraft = null; render(); } }, "Wróć bez zmian")),
     padTablist(base),
     h("div", { id: "padpanel", role: "tabpanel", "aria-labelledby": "padtab-" + L, class: "padpanel" },
       h("p", { class: "muted small" }, Padmap.LAYOUT_LABELS[L] + ". " + PAD_LAYOUT_NOTES[L]),
@@ -3180,7 +3187,7 @@ async function padSaveActions() {
   const P = S.pad, saved = padSaved(), base = padBase(saved);
   if (!P.actDraft || base === null) return;
   // wartość składana z ŚWIEŻEGO stanu serwera: zapisane układy zostają nietknięte
-  const lit = Padmap.toLiteral(base, Padmap.actionOverrides(P.actDraft));
+  const lit = Padmap.toLiteral(base, Padmap.actionOverrides(P.actDraft), padSavedQuick(saved));
   P.busy = true; P.actMsg = null; render();
   try {
     if (lit === null) {
@@ -3228,18 +3235,98 @@ function padActionsBody() {
     P.actMsg && h("p", { class: (P.actMsg.ok ? "ok" : "err") + " small", role: "status" }, P.actMsg.text)];
 }
 
-// Jedna karta KOPada z zakładkami „Przyciski” i „Akcje w czytaniu” (TASK-41). Szkice obu żyją w S.pad,
+// ------------------------------------------------ gamepad: koło szybkich akcji (kopad TASK-26, PC-021)
+//
+// Prawa gałka w czytaniu (EPUB i PDF) i w przeglądarce plików otwiera koło; każdy z ośmiu
+// kierunków to jedna akcja albo nic. Zestaw różny od wbudowanego zapisuje się W CAŁOŚCI.
+
+function padQuickRow(set, d, m) {
+  const P = Padmap, id = `padq-${set}-${d}`;
+  const def = P.DEFAULT_QUICK[set][d] ?? null, cur = m[d] ?? null, changed = cur !== def;
+  const opt = (a, text) => h("option", { value: a === null ? "" : a, selected: cur === a }, text);
+  const pick = v => { const q = S.pad.qDraft || P.effectiveQuick(padSavedQuick(padSaved()));
+    S.pad.qDraft = { ...q, [set]: { ...q[set], [d]: v } }; S.pad.qMsg = null; render(); };
+  return h("div", { class: "padrow" + (changed ? " chg" : "") },
+    h("label", { for: id }, h("span", { class: "pk" }, P.QUICK_DIR_LABELS[d])),
+    h("select", { id, onchange: ev => pick(ev.target.value === "" ? null : ev.target.value) },
+      opt(null, "— pusto" + (def === null ? " — domyślnie" : "")),
+      P.ACTION_GROUPS.map(g => {
+        const ids = g.ids.filter(a => a !== "none" && P.quickAllowed(set, a));
+        return ids.length ? h("optgroup", { label: g.label },
+          ids.map(a => opt(a, P.ACTION_LABELS[a] + (a === def ? " — domyślnie" : "")))) : null;
+      })),
+    changed && h("span", { class: "padnote muted small" }, "● zmienione · domyślnie: " + (def === null ? "pusto" : P.ACTION_LABELS[def]) + " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => pick(def) }, "↺ przywróć")));
+}
+
+async function padSaveQuick() {
+  const P = S.pad, saved = padSaved(), base = padBase(saved);
+  if (!P.qDraft || base === null) return;
+  // wartość składana z ŚWIEŻEGO stanu serwera: zapisane układy i akcje zostają nietknięte
+  const lit = Padmap.toLiteral(base, padSavedActions(saved), Padmap.quickOverrides(P.qDraft));
+  P.busy = true; P.qMsg = null; render();
+  try {
+    if (lit === null) {
+      if (saved.state !== "absent") await api("POST", "/api/admin/values", { delete: [Padmap.ID] });
+    } else {
+      await api("POST", "/api/admin/values", { set: { [Padmap.ID]: lit } });
+    }
+    P.qDraft = null;
+    P.fresh = false;
+    P.qMsg = { ok: true, text: lit === null
+      ? "Zapisane — nic w mapowaniu nie różni się już od domyślnych, więc wspólna wartość została usunięta. Czytniki wrócą do wbudowanego koła."
+      : "Zapisane — czytniki z włączoną grupą „KOPad” dostaną to przy najbliższej synchronizacji." };
+  } catch (e) {
+    P.qMsg = { ok: false, text: e.message };
+  }
+  P.busy = false;
+  await refresh();
+  document.getElementById("padq-save")?.focus();
+}
+
+// Zawartość zakładki „Koło szybkich akcji” karty KOPada.
+function padQuickBody() {
+  if (typeof Padmap === "undefined" || typeof Padmap.QUICK_DIRS === "undefined") return null;
+  const g = catalogGroup("kopad");
+  if (!g || g.secret) return null;
+  const P = S.pad, saved = padSaved(), base = padBase(saved);
+  const head = padIntro(3);
+  if (saved.state === "loading") return [head, h("p", { class: "muted small" }, "Wczytuję…")];
+  if (base === null) {
+    return [head, h("p", { class: "muted small", role: "status" }, "Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie — rozwiąż to w zakładce „Przyciski”.")];
+  }
+  const savedQ = padSavedQuick(saved);
+  const map = P.qDraft || Padmap.effectiveQuick(savedQ);
+  const dirty = !!P.qDraft && Padmap.quickDiffer(savedQ, P.qDraft);
+  const modified = Padmap.changedQuick(map).length > 0;
+  return [head,
+    Padmap.QUICK_SETS.map(set => [
+      h("h4", { class: "padqhead" }, Padmap.QUICK_SET_LABELS[set]),
+      set === "files" && h("p", { class: "muted small" }, "Tu nie ma otwartej książki, więc do wyboru są tylko akcje biblioteki, menu i ekranu."),
+      h("div", { class: "padlist" }, Padmap.QUICK_DIRS.map(d => padQuickRow(set, d, map[set])))]),
+    h("div", { class: "row padactions" },
+      h("button", { type: "button", id: "padq-save", class: "primary", disabled: !dirty || P.busy, onclick: () => padSaveQuick() },
+        P.busy ? "Zapisuję…" : "Zapisz koło"),
+      h("button", { type: "button", disabled: !dirty || P.busy, onclick: () => { P.qDraft = null; P.qMsg = null; render(); } }, "Odrzuć zmiany"),
+      h("button", { type: "button", disabled: !modified || P.busy, onclick: () => { P.qDraft = Padmap.effectiveQuick({}); P.qMsg = null; render(); } },
+        "Przywróć domyślne"),
+      dirty && h("span", { class: "muted small" }, "Niezapisane zmiany.")),
+    P.qMsg && h("p", { class: (P.qMsg.ok ? "ok" : "err") + " small", role: "status" }, P.qMsg.text)];
+}
+
+// Jedna karta KOPada z zakładkami „Przyciski”, „Akcje w czytaniu” i „Koło szybkich akcji” (TASK-41). Szkice obu żyją w S.pad,
 // więc przełączanie zakładek ich nie gubi; kropka „niezapisane” stoi na zakładce z niezapisaną zmianą.
-const PAD_VIEWS = [["btn", "Przyciski"], ["act", "Akcje w czytaniu"]];
+const PAD_VIEWS = [["btn", "Przyciski"], ["act", "Akcje w czytaniu"], ["quick", "Koło szybkich akcji"]];
 function showPadView(id) { S.pad.view = id; render(); document.getElementById("padview-" + id)?.focus(); }
 function kopadCard() {
   const btn = padmapBody();
   if (!btn) return h("p", { class: "muted" }, "Ten serwer nie zna ustawień KOPada.");
-  const act = padActionsBody();
-  const v = act && S.pad.view === "act" ? "act" : "btn";
+  const act = padActionsBody(), quick = padQuickBody();
+  const v = act && S.pad.view === "act" ? "act" : quick && S.pad.view === "quick" ? "quick" : "btn";
   const saved = padSaved(), base = padBase(saved);
   const dirty = { btn: !!base && Object.keys(S.pad.drafts).some(id => Padmap.differs(base, id, S.pad.drafts[id])),
-    act: !!base && !!S.pad.actDraft && Padmap.actionsDiffer(padSavedActions(saved), S.pad.actDraft) };
+    act: !!base && !!S.pad.actDraft && Padmap.actionsDiffer(padSavedActions(saved), S.pad.actDraft),
+    quick: !!base && !!S.pad.qDraft && Padmap.quickDiffer(padSavedQuick(saved), S.pad.qDraft) };
   return h("section", { class: "card padcard", "aria-label": "KOPad" },
     act && h("div", { class: "tabs", role: "tablist", "aria-label": "Karta KOPada" },
       PAD_VIEWS.map(([id, label], i) => h("button", {
@@ -3253,8 +3340,8 @@ function kopadCard() {
           showPadView(PAD_VIEWS[ev.key === "Home" ? 0 : ev.key === "End" ? PAD_VIEWS.length - 1 : (i + d + PAD_VIEWS.length) % PAD_VIEWS.length][0]);
         },
       }, label, dirty[id] && h("span", { class: "dirty", title: "niezapisane zmiany" }, "●", h("span", { class: "sr" }, " niezapisane zmiany"))))),
-    h("div", { id: "padviewpanel", role: act ? "tabpanel" : null, "aria-labelledby": act ? "padview-" + v : null, class: v === "act" ? "actcard" : "" },
-      v === "act" ? act : btn));
+    h("div", { id: "padviewpanel", role: act ? "tabpanel" : null, "aria-labelledby": act ? "padview-" + v : null, class: v === "act" || v === "quick" ? "actcard" : "" },
+      v === "act" ? act : v === "quick" ? quick : btn));
 }
 
 // ------------------------------------------------ zakładka: jak to działa

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os/exec"
 	"strings"
@@ -181,6 +182,10 @@ func TestAdminValuesPadmapAccepts(t *testing.T) {
 		"akcja równa domyślnej":    `{["actions"]={["rb"]="next_page"},["version"]=1}`,
 		"akcje i pusty układ":      `{["actions"]={["a"]="toc"},["layouts"]={["xbox"]={}},["version"]=1}`,
 		"każda rola dostaje akcję": `{["actions"]={["a"]="word_walk",["b"]="crosshair",["lb"]="bookmarks",["lt"]="history",["rb"]="file_browser",["rt"]="footer_menu",["select"]="highlights",["start"]="sentence_select",["x"]="none",["y"]="x_modifier"},["version"]=1}`,
+		"koło: zestaw czytania":    `{["quick"]={["reading"]={["down"]="next_chapter",["up"]="toc"}},["version"]=1}`,
+		"koło: pusty files":        `{["quick"]={["files"]={},["reading"]={["up"]="toc"}},["version"]=1}`,
+		"koło: none":               `{["quick"]={["files"]={["up"]="none"}},["version"]=1}`,
+		"koło obok układu i akcji": `{["actions"]={["rb"]="toc"},["layouts"]={["xbox"]={}},["quick"]={["files"]={["left"]="history"}},["version"]=1}`,
 		"wszystkie 10 kontr.":      `{["layouts"]={["xbox"]={["back"]="a",["east"]="x",["lshoulder"]="rt",["ltrigger"]="y",["north"]="select",["rshoulder"]="lt",["rtrigger"]="b",["south"]="start",["start"]="lb",["west"]="rb"}},["version"]=1}`,
 	} {
 		hh := newHarness(t)
@@ -229,6 +234,14 @@ func TestAdminValuesPadmapRejects(t *testing.T) {
 		{"akcja jako tabela", `{["actions"]={["rb"]={}},["version"]=1}`, "rb"},
 		{"actions bez version", `{["actions"]={["rb"]="toc"}}`, "version"},
 		{"poprawne actions obok błędnego układu", `{["actions"]={["rb"]="toc"},["layouts"]={["snes"]={}},["version"]=1}`, "snes"},
+		{"quick nie tabela", `{["quick"]="x",["version"]=1}`, "quick"},
+		{"nieznany zestaw koła", `{["quick"]={["menu"]={}},["version"]=1}`, "menu"},
+		{"zestaw koła nie tabela", `{["quick"]={["reading"]="toc"},["version"]=1}`, "reading"},
+		{"nieznany kierunek", `{["quick"]={["reading"]={["north"]="toc"}},["version"]=1}`, "north"},
+		{"nieznana akcja w kole", `{["quick"]={["reading"]={["up"]="teleport"}},["version"]=1}`, "teleport"},
+		{"x_modifier w kole", `{["quick"]={["reading"]={["up"]="x_modifier"}},["version"]=1}`, "x_modifier"},
+		{"akcja książki w przeglądarce plików", `{["quick"]={["files"]={["up"]="toc"}},["version"]=1}`, "toc"},
+		{"błędne koło obok poprawnych akcji", `{["actions"]={["rb"]="toc"},["quick"]={["files"]={["up"]="toc"}},["version"]=1}`, "files"},
 		{"błędne actions obok poprawnego układu", `{["actions"]={["rb"]="teleport"},["layouts"]={["xbox"]={}},["version"]=1}`, "teleport"},
 	} {
 		hh := newHarness(t)
@@ -272,27 +285,34 @@ console.log(JSON.stringify({id: P.ID, v: P.VERSION, l: P.LAYOUT_IDS, c: P.CONTRO
   lit: P.toLiteral({nintendo: {south: "a", east: "b"}, xbox: {ltrigger: "rt", rtrigger: "lt"}}),
   litValve: P.toLiteral({nintendo: {south: "a", east: "b"}, valve: {back: "start", start: "select"}, xbox: {ltrigger: "rt", rtrigger: "lt"}}),
   valveDefault: P.defaultMap("valve"), identity: P.IDENTITY,
+  qd: P.QUICK_DIRS, qs: P.QUICK_SETS, qf: P.QUICK_FILES_ACTIONS, qdef: P.DEFAULT_QUICK,
+  litQ: P.toLiteral({xbox: {ltrigger: "rt"}}, {rb: "toc"}, {reading: {up: "toc", down: "next_chapter"}, files: {}}),
   none: P.toLiteral({nintendo: {}, valve: {}, xbox: {}})}))`
 	raw, err := exec.Command(node, "-e", js).Output()
 	if err != nil {
 		t.Fatalf("node: %v", err)
 	}
 	var got struct {
-		ID    string            `json:"id"`
-		V     int               `json:"v"`
-		L     []string          `json:"l"`
-		C     []string          `json:"c"`
-		R     []string          `json:"r"`
-		A     []string          `json:"a"`
-		DA    map[string]any    `json:"da"`
-		LitA  string            `json:"litA"`
-		LitB  string            `json:"litBoth"`
-		NoneA *string           `json:"noneA"`
-		Lit   string            `json:"lit"`
-		LitV  string            `json:"litValve"`
-		VDef  map[string]string `json:"valveDefault"`
-		Id    map[string]string `json:"identity"`
-		None  *string           `json:"none"`
+		ID    string                       `json:"id"`
+		V     int                          `json:"v"`
+		L     []string                     `json:"l"`
+		C     []string                     `json:"c"`
+		R     []string                     `json:"r"`
+		A     []string                     `json:"a"`
+		DA    map[string]any               `json:"da"`
+		LitA  string                       `json:"litA"`
+		LitB  string                       `json:"litBoth"`
+		NoneA *string                      `json:"noneA"`
+		Lit   string                       `json:"lit"`
+		LitV  string                       `json:"litValve"`
+		VDef  map[string]string            `json:"valveDefault"`
+		Id    map[string]string            `json:"identity"`
+		None  *string                      `json:"none"`
+		QD    []string                     `json:"qd"`
+		QS    []string                     `json:"qs"`
+		QF    []string                     `json:"qf"`
+		QDef  map[string]map[string]string `json:"qdef"`
+		LitQ  string                       `json:"litQ"`
 	}
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
@@ -306,6 +326,21 @@ console.log(JSON.stringify({id: P.ID, v: P.VERSION, l: P.LAYOUT_IDS, c: P.CONTRO
 	same("kontrolki", got.C, padmapControls)
 	same("role", got.R, padmapRoles)
 	same("akcje", got.A, padmapActions)
+	// PC-021: koło szybkich akcji — kierunki, zestawy, akcje przeglądarki plików
+	same("kierunki koła", got.QD, padmapQuickDirs)
+	same("zestawy koła", got.QS, padmapQuickSets)
+	same("akcje koła w przeglądarce plików", got.QF, padmapQuickFilesActions)
+	if err := validatePadmap(got.LitQ); err != nil {
+		t.Errorf("serwer odrzuca literał z kołem z panelu: %v (%s)", err, got.LitQ)
+	}
+	for _, set := range padmapQuickSets {
+		for d, a := range got.QDef[set] {
+			lit := fmt.Sprintf(`{["quick"]={[%s]={[%s]=%s}},["version"]=1}`, quoteLua(set), quoteLua(d), quoteLua(a))
+			if err := validatePadmap(lit); err != nil {
+				t.Errorf("domyślne koło panelu (%s.%s=%s) odrzucone przez serwer: %v", set, d, a, err)
+			}
+		}
+	}
 	// domyślne akcje: te same role i te same wartości (B = null po stronie panelu)
 	if len(got.DA) != len(padmapRoles) {
 		t.Errorf("domyślne akcje w panelu mają %d ról, chcę %d", len(got.DA), len(padmapRoles))

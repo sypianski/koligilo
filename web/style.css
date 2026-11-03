@@ -798,6 +798,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .padrow label .muted { font-weight: 400; }
 .padrow select { width: 100%; max-width: 280px; min-width: 0; padding-block: 3px; }
 .actcard .padrow select { max-width: 340px; }
+.padqhead { margin: 1rem 0 .25rem; font-size: 1rem; }
 .padrow .padnote { grid-column: 2; }
 .padrow:hover, .padrow:focus-within { background: var(--accent-soft); }
 .padsvg .pctl.hl rect, .padsvg .pctl.hl circle { stroke-width: 4; fill: var(--accent-soft); }

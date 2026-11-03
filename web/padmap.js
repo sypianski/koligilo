@@ -5,10 +5,14 @@
 // Wspólna wartość: settings/kopad.lua, klucz `padmap`
 //   { version = 1,
 //     layouts = { <układ> = { <kontrolka> = "<rola>" } },
-//     actions = { <rola> = "<akcja>" } }
+//     actions = { <rola> = "<akcja>" },
+//     quick = { <zestaw> = { <kierunek> = "<akcja>" } } }
 // to NADPISANIA względem wbudowanych domyślnych: `layouts` — który fizyczny
 // przycisk jest którą rolą (osobno dla układu pada), `actions` — co rola robi
-// w czytaniu (wspólne dla wszystkich układów, bo dotyczy roli, nie kontrolki).
+// w czytaniu (wspólne dla wszystkich układów, bo dotyczy roli, nie kontrolki),
+// `quick` — koło szybkich akcji pod prawą gałką (PC-021, kopad TASK-26): zestaw
+// `reading` (czytanie) i `files` (przeglądarka plików); zestaw obecny w wartości
+// zastępuje wbudowany w całości, kierunek bez akcji jest pusty.
 // Słownik (układy, kontrolki, role, akcje) jest kontraktem z wtyczką kopad (padmap.lua)
 // i z serwerem (padmap.go) — zmiana wymaga zmiany we wszystkich trzech
 // miejscach; zgodność z serwerem pilnuje TestPadmapVocabularyMatchesPanel.
@@ -109,6 +113,31 @@ const Padmap = (() => {
     x_modifier: "Modyfikator X (kombinacje)",
     none: "Nic (przycisk nie działa)",
   };
+  // Koło szybkich akcji (PC-021): kierunki zgodnie z ruchem wskazówek zegara od góry
+  // (kolejność wycinków koła), zestawy i to, co jest w nich wbudowane (padmap.lua).
+  const QUICK_DIRS = ["up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"];
+  const QUICK_DIR_LABELS = {
+    up: "↑ w górę", up_right: "↗ w górę w prawo", right: "→ w prawo", down_right: "↘ w dół w prawo",
+    down: "↓ w dół", down_left: "↙ w dół w lewo", left: "← w lewo", up_left: "↖ w górę w lewo",
+  };
+  const QUICK_SETS = ["reading", "files"];
+  const QUICK_SET_LABELS = { reading: "Czytanie (EPUB i PDF)", files: "Przeglądarka plików" };
+  // W przeglądarce plików nie ma otwartej książki: tylko biblioteka, menu i ekran.
+  const QUICK_FILES_ACTIONS = ["history", "favorites", "collections", "last_book", "top_menu", "file_browser",
+    "night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up", "frontlight_down",
+    "screenshot", "cheat_sheet"];
+  const DEFAULT_QUICK = {
+    reading: { up: "toc", up_right: "toggle_bookmark", right: "forward_location", down_right: "book_map",
+      down: "footer_menu", down_left: "history", left: "back_location", up_left: "fulltext_search" },
+    files: { up: "history", up_right: "favorites", right: "collections", down: "last_book",
+      left: "top_menu", up_left: "file_browser" },
+  };
+  // Czy akcja może stać w zestawie (x_modifier nigdy; `none` = pusty kierunek).
+  function quickAllowed(set, a) {
+    if (!ACTION_IDS.includes(a) || a === "x_modifier") return false;
+    return set !== "files" || a === "none" || QUICK_FILES_ACTIONS.includes(a);
+  }
+
   // Opis domyślnego zachowania roli, której domyślnie nie przypisuje żadna akcja.
   const NO_ACTION_LABEL = "Bez akcji KOPada";
 
@@ -278,6 +307,48 @@ const Padmap = (() => {
 
   const hasActions = actions => !!actions && ROLE_IDS.some(r => actions[r] != null);
 
+  // --- koło szybkich akcji (zestaw → kierunek → akcja) ---
+
+  // Koło efektywne: {reading: {kierunek: akcja|null}, files: {...}}. Zestaw nieobecny
+  // w `quick` = wbudowany; obecny = tylko to, co wymienia (reszta pusta).
+  function effectiveQuick(quick) {
+    const out = {};
+    for (const set of QUICK_SETS) {
+      const src = quick && quick[set] !== undefined ? quick[set] : DEFAULT_QUICK[set];
+      out[set] = {};
+      for (const d of QUICK_DIRS) {
+        const a = src[d];
+        out[set][d] = a != null && a !== "none" && quickAllowed(set, a) ? a : null;
+      }
+    }
+    return out;
+  }
+
+  const quickSetSame = (set, m) => QUICK_DIRS.every(d => (m[d] ?? null) === (DEFAULT_QUICK[set][d] ?? null));
+
+  // Minimalne nadpisania: tylko zestawy różne od wbudowanych, w nich tylko niepuste kierunki.
+  function quickOverrides(map) {
+    const out = {};
+    for (const set of QUICK_SETS) {
+      const m = map[set] || {};
+      if (quickSetSame(set, m)) continue;
+      out[set] = {};
+      for (const d of QUICK_DIRS) if (m[d] != null) out[set][d] = m[d];
+    }
+    return out;
+  }
+
+  // Zestawy zmienione względem wbudowanych.
+  const changedQuick = map => QUICK_SETS.filter(set => !quickSetSame(set, map[set] || {}));
+
+  // `map` różni się od zapisanego `quick`?
+  function quickDiffer(quick, map) {
+    const a = effectiveQuick(quick);
+    return QUICK_SETS.some(set => QUICK_DIRS.some(d => (a[set][d] ?? null) !== ((map[set] || {})[d] ?? null)));
+  }
+
+  const hasQuick = quick => !!quick && QUICK_SETS.some(set => quick[set] !== undefined);
+
   // Fizyczne kontrolki, które w układzie `layout` (mapowanie `map`) pełnią daną rolę —
   // żeby przy roli „RB” pokazać, jaki przycisk jest nią na tym padzie.
   const controlsFor = (map, role) => CONTROL_IDS.filter(c => map[c] === role);
@@ -314,11 +385,12 @@ const Padmap = (() => {
   const hasOverrides = layouts => !!layouts && LAYOUT_IDS.some(id => layouts[id] && Object.keys(layouts[id]).length);
 
   // Wartość do zapisu (obiekt JS dla luaSerialize) albo null, gdy ani żaden układ,
-  // ani akcje nie mają nadpisań — wtedy wartość się USUWA, a nie zostawia szkielet.
-  // `actions` jest opcjonalne; tylko niepuste wchodzi do wartości.
-  function toValue(layouts, actions) {
-    const hasL = hasOverrides(layouts), hasA = hasActions(actions);
-    if (!hasL && !hasA) return null;
+  // ani akcje, ani koło nie mają nadpisań — wtedy wartość się USUWA, a nie zostawia
+  // szkielet. `actions` i `quick` są opcjonalne; tylko niepuste wchodzą do wartości
+  // (zestaw koła może być pustą tabelą: koło bez akcji to też nadpisanie).
+  function toValue(layouts, actions, quick) {
+    const hasL = hasOverrides(layouts), hasA = hasActions(actions), hasQ = hasQuick(quick);
+    if (!hasL && !hasA && !hasQ) return null;
     const out = { version: VERSION };
     if (hasL) {
       out.layouts = {};
@@ -328,11 +400,19 @@ const Padmap = (() => {
       out.actions = {};
       for (const r of ROLE_IDS) if (actions[r] != null) out.actions[r] = actions[r];
     }
+    if (hasQ) {
+      out.quick = {};
+      for (const set of QUICK_SETS) {
+        if (quick[set] === undefined) continue;
+        out.quick[set] = {};
+        for (const d of QUICK_DIRS) if (quick[set][d] != null) out.quick[set][d] = quick[set][d];
+      }
+    }
     return out;
   }
 
-  function toLiteral(layouts, actions) {
-    const v = toValue(layouts, actions);
+  function toLiteral(layouts, actions, quick) {
+    const v = toValue(layouts, actions, quick);
     return v === null ? null : LUA.luaSerialize(v);
   }
 
@@ -348,7 +428,7 @@ const Padmap = (() => {
     const top = tbl(v);
     if (!top) return { state: "bad", reason: "wartość nie jest tabelą" };
     for (const k of top.keys()) {
-      if (k !== "version" && k !== "layouts" && k !== "actions") return { state: "bad", reason: `nieznany klucz ${q(k)} w padmap` };
+      if (k !== "version" && k !== "layouts" && k !== "actions" && k !== "quick") return { state: "bad", reason: `nieznany klucz ${q(k)} w padmap` };
     }
     if (top.get("version") !== VERSION) {
       return { state: "bad", reason: `wersja ${top.has("version") ? q(top.get("version")) : "(brak)"} zamiast ${VERSION} — KOPad zignoruje całość` };
@@ -380,12 +460,28 @@ const Padmap = (() => {
         actions[role] = act;
       }
     }
-    return { state: "ok", layouts, actions };
+    const quick = {};
+    if (top.has("quick")) {
+      const Q = tbl(top.get("quick"));
+      if (!Q) return { state: "bad", reason: "quick nie jest tabelą" };
+      for (const [set, dirs] of Q) {
+        if (typeof set !== "string" || !QUICK_SETS.includes(set)) return { state: "bad", reason: `nieznany zestaw ${q(set)} w quick` };
+        const D = tbl(dirs);
+        if (!D) return { state: "bad", reason: `zestaw ${q(set)} w quick nie jest tabelą` };
+        quick[set] = {};
+        for (const [d, act] of D) {
+          if (typeof d !== "string" || !QUICK_DIRS.includes(d)) return { state: "bad", reason: `nieznany kierunek ${q(d)} w quick.${set}` };
+          if (typeof act !== "string" || !quickAllowed(set, act)) return { state: "bad", reason: `akcja ${q(act)} niedozwolona w quick.${set}` };
+          if (act !== "none") quick[set][d] = act;
+        }
+      }
+    }
+    return { state: "ok", layouts, actions, quick };
   }
 
   // Literał → to samo co fromValue; brak literału = brak wartości.
   function parse(lit) {
-    if (lit === undefined || lit === null) return { state: "absent", layouts: {}, actions: {} };
+    if (lit === undefined || lit === null) return { state: "absent", layouts: {}, actions: {}, quick: {} };
     let v;
     try { v = LUA.luaParse(lit); } catch (e) { return { state: "bad", reason: "to nie jest poprawny literał Lua: " + e.message }; }
     return fromValue(v);
@@ -403,6 +499,8 @@ const Padmap = (() => {
     printed, printedSpoken, roleName, roleLabel, actionLabel, defaultMap, effective, overrides, changed, differs,
     effectiveActions, actionOverrides, changedActions, actionsDiffer, hasActions, controlsFor,
     withLayout, hasOverrides, toValue, toLiteral, fromValue, parse, describe,
+    QUICK_DIRS, QUICK_DIR_LABELS, QUICK_SETS, QUICK_SET_LABELS, QUICK_FILES_ACTIONS, DEFAULT_QUICK,
+    quickAllowed, effectiveQuick, quickOverrides, changedQuick, quickDiffer, hasQuick,
   };
 })();
 

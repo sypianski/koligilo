@@ -186,11 +186,11 @@ eq("po przywróceniu jedynego nadpisania → null", P.toLiteral(P.withLayout({ x
 ok("hasOverrides", P.hasOverrides(EXAMPLE_LAYOUTS) && !P.hasOverrides({}) && !P.hasOverrides({ xbox: {} }));
 
 // --- brak danych i dane błędne/obce ---
-eq("parse(null) → brak", P.parse(null), { state: "absent", layouts: {}, actions: {} });
+eq("parse(null) → brak", P.parse(null), { state: "absent", layouts: {}, actions: {}, quick: {} });
 eq("parse(undefined) → brak", P.parse(undefined).state, "absent");
-eq("sama wersja → ok, pusto", P.parse('{["version"]=1}'), { state: "ok", layouts: {}, actions: {} });
-eq("pusty layouts → ok", P.parse('{["layouts"]={},["version"]=1}'), { state: "ok", layouts: {}, actions: {} });
-eq("pusty układ znika", P.parse('{["layouts"]={["xbox"]={}},["version"]=1}'), { state: "ok", layouts: {}, actions: {} });
+eq("sama wersja → ok, pusto", P.parse('{["version"]=1}'), { state: "ok", layouts: {}, actions: {}, quick: {} });
+eq("pusty layouts → ok", P.parse('{["layouts"]={},["version"]=1}'), { state: "ok", layouts: {}, actions: {}, quick: {} });
+eq("pusty układ znika", P.parse('{["layouts"]={["xbox"]={}},["version"]=1}'), { state: "ok", layouts: {}, actions: {}, quick: {} });
 for (const [name, lit, why] of [
   ["brak wersji", '{["layouts"]={}}', /wersj/],
   ["inna wersja", '{["version"]=2}', /wersj/],
@@ -297,10 +297,10 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
   eq("toValue: pustych akcji nie ma w wartości", Object.keys(P.toValue(EXAMPLE_LAYOUTS, {})).sort(), ["layouts", "version"]);
 
   // odczyt
-  eq("parse: akcje", P.parse(ACTIONS_EXAMPLE), { state: "ok", layouts: {}, actions: { rb: "top_menu", select: "next_page" } });
-  eq("parse: układ i akcje", P.parse(BOTH_EXAMPLE), { state: "ok", layouts: { nintendo: { south: "a", east: "b" } }, actions: { rb: "top_menu" } });
+  eq("parse: akcje", P.parse(ACTIONS_EXAMPLE), { state: "ok", layouts: {}, actions: { rb: "top_menu", select: "next_page" }, quick: {} });
+  eq("parse: układ i akcje", P.parse(BOTH_EXAMPLE), { state: "ok", layouts: { nintendo: { south: "a", east: "b" } }, actions: { rb: "top_menu" }, quick: {} });
   eq("parse: stary zapis bez akcji", P.parse(EXAMPLE).actions, {});
-  eq("parse: pusty actions", P.parse('{["actions"]={},["version"]=1}'), { state: "ok", layouts: {}, actions: {} });
+  eq("parse: pusty actions", P.parse('{["actions"]={},["version"]=1}'), { state: "ok", layouts: {}, actions: {}, quick: {} });
   for (const [name, lit, why] of [
     ["actions nie tabela", '{["actions"]="x",["version"]=1}', /actions/],
     ["nieznana rola w actions", '{["actions"]={["dpad"]="next_page"},["version"]=1}', /dpad/],
@@ -333,6 +333,47 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
     if (lua.status !== 0) { fail++; console.log(`FAIL lua (${name}): ` + lua.stderr); }
     else eq(`Sync.serialize(Sync.deserialize(literał z: ${name})) == literał`, lua.stdout.split("\n")[0], lit);
   }
+}
+
+// --- koło szybkich akcji (quick, PC-021, kopad TASK-26) ---
+{
+  const QUICK_EXAMPLE = '{["quick"]={["files"]={},["reading"]={["down"]="next_chapter",["up"]="toc"}},["version"]=1}';
+  eq("quick: kierunki w kolejności wycinków", P.QUICK_DIRS, ["up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"]);
+  ok("quick: x_modifier nigdy", !P.quickAllowed("reading", "x_modifier") && !P.quickAllowed("files", "x_modifier"));
+  ok("quick: files tylko bez książki", P.quickAllowed("files", "history") && !P.quickAllowed("files", "toc") && P.quickAllowed("files", "none"));
+  ok("quick: domyślne zestawy dozwolone", P.QUICK_SETS.every(set => Object.values(P.DEFAULT_QUICK[set]).every(a => P.quickAllowed(set, a))));
+  const eff = P.effectiveQuick({});
+  eq("quick: bez danych = wbudowane", eff.reading.up, "toc");
+  eq("quick: pusty kierunek wbudowanego files = null", eff.files.down_right, null);
+  ok("quick: domyślne nie różnią się", !P.quickDiffer({}, eff) && P.changedQuick(eff).length === 0);
+  eq("quick: domyślne → brak nadpisań → null", P.toLiteral({}, {}, P.quickOverrides(eff)), null);
+  const map = P.effectiveQuick({});
+  map.reading = { up: "toc", down: "next_chapter" };
+  map.files = {};
+  ok("quick: zmiana widoczna", P.quickDiffer({}, map) && P.changedQuick(map).join() === "reading,files");
+  const ov = P.quickOverrides(map);
+  eq("quick: nadpisanie = cały zestaw, pusty zestaw zostaje", ov, { reading: { up: "toc", down: "next_chapter" }, files: {} });
+  eq("quick: literał", P.toLiteral({}, {}, ov), QUICK_EXAMPLE);
+  const back = P.parse(QUICK_EXAMPLE);
+  eq("quick: odczyt", back, { state: "ok", layouts: {}, actions: {}, quick: { files: {}, reading: { up: "toc", down: "next_chapter" } } });
+  ok("quick: po odczycie bez różnicy", !P.quickDiffer(back.quick, map));
+  eq("quick: odczytany pusty files = koło bez akcji", P.effectiveQuick(back.quick).files.up, null);
+  eq("quick: none = pusty kierunek", P.parse('{["quick"]={["reading"]={["up"]="none"}},["version"]=1}').quick, { reading: {} });
+  eq("quick: zapis układu zachowuje koło", P.toLiteral({ nintendo: { south: "a", east: "b" } }, {}, back.quick),
+    '{["layouts"]={["nintendo"]={["east"]="b",["south"]="a"}},["quick"]={["files"]={},["reading"]={["down"]="next_chapter",["up"]="toc"}},["version"]=1}');
+  for (const [name, lit, why] of [
+    ["quick nie tabela", '{["quick"]="x",["version"]=1}', /quick/],
+    ["nieznany zestaw", '{["quick"]={["menu"]={}},["version"]=1}', /menu/],
+    ["nieznany kierunek", '{["quick"]={["reading"]={["north"]="toc"}},["version"]=1}', /north/],
+    ["x_modifier w kole", '{["quick"]={["reading"]={["up"]="x_modifier"}},["version"]=1}', /x_modifier/],
+    ["akcja książki w files", '{["quick"]={["files"]={["up"]="toc"}},["version"]=1}', /toc/],
+  ]) {
+    const r = P.parse(lit);
+    ok(`bad: ${name}`, r.state === "bad" && why.test(r.reason));
+  }
+  const lua = spawnSync("lua", ["tests/luaser_ref.lua", "fix"], { input: QUICK_EXAMPLE + "\n", encoding: "utf8" });
+  if (lua.status !== 0) { fail++; console.log("FAIL lua (quick): " + lua.stderr); }
+  else eq("Sync.serialize(Sync.deserialize(literał z: quick)) == literał", lua.stdout.split("\n")[0], QUICK_EXAMPLE);
 }
 
 console.log(`padmap: ${fail ? fail + " błędów" : "ok"}`);

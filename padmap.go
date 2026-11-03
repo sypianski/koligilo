@@ -14,11 +14,18 @@ import (
 //	    version = 1,
 //	    layouts = { <układ> = { <kontrolka> = "<rola>" } },  -- fizyczny przycisk → rola
 //	    actions = { <rola> = "<akcja>" },                    -- rola → akcja w czytaniu
+//	    quick = { <zestaw> = { <kierunek> = "<akcja>" } },   -- koło pod prawą gałką
 //	}
 //
 // `actions` (PC-014) jest opcjonalne i addytywne w version 1: dotyczy roli, nie
 // kontrolki, więc jest wspólne dla wszystkich układów, a stara wtyczka kopad
 // po prostu je pomija.
+//
+// `quick` (PC-021, kopad TASK-26) też jest opcjonalne i addytywne: koło szybkich
+// akcji pod prawą gałką, dwa zestawy — `reading` (czytanie, EPUB i PDF) i `files`
+// (przeglądarka plików). Zestaw obecny w wartości ZASTĘPUJE wbudowany w całości:
+// kierunek, którego nie wymienia, jest pusty. `x_modifier` nie może być w kole, a
+// `files` przyjmuje tylko akcje działające bez otwartej książki.
 //
 // Słownik (układy, kontrolki fizyczne, role, akcje) jest kontraktem z wtyczką kopad
 // (padmap.lua w ~/projekti/koreader-kopad) i z panelem (web/padmap.js) —
@@ -67,6 +74,16 @@ var padmapDefaultActions = map[string]string{
 	"select": "top_menu", "start": "config_menu",
 }
 
+// Koło szybkich akcji (PC-021): kierunki gałki zgodnie z ruchem wskazówek zegara od
+// góry, zestawy i akcje dozwolone w przeglądarce plików (padmap.lua: QUICK_*).
+var padmapQuickDirs = []string{"up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"}
+var padmapQuickSets = []string{"reading", "files"}
+var padmapQuickFilesActions = []string{
+	"history", "favorites", "collections", "last_book", "top_menu", "file_browser",
+	"night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up", "frontlight_down",
+	"screenshot", "cheat_sheet",
+}
+
 func inList(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -108,8 +125,8 @@ func validatePadmap(lit string) error {
 		return fmt.Errorf("padmap musi być tabelą z kluczami tekstowymi")
 	}
 	for _, k := range sortedKeys(top) {
-		if k != "version" && k != "layouts" && k != "actions" {
-			return fmt.Errorf("nieznany klucz %s (dozwolone: \"version\", \"layouts\", \"actions\")", quoteLua(k))
+		if k != "version" && k != "layouts" && k != "actions" && k != "quick" {
+			return fmt.Errorf("nieznany klucz %s (dozwolone: \"version\", \"layouts\", \"actions\", \"quick\")", quoteLua(k))
 		}
 	}
 	ver, ok := top["version"].(float64)
@@ -122,7 +139,12 @@ func validatePadmap(lit string) error {
 		}
 	}
 	if raw, has := top["actions"]; has {
-		return validatePadmapActions(raw)
+		if err := validatePadmapActions(raw); err != nil {
+			return err
+		}
+	}
+	if raw, has := top["quick"]; has {
+		return validatePadmapQuick(raw)
 	}
 	return nil
 }
@@ -176,6 +198,41 @@ func validatePadmapActions(raw any) error {
 		}
 		if !inList(padmapActions, act) {
 			return fmt.Errorf("nieznana akcja %s dla roli %s (dozwolone: %s)", quoteLua(act), quoteLua(role), quotedList(padmapActions))
+		}
+	}
+	return nil
+}
+
+// validatePadmapQuick: zestaw → kierunek → akcja (PC-021). Pusty zestaw jest
+// poprawny (koło bez akcji); „none” = pusty kierunek.
+func validatePadmapQuick(raw any) error {
+	quick, ok := raw.(map[string]any)
+	if !ok {
+		return fmt.Errorf("quick musi być tabelą z kluczami tekstowymi")
+	}
+	for _, set := range sortedKeys(quick) {
+		if !inList(padmapQuickSets, set) {
+			return fmt.Errorf("nieznany zestaw %s w quick (dozwolone: %s)", quoteLua(set), quotedList(padmapQuickSets))
+		}
+		dirs, ok := quick[set].(map[string]any)
+		if !ok {
+			return fmt.Errorf("zestaw %s w quick musi być tabelą z kluczami tekstowymi", quoteLua(set))
+		}
+		for _, d := range sortedKeys(dirs) {
+			if !inList(padmapQuickDirs, d) {
+				return fmt.Errorf("nieznany kierunek %s w quick.%s (dozwolone: %s)", quoteLua(d), set, quotedList(padmapQuickDirs))
+			}
+			act, ok := dirs[d].(string)
+			if !ok || !inList(padmapActions, act) {
+				return fmt.Errorf("nieznana akcja %s dla kierunku %s w quick.%s", quoteLua(fmt.Sprint(dirs[d])), quoteLua(d), set)
+			}
+			if act == "x_modifier" {
+				return fmt.Errorf("akcja \"x_modifier\" nie może być w kole szybkich akcji (quick.%s.%s)", set, d)
+			}
+			if set == "files" && act != "none" && !inList(padmapQuickFilesActions, act) {
+				return fmt.Errorf("akcja %s nie działa w przeglądarce plików (quick.files.%s; dozwolone: %s)",
+					quoteLua(act), d, quotedList(padmapQuickFilesActions))
+			}
 		}
 	}
 	return nil
