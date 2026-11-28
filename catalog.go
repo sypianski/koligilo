@@ -71,7 +71,7 @@ var Catalog = []Group{
 	{
 		ID: "uklad", Category: "wyglad", Name: "Rozmiar czcionki i marginesy",
 		Description: "Domyślny rozmiar czcionki i marginesy strony.",
-		Warning:     "Zależą od wielkości i rozdzielczości ekranu — 20 pt na 6-calowym czytniku to co innego niż na telefonie. Włącz tylko między urządzeniami o podobnym ekranie.",
+		Warning:     "Zależą od wielkości i rozdzielczości ekranu: 20 pt na 6-calowym czytniku to co innego niż na telefonie. Włącz tylko między urządzeniami o podobnym ekranie.",
 		Entries:     keys(readerFile, layoutKeys...),
 	},
 	{
@@ -83,7 +83,7 @@ var Catalog = []Group{
 	{
 		ID: "fonty", Category: "wyglad", Name: "Wybór czcionek",
 		Description: "Domyślna czcionka, czcionki rodzin i czcionka zapasowa.",
-		Warning:     "Synchronizuje tylko wybór czcionki, nie same pliki. Działa, jeśli te same czcionki są na urządzeniu docelowym — inaczej KOReader wróci do domyślnej. Pliki dostarczysz w zakładce „Czcionki”.",
+		Warning:     "Synchronizuje tylko wybór czcionki, nie same pliki. Działa, jeśli te same czcionki są na urządzeniu docelowym; inaczej KOReader wróci do domyślnej. Pliki dostarczysz w zakładce „Czcionki”.",
 		Entries:     keys(readerFile, "cre_font", "cre_font_family_fonts", "fallback_font"),
 	},
 	{
@@ -100,14 +100,14 @@ var Catalog = []Group{
 	},
 	{
 		ID: "gesty", Category: "czytanie", Name: "Gesty",
-		Description: "Co robi stuknięcie w róg, przeciągnięcie, uszczypnięcie — w czytniku i w menedżerze plików.",
+		Description: "Co robią stuknięcie w róg, przeciągnięcie i uszczypnięcie, w czytniku i w menedżerze plików.",
 		Default:     true,
 		Entries:     keys("settings/gestures.lua", "gesture_fm", "gesture_reader"),
 	},
 	{
 		ID: "skroty", Category: "czytanie", Name: "Skróty klawiszowe",
 		Description: "Przypisania klawiszy fizycznych (hotkeys).",
-		Warning:     "Urządzenia mają różne klawiatury i przyciski — przypisanie z Kindle'a może nie mieć sensu na telefonie.",
+		Warning:     "Urządzenia mają różne klawiatury i przyciski, więc przypisanie z Kindle'a może nie mieć sensu na telefonie.",
 		Entries:     []Entry{{File: "settings/hotkeys.lua", Prefix: pfx("")}},
 	},
 	{
@@ -129,7 +129,7 @@ var Catalog = []Group{
 	},
 	{
 		ID: "statystyki", Category: "czytanie", Name: "Opcje statystyk",
-		Description: "Jak wygląda kalendarz i statystyki czytania (bez samego serwera synchronizacji — ten jest w grupie „Serwer statystyk”).",
+		Description: "Jak wygląda kalendarz i statystyki czytania (bez samego serwera synchronizacji, który jest w grupie „Serwer statystyk”).",
 		Default:     true,
 		Entries: keys(readerFile, "statistics.freeze_finished_books", "statistics.calendar_browse_future_months",
 			"statistics.calendar_nb_book_spans", "statistics.calendar_show_histogram",
@@ -137,7 +137,7 @@ var Catalog = []Group{
 	},
 	{
 		ID: "konto_kosync", Category: "konta", Name: "Konto synchronizacji postępu (kosync)",
-		Description: "Adres serwera postępu czytania, login i klucz. Dzięki temu nowe urządzenie od razu wie, na której stronie przerwano lekturę — bez wpisywania czegokolwiek.",
+		Description: "Adres serwera postępu czytania, login i klucz. Dzięki temu nowe urządzenie od razu wie, na której stronie przerwano lekturę, bez wpisywania czegokolwiek.",
 		Secret:      true, Default: true,
 		Entries: keys("settings/kosync.lua", "settings.custom_server", "settings.username",
 			"settings.userkey", "settings.auto_sync", "settings.sync_forward",
@@ -192,7 +192,7 @@ var Catalog = []Group{
 			"stream_mode_auto_scroll", "use_stream_mode"),
 	},
 	{
-		ID: "rosetta_ustawienia", Category: "wtyczki", Name: "Rosetta — ustawienia tłumaczenia",
+		ID: "rosetta_ustawienia", Category: "wtyczki", Name: "Rosetta: ustawienia tłumaczenia",
 		Description: "Preferencje wtyczki Rosetta (tłumaczenie na żywo): język źródłowy/docelowy, tryb formatowania, czcionka i rozmiar panelu tłumaczenia.",
 		Entries: keys("settings/rosetta.lua", "auto_translate", "backend", "clear_cache_on_start",
 			"font_override", "font_size", "font_size_percent", "formatting_mode",
@@ -200,24 +200,24 @@ var Catalog = []Group{
 			"source_lang", "target_lang", "anchor_min_confidence"),
 	},
 	{
-		ID: "rosetta_klucze", Category: "wtyczki", Name: "Rosetta — klucze API",
+		ID: "rosetta_klucze", Category: "wtyczki", Name: "Rosetta: klucze API",
 		Description: "Dostęp do backendu AI używanego przez Rosettę: adres API, model i klucz.",
-		Warning:     "Klucz API to sekret — włączaj tylko między urządzeniami, którym ufasz.",
+		Warning:     "Klucz API to sekret. Włączaj tylko między urządzeniami, którym ufasz.",
 		Secret:      true,
 		Entries: keys("settings/rosetta.lua", "ai_api_key", "ai_base_url", "ai_max_tokens",
 			"ai_model", "ai_temperature", "api_key"),
 	},
 	{
-		ID: "vortpaf_ustawienia", Category: "wtyczki", Name: "Vortpaf — ustawienia słówek",
+		ID: "vortpaf_ustawienia", Category: "wtyczki", Name: "Vortpaf: ustawienia słówek",
 		Description: "Preferencje wtyczki Vortpaf (wyszukane słowa z glosą AI na marginesie, zasilające wspólną bazę słówek Vortuyo): język, na który AI tłumaczy znaczenia. Plik bazy i folder eksportu zostają na urządzeniu.",
 		Entries:     keys(readerFile, "vortpaf_target_lang"),
 	},
 	{
 		// Adresy (API, ingest) jadą wyłącznie razem z kluczami: adres w grupie
 		// jawnej pozwoliłby jednemu urządzeniu przekierować cudzy klucz na obcy serwer.
-		ID: "vortpaf_klucze", Category: "wtyczki", Name: "Vortpaf — klucz API i Vortuyo",
+		ID: "vortpaf_klucze", Category: "wtyczki", Name: "Vortpaf: klucz API i Vortuyo",
 		Description: "Dostęp do modelu AI Vortpafa (adres API, model, klucz) oraz adres i token usługi vortuyo-ingest, do której każdy czytnik wysyła wyszukane słowa (wspólna baza Vortuyo).",
-		Warning:     "Klucz API i token to sekrety — włączaj tylko między urządzeniami, którym ufasz.",
+		Warning:     "Klucz API i token to sekrety. Włączaj tylko między urządzeniami, którym ufasz.",
 		Secret:      true,
 		Entries: keys(readerFile, "vortpaf_api_key", "vortpaf_base_url", "vortpaf_model",
 			"vortpaf_ingest_url", "vortpaf_ingest_token"),
@@ -226,17 +226,19 @@ var Catalog = []Group{
 
 // NeverSynced — pokazywane w UI jako „zostaje na urządzeniu”, z uzasadnieniem.
 // Faktyczne egzekwowanie: DEVICE_KEYS w pluginie + brak tych kluczy w Catalog.
-var NeverSynced = []struct {
+type NeverItem struct {
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
-}{
+}
+
+var NeverSynced = []NeverItem{
 	{"Rozdzielczość i obrót ekranu", "zależą od fizycznego ekranu urządzenia"},
 	{"Podświetlenie i ciepło światła", "każdy czytnik ma inny panel, a nocny tryb ustawiasz pod miejsce, w którym czytasz"},
-	{"Ścieżki (folder domowy, ostatni plik, folder pobierania)", "każdy system ma inny układ katalogów — przeniesiona ścieżka wskazywałaby w próżnię"},
+	{"Ścieżki (folder domowy, ostatni plik, folder pobierania)", "każdy system ma inny układ katalogów, więc przeniesiona ścieżka wskazywałaby w próżnię"},
 	{"Wi-Fi i akcje sieciowe", "dotyczą sprzętu i sieci konkretnego urządzenia"},
-	{"Identyfikator urządzenia", "musi być unikalny — dzięki niemu serwer postępu odróżnia Twoje czytniki"},
-	{"Włączenie KOPada i układ pada na urządzeniu", "każde urządzenie ma inny pad, a włączony KOPad przejmuje klawisze czytnika — to ma zostać decyzją danego urządzenia (wspólne jest tylko mapowanie przycisków)"},
-	{"Postęp czytania, zakreślenia, statystyki", "mają własne, wbudowane mechanizmy (kosync, statystyki) — koligilo tylko je konfiguruje"},
+	{"Identyfikator urządzenia", "musi być unikalny: dzięki niemu serwer postępu odróżnia Twoje czytniki"},
+	{"Włączenie KOPada i układ pada na urządzeniu", "każde urządzenie ma inny pad, a włączony KOPad przejmuje klawisze czytnika; to ma zostać decyzją danego urządzenia (wspólne jest tylko mapowanie przycisków)"},
+	{"Postęp czytania, zakreślenia, statystyki", "mają własne, wbudowane mechanizmy (kosync, statystyki); koligilo tylko je konfiguruje"},
 }
 
 func keys(file string, ks ...string) []Entry {

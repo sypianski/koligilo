@@ -149,10 +149,10 @@ function icon(name) {
 // czytników” to ustawienia urządzenia/KOReadera; ustawienia samych wtyczek (np.
 // mapowanie przycisków KOPada) żyją w Wtyczki → „Ustawienia wtyczek”.
 const VIEWS = [
-  ["urzadzenia", t("Urządzenia"), st => st.devices.length],
+  ["urzadzenia", t("Urządzenia"), st => st.devices.length, n => tp(n, "czytnik połączony", "czytniki połączone", "czytników połączonych")],
   ["grupy", t("Co synchronizować")],
   ["konta", t("Konta")],
-  ["wspolne", t("Ustawienia czytników"), st => st.values.filter(v => !v.deleted).length],
+  ["wspolne", t("Ustawienia czytników"), st => st.values.filter(v => !v.deleted).length, n => tp(n, "wspólne ustawienie", "wspólne ustawienia", "wspólnych ustawień")],
   ["zawartosc", t("Zawartość")],
   ["jak", t("Jak to działa")],
   ["ustawienia", t("Aplikacja")],
@@ -259,16 +259,18 @@ function renderNav() {
   const nav = document.getElementById("nav");
   if (!ready) { nav.replaceChildren(); navShownTab = null; navFit(); return; }
   const keep = nav.scrollLeft;
-  nav.replaceChildren(h("ul", {}, VIEWS.map(([id, label, count], i) => {
+  nav.replaceChildren(h("ul", {}, VIEWS.map(([id, label, count, what], i) => {
     const n = count ? count(S.state) : 0;
     const waiting = id === "urzadzenia" && S.state.pending.length > 0;
+    // licznik zawsze z opisem, czego dotyczy (TASK-73): sama liczba w nawiasie nic nie mówiła
+    const cnt = n > 0 && `${n} ${what(n)}`;
     // nazwa dla czytnika ekranu niesie też licznik i kropkę „czeka” (TASK-69; sam label je gubił)
-    const name = [label, n > 0 && String(n), waiting && t("czytnik czeka na połączenie")].filter(Boolean).join(", ");
+    const name = [label, cnt, waiting && t("czytnik czeka na połączenie")].filter(Boolean).join(", ");
     return h("li", {},
       h("button", {
         type: "button", class: "nav-item", id: "nav-" + id, "data-view": id, "aria-label": name,
         "aria-current": navOf(S.tab) === id ? "page" : null, "aria-keyshortcuts": "Alt+" + (i + 1),
-        title: `${label} (Alt+${i + 1})`, onclick: () => showTab(id),
+        title: (cnt ? `${label}: ${cnt}` : label) + ` (Alt+${i + 1})`, onclick: () => showTab(id),
       },
         h("span", { class: "label" }, label),
         waiting && h("span", { class: "pend", title: t("Czytnik czeka na połączenie") }),
@@ -681,7 +683,7 @@ function ustawieniaTab() {
     S.srvMsg && h("p", { class: S.srvMsg.ok ? "ok" : "err", role: "status" }, S.srvMsg.text),
     appTablist(list, cur),
     h("div", { id: "apppanel", role: "tabpanel", tabindex: "-1", "aria-labelledby": "apptab-" + cur },
-      h("section", { class: "card" }, h("h3", { style: "margin-top:0" }, list.find(([id]) => id === cur)[1]), body())));
+      h("section", { class: "card" }, h("h2", { style: "margin-top:0" }, list.find(([id]) => id === cur)[1]), body())));
 }
 
 function panelPane() {
@@ -702,7 +704,7 @@ function serverTabServe() {
         h("span", { class: "muted" }, t(" · token administratora jest zapamiętany tylko w tej przeglądarce"))),
       h("button", { type: "button", onclick: forgetToken }, t("Zapomnij token"))),
     h("section", { class: "appsec" },
-      h("h4", {}, t("Kopia danych serwera")),
+      h("h3", {}, t("Kopia danych serwera")),
       h("p", { class: "muted small" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz. Wczytasz ją na innym serwerze poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
       h("button", { onclick: downloadServerExport }, t("Pobierz kopię serwera"))));
 }
@@ -774,7 +776,7 @@ function serverTab() {
       ? t("Ten komputer jest serwerem koligilo. Czytniki synchronizują się tylko wtedy, gdy jest włączony i widoczny — w tej samej sieci Wi-Fi albo przez Tailscale. Do tego czasu zmiany czekają na czytniku i dojdą przy następnym połączeniu.")
       : t("Panel pokazuje Twój własny serwer. Dane tego komputera leżą nietknięte — możesz w każdej chwili wrócić do trybu „Ten komputer”.")),
     L.moved_to && h("section", { class: "card", style: "margin-bottom:var(--card-gap)" },
-      h("h3", { style: "margin-top:0" }, t("Dane tego komputera przeniesiono")),
+      h("h2", { style: "margin-top:0" }, t("Dane tego komputera przeniesiono")),
       h("p", {}, t("Czytniki, które zgłoszą się tutaj, dostają nowy adres: "), h("code", {}, L.moved_to), t(" — i same się przepinają, bez ponownego łączenia.")),
       local && h("button", { disabled: S.srvBusy, onclick: stopRedirect }, t("Przestań przekierowywać"))),
     h("div", { class: "options", role: "radiogroup", "aria-label": t("Gdzie działa serwer") },
@@ -793,7 +795,7 @@ function dataPane() {
   const L = S.local;
   return h("div", {},
     h("section", { class: "appsec" },
-      h("h4", {}, t("Kopia danych tego komputera")),
+      h("h3", {}, t("Kopia danych tego komputera")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz ("), h("code", {}, L.data_dir), t("). Na serwerze wczytasz ją poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
       h("button", { onclick: downloadExport }, t("Pobierz kopię"))),
     L.mode === "local" ? moveOutForm() : remoteCards());
@@ -821,7 +823,7 @@ function addressLine() {
 function moveOutForm() {
   const L = S.local;
   return h("form", { class: "appsec", onsubmit: moveOut },
-    h("h4", {}, t("Przenieś na mój serwer")),
+    h("h3", {}, t("Przenieś na mój serwer")),
     h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników i wtyczki trafią na serwer. Czytniki przy następnej synchronizacji same dostaną nowy adres — nie trzeba ich łączyć od nowa. Ten komputer zostanie panelem serwera.")),
     h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
       h("input", { type: "text", id: "f-mvserver", name: "server", placeholder: "koligilo.twojadomena.pl", required: true, value: L.server || "" })),
@@ -833,11 +835,11 @@ function moveOutForm() {
 function remoteCards() {
   return [
     h("section", { class: "appsec" },
-      h("h4", {}, t("Przenieś dane na ten komputer")),
+      h("h3", {}, t("Przenieś dane na ten komputer")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia i wtyczki z serwera trafią tutaj, a serwer zacznie kierować czytniki pod adres tego komputera. Potem czytniki synchronizują się tylko, gdy ten komputer jest włączony i widoczny.")),
       h("button", { class: "primary", disabled: S.srvBusy, onclick: moveHere }, S.srvBusy ? t("Przenoszę…") : t("Przenieś na ten komputer"))),
     h("form", { class: "appsec", onsubmit: saveServer },
-      h("h4", {}, t("Inny serwer")),
+      h("h3", {}, t("Inny serwer")),
       h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
         h("input", { type: "text", id: "f-server", name: "server", required: true, value: S.local.server || "" })),
       h("label", { class: "field" }, h("span", {}, t("Token administratora")),
@@ -1088,7 +1090,10 @@ function addStep2() {
       t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")),
   ];
 }
-const MENU_PATH_PAIR = t("Menu → Narzędzia → koligilo → Połącz z komputerem…");
+// Jedna ścieżka do menu wtyczki na czytniku (TASK-73): dalsze kroki doklejamy do niej, zamiast pisać
+// w każdym napisie własny skrót („menu koligilo”, „Narzędzia → koligilo”).
+const MENU_PATH = t("Menu → Narzędzia → koligilo — synchronizacja ustawień");
+const MENU_PATH_PAIR = MENU_PATH + " → " + t("Połącz z komputerem…");
 
 function addBody() {
   const cur = addState().step;
@@ -1121,7 +1126,7 @@ function addReaderSheet() {
 // Pusta lista: ta sama treść w karcie na stronie, bez „Zamknij”.
 function addReaderInline() {
   return h("section", { class: "card addr-inline", style: "margin-bottom:var(--card-gap)" },
-    h("h3", { style: "margin-top:0" }, t("Połącz pierwszy czytnik")),
+    h("h2", { style: "margin-top:0" }, t("Połącz pierwszy czytnik")),
     h("p", { class: "muted small", style: "margin-top:0" }, t("Każdy czytnik po połączeniu z Wi-Fi sam wysyła swoje zmiany i odbiera zmiany z pozostałych.")),
     addStepTabs(addState().step),
     addBody(),
@@ -1341,7 +1346,7 @@ function deviceCard(d) {
   }, label);
   return h("article", { class: "dcard", "aria-label": d.name },
     h("div", { class: "dc-h" },
-      h("h3", { class: "dn" }, d.name),
+      h("h2", { class: "dn" }, d.name),
       h("span", { class: "chip-ko" }, "KOReader " + (d.ko_version || "?")),
       h("div", { class: "dmenu" },
         h("button", {
@@ -1460,7 +1465,7 @@ function grpCount(g, devices) {
 function grpChip(g, devices) {
   const { n, t: tot } = grpCount(g, devices);
   if (n === 0) return h("span", { class: "cn zero" }, t("wyłączona wszędzie"));
-  if (n === 1 && tot > 1) return h("span", { class: "cn one" }, t("tylko 1 z %1 — nic się nie dzieli", tot));
+  if (n === 1 && tot > 1) return h("span", { class: "cn one" }, t("tylko 1 z %1, nic się nie dzieli", tot));
   return h("span", { class: "cn" }, t("na %1 z %2", n, tot));
 }
 
@@ -1632,8 +1637,8 @@ function groupsTab() {
       ontoggle: ev => { S.grp.never = ev.target.open; },
     },
       h("summary", {}, t("%1 %2 na każdym urządzeniu osobno", never.length, tp(never.length, "ustawienie zostaje", "ustawienia zostają", "ustawień zostaje"))),
-      h("p", { class: "muted small" }, t("Tych ustawień koligilo nigdy nie przenosi — nawet gdyby ktoś próbował:")),
-      h("ul", {}, never.map(n => h("li", {}, h("b", {}, n.name), " — ", n.reason)))),
+      h("p", { class: "muted small" }, t("Tych ustawień koligilo nigdy nie przenosi, nawet gdyby ktoś próbował:")),
+      h("ul", {}, never.map(n => h("li", {}, h("b", {}, n.name), ": ", n.reason)))),
     devices.length === 0
       ? h("p", { class: "muted" }, t("Na razie nie ma połączonych urządzeń — tabela pokaże się po sparowaniu pierwszego czytnika."))
       : [groupMatrix(catalog, devices, grpSections(catalog), nGroups), groupCards(devices, grpSections(catalog), nGroups)],
@@ -2237,9 +2242,9 @@ function targetsBody() {
       h("li", {}, h("b", {}, t("Wybierz, co ma być wspólne. ")),
         t("Włącz statystyki i/lub słowniczek, wskaż konto i folder. Folder ma być ten sam dla wszystkich czytników (np. /koreader) i najlepiej już istnieć na koncie.")),
       h("li", {}, h("b", {}, t("Zapisz. ")),
-        t("Czytniki z włączoną grupą „Synchronizacja statystyk i słowniczka” dostaną ustawienie przy najbliższej synchronizacji koligilo (Menu → Narzędzia → koligilo → Synchronizuj teraz).")),
+        t("Czytniki z włączoną grupą „Synchronizacja statystyk i słowniczka” dostaną ustawienie przy najbliższej synchronizacji koligilo (%1 → Synchronizuj teraz).", MENU_PATH)),
       h("li", {}, h("b", {}, t("Na czytniku włącz scalanie. ")),
-        t("KOReader sam z siebie nie scala tych baz. Najprościej raz na każdym czytniku zaznaczyć w menu koligilo (Zgody) „Scalaj statystyki i słowniczek po synchronizacji” — wtedy dzieje się to po każdej synchronizacji. Ręcznie: Statystyki czytania → Synchronizuj teraz oraz Kreator słownictwa → Synchronizacja w chmurze → Synchronizuj teraz (albo gest „Statystyki czytania: synchronizuj”)."))),
+        t("KOReader sam z siebie nie scala tych baz. Najprościej raz na każdym czytniku zaznaczyć „Scalaj statystyki i słowniczek po synchronizacji” (%1); wtedy dzieje się to po każdej synchronizacji. Ręcznie: Statystyki czytania → Synchronizuj teraz oraz Kreator słownictwa → Synchronizacja w chmurze → Synchronizuj teraz (albo gest „Statystyki czytania: synchronizuj”).", CONSENT_PATH()))),
     TARGETS.map(([which, label, desc], i) => {
       const d = ds[i], cur = S.acc.targets?.[which];
       return h("div", { class: "tgl" + (d.on ? "" : " off") },
@@ -2289,7 +2294,7 @@ function rosettaForm() {
     field(d, "ai_model", t("Model"), { form: "ro", placeholder: "google/gemini-2.5-flash",
       hint: t("Nazwa modelu dokładnie tak, jak podaje ją dostawca. Puste = google/gemini-2.5-flash.") }),
     secretField(d, "api_key", t("Klucz API"), { form: "ro", saved: cur?.has_api_key,
-      hint: t("Klucz z konta u dostawcy. Trafia na czytniki, które mają włączoną grupę „Rosetta — klucze API”.") }),
+      hint: t("Klucz z konta u dostawcy. Trafia na czytniki, które mają włączoną grupę „Rosetta: klucze API”.") }),
     h("details", { class: "rmore" },
       h("summary", {}, t("Więcej opcji (zwykle zostaw puste)")),
       h("div", { class: "grid2" },
@@ -2507,7 +2512,7 @@ function advancedValues(catalog, values) {
   return relevant.map(g => {
     const missing = missingKeys(g, activeIds);
     return h("div", { class: "card vgroup" },
-      h("h3", {}, g.name),
+      h("h2", {}, g.name),
       byGroup.get(g.id).map(valueRow),
       missing.length > 0 && h("div", { class: "row", style: "margin-top:10px" }, missing.map(e => addKeyButton(g, e))),
       g.entries.some(e => e.prefix != null) && newPrefixForm(g));
@@ -3075,7 +3080,7 @@ function searchResults(hits, byId) {
     shown.push(x);
   }
   return h("section", { class: "card sgroup", "aria-label": t("Wyniki szukania") },
-    h("h3", {}, t("Trafienia (%1)", hits.length)),
+    h("h2", {}, t("Trafienia (%1)", hits.length)),
     hits.length === 0 && h("p", { class: "muted" }, t("Nic nie pasuje do „%1”.", S.valQ.trim())),
     shown.map(x => h("div", { class: "hit" },
       h("span", { class: "hitsec muted small" }, x.sec.label),
@@ -3134,7 +3139,7 @@ function valuesTab() {
   const curSec = secs.find(x => x.sec.id === S.valSec) || secs[0];
   const sections = curSec && h("div", { class: "valwrap" },
     h("div", { class: "valsplit" }, sectionNav(secs, curSec),
-      h("section", { class: "card sgroup valmain", "aria-label": curSec.sec.label }, h("h3", {}, curSec.sec.label), curSec.rows)));
+      h("section", { class: "card sgroup valmain", "aria-label": curSec.sec.label }, h("h2", {}, curSec.sec.label), curSec.rows)));
   // padmap KOPada ma własny edytor w Wtyczki → „Ustawienia wtyczek” (TASK-26); tu
   // zostaje tylko jako surowa wartość w „Zaawansowane”, ale nie liczy się do znaczka
   if (typeof Padmap !== "undefined") mapped.add(Padmap.ID);
@@ -3581,7 +3586,7 @@ const HOW_TOPICS = [
     h("p", {}, t("KOReader każe wpisywać adresy i hasła na każdym urządzeniu osobno, a gesty, stopka i słowniki w ogóle się nie przenoszą. koligilo rozwozi je za Ciebie."))]],
   ["pair", t("Jak dodać czytnik"), t("Nowy czytnik"), () => [
     h("p", {}, t("Plugin koligilo instalujesz na czytniku raz, a potem łączysz go z tym panelem kodem: "),
-      h("b", {}, t("Menu → Narzędzia → koligilo → Połącz z komputerem…")), t(" Kroki krok po kroku są w "),
+      h("b", {}, MENU_PATH_PAIR), t(". Wszystkie kroki są w "),
       h("button", { type: "button", class: "linkbtn", onclick: () => showTab("urzadzenia") }, t("Urządzenia → Dodaj czytnik")), ".")]],
   ["flow", t("Jak przebiega synchronizacja"), t("Przebieg"), () => {
     const [a, b] = howNames();
@@ -3600,7 +3605,7 @@ const HOW_TOPICS = [
     h("p", {}, t("W panelu przypisujesz czytnikowi wtyczki, ale instaluje je dopiero sam czytnik. Najpierw włączasz na nim „Pozwól instalować wtyczki”, potem potwierdzasz każdą instalację i aktualizację. Wtyczka to program z pełnym dostępem do czytnika, więc koligilo nigdy nie instaluje jej bez Twojej zgody na czytniku."))]],
   ["fonts", t("Czcionki"), t("Czcionki"), () => [
     h("p", {}, t("Czcionki to zwykłe pliki (TTF, OTF), więc koligilo rozsyła je jako dane, nie jako kod. Wgrywasz je w panelu albo dodajesz z katalogu polecanych: serwer pobiera je wtedy sam, z przypiętych adresów autorów, i odrzuca plik o innej sumie niż w katalogu.")),
-    h("p", {}, t("Czytnik dostaje czcionki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, t("Menu → Narzędzia → koligilo → Zgody → Synchronizuj czcionki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
+    h("p", {}, t("Czytnik dostaje czcionki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, CONSENT_PATH() + " → " + t("Synchronizuj czcionki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
     h("ul", {},
       h("li", {}, t("Pliki trafiają do katalogu fonts/koligilo i pojawiają się w KOReaderze po jego ponownym uruchomieniu. Czcionek dodanych ręcznie koligilo nie rusza.")),
       h("li", {}, t("Nowy plik o tej samej nazwie zastępuje poprzedni na czytnikach. Limit to 40 MB na plik i 150 MB pobrań na jedną synchronizację.")),
@@ -3609,7 +3614,7 @@ const HOW_TOPICS = [
   ["dicts", t("Słowniki"), t("Słowniki"), () => [
     h("p", {}, t("Słowniki StarDict (te, których używa KOReader w oknie tłumaczenia) to zwykłe pliki, więc koligilo rozsyła je jako dane, nie jako kod. Możesz je wgrać (archiwum zip, tar.gz, tar.bz2, tar.zst albo luźne pliki .ifo, .idx i .dict.dz) albo pobrać z katalogu, który pochodzi z listy samego KOReadera.")),
     h("p", {}, t("Pobiera Twój serwer, w chwili kliknięcia, i robi to w tle (duże słowniki mają dziesiątki MB). Adresy z katalogu często wskazują „najnowsze wydanie”, więc zawartość może się zmienić od ostatniego razu. Serwer sprawdza, że to naprawdę StarDict, a pliki spoza słownika wycina, w tym .lua: KOReader uruchamia je jako kod, a kod koligilo instaluje wyłącznie za potwierdzeniem na czytniku.")),
-    h("p", {}, t("Czytnik dostaje słowniki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, t("Menu → Narzędzia → koligilo → Zgody → Synchronizuj słowniki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
+    h("p", {}, t("Czytnik dostaje słowniki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, CONSENT_PATH() + " → " + t("Synchronizuj słowniki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
     h("ul", {},
       h("li", {}, t("Słowniki trafiają do katalogu data/dict/koligilo i są widoczne w KOReaderze po jego ponownym uruchomieniu. Słowników dodanych ręcznie koligilo nie rusza.")),
       h("li", {}, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu. Limit to 300 MB na słownik i 150 MB pobrań na jedną synchronizację, więc duży zestaw dociąga się w kilku.")),
@@ -3672,7 +3677,7 @@ function howTab() {
     h("section", { class: "card prose how" },
       howFacts(),
       HOW_TOPICS.map(([id, title, , body], i) => h("div", { class: "how-topic", id: "how-" + id },
-        h("h3", i === 0 ? { style: "margin-top:0" } : {}, title), body()))));
+        h("h2", i === 0 ? { style: "margin-top:0" } : {}, title), body()))));
 }
 
 // ------------------------------------------------ zakładka: wtyczki (TASK-11)
@@ -3751,7 +3756,7 @@ function setSteps(on) {
 
 function stepsCard() {
   return h("section", { class: "card steps3", "aria-labelledby": "steps3-title" },
-    h("h3", { id: "steps3-title" }, t("Jak dodać wtyczki na czytnik: trzy kroki")),
+    h("h2", { id: "steps3-title" }, t("Jak dodać wtyczki na czytnik: trzy kroki")),
     h("ol", { class: "steps" },
       h("li", {}, h("b", {}, t("Na czytniku pozwól na wtyczki. ")),
         t("%1 → Zgody → Pozwól instalować wtyczki. Raz na każdy czytnik — z panelu się tego nie da.", MENU_PATH)),
@@ -3791,7 +3796,6 @@ function pluginsTab() {
 // (PC-004, AC TASK-11.2); ręczne i wbudowane są tylko pokazane. Instalację i tak
 // zawsze potwierdza czytnik, więc panel wyłącznie przypisuje.
 
-const MENU_PATH = t("Menu → Narzędzia → koligilo — synchronizacja ustawień");
 const SYNC_HINT = t("Na czytniku: %1 → Synchronizuj teraz, potem zatwierdź listę wtyczek.", MENU_PATH);
 // stan komórki: znak (kształt niesie stan także bez koloru), zdanie, wskazówka co zrobić
 const PLUG_STATE = {
@@ -3978,8 +3982,12 @@ function installedPanel() {
   const nUpd = (g && (g.updates || []).filter(u => u.update_available).length) || 0;
   const extraFav = favoriteReposNotInstalled(versions);
   const msg = S.plugMsg;
+  // pusty magazyn (TASK-73): komunikat na górze, bez filtra ulubionych i sprawdzania aktualizacji,
+  // które przy zerze wtyczek nic nie robią
+  const empty = versions.length === 0 && rows.length === 0 && devs.length > 0;
   return h("div", { class: "plugmatrix" },
-    h("div", { class: "row plugbar" },
+    empty && h("p", { class: "plug-empty" }, t("Panel nie ma jeszcze żadnej wtyczki. Zacznij od „＋ Dodaj wtyczkę”: galeria podpowiada wtyczki do KOReadera, a wtyczkę możesz też wysłać z czytnika.")),
+    !empty && h("div", { class: "row plugbar" },
       h("button", { type: "button", class: "chip" + (S.favOnly ? " on" : ""), "aria-pressed": String(!!S.favOnly),
         onclick: () => { S.favOnly = !S.favOnly; render(); } }, t("★ Tylko ulubione")),
       h("button", { type: "button", disabled: S.galUpdatesBusy, onclick: checkGalleryUpdates }, S.galUpdatesBusy ? t("Sprawdzam…") : t("Sprawdź aktualizacje")),
@@ -3989,10 +3997,9 @@ function installedPanel() {
     msg && h("p", { class: (msg.ok ? "ok" : "err") + " small", role: "status" }, msg.text),
     freshTable(freshDevices()),
     devs.length === 0
-      ? h("p", { class: "muted" }, t("Brak połączonych urządzeń — dodaj czytnik w zakładce „Urządzenia”."))
+      ? h("p", { class: "muted" }, t("Brak połączonych urządzeń. Dodaj czytnik w zakładce „Urządzenia”."))
       : rows.length === 0
-        ? h("p", { class: "muted" }, S.favOnly ? t("Brak ulubionych wtyczek w magazynie.")
-            : t("Panel nie ma jeszcze żadnej wtyczki — zacznij od „＋ Dodaj wtyczkę”."))
+        ? !empty && h("p", { class: "muted" }, S.favOnly ? t("Brak ulubionych wtyczek w magazynie.") : t("Żadna wtyczka z panelu nie jest jeszcze przypisana do czytnika."))
         : pluginTable(rows, devs),
     S.plugSel && plugDetail(),
     rows.length > 0 && h("div", { class: "legend small muted", "aria-label": t("Znaczenie znaków") },
@@ -4001,7 +4008,7 @@ function installedPanel() {
     other.size > 0 && otherPluginsBlock(other, devs, "manual"),
     other.size > 0 && otherPluginsBlock(other, devs, "builtin"),
     !S.favOnly && extraFav.length > 0 && h("section", { class: "card", style: "margin-top:var(--card-gap)" },
-      h("h3", { style: "margin-top:0" }, t("Ulubione z galerii (jeszcze niezainstalowane)")),
+      h("h2", { style: "margin-top:0" }, t("Ulubione z galerii (jeszcze niezainstalowane)")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Gwiazdka nie instaluje wtyczki — to tylko zakładka.")),
       extraFav.map(full => h("div", { class: "row", style: "justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)" },
         h("div", { style: "display:flex;align-items:center;gap:8px" }, favStar("gh:" + full),
@@ -4046,7 +4053,7 @@ function freshTable(devs) {
   const st = (ok, text) => h("span", { class: "fst" + (ok ? " done" : "") }, ok ? "✓ " : "", text);
   const L = [t("1. Zgoda na czytniku"), t("2. Wtyczki w panelu"), t("3. Zatwierdzenie na czytniku")];
   return h("section", { class: "card fresh", "aria-labelledby": "fresh-title" },
-    h("h3", { id: "fresh-title" }, tp(devs.length, "Czytnik bez wtyczek", "Czytniki bez wtyczek", "Czytniki bez wtyczek")),
+    h("h2", { id: "fresh-title" }, tp(devs.length, "Czytnik bez wtyczek", "Czytniki bez wtyczek", "Czytniki bez wtyczek")),
     h("p", { class: "muted small" }, t("Kroki 1 i 3 robisz na czytniku (%1): najpierw Zgody → Pozwól instalować wtyczki, a po wyborze wtyczek Synchronizuj teraz i zatwierdź listę. Wtyczka to kod z pełnymi uprawnieniami na czytniku, dlatego koligilo nigdy nie instaluje jej samo.", MENU_PATH)),
     h("div", { class: "fresh-wrap" }, h("table", { class: "fresh-t" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Czytnik")), L.map(l => h("th", { scope: "col" }, l)),
@@ -4150,7 +4157,7 @@ function plugDetail() {
   const c = d ? plugCell(d, dir) : null, upd = updateFor(dir);
   return h("section", { class: "card plugdetail", "aria-label": t("Szczegóły wtyczki") },
     h("div", { class: "row", style: "justify-content:space-between;align-items:flex-start" },
-      h("h3", { style: "margin:0" }, pluginLabel(dir), d && h("span", { class: "muted" }, " " + t("na %1", d.name))),
+      h("h2", { style: "margin:0" }, pluginLabel(dir), d && h("span", { class: "muted" }, " " + t("na %1", d.name))),
       h("button", { type: "button", onclick: () => { S.plugSel = null; render(); } }, t("Zamknij"))),
     c && h("p", { class: "pdstate" }, plugGlyph(c.k), " ", h("b", {}, plugStateText(c)), plugVer(c) && h("span", { class: "vv" }, " · " + plugVer(c)),
       PLUG_STATE[c.k].hint && h("span", { class: "muted small", style: "display:block;margin-top:2px" }, PLUG_STATE[c.k].hint)),
@@ -4255,7 +4262,7 @@ function rosettaSettingsSection() {
           : t("Akapity, których nie ma w gotowym przekładzie, tłumaczy model AI, a w „Konta” nie ma zapisanego klucza. "),
           h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("Dodaj klucz")))),
       h("p", { class: "muted small padintro" },
-        t("Rosetta tłumaczy stronę na żywo i pokazuje przekład w panelu pod tekstem. Tu ustawiasz język, sposób tłumaczenia i wygląd panelu — wartości trafiają na czytniki, które mają włączoną grupę „Rosetta — ustawienia tłumaczenia”. "),
+        t("Rosetta tłumaczy stronę na żywo i pokazuje przekład w panelu pod tekstem. Tu ustawiasz język, sposób tłumaczenia i wygląd panelu — wartości trafiają na czytniki, które mają włączoną grupę „Rosetta: ustawienia tłumaczenia”. "),
         on.length ? t("Teraz dostają ją: %1. ", on.join(", ")) : t("Żaden czytnik jej jeszcze nie dostaje — włącz ją w „Co synchronizować”. "),
         t("Dostęp do modelu AI (adres, model, klucz) wpisujesz osobno, w „Konta” → Rosetta: "),
         h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("przejdź do kluczy")), "."),
@@ -5037,7 +5044,7 @@ function fontTablist(cur, counts) {
 function fontDropzone() {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("section", { class: "card" },
-    h("h3", { style: "margin-top:0" }, t("Wgraj czcionkę")),
+    h("h2", { style: "margin-top:0" }, t("Wgraj czcionkę")),
     h("div", { class: "dropzone", id: "f-drop",
       ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
       ondrop: ev => { over(ev, false); uploadFonts(ev.dataTransfer.files); } },
@@ -5111,9 +5118,9 @@ function fontLibraryPane(fonts) {
   return [
     fontDropzone(),
     h("section", { class: "card" },
-      h("h3", { style: "margin-top:0" }, t("Czcionki w panelu")),
+      h("h2", { style: "margin-top:0" }, t("Czcionki w panelu")),
       groups.length === 0
-        ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. Wgraj plik, dodaj kroje z katalogu albo wyślij czcionkę z czytnika (menu koligilo → Wyślij czcionkę na serwer)."))
+        ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. Wgraj plik, dodaj kroje z katalogu albo wyślij czcionkę z czytnika (%1 → Wyślij czcionkę na serwer…).", MENU_PATH))
         : h("div", { class: "ftiles" }, groups.map(fontFamilyTile)))];
 }
 
@@ -5137,7 +5144,7 @@ function fontCatalogPane() {
   const starterTodo = cat.filter(f => f.starter && !done(f));
   const added = cat.filter(done), todo = cat.filter(f => !done(f) && hasTag(f, sc));
   return h("section", { class: "card" },
-    h("h3", { style: "margin-top:0" }, t("Polecane do czytania")),
+    h("h2", { style: "margin-top:0" }, t("Polecane do czytania")),
     h("p", { class: "muted small", style: "margin-top:0" }, t("Kroje o otwartej licencji (SIL OFL), po cztery style. Serwer pobiera je sam z przypiętych adresów."), " ",
       h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, t("Jak to działa ›"))),
     h("div", { class: "fchips", role: "group", "aria-label": t("Filtr pisma") }, FONT_SCRIPTS.map(([id, label]) => {
@@ -5217,11 +5224,11 @@ function fontDevicesPane(active, fonts) {
   const devs = S.state.devices, groups = fontGroups(fonts).filter(g => g.active.length);
   return [
     h("section", { class: "card" },
-      h("h3", { style: "margin-top:0" }, t("Czytniki")),
+      h("h2", { style: "margin-top:0" }, t("Czytniki")),
       devs.length === 0 ? h("p", { class: "muted" }, t("Nie połączono jeszcze żadnego czytnika."))
         : h("ul", { class: "plain" }, devs.map(d => fontDeviceRow(d, active)))),
     devs.length > 0 && groups.length > 0 && h("section", { class: "card" },
-      h("h3", { style: "margin-top:0" }, t("Co gdzie")),
+      h("h2", { style: "margin-top:0" }, t("Co gdzie")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Domyślnie każdy czytnik ze zgodą dostaje wszystkie rodziny. Wyłącz rodzinę tam, gdzie jej nie chcesz.")),
       fontMatrix(groups, devs))];
 }
@@ -5509,7 +5516,7 @@ function dictLibrary(dicts, active) {
     : list.map(row);
   const noc = devs.filter(d => !d.dicts_allowed);
   return h("section", { class: "card", id: "dict-library" },
-    h("h3", { style: "margin-top:0" }, t("Słowniki w panelu")),
+    h("h2", { style: "margin-top:0" }, t("Słowniki w panelu")),
     list.length === 0
       ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. „＋ Dodaj słownik” pobierze go z katalogu albo wgra Twój plik."))
       : [sel.length > 0 && h("div", { class: "dbulk", id: "dict-bulk", role: "region", "aria-label": t("Zaznaczone słowniki") },
@@ -5646,7 +5653,7 @@ function dictCatalogPane(inSheet) {
   const picks = cat.filter(c => S.dictPick.has(c.id) && !(S.dictJobs[c.id] && S.dictJobs[c.id].state !== "błąd"));
   const langs = new Set(); for (const c of cat) { langs.add(c.lang_in); langs.add(c.lang_out); }
   return h(inSheet ? "div" : "section", { class: inSheet ? "" : "card" },
-    !inSheet && h("h3", { style: "margin-top:0" }, t("Katalog słowników")),
+    !inSheet && h("h2", { style: "margin-top:0" }, t("Katalog słowników")),
     h("p", { class: "muted small", style: "margin-top:0" }, t("Lista pochodzi z KOReadera; pliki pobiera Twój serwer w chwili kliknięcia — wersje „latest” mogą się zmienić; serwer sprawdza format i nie instaluje plików .lua ani innych spoza słownika."), " ",
       h("button", { type: "button", class: "linkbtn", onclick: () => showHow("dicts") }, t("Jak to działa ›"))),
     dictFilterBar(cat),

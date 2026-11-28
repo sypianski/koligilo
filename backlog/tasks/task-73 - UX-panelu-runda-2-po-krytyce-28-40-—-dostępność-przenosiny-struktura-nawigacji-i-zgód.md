@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-28 19:55'
-updated_date: '2026-11-28 20:46'
+updated_date: '2026-11-28 20:54'
 labels:
   - ux
   - dostepnosc
@@ -19,7 +19,7 @@ ordinal: 83000
 - [x] #1 harden: fokus nie ginie przy odświeżaniu co 3 s (wszystkie widoki); przenosiny na własny serwer z potwierdzeniem
 - [x] #2 adapt: podgląd strony poniżej 1100 px (arkusz); cele kliknięcia ≥24 px, na dotyku ≥44 px
 - [x] #3 shape/layout: nawigacja w grupach (m.in. Zawartość = Wtyczki, Czcionki, Słowniki); zgody w jednym miejscu w Urządzeniach
-- [ ] #4 distill/clarify: jedna ścieżka do zgód (MENU_PATH), pigułki statyczne ≠ klikalne, liczniki zakładek, nagłówki h1→h2, „nieaktualna” z powodem widocznym bez myszy
+- [x] #4 distill/clarify: jedna ścieżka do zgód (MENU_PATH), pigułki statyczne ≠ klikalne, liczniki zakładek, nagłówki h1→h2, „nieaktualna” z powodem widocznym bez myszy
 - [ ] #5 polish: podwójny nawias w podglądzie, ＋, tautologia, scroll-margin kotwic, aria-live stopki, zwinięte opisy grup na telefonie, próbki w katalogu czcionek, ostrzeżenia tuszem nie czerwienią
 <!-- AC:END -->
 
@@ -31,4 +31,6 @@ Krok 1 /harden (2026-11-28): odświeżanie w tle nie przerysowuje, gdy odcisk wi
 Krok 2 /adapt (2026-11-28): poniżej 1100 px przycisk „Podgląd strony” w nagłówku Ustawień czytników otwiera podgląd jako panel z prawej (560 px, na telefonie cały ekran), z „×”, Esc i powrotem fokusu; przeżywa odświeżanie, znika przy zmianie zakładki/poszerzeniu okna. Cele: ⋯, ?, linkbtn, grp-tog mają niewidoczny obszar ≥24 px (dotyk 44 px), PL/EN paddingiem, stopka na dotyku 44 px. Co synchronizować na telefonie: opisy zwinięte jak w tabeli (S.grp.rows) — 7257 → 5416 px; reszta to wiersze przełączników 4×23, do kroku struktury.
 
 Krok 3 /shape (2026-11-28, wybór usera z wariantów): nawigacja 7 pozycji — Wtyczki, Czcionki i Słowniki pod jedną „Zawartość” (H1 „Zawartość”, pod nim tekstowe zakładki z podkreśleniem, inny poziom niż pudełkowe zakładki wewnątrz widoku). Widoki zachowują id (S.tab, #wtyczki/#czcionki/#slowniki), więc refresh/pętla/stare adresy bez zmian; nav „zawartosc” wraca do ostatniego widoku zawartości (S.lastContent), Alt+1…7. Zgody: tabela czytnik × zgoda pod kartami w Urządzeniach z jedną ścieżką (MENU_PATH → Zgody, zgodną z menu wtyczki); karty już nie powtarzają zdania o zgodach (consentChips i .cc usunięte). Na ≤760 px wiersze tabeli zgód układają się w linie „Wtyczki ✓ · Czcionki —”.
+
+Krok 4 /distill+/clarify (2026-11-28): jedna ścieżka menu czytnika — MENU_PATH przeniesione przed pierwsze użycie, MENU_PATH_PAIR/CONSENT_PATH doklejają kroki (koniec z „menu koligilo”, „Narzędzia → koligilo → Zgody”), tautologia „Kroki krok po kroku” usunięta. Liczniki w nawigacji z opisem w title/aria-label (VIEWS[3]: „4 czytniki połączone”, „1 wspólne ustawienie”). Tytuły kart h3→h2 (podsekcje Aplikacji h4→h3), CSS przez :is(h2,h3); skan: 0 przeskoków w 9 widokach. Żetony: statyczne (.chip-ko, .cn, .badge.soon, .cloudrow .badge) tło --tint bez ramki, klikalne z ramką; .cn.one z ⚠. Wtyczki z pustym magazynem: zdanie na górze, bez paska filtrów. Opisy grup w catalog.go bez em-dashy (+ klucze i wartości w i18n_en.go); NeverSynced dostało tłumaczenie EN (NeverItem, localizedNever) — wcześniej panel EN pokazywał tę listę po polsku. go vet/test (<maszyna-build>), testy JS, lint i18n, check.py czyste.
 <!-- SECTION:NOTES:END -->

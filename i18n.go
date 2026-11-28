@@ -217,6 +217,15 @@ func localizedCatalog(lang string) []Group {
 	return out
 }
 
+// localizedNever: lista „zostaje na urządzeniu” (TASK-73: do tej pory tylko po polsku także w panelu EN).
+func localizedNever(lang string) []NeverItem {
+	out := make([]NeverItem, len(NeverSynced))
+	for i, n := range NeverSynced {
+		out[i] = NeverItem{Name: tr(lang, n.Name), Reason: tr(lang, n.Reason)}
+	}
+	return out
+}
+
 // localizedCategories: jak localizedCatalog, dla nazw kategorii.
 func localizedCategories(lang string) []Category {
 	out := make([]Category, len(Categories))

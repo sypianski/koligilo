@@ -173,7 +173,8 @@ h1, h2, h3, h4 { line-height: 1.25; }
 .explain p + p { margin-top: 5px; }
 .muted { color: var(--subtext); }
 
-h2 { font-size: 18px; }
+/* h2 = tytuł karty w widoku (TASK-73: pod h1 widoku, bez przeskoku na h3), h3 = podsekcja karty */
+h2 { font-size: 16px; }
 h3 { font-size: 15.5px; }
 
 /* przyciski i pola */
@@ -224,8 +225,8 @@ input::placeholder, textarea::placeholder { color: var(--subtext); opacity: .85;
 
 /* urządzenia */
 /* lista urządzeń: wiersze w jednym bloku tej samej szerokości co reszta */
-.device h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-.device h3 button { font-size: 11.5px; padding: 1px 8px; font-weight: 500; }
+.device :is(h2, h3) { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.device :is(h2, h3) button { font-size: 11.5px; padding: 1px 8px; font-weight: 500; }
 .device dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0 12px; font-size: 13px; }
 .device dt { color: var(--subtext); }
 .device dd { margin: 0; }
@@ -260,13 +261,13 @@ table.matrix { width: 100%; border-collapse: collapse; }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch input:disabled + span { opacity: .5; }
 .never { margin-top: 18px; }
-.never h3 { font-size: 15.5px; margin: 0 0 8px; }
+.never :is(h2, h3) { font-size: 15.5px; margin: 0 0 8px; }
 .never ul { margin: 0; padding-left: 18px; }
 .never li { margin: 3px 0; }
 
 /* ustawienia po ludzku (TASK-22) */
 .sgroup { margin-bottom: var(--card-gap); }
-.sgroup h3 { font-size: 15.5px; margin: 0 0 4px; }
+.sgroup :is(h2, h3) { font-size: 15.5px; margin: 0 0 4px; }
 .srow { display: block; padding: 0 8px; margin: 0 -8px; border-top: 1px solid var(--border); border-radius: 6px; }
 /* TASK-32: wiersz zwinięty = kropka, nazwa, wartość tekstem; kontrolka rozwija się pod nim */
 .srow-h { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 6px 0; border: 0; border-radius: 6px; background: none; box-shadow: none; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
@@ -339,7 +340,7 @@ details.adv .vgroup { box-shadow: none; background: var(--field); }
 
 /* wspólne wartości */
 .vgroup { margin-bottom: var(--card-gap); }
-.vgroup h3 { font-size: 15.5px; margin: 0 0 8px; }
+.vgroup :is(h2, h3) { font-size: 15.5px; margin: 0 0 8px; }
 .vrow { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .vrow .k { font-family: var(--mono); font-size: 12px; word-break: break-all; -webkit-user-select: text; user-select: text; }
 .vrow .k .f { color: var(--subtext); display: block; }
@@ -359,7 +360,7 @@ details.adv .vgroup { box-shadow: none; background: var(--field); }
 
 /* konta */
 .acc { margin-bottom: var(--card-gap); }
-.acc h3 { font-size: 16px; margin: 0 0 4px; }
+.acc :is(h2, h3) { font-size: 16px; margin: 0 0 4px; }
 .acc h4 { font-size: 14px; margin: 0 0 6px; }
 .acc > p.muted { margin: 0 0 6px; }
 .acc .ok { color: var(--ok); margin: 10px 0 0; }
@@ -383,8 +384,8 @@ table.matrix.plugins th, table.matrix.plugins td { text-align: left; padding: 7p
 table.matrix.plugins td.ok { color: var(--ok); }
 table.matrix.plugins td.warn { color: var(--warn); }
 .plugin-warn { background: var(--warn-soft); margin-bottom: 6px; }
-.plugin-warn h3 { font-size: 15px; }
-.gallery-repo h3 { font-size: 15px; }
+.plugin-warn :is(h2, h3) { font-size: 15px; }
+.gallery-repo :is(h2, h3) { font-size: 15px; }
 .devpick { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .devpick label.row { justify-content: flex-start; gap: 8px; font-weight: 400; }
 .devpick label.row.disabled { opacity: .6; cursor: not-allowed; }
@@ -454,14 +455,14 @@ button.pmopen:hover { text-decoration: underline; }
 
 /* jedna strona „Wtyczki” (TASK-33): pasek akcji, kartka „Trzy kroki”, arkusz „Dodaj wtyczkę” */
 .steps3 { margin: 0 0 var(--card-gap); }
-.steps3 h3 { margin-top: 0; }
+.steps3 :is(h2, h3) { margin-top: 0; }
 .steps3 .steps { margin-bottom: 8px; }
 .chip.pin { padding: 1px 9px; font-size: 12px; }
 .sharedopt { gap: 8px; align-items: flex-start; font-weight: 400; }
 .shdev.off { opacity: .55; }
 /* nowe czytniki: jedna tabela czytnik × trzy kroki (TASK-69) */
 .fresh { margin: 0 0 var(--card-gap); }
-.fresh h3 { margin-top: 0; }
+.fresh :is(h2, h3) { margin-top: 0; }
 .fresh > p { margin: 0 0 10px; max-width: 75ch; }
 .fresh-t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .fresh-t th, .fresh-t td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-top: 1px solid var(--border); }
@@ -691,9 +692,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .pair-acts { flex: none; }
 .steps li::before { background: var(--surface); box-shadow: inset 0 0 0 2px var(--rule); color: var(--ink); }
 .badge { background: var(--ink); color: var(--on-accent); }
-.badge.soon, .cloudrow .badge { box-shadow: inset 0 0 0 1px var(--rule); color: var(--text); }
+.badge.soon, .cloudrow .badge { background: var(--tint); color: var(--text); }
 .plugin-warn { border: 2px solid var(--rule); }
-.plugin-warn h3 { color: var(--text); }
+.plugin-warn :is(h2, h3) { color: var(--text); }
 .seg { border: 2px solid var(--rule); border-radius: 8px; }
 /* zakładki wewnątrz widoku: przełącznik segmentowy, nie zakładki teczki —
    te są tylko w górnym pasku; tu nie ma ramki, z którą mogłyby się połączyć */
@@ -778,7 +779,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .plugset > section + section { margin-top: 22px; }
 .plugset h2 { font-size: 18px; margin: 2px 0 10px; }
 .padcard { margin-bottom: var(--card-gap); }
-.padcard h3 { font-size: 15.5px; margin: 0 0 4px; }
+.padcard :is(h2, h3) { font-size: 15.5px; margin: 0 0 4px; }
 .padintro { max-width: 78ch; margin: 4px 0; }
 .padwarn { border: 2px solid var(--err); border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
 .padwarn p { margin: 0 0 6px; }
@@ -818,7 +819,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 /* nazwy wtyczek (pluginLabel/galleryTitle): nazwa „po ludzku”, nazwa katalogu — drobnym drukiem obok */
 .pname { font-weight: 600; }
 .pdir { display: block; color: var(--subtext); font-size: 12.5px; font-weight: 400; overflow-wrap: anywhere; }
-h3 .pdir, h4 .pdir { display: inline; margin-left: 8px; }
+h2 .pdir, h3 .pdir, h4 .pdir { display: inline; margin-left: 8px; }
 
 /* zwijany wstęp (explainFold): zwinięty to jedna linia z sednem, rozwinięty — pełny tekst */
 details.explain > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: baseline; }
@@ -836,7 +837,8 @@ details.explain > p:last-child { margin-bottom: 0; }
   display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .dcard .dc-h { display: flex; align-items: center; gap: 8px; }
 .dcard .dn { margin: 0; font-size: 15.5px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.chip-ko { font-size: 12px; border: 1.5px solid var(--hair); border-radius: 99px; padding: 0 8px; color: var(--subtext); white-space: nowrap; flex: none; }
+/* żetony: statyczny = tło --tint bez ramki, klikalny (.chip, .devchip, .fchips) = ramka (TASK-73) */
+.chip-ko { font-size: 12px; background: var(--tint); border-radius: 99px; padding: 0 8px; color: var(--text); white-space: nowrap; flex: none; }
 .dmenu { position: relative; flex: none; }
 .dcard .cmenu { min-width: 170px; }
 .dcard .cmenu button.danger { color: var(--err); }
@@ -928,7 +930,7 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
    Klasa .appsec, nie .sub: .sub to podpis w nagłówku widoku i łapał tę linię (TASK-69) */
 .appsec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .appsec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-.appsec h4 { margin: 0; font-size: 15px; }
+.appsec :is(h3, h4) { margin: 0; font-size: 15px; }
 .appsec p { margin: 0; }
 .addrline { display: flex; flex-direction: column; gap: 10px; }
 .appsec > button, .appsec > a { align-self: flex-start; }
@@ -965,7 +967,7 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .how-table tbody th { font-weight: 400; }
 .how-ex { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border-radius: 8px; padding: 8px 14px 8px 32px; max-width: 76ch; }
 .how-topic + .how-topic { margin-top: 20px; }
-.how-topic h3 { margin: 0 0 6px; }
+.how-topic :is(h2, h3) { margin: 0 0 6px; }
 .how-facts { border-bottom: 1px solid var(--border); margin: 0 0 16px; padding-bottom: 12px; }
 .how-facts p { margin: 0; max-width: none; }
 .how-facts p + p { margin-top: 3px; }
@@ -1033,9 +1035,10 @@ button.grp-tog:hover { background: none; text-decoration: underline; text-underl
 .grp-tog .car { width: 12px; flex: none; color: var(--subtext); }
 .grp-matrix .gname { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .grp-matrix .gname .badge, .gcard .gname .badge { margin-left: 0; }
-.cn { font-size: 12px; font-weight: 600; padding: 0 8px; border-radius: 99px; box-shadow: inset 0 0 0 1px var(--border); color: var(--subtext); white-space: nowrap; }
+.cn { font-size: 12px; font-weight: 600; padding: 0 8px; border-radius: 99px; background: var(--tint); color: var(--text); white-space: nowrap; }
 .cn.zero { opacity: .75; }
-.cn.one { color: var(--st-warn); background: var(--warn-soft); box-shadow: none; border: 1px dashed var(--st-warn); }
+.cn.one { color: var(--st-warn); background: var(--warn-soft); }
+.cn.one::before { content: "⚠ "; }
 /* stan niesie położenie gałki i wypełnienie tuszem (jak każdy przełącznik w panelu), nie zieleń (TASK-69) */
 .grp .switch.part span { background: var(--accent-soft); }
 .grp .switch.part span::after { transform: translateX(8px); background: var(--border-strong); }
@@ -1204,7 +1207,7 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 
 /* Zgody na czytnikach (TASK-73): jedna tabela czytnik × zgoda w „Urządzeniach” */
 .consents { margin-top: var(--card-gap); }
-.consents h2 { font-size: 17px; margin: 0 0 4px; }
+.consents h2 { margin: 0 0 4px; }
 .consents > p { margin: 0 0 10px; max-width: 80ch; }
 .ctable { border-collapse: collapse; width: 100%; font-size: 14px; }
 .ctable th, .ctable td { padding: 8px 10px; border-bottom: 1px solid var(--hair); text-align: center; }
@@ -1220,3 +1223,6 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
   .ctable td { display: inline-block; border: 0; padding: 2px 14px 2px 0; text-align: left; }
   .ctable td::before { content: attr(data-l) " "; color: var(--subtext); }
 }
+
+/* Wtyczki bez żadnej wtyczki w panelu (TASK-73): jedno zdanie na górze zamiast paska filtrów */
+.plug-empty { margin: 0 0 var(--card-gap); font-size: 15px; max-width: 70ch; }

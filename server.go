@@ -296,7 +296,7 @@ func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 		"pending":               s.st.Pending(),
 		"catalog":               localizedCatalog(langOf(r)),
 		"categories":            localizedCategories(langOf(r)),
-		"never":                 NeverSynced,
+		"never":                 localizedNever(langOf(r)),
 		"values":                vals,
 		"favorites":             s.st.Favorites(),
 		"shared_plugins":        s.st.SharedPluginList(),
