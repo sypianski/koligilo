@@ -993,7 +993,7 @@ function addStep2() {
     h("ol", { class: "steps" },
       h("li", {}, t("Na czytniku: "), h("b", {}, MENU_PATH_PAIR)),
       h("li", {}, t("W tej samej sieci czytnik sam znajdzie ten komputer — pojawi się tu prośba z czterocyfrowym kodem do porównania.")),
-      h("li", {}, t("W każdej innej sieci (także uczelnianej, hotelowej, przez VPN) czytnik pokaże sześciocyfrowy kod — wpisz go tutaj:"),
+      h("li", {}, t("W każdej innej sieci (także uczelnianej, hotelowej, przez VPN) czytnik pokaże kod — wpisz go tutaj:"),
         codeForm()),
       h("li", {}, t("Na czytniku potwierdź pierwszą synchronizację. Gotowe."))),
     S.state.pending.length === 0 && h("p", { class: "muted small addr-wait", role: "status", "aria-live": "polite" }, t("Czekam na zgłoszenie czytnika…")),
@@ -1054,8 +1054,9 @@ function addDoneNote() {
 function codeForm() {
   return h("div", { class: "codeform" },
     h("form", { class: "row", onsubmit: ev => { ev.preventDefault(); rvLookup(); } },
-      h("input", { type: "text", id: "f-rvcode", inputmode: "numeric", autocomplete: "off", "aria-label": t("Sześciocyfrowy kod z czytnika"),
-        placeholder: "123 456", style: "max-width:180px;font:600 22px/1 var(--mono);letter-spacing:.12em",
+      h("input", { type: "text", id: "f-rvcode", inputmode: "text", autocomplete: "off", "aria-label": t("Kod z czytnika"),
+        autocapitalize: "characters", spellcheck: "false", maxlength: "12",
+        placeholder: "ABCD 2345", style: "max-width:220px;font:600 22px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase",
         value: S.rvCode, oninput: ev => { S.rvCode = ev.target.value; } }),
       h("button", { type: "submit", disabled: S.rvBusy }, t("Sprawdź kod"))),
     S.rvFound && h("div", { class: "row", style: "margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)" },
@@ -1066,9 +1067,14 @@ function codeForm() {
     S.rvMsg && h("p", { class: S.rvMsg.ok ? "" : "err" }, S.rvMsg.text));
 }
 
+// Kod z czytnika: 8 znaków (cyfry 2–9 i litery bez I, L, O) albo — ze starszego punktu kontaktowego — 6 cyfr.
+// Wielkość liter i odstępy nie mają znaczenia; mylone znaki (0/O, 1/I/L) odrzuca walidacja.
+function rvNorm() { return S.rvCode.toUpperCase().replace(/[^0-9A-Z]/g, ""); }
+function rvValid(c) { return /^\d{6}$/.test(c) || /^[2-9A-HJKMNP-Z]{8}$/.test(c); }
+
 async function rvLookup() {
-  const code = S.rvCode.replace(/\D/g, "");
-  if (code.length !== 6) { S.rvMsg = { ok: false, text: t("Kod ma sześć cyfr.") }; return render(); }
+  const code = rvNorm();
+  if (!rvValid(code)) { S.rvMsg = { ok: false, text: t("Kod ma osiem znaków (litery i cyfry, bez 0, 1, I, L, O) albo sześć cyfr.") }; return render(); }
   S.rvBusy = true; S.rvMsg = null; render();
   try { S.rvFound = await api("GET", `/api/admin/rv/${code}`); }
   catch (e) { S.rvFound = null; S.rvMsg = { ok: false, text: e.message }; }
@@ -1076,7 +1082,7 @@ async function rvLookup() {
 }
 
 async function rvClaim() {
-  const code = S.rvCode.replace(/\D/g, "");
+  const code = rvNorm();
   S.rvBusy = true; render();
   try {
     await api("POST", `/api/admin/rv/${code}/claim`);

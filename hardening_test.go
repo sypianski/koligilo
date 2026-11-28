@@ -65,7 +65,7 @@ func TestTooManyDropsExpiredIPs(t *testing.T) {
 	}
 
 	for i := 0; i < 10; i++ {
-		rv.fail("5.6.7.8")
+		rv.fail("5.6.7.8", false)
 	}
 	if !rv.tooMany("5.6.7.8") {
 		t.Error("10 świeżych prób powinno blokować")

@@ -16,7 +16,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/demo.png" width="800" alt="Zrzuty panelu koligilo z danymi demo: prośba o parowanie z czterocyfrowym kodem, trzy połączone czytniki, macierz grup ustawień dla każdego urządzenia, presety rozmiaru czcionki i konto Wallabag" />
+  <img src="docs/demo.png" width="800" alt="Zrzut panelu koligilo z danymi demo: prośba o parowanie z czterocyfrowym kodem i trzy połączone czytniki" />
 </p>
 
 Czcionkę, marginesy, pasek stanu czy ulepszenia stylu ustawiasz w panelu na komputerze, z tymi samymi nazwami, opisami i presetami co w KOReaderze, zamiast klikać w menu każdego czytnika osobno. Ustawienia zmienione na jednym czytniku też trafiają na pozostałe, a konta Wallabag, kosync czy Dropbox wpisujesz tylko raz. Wszystko zostaje u Ciebie: serwerem jest Twój komputer, a nie chmura.
@@ -58,13 +58,13 @@ Na czytniku: **Menu → Narzędzia → koligilo → Połącz z komputerem**.
 
 - **Ta sama sieć Wi-Fi:** czytnik sam znajduje komputer; porównujesz czterocyfrowy kod i potwierdzasz w panelu.
 - **Kabel:** panel wgrywa plugin i paruje czytnik.
-- **Każda inna sieć** (uczelniana, hotelowa, VPN): czytnik pokazuje sześciocyfrowy kod, który wpisujesz w panelu.
+- **Każda inna sieć** (uczelniana, hotelowa, VPN): czytnik pokazuje ośmioznakowy kod (litery i cyfry), który wpisujesz w panelu.
 
 Po sparowaniu czytnik synchronizuje się przy każdym połączeniu z Wi-Fi albo po „Synchronizuj teraz”. Komputer musi być włączony i osiągalny (ta sama sieć albo Tailscale); do tego czasu zmiany czekają na czytniku.
 
 ### Co przechodzi przez serwer autora
 
-Tylko parowanie sześciocyfrowym kodem z innej sieci korzysta z punktu kontaktowego `koligilo.sypian.ski`, serwera prowadzonego przez autora. Przez najwyżej 10 minut, tylko w pamięci, trzyma on model czytnika, adres Twojego serwera i klucz dla tego czytnika; kasuje je, gdy tylko czytnik je odbierze. Twoich ustawień, kont ani książek nie widzi. Parowanie w tej samej sieci Wi-Fi albo kablem go nie używa. Możesz postawić własny: `koligilo --rendezvous ADRES` na komputerze i klucz `rendezvous` w `settings/koligilo.lua` na czytniku.
+Tylko parowanie kodem z innej sieci korzysta z punktu kontaktowego `koligilo.sypian.ski`, serwera prowadzonego przez autora. Przez najwyżej 10 minut, tylko w pamięci, trzyma on model czytnika, adres Twojego serwera i klucz dla tego czytnika; kasuje je, gdy tylko czytnik je odbierze. Twoich ustawień, kont ani książek nie widzi. Parowanie w tej samej sieci Wi-Fi albo kablem go nie używa. Możesz postawić własny: `koligilo --rendezvous ADRES` na komputerze i klucz `rendezvous` w `settings/koligilo.lua` na czytniku.
 
 ### Z czym jeszcze łączy się komputer
 

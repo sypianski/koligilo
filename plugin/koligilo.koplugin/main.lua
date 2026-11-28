@@ -522,13 +522,14 @@ function Koligilo:startRendezvous()
     local code, data, neterr = request("POST", rv .. "/api/v1/rv", nil, {
         name = Device.model, model = Device.model, platform = platform_name(),
         ko_version = require("version"):getCurrentRevision(),
+        code_len = "8", -- dłuższy kod (TASK-71); starszy punkt kontaktowy zignoruje i da 6 cyfr
     })
     if code ~= 200 or not data or not data.code then
         UIManager:show(InfoMessage:new{ text = T(_("Nie udało się połączyć z punktem kontaktowym koligilo (%1):\n%2\n\nSprawdź internet. Możesz też podłączyć czytnik kablem do komputera z panelem koligilo."),
             rv, error_text(code, data, neterr)) })
         return
     end
-    local pretty = data.code:sub(1, 3) .. " " .. data.code:sub(4)
+    local pretty = Sync.prettyCode(data.code)
     local cancelled = false
     local waiting = InfoMessage:new{
         text = T(_("Kod parowania:\n\n%1\n\nNa komputerze otwórz panel koligilo, kliknij „Dodaj czytnik kodem” i wpisz ten kod.\n\nKod jest ważny 10 minut. Stuknij tutaj, aby anulować.\n\nKod przechodzi przez punkt kontaktowy %2%3: na czas parowania trafia tam model czytnika, a z komputera adres serwera i klucz dla tego czytnika. Ustawień ani książek ten serwer nie widzi."), pretty, rv,

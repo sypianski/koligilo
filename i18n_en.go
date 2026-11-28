@@ -133,7 +133,7 @@ var enCatalog = map[string]string{
 
 	// serwer: punkt kontaktowy parowania (rendezvous.go)
 	"za dużo błędnych kodów — odczekaj kilka minut":                              "Too many wrong codes — wait a few minutes",
-	"nie ma czytnika z takim kodem — sprawdź cyfry albo odśwież kod na czytniku": "No reader with this code — check the digits or refresh the code on the reader",
+	"nie ma czytnika z takim kodem — sprawdź znaki albo odśwież kod na czytniku": "No reader with this code — check the characters or refresh the code on the reader",
 	"nie ma czytnika z takim kodem":                                              "No reader with this code",
 	"brak adresu serwera albo klucza":                                            "The server address or key is missing",
 	"punkt kontaktowy nie odpowiada: %s":                                         "The contact point is not responding: %s",

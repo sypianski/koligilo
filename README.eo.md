@@ -16,7 +16,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/demo.png" width="800" alt="Ekrankopioj de la panelo de koligilo kun ekzemplaj datumoj: peto pri parigo kun kvarcifera kodo, tri parigitaj legiloj, la matrico de agordo-grupoj por ĉiu aparato, antaŭagordoj de tipara grando kaj konto de Wallabag" />
+  <img src="docs/demo.png" width="800" alt="Ekrankopio de la panelo de koligilo kun ekzemplaj datumoj: peto pri parigo kun kvarcifera kodo kaj tri konektitaj legiloj" />
 </p>
 
 Tiparon, marĝenojn, statusbreton aŭ stilajn plibonigojn vi agordas per panelo en via komputilo, kun la samaj nomoj, priskriboj kaj antaŭagordoj kiel en KOReader, anstataŭ trairi la menuojn de ĉiu legilo aparte. Ŝanĝoj faritaj en unu legilo ankaŭ atingas la aliajn, kaj kontojn de Wallabag, kosync aŭ Dropbox vi entajpas nur unufoje. Ĉio restas ĉe vi: la servilo estas via propra komputilo, ne nubo.
@@ -58,13 +58,13 @@ En la legilo: **Menu → Tools → koligilo → Połącz z komputerem**.
 
 - **Sama Wi-Fi-reto:** la legilo mem trovas la komputilon; vi komparas kvarciferan kodon kaj konfirmas en la panelo.
 - **Kablo:** la panelo instalas la kromprogramon kaj parigas la legilon.
-- **Ajna alia reto** (universitata, hotela, VPN): la legilo montras sesciferan kodon, kiun vi entajpas en la panelon.
+- **Ajna alia reto** (universitata, hotela, VPN): la legilo montras okliteran kodon (literoj kaj ciferoj), kiun vi entajpas en la panelon.
 
 Post la parigo la legilo sinkroniĝas ĉiufoje, kiam ĝi konektiĝas al Wi-Fi, aŭ kiam vi frapetas „Synchronizuj teraz”. La komputilo devas esti ŝaltita kaj atingebla (sama reto aŭ Tailscale); ĝis tiam la ŝanĝoj atendas en la legilo.
 
 ### Kio trapasas la servilon de la aŭtoro
 
-Nur parigo per sescifera kodo el alia reto uzas la renkontejon `koligilo.sypian.ski`, servilon de la aŭtoro. Dum maksimume 10 minutoj, nur en la memoro, ĝi tenas la modelon de la legilo, la adreson de via servilo kaj la ŝlosilon por tiu legilo; ĝi forigas ilin, tuj kiam la legilo ricevas ilin. Viajn agordojn, kontojn aŭ librojn ĝi neniam vidas. Parigo en la sama Wi-Fi-reto aŭ per kablo ne uzas ĝin. Vi povas funkciigi vian propran: `koligilo --rendezvous ADRESO` en la komputilo kaj la ŝlosilo `rendezvous` en `settings/koligilo.lua` en la legilo.
+Nur parigo per kodo el alia reto uzas la renkontejon `koligilo.sypian.ski`, servilon de la aŭtoro. Dum maksimume 10 minutoj, nur en la memoro, ĝi tenas la modelon de la legilo, la adreson de via servilo kaj la ŝlosilon por tiu legilo; ĝi forigas ilin, tuj kiam la legilo ricevas ilin. Viajn agordojn, kontojn aŭ librojn ĝi neniam vidas. Parigo en la sama Wi-Fi-reto aŭ per kablo ne uzas ĝin. Vi povas funkciigi vian propran: `koligilo --rendezvous ADRESO` en la komputilo kaj la ŝlosilo `rendezvous` en `settings/koligilo.lua` en la legilo.
 
 ### Kun kio alia la komputilo konektiĝas
 

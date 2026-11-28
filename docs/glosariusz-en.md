@@ -18,7 +18,7 @@ z kodu KOReadera przez `make koreader-opts`. Panel po angielsku bierze je z `web
 | komputer | computer | strona z panelem; nie „PC” |
 | wtyczka | plugin | |
 | zgody (menu czytnika) | Permissions | „Zgodę daje się wyłącznie na czytniku” → „Permission can only be granted on the reader”; nie „Consents” (prawniczo) ani „Agreements” |
-| parowanie / sparować czytnik | pairing / pair a reader | kod czterocyfrowy/sześciocyfrowy = „4-digit / 6-digit code” |
+| parowanie / sparować czytnik | pairing / pair a reader | kod czterocyfrowy (LAN) = „4-digit code”; kod parowania z punktu kontaktowego (8 znaków) = „8-character code” |
 | Połącz z komputerem | Connect to computer | pozycja menu czytnika |
 | Mój serwer | My server | zakładka: panel łączy się z serwerem użytkownika, a nie z własnym komputerem |
 | wtyczki wspólne | Shared plugins | lista trafiająca automatycznie na nowo sparowane czytniki |

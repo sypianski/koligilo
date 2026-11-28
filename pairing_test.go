@@ -257,7 +257,7 @@ func TestClientIP(t *testing.T) {
 
 func TestNormCode(t *testing.T) {
 	for in, want := range map[string]string{
-		"123456": "123456", "123-456": "123456", " 12 34 56 ": "123456", "abc": "", "": "",
+		"123456": "123456", "123-456": "123456", " 12 34 56 ": "123456", "abc": "ABC", "": "", "---": "", // TASK-71: litery liczą się (kod długi), wielkość nie
 	} {
 		if got := normCode(in); got != want {
 			t.Errorf("normCode(%q) = %q, chcę %q", in, got, want)

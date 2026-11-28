@@ -17,7 +17,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/demo.png" width="800" alt="Screenshots of the koligilo panel with demo data: a pairing request with a 4-digit code, three paired e-readers, the matrix of setting groups per device, font size presets, and a Wallabag account" />
+  <img src="docs/demo.png" width="800" alt="Screenshot of the koligilo panel with demo data: a pairing request with a 4-digit code and three connected e-readers" />
 </p>
 
 Set the font, margins, status bar or style tweaks in a panel on your computer, with the same names, descriptions and presets as in KOReader, instead of going through the menus of each e-reader. Changes made on one e-reader reach the others too, and Wallabag, kosync or Dropbox accounts are entered only once. Everything stays with you: the server is your own computer, not a cloud.
@@ -65,13 +65,13 @@ On the reader: **Menu → Tools → koligilo → Connect to computer**.
 
 - **Same Wi-Fi:** the reader finds the computer by itself; you compare a 4-digit code and confirm in the panel.
 - **Cable:** the panel installs the plugin and pairs the reader.
-- **Any other network** (university, hotel, VPN): the reader shows a 6-digit code that you type into the panel.
+- **Any other network** (university, hotel, VPN): the reader shows an 8-character code (letters and digits) that you type into the panel.
 
 After pairing, the reader syncs whenever it connects to Wi-Fi, or when you tap “Sync now”. The computer has to be on and reachable (same network or Tailscale); until then changes wait on the reader.
 
 #### What passes through the author's server
 
-Only pairing with a 6-digit code from another network uses a rendezvous point at `koligilo.sypian.ski`, a server run by the author. For at most 10 minutes, in memory only, it holds the reader's model, your server's address and the key for that reader; it deletes them as soon as the reader picks them up. It never sees your settings, accounts or books. Pairing over the same Wi-Fi or by cable does not use it. You can run your own: `koligilo --rendezvous URL` on the computer and the `rendezvous` key in `settings/koligilo.lua` on the reader.
+Only pairing with a code from another network uses a rendezvous point at `koligilo.sypian.ski`, a server run by the author. For at most 10 minutes, in memory only, it holds the reader's model, your server's address and the key for that reader; it deletes them as soon as the reader picks them up. It never sees your settings, accounts or books. Pairing over the same Wi-Fi or by cable does not use it. You can run your own: `koligilo --rendezvous URL` on the computer and the `rendezvous` key in `settings/koligilo.lua` on the reader.
 
 ### Also
 
@@ -86,7 +86,7 @@ Only pairing with a 6-digit code from another network uses a rendezvous point at
 
 **Data and network.** Settings and accounts stay on your computer (or your own server) and on your readers; koligilo has no cloud of its own. The computer or server connects to other hosts only when you use a feature that needs them:
 
-- `koligilo.sypian.ski`: the rendezvous point, only for 6-digit-code pairing (above);
+- `koligilo.sypian.ski`: the rendezvous point, only for pairing by code (above);
 - `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com`: the plugin gallery, plugin updates and the font catalog;
 - the hosts listed in the dictionary catalog (GitHub releases and the sites KOReader itself links to), when you add a dictionary;
 - `api.dropboxapi.com`: signing in to Dropbox and refreshing its token;
@@ -100,7 +100,7 @@ Who trusts whom, in plain terms:
 - **Readers and the computer talk plain HTTP** on port 7210 in your local network (or over Tailscale). Each reader has its own token, but on an untrusted network anyone listening can read that token and the account passwords that sync to the reader. On a VPS, put `koligilo serve` behind HTTPS (the readers then use `https://`).
 - **Account passwords are stored unencrypted**, in `state.json` on the computer or server (readable only by your user) and in each reader's KOReader settings, as KOReader itself keeps them.
 - **Code reaches a reader only with the reader's consent.** Installing, updating or removing a plugin, and updating koligilo itself, are switched on in the reader's own menu and confirmed on the reader every time; the panel and the server cannot do it on their own. Downloads are checked against sha256 sums. Synced values are plain Lua literals that the plugin parses without ever running them, and settings that belong to the device (Wi-Fi, SSH, OTA updates, proxy, paths) are never synced, whatever the server says.
-- **Pairing needs you on both sides.** On the same Wi-Fi you compare a 4-digit code on the reader and in the panel; with the 6-digit code you type it into the panel yourself.
+- **Pairing needs you on both sides.** On the same Wi-Fi you compare a 4-digit code on the reader and in the panel; with the longer code you type it into the panel yourself.
 
 If you find a security problem, please report it privately by e-mail (below) rather than in a public issue.
 

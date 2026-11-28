@@ -702,6 +702,9 @@ do
         and Sync.blockedKind(Sync.blockedRecord(6, 100, "local")) == nil and Sync.blockedKind(nil) == nil)
     check("70: blockedRecord: zła liczba", Sync.blockedRecord(0, 100, "remote") == nil)
 
+    check("71: prettyCode 8 znaków", Sync.prettyCode("ABCD2345") == "ABCD 2345")
+    check("71: prettyCode 6 cyfr", Sync.prettyCode("123456") == "123 456")
+
     -- odpowiedź serwera: typy
     check("70: remoteOK: poprawna", Sync.remoteOK({ entries = {}, values = { a = "1" }, deleted = { "a" } }))
     check("70: remoteOK: minimalna", Sync.remoteOK({ entries = {} }))

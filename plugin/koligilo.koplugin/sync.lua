@@ -1364,6 +1364,13 @@ function Sync.blockedKind(rec)
     return nil
 end
 
+--- Kod parowania do wyświetlenia: 8 znaków → „ABCD EFGH”, 6 cyfr → „123 456” (TASK-71).
+function Sync.prettyCode(code)
+    code = tostring(code or "")
+    local half = (#code == 8) and 4 or 3
+    return code:sub(1, half) .. " " .. code:sub(half + 1)
+end
+
 --- Czy pokazać jednorazową informację o zgodach (TASK-46): raz, i nigdy w cichej synchronizacji
 --- (nie zasłaniamy czytania oknem, którego nikt nie zamawiał).
 function Sync.consentsHintDue(already_shown, silent)

@@ -10,14 +10,15 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 // Punkt kontaktowy (rendezvous) — parowanie kodem z dowolnej sieci, jak
-// parowanie telewizora: czytnik pokazuje 6-cyfrowy kod, człowiek wpisuje go
-// w panelu na komputerze, czytnik dostaje adres serwera i klucz.
+// parowanie telewizora: czytnik pokazuje kod (6 cyfr albo, od TASK-71, 8 znaków),
+// człowiek wpisuje go w panelu na komputerze, czytnik dostaje adres serwera i klucz.
 //
 // Czytnik i komputer nie muszą się „widzieć” (eduroam, hotel, VPN) — oba
 // rozmawiają z punktem kontaktowym pod stałym adresem wbudowanym w plugin.
@@ -68,6 +69,20 @@ const (
 	rvGlobalFails  = 30
 	rvGlobalWindow = 5 * time.Minute
 
+	// rvGlobalFailsLong (TASK-71): to samo dla zgadywania DŁUGICH kodów (rvCodeLen znaków
+	// z rvAlphabet = 31^8 ≈ 8,5·10^11 wartości, czyli ponad 800 tys. razy więcej niż 10^6).
+	// Przy limicie 300/5 min (3600/h, 86 400/dobę) i N = 10 żywych sesjach szansa trafienia
+	// to ok. 1·10^-6 na dobę, więc blokada globalna prawie nigdy nie zatrzymuje
+	// uczciwych (nie ma co jej zaostrzać), a zostaje jako sufit tempa ataku.
+	// Liczniki są OSOBNE dla obu formatów (klasa liczy się z formatu zgadywanego kodu):
+	// długie błędy nie odblokowują krótkich kodów, a zalew błędnych krótkich nie wstrzymuje
+	// parowania długim kodem.
+	rvGlobalFailsLong = 300
+
+	// rvCodeLen / rvAlphabet: długi kod — bez 0, 1, I, L, O (mylone na ekranie czytnika).
+	rvCodeLen  = 8
+	rvAlphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
 	// rvMaxFailKeys: twardy sufit mapy failures. Normalnie i tak nie urośnie
 	// ponad rvGlobalFails żywych kluczy (gdy limit globalny jest przekroczony,
 	// nowych błędów nie zapisujemy), a stare wpisy czyści expireLocked —
@@ -89,7 +104,8 @@ type Rendezvous struct {
 	byID     map[string]*rvSession
 	byCode   map[string]*rvSession
 	failures map[string][]time.Time // klucz adresu → nieudane lookup/claim (ochrona przed zgadywaniem)
-	global   []time.Time            // nieudane lookup/claim ze wszystkich adresów, rosnąco w czasie
+	global   []time.Time            // nieudane lookup/claim ze wszystkich adresów, rosnąco w czasie (kody krótkie)
+	globalL  []time.Time            // jak global, ale dla zgadywania kodów długich (TASK-71)
 }
 
 func NewRendezvous() *Rendezvous {
@@ -113,6 +129,7 @@ func (rv *Rendezvous) expireLocked() {
 		}
 	}
 	rv.global = recent(rv.global, rvGlobalWindow)
+	rv.globalL = recent(rv.globalL, rvGlobalWindow)
 }
 
 // recent: znaczniki młodsze niż okno (ts rośnie w czasie — tniemy z przodu).
@@ -127,13 +144,40 @@ func recent(ts []time.Time, window time.Duration) []time.Time {
 	return ts[i:]
 }
 
+// normCode: kod do postaci kanonicznej — wielkie litery i cyfry, reszta (spacje, myślniki)
+// znika. Dotyczy obu formatów: 6 cyfr (stary) i rvCodeLen znaków z rvAlphabet.
 func normCode(c string) string {
 	return strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
+		switch {
+		case r >= '0' && r <= '9', r >= 'A' && r <= 'Z':
 			return r
+		case r >= 'a' && r <= 'z':
+			return r - 'a' + 'A'
 		}
 		return -1
 	}, c)
+}
+
+// isLongCode: kod w nowym formacie (długość rvCodeLen, wyłącznie rvAlphabet).
+func isLongCode(c string) bool {
+	if len(c) != rvCodeLen {
+		return false
+	}
+	for _, r := range c {
+		if !strings.ContainsRune(rvAlphabet, r) {
+			return false
+		}
+	}
+	return true
+}
+
+func newLongCode() string {
+	b := make([]byte, rvCodeLen)
+	for i := range b {
+		n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(rvAlphabet))))
+		b[i] = rvAlphabet[n.Int64()]
+	}
+	return string(b)
 }
 
 // clientIP: X-Forwarded-For tylko od lokalnego reverse proxy (nginx) —
@@ -186,30 +230,40 @@ const (
 	rvMsgTooManyGlobal = "punkt kontaktowy chwilowo wstrzymał sprawdzanie kodów (za dużo błędnych prób) — spróbuj za kilka minut"
 )
 
-// blocked: "" = wolno sprawdzać kod; inaczej komunikat do 429.
+// blocked: "" = wolno sprawdzać kod; inaczej komunikat do 429. long = format
+// sprawdzanego kodu (isLongCode) — wybiera licznik globalny i jego próg.
 // Wymaga rv.mu i świeżego expireLocked.
-func (rv *Rendezvous) blocked(key string) string {
+func (rv *Rendezvous) blocked(key string, long bool) string {
 	if len(rv.failures[key]) >= rvFailPerKey {
 		return rvMsgTooManyKey
 	}
-	if len(rv.global) >= rvGlobalFails {
+	if long {
+		if len(rv.globalL) >= rvGlobalFailsLong {
+			return rvMsgTooManyGlobal
+		}
+	} else if len(rv.global) >= rvGlobalFails {
 		return rvMsgTooManyGlobal
 	}
 	return ""
 }
 
-// tooMany: blocked() po sprzątaniu, jako bool (TASK-52, hardening_test.go).
+// tooMany: blocked() po sprzątaniu, jako bool (TASK-52, hardening_test.go), dla kodu krótkiego.
 // Wymaga rv.mu.
 func (rv *Rendezvous) tooMany(key string) bool {
 	rv.expireLocked()
-	return rv.blocked(key) != ""
+	return rv.blocked(key, false) != ""
 }
 
-// fail: zapisuje nieudaną próbę w liczniku klucza i w globalnym. Wołane tylko
-// po blocked() == "", więc w oknie jest najwyżej rvGlobalFails wpisów.
-func (rv *Rendezvous) fail(key string) {
+// fail: zapisuje nieudaną próbę w liczniku klucza i w globalnym (krótkim albo długim,
+// wg formatu zgadywanego kodu). Wołane tylko po blocked() == "", więc w oknie jest
+// najwyżej rvGlobalFails (rvGlobalFailsLong) wpisów.
+func (rv *Rendezvous) fail(key string, long bool) {
 	now := time.Now()
-	rv.global = append(rv.global, now)
+	if long {
+		rv.globalL = append(rv.globalL, now)
+	} else {
+		rv.global = append(rv.global, now)
+	}
 	if _, ok := rv.failures[key]; ok || len(rv.failures) < rvMaxFailKeys {
 		rv.failures[key] = append(rv.failures[key], now)
 	}
@@ -237,10 +291,17 @@ func (rv *Rendezvous) Routes(m *http.ServeMux) {
 			writeJSON(w, 429, map[string]string{"error": "za dużo kodów z tego adresu — odczekaj kilka minut"})
 			return
 		}
+		// Dłuższy kod tylko dla czytnika, który o niego prosi (code_len=8, od TASK-71): starszy
+		// plugin go nie zna, a starszy panel nie umie wpisać liter, więc dostaje 6 cyfr jak dotąd.
+		long := in["code_len"] == strconv.Itoa(rvCodeLen)
 		var code string
 		for {
-			n, _ := rand.Int(rand.Reader, big.NewInt(1_000_000))
-			code = fmt.Sprintf("%06d", n.Int64())
+			if long {
+				code = newLongCode()
+			} else {
+				n, _ := rand.Int(rand.Reader, big.NewInt(1_000_000))
+				code = fmt.Sprintf("%06d", n.Int64())
+			}
 			if rv.byCode[code] == nil {
 				break
 			}
@@ -292,13 +353,15 @@ func (rv *Rendezvous) lookup(ip, code string) (map[string]string, int) {
 	defer rv.mu.Unlock()
 	rv.expireLocked()
 	key := addrKey(ip)
-	if msg := rv.blocked(key); msg != "" {
+	nc := normCode(code)
+	long := isLongCode(nc)
+	if msg := rv.blocked(key, long); msg != "" {
 		return map[string]string{"error": msg}, 429
 	}
-	s := rv.byCode[normCode(code)]
+	s := rv.byCode[nc]
 	if s == nil || s.claimed {
-		rv.fail(key)
-		return map[string]string{"error": "nie ma czytnika z takim kodem — sprawdź cyfry albo odśwież kod na czytniku"}, 404
+		rv.fail(key, long)
+		return map[string]string{"error": "nie ma czytnika z takim kodem — sprawdź znaki albo odśwież kod na czytniku"}, 404
 	}
 	return map[string]string{"name": s.name, "model": s.model, "platform": s.platform, "ko_version": s.kover}, 200
 }
@@ -308,12 +371,14 @@ func (rv *Rendezvous) claim(ip, code, server, token, devID string) (int, string)
 	defer rv.mu.Unlock()
 	rv.expireLocked()
 	key := addrKey(ip)
-	if msg := rv.blocked(key); msg != "" {
+	nc := normCode(code)
+	long := isLongCode(nc)
+	if msg := rv.blocked(key, long); msg != "" {
 		return 429, msg
 	}
-	s := rv.byCode[normCode(code)]
+	s := rv.byCode[nc]
 	if s == nil || s.claimed {
-		rv.fail(key)
+		rv.fail(key, long)
 		return 404, "nie ma czytnika z takim kodem"
 	}
 	if !strings.HasPrefix(server, "http") || token == "" {

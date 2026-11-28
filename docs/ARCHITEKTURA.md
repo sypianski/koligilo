@@ -105,7 +105,7 @@ Archiwum: `manifest.json` (wersja formatu), `state.json`, `plugins/<sha256>.zip`
 3. W panelu pojawi się prośba z 4-cyfrowym kodem. Porównaj go z czytnikiem i kliknij „połącz”.
 
 W tej samej sieci Wi-Fi czytnik sam znajdzie komputer (broadcast UDP na port
-47470). W innej sieci pokaże 6-cyfrowy kod do wpisania w panelu.
+47470). W innej sieci pokaże ośmioznakowy kod (litery i cyfry; starszy punkt kontaktowy: 6 cyfr) do wpisania w panelu.
 
 ## Rozwój
 
