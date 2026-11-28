@@ -477,7 +477,6 @@ button.pmopen:hover { text-decoration: underline; }
 .dots { letter-spacing: 2px; margin-left: 4px; color: var(--ink); }
 
 /* jedna strona „Wtyczki” (TASK-33): pasek akcji, kartka „Trzy kroki”, arkusz „Dodaj wtyczkę” */
-.plughead { margin: 0 0 14px; gap: 10px; }
 .steps3 { margin: 0 0 var(--card-gap); }
 .steps3 h3 { margin-top: 0; }
 .steps3 .steps { margin-bottom: 8px; }
@@ -670,7 +669,11 @@ h1, h2, h3, h4 { font-weight: 700; letter-spacing: -.005em; }
 .view-head { margin: 0 0 20px; padding: 22px 0 10px; background: var(--bg); backdrop-filter: none; border-bottom: 0; }
 .view-head h1 { font-size: 30px; }
 .view-head .sub { font-size: 14px; }
-.view-head { flex-wrap: wrap; }
+.view-head { flex-wrap: wrap; align-items: center; row-gap: 4px; }
+/* szablon nagłówka (TASK-69): [tytuł ?] … [akcja] / linia stanu na całą szerokość */
+.view-head .vh-t { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.view-head .sub { flex-basis: 100%; margin: 0; }
+.plughint { margin: 0 0 12px; }
 
 .status { background: var(--status); border-top: 2px solid var(--rule); color: var(--text); font-size: 12.5px; }
 .status kbd { background: var(--field); }
@@ -937,13 +940,14 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 }
 .tgl.off input[type="text"] { opacity: .55; }
 
-/* widok „Aplikacja” (TASK-35): bloki w zakładce to sekcje z linią, nie karty w karcie */
-.sub { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-.sub:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-.sub h4 { margin: 0; font-size: 15px; }
-.sub p { margin: 0; }
+/* widok „Aplikacja” (TASK-35): bloki w zakładce to sekcje z linią, nie karty w karcie.
+   Klasa .appsec, nie .sub: .sub to podpis w nagłówku widoku i łapał tę linię (TASK-69) */
+.appsec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.appsec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.appsec h4 { margin: 0; font-size: 15px; }
+.appsec p { margin: 0; }
 .addrline { display: flex; flex-direction: column; gap: 10px; }
-.sub > button, .sub > a { align-self: flex-start; }
+.appsec > button, .appsec > a { align-self: flex-start; }
 .statline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 2px solid var(--border-strong); border-radius: 10px; padding: 9px 13px; }
 .statline .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ctp-green); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ctp-green) 25%, transparent); flex: none; }
 .statline .grow { flex: 1; min-width: 12em; }

@@ -75,7 +75,7 @@ var Catalog = []Group{
 		Entries:     keys(readerFile, layoutKeys...),
 	},
 	{
-		ID: "style", Category: "wyglad", Name: "Poprawki stylu (style tweaks)",
+		ID: "style", Category: "wyglad", Name: "Ulepszenia stylu (style tweaks)",
 		Description: "Włączone poprawki CSS: np. wdowy i sieroty, wyświetlanie przypisów, justowanie.",
 		Default:     true,
 		Entries:     keys(readerFile, "style_tweaks", "style_tweaks_in_dispatcher"),

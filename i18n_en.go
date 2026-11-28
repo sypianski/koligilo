@@ -19,7 +19,7 @@ var enCatalog = map[string]string{
 	"Rozmiar czcionki i marginesy":                  "Font size and margins",
 	"Domyślny rozmiar czcionki i marginesy strony.": "Default font size and page margins.",
 	"Zależą od wielkości i rozdzielczości ekranu — 20 pt na 6-calowym czytniku to co innego niż na telefonie. Włącz tylko między urządzeniami o podobnym ekranie.": "They depend on screen size and resolution — 20 pt on a 6-inch reader is not the same as on a phone. Turn this on only between readers with similar screens.",
-	"Poprawki stylu (style tweaks)": "Style tweaks",
+	"Ulepszenia stylu (style tweaks)": "Style tweaks",
 	"Włączone poprawki CSS: np. wdowy i sieroty, wyświetlanie przypisów, justowanie.": "Enabled CSS tweaks, e.g. widows and orphans, footnote display, justification.",
 	"Wybór czcionek": "Font selection",
 	"Domyślna czcionka, czcionki rodzin i czcionka zapasowa.": "Default font, font family fonts and the fallback font.",

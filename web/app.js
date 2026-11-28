@@ -10,6 +10,7 @@ const app = document.getElementById("app");
 // Widok „Wtyczki” (TASK-33): jedna strona z macierzą, kreator dodawania w arkuszu
 // (S.addSheet) i osobny ekran „Ustawienia wtyczek” (S.plugView === PLUGSET, TASK-26).
 const PLUGSET = "ustawienia-wtyczek"; // wartość S.plugView dla ekranu z ustawieniami samych wtyczek
+const PLUG_VIEWS = [["main", t("Na czytnikach")], [PLUGSET, t("Ustawienia wtyczek")]];
 const STEPS_KEY = "koligilo.plugSteps"; // „Zrozumiano” przy kartce „Trzy kroki” (zapamiętane w tej przeglądarce)
 function stepsGet() { try { return localStorage.getItem(STEPS_KEY) !== "0"; } catch { return true; } }
 function stepsSet(on) { try { localStorage.setItem(STEPS_KEY, on ? "1" : "0"); } catch {} }
@@ -167,6 +168,14 @@ const VIEW_SUB = {
     : `${st.devices.length} ${tp(st.devices.length, "czytnik połączony", "czytniki połączone", "czytników połączonych")}`,
   konta: st => accountsSub(st),
   wspolne: () => t("Wspólna wersja ustawień. Czytnik bez wpisu zostaje przy własnym."),
+  czcionki: st => fontSentence(st.fonts || []),
+  slowniki: () => S.dicts ? dictSentence(S.dicts.filter(d => d.active && d.approved)) : "",
+};
+// Główna akcja widoku, z prawej w nagłówku (TASK-69; dawniej każdy widok stawiał ją gdzie indziej).
+const VIEW_ACT = {
+  urzadzenia: st => st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik")),
+  wtyczki: () => S.plugView !== PLUGSET && h("button", { type: "button", id: "b-add", class: "primary view-act", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
+  slowniki: () => h("button", { type: "button", class: "primary view-act", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik")),
 };
 
 const THEME_KEY = "koligilo.theme";
@@ -611,7 +620,7 @@ function serverTabServe() {
       h("span", { class: "grow" }, h("b", {}, t("Połączono z %1", location.origin)),
         h("span", { class: "muted" }, t(" · token administratora jest zapamiętany tylko w tej przeglądarce"))),
       h("button", { type: "button", onclick: forgetToken }, t("Zapomnij token"))),
-    h("section", { class: "sub" },
+    h("section", { class: "appsec" },
       h("h4", {}, t("Kopia danych serwera")),
       h("p", { class: "muted small" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz. Wczytasz ją na innym serwerze poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
       h("button", { onclick: downloadServerExport }, t("Pobierz kopię serwera"))));
@@ -671,12 +680,12 @@ function serverTab() {
     local && addressLine());
 }
 
-// Zakładka „Dane” (tryb komputera): rzadkie akcje — przenosiny i kopia. Bloki to `.sub`, nie karty w karcie.
+// Zakładka „Dane” (tryb komputera): rzadkie akcje — przenosiny i kopia. Bloki to `.appsec`, nie karty w karcie.
 function dataPane() {
   const L = S.local;
   return h("div", {},
     L.mode === "local" ? moveOutForm() : remoteCards(),
-    h("section", { class: "sub" },
+    h("section", { class: "appsec" },
       h("h4", {}, t("Kopia danych tego komputera")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz ("), h("code", {}, L.data_dir), t("). Na serwerze wczytasz ją poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
       h("button", { onclick: downloadExport }, t("Pobierz kopię"))));
@@ -693,7 +702,7 @@ function addressLine() {
         type: "button", class: "linkbtn", "aria-expanded": String(edit), "aria-controls": "addr-form",
         onclick: () => { S.addrEdit = !edit; render(); if (S.addrEdit) document.getElementById("f-puburl")?.focus(); },
       }, t("zmień adres"))),
-    edit && h("form", { id: "addr-form", class: "sub", onsubmit: savePublicURL },
+    edit && h("form", { id: "addr-form", class: "appsec", onsubmit: savePublicURL },
       !L.public_override && h("p", { class: "muted small" }, t("Adres wykryty automatycznie; Tailscale ma pierwszeństwo, a czytnik w tej samej sieci Wi-Fi dostaje adres z tej sieci.")),
       h("div", { class: "row" },
         h("input", { type: "text", name: "url", id: "f-puburl", "aria-label": t("Adres dla czytników"), placeholder: "http://192.168.1.10:" + (L.device_port || 7210), style: "max-width:320px" }),
@@ -703,7 +712,7 @@ function addressLine() {
 
 function moveOutForm() {
   const L = S.local;
-  return h("form", { class: "sub", onsubmit: moveOut },
+  return h("form", { class: "appsec", onsubmit: moveOut },
     h("h4", {}, t("Przenieś na mój serwer")),
     h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników i wtyczki trafią na serwer. Czytniki przy następnej synchronizacji same dostaną nowy adres — nie trzeba ich łączyć od nowa. Ten komputer zostanie panelem serwera.")),
     h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
@@ -715,11 +724,11 @@ function moveOutForm() {
 
 function remoteCards() {
   return [
-    h("section", { class: "sub" },
+    h("section", { class: "appsec" },
       h("h4", {}, t("Przenieś dane na ten komputer")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia i wtyczki z serwera trafią tutaj, a serwer zacznie kierować czytniki pod adres tego komputera. Potem czytniki synchronizują się tylko, gdy ten komputer jest włączony i widoczny.")),
       h("button", { class: "primary", disabled: S.srvBusy, onclick: moveHere }, S.srvBusy ? t("Przenoszę…") : t("Przenieś na ten komputer"))),
-    h("form", { class: "sub", onsubmit: saveServer },
+    h("form", { class: "appsec", onsubmit: saveServer },
       h("h4", {}, t("Inny serwer")),
       h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
         h("input", { type: "text", id: "f-server", name: "server", required: true, value: S.local.server || "" })),
@@ -827,11 +836,14 @@ function main() {
   const st = S.state;
   // nawigację rysuje renderNav() w pasku zakładek; tu tylko nagłówek widoku
   const view = VIEWS.find(v => v[0] === S.tab) || VIEWS[0];
+  const sub = VIEW_SUB[S.tab] && VIEW_SUB[S.tab](st);
   return h("div", { class: "view", role: "region", "aria-labelledby": "view-title" },
-    h("header", { class: "view-head", "data-drag": true }, h("h1", { id: "view-title" }, view[1]),
-      HOW_HELP[S.tab] && helpMark(HOW_HELP[S.tab]),
-      VIEW_SUB[S.tab] && h("span", { class: "sub" }, VIEW_SUB[S.tab](st)),
-      S.tab === "urzadzenia" && st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik"))),
+    // jeden szablon nagłówka dla wszystkich widoków (TASK-69): tytuł z „?” i główna akcja w jednym rzędzie,
+    // pod nimi jedna linia stanu widoku
+    h("header", { class: "view-head", "data-drag": true },
+      h("div", { class: "vh-t" }, h("h1", { id: "view-title" }, view[1]), HOW_HELP[S.tab] && helpMark(HOW_HELP[S.tab])),
+      VIEW_ACT[S.tab] && VIEW_ACT[S.tab](st),
+      sub && h("p", { class: "sub", id: "view-sub" }, sub)),
     pendingInAdd() ? null : S.tab === "urzadzenia" ? st.pending.map(p => pairBanner(p, "h2")) : pairNotice(st.pending),
     S.error && h("p", { class: "err" }, S.error),
     { urzadzenia: devicesTab, grupy: groupsTab, konta: accountsTab, wspolne: valuesTab,
@@ -2628,7 +2640,7 @@ function fontCtl(o, id, cur, disabled) {
     h("button", { type: "submit", disabled }, t("Ustaw")));
 }
 
-// Poprawki stylu: zbiór id → true. Odznaczenie usuwa klucz; nieznane id zostają nietknięte.
+// Ulepszenia stylu (style tweaks): zbiór id → true. Odznaczenie usuwa klucz; nieznane id zostają nietknięte.
 function tweaksCtl(o, id, cur, disabled) {
   const on = cur instanceof Map ? cur : new Map();
   const set = (tid, val) => {
@@ -3598,21 +3610,19 @@ function stepsCard() {
 }
 
 function pluginsTab() {
+  const tabs = subTabs(PLUG_VIEWS, S.plugView === PLUGSET ? PLUGSET : "main", { label: t("Wtyczki"), idp: "plugtab-", panel: "plugpanel",
+    go: id => Promise.resolve(showPlugView(id)).then(() => document.getElementById("plugtab-" + id)?.focus()) });
   if (S.plugView === PLUGSET) {
-    return h("section", {},
-      h("div", { class: "row plughead" },
-        h("button", { type: "button", id: "b-plugback", onclick: () => showPlugView("main") }, t("← Wtyczki"))),
-      pluginSettingsPanel());
+    return h("section", {}, tabs, h("div", { id: "plugpanel", role: "tabpanel", "aria-labelledby": "plugtab-" + PLUGSET }, pluginSettingsPanel()));
   }
   // nowe czytniki mają tabelę kroków (TASK-69), więc ogólna kartka „trzy kroki” byłaby jej powtórzeniem
   const fresh = freshDevices().length > 0;
   return h("section", {},
-    h("div", { class: "row plughead" },
-      h("button", { type: "button", id: "b-add", class: "primary", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
-      h("button", { type: "button", id: "b-plugset", onclick: () => showPlugView(PLUGSET) }, t("Ustawienia wtyczek")),
-      !S.plugSteps && !fresh && h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
-    S.plugSteps && !fresh && stepsCard(),
-    !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel(),
+    tabs,
+    h("div", { id: "plugpanel", role: "tabpanel", "aria-labelledby": "plugtab-main" },
+      !S.plugSteps && !fresh && h("p", { class: "plughint" }, h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
+      S.plugSteps && !fresh && stepsCard(),
+      !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel()),
     S.addSheet && addSheet(),
     S.plugToast && plugToastBox());
 }
@@ -4833,7 +4843,8 @@ function fontBanner(pending) {
 }
 
 // Jedno zdanie stanu pod tytułem: ile plików, kto czeka, co wymaga uwagi.
-function fontSentence(fonts, active, pending) {
+function fontSentence(fonts) {
+  const active = fonts.filter(f => f.active), pending = fonts.filter(f => !f.approved);
   const devs = S.state.devices || [];
   const reported = d => d.font_report_at && !d.font_report_at.startsWith("0001");
   const p = [];
@@ -4844,24 +4855,29 @@ function fontSentence(fonts, active, pending) {
   const noc = devs.filter(d => !d.fonts_allowed).length;
   if (noc) p.push(`${noc} ${tp(noc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")}`);
   if (pending.length) p.push(t("%1 %2 na akceptację", pending.length, tp(pending.length, "czcionka czeka", "czcionki czekają", "czcionek czeka")));
-  return h("p", { class: "muted", id: "font-sentence" }, p.join(" · "));
+  return p.join(" · ");
 }
 
 const FONT_VIEWS = [["lib", t("Biblioteka")], ["cat", t("Katalog")], ["dev", t("Czytniki")]];
 function showFontView(id) { S.fontView = id; render(); document.getElementById("fonttab-" + id)?.focus(); }
-function fontTablist(cur, counts) {
-  return h("div", { class: "tabs", role: "tablist", "aria-label": t("Czcionki") },
-    FONT_VIEWS.map(([id, label], i) => h("button", {
-      type: "button", role: "tab", id: "fonttab-" + id, "aria-selected": String(cur === id),
-      "aria-controls": "fontpanel", tabindex: cur === id ? "0" : "-1", class: "tab" + (cur === id ? " selected" : ""),
-      onclick: () => showFontView(id),
+// Podnawigacja wewnątrz widoku (TASK-69: jeden komponent zamiast przycisków i spisów w różnych stylach).
+// list: [[id, etykieta, licznik?]], go(id): przełącza; strzałki, Home i End jak w pasku zakładek.
+function subTabs(list, cur, { label, idp, panel, go }) {
+  return h("div", { class: "tabs", role: "tablist", "aria-label": label },
+    list.map(([id, text, n], i) => h("button", {
+      type: "button", role: "tab", id: idp + id, "aria-selected": String(cur === id),
+      "aria-controls": panel, tabindex: cur === id ? "0" : "-1", class: "tab" + (cur === id ? " selected" : ""),
+      onclick: () => go(id),
       onkeydown: ev => {
         const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key], home = ev.key === "Home", end = ev.key === "End";
         if (d == null && !home && !end) return;
         ev.preventDefault();
-        showFontView(FONT_VIEWS[home ? 0 : end ? FONT_VIEWS.length - 1 : (i + d + FONT_VIEWS.length) % FONT_VIEWS.length][0]);
+        go(list[home ? 0 : end ? list.length - 1 : (i + d + list.length) % list.length][0]);
       },
-    }, label, counts[id] != null && ` (${counts[id]})`)));
+    }, text, n != null && ` (${n})`)));
+}
+function fontTablist(cur, counts) {
+  return subTabs(FONT_VIEWS.map(([id, label]) => [id, label, counts[id]]), cur, { label: t("Czcionki"), idp: "fonttab-", panel: "fontpanel", go: showFontView });
 }
 
 function fontDropzone() {
@@ -5064,7 +5080,6 @@ function fontsTab() {
   const body = cur === "lib" ? fontLibraryPane(fonts) : cur === "cat" ? fontCatalogPane() : fontDevicesPane(active, fonts);
   return h("div", {},
     fontBanner(pending),
-    fontSentence(fonts, active, pending),
     fontTablist(cur, { lib: fonts.length, dev: S.state.devices.length }),
     S.fontMsg && h("p", { class: S.fontMsg.ok ? "ok" : "err", role: "status" }, S.fontMsg.text),
     h("div", { id: "fontpanel", role: "tabpanel", "aria-labelledby": "fonttab-" + cur }, body));
@@ -5229,7 +5244,7 @@ function dictSentence(active) {
   const p = [active.length ? `${active.length} ${tp(active.length, "słownik", "słowniki", "słowników")} · ${fmtSize(zip)}` : t("brak słowników w panelu")];
   const noc = devs.filter(d => !d.dicts_allowed).length;
   if (noc) p.push(`${noc} ${tp(noc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")}`);
-  return h("p", { class: "muted", id: "dict-sentence" }, p.join(" · "));
+  return p.join(" · ");
 }
 
 // Wgrywanie własnego słownika (TASK-58): druga zakładka arkusza „Dodaj słownik” („Z katalogu” · „Własny plik”).
@@ -5545,10 +5560,7 @@ function dictsTab() {
   const dicts = S.dicts || [];
   const active = dicts.filter(d => d.active && d.approved);
   return h("div", {},
-    dictSentence(active),
     dictJobBar(false),
-    h("div", { class: "row", style: "margin:0 0 14px" },
-      h("button", { type: "button", class: "primary", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik"))),
     dictLibrary(dicts, active),
     S.dictSheet && dictSheet());
 }
