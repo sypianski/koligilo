@@ -389,12 +389,14 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   function mount() {
     if ($("pv")) return;
     const shell = $("shell");
-    const aside = h("aside", { id: "pv", class: "pv", role: "complementary", "aria-labelledby": "pv-title", hidden: true },
-      // TASK-32: panel stoi na stałe po prawej w widoku „Ustawienia czytników” — bez przycisku zamykania i Esc
+    const aside = h("aside", { id: "pv", class: "pv", role: "complementary", "aria-labelledby": "pv-title", hidden: true, tabindex: "-1" },
+      // TASK-32: na szerokim oknie panel stoi na stałe po prawej, bez zamykania; na węższym (TASK-73)
+      // otwiera go „Podgląd strony” w nagłówku widoku, a zamyka „×” albo Esc (pvNarrowSet w app.js)
       h("div", { class: "pv-head" },
         h("div", {},
           h("h2", { id: "pv-title" }, t("Podgląd strony")),
-          h("p", { id: "pv-sub", class: "pv-sub" }))),
+          h("p", { id: "pv-sub", class: "pv-sub" })),
+        h("button", { type: "button", class: "pv-x", "aria-label": t("Zamknij podgląd"), onclick: () => { if (typeof pvNarrowSet === "function") pvNarrowSet(false); } }, "×")),
       h("div", { class: "pv-bar" },
         h("label", { class: "pv-prof" }, h("span", {}, t("Ekran")),
           h("select", { id: "pv-prof", onchange: ev => { st.prof = ev.target.value; try { localStorage.setItem(PROF_KEY, st.prof); } catch {} st.page = 0; draw(); } })),

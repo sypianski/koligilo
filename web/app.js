@@ -176,6 +176,11 @@ const VIEW_ACT = {
   urzadzenia: st => st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik")),
   wtyczki: () => S.plugView !== PLUGSET && h("button", { type: "button", id: "b-add", class: "primary view-act", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
   slowniki: () => h("button", { type: "button", class: "primary view-act", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik")),
+  // węższe okno (≤1100 px): podgląd nie mieści się obok listy, więc otwiera się na żądanie jako panel (TASK-73)
+  wspolne: () => !PV_WIDE.matches && h("button", {
+    type: "button", class: "view-act", id: "b-pv", "aria-expanded": String(!!S.pvNarrow), "aria-controls": "pv",
+    onclick: () => pvNarrowSet(!S.pvNarrow),
+  }, S.pvNarrow ? t("Zamknij podgląd") : t("Podgląd strony")),
 };
 
 const THEME_KEY = "koligilo.theme";
@@ -474,7 +479,8 @@ function render() {
   // TASK-32: w „Ustawieniach czytników” podgląd stoi od początku (na wybranym ustawieniu albo „Rozmiar czcionki”),
   // ale tylko na szerokim oknie (poniżej 1100 px nie ma miejsca i jest ukryty, nie nakładany na listę).
   if (typeof Preview !== "undefined") {
-    if (S.tab === "wspolne" && S.state && !needsWizard() && PV_WIDE.matches) {
+    if (S.pvNarrow && (S.tab !== "wspolne" || PV_WIDE.matches)) pvNarrowSet(false, true);
+    if (S.tab === "wspolne" && S.state && !needsWizard() && pvAvail()) {
       if (Preview.isOpen()) Preview.update(pvSettings(), S.state.devices); else pvOpenDefault();
     } else Preview.close();
   }
@@ -1626,15 +1632,21 @@ function groupMatrix(catalog, devices, sections, nGroups) {
   return h("div", { class: "card grp-wrap grp-table" }, h("table", { class: "matrix grp-matrix" }, head, body));
 }
 
-// Wąskie okno: każda grupa to karta z listą urządzeń (opis i ostrzeżenie zawsze widoczne).
+// Wąskie okno: każda grupa to karta z listą urządzeń. Opis i ostrzeżenie rozwija się jak w tabeli
+// (ten sam stan S.grp.rows), bo rozwinięte 23 opisy dawały na telefonie kilka tysięcy pikseli (TASK-73).
 function groupCards(devices, sections, nGroups) {
   return h("div", { class: "grp-cards" }, sections.map(c => [
     h("div", { class: "sech" }, c.name, h("span", { class: "muted small" }, " · ", nGroups(c.groups.length))),
-    c.groups.map(g => h("div", { class: "gcard" },
-      h("div", { class: "gname" }, g.name, grpMarks(g), grpChip(g, devices)),
+    c.groups.map(g => { const open = !!S.grp.rows[g.id], id = "grp-card-" + g.id; return h("div", { class: "gcard" },
+      h("div", { class: "gname" },
+        h("button", {
+          type: "button", class: "grp-tog", id, "aria-expanded": String(open), "aria-controls": id + "-more",
+          onclick: () => { S.grp.rows[g.id] = !open; render(); },
+        }, h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"), g.name),
+        grpMarks(g), grpChip(g, devices)),
       grpAccHint(g, devices),
-      grpDetail(g),
-      h("div", { class: "dl" }, devices.map(d => h("div", { class: "dr" }, h("span", {}, d.name), grpSwitch(g, d)))))),
+      open && h("div", { id: id + "-more" }, grpDetail(g)),
+      h("div", { class: "dl" }, devices.map(d => h("div", { class: "dr" }, h("span", {}, d.name), grpSwitch(g, d))))); }),
   ]));
 }
 
@@ -2587,6 +2599,19 @@ function pvSettings() {
 
 const PV_WIDE = window.matchMedia("(min-width: 1101px)");
 PV_WIDE.addEventListener("change", () => { if (S.tab === "wspolne") render(); });
+// podgląd stoi obok listy na szerokim oknie, a na węższym tylko po „Podgląd strony” (S.pvNarrow)
+function pvAvail() { return PV_WIDE.matches || !!S.pvNarrow; }
+function pvNarrowSet(on, quiet) {
+  S.pvNarrow = on;
+  document.getElementById("shell").classList.toggle("pv-narrow", on);
+  if (quiet) return;
+  render();
+  if (on) document.getElementById("pv")?.focus();
+  else document.getElementById("b-pv")?.focus();
+}
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && S.pvNarrow && !document.querySelector("dialog[open]")) { ev.preventDefault(); pvNarrowSet(false); }
+});
 
 // Ustawienie, na którym podgląd startuje: ostatnio zaznaczone, a bez niego „Rozmiar czcionki”.
 function pvOpenDefault() {
@@ -2598,7 +2623,7 @@ function pvOpenDefault() {
 }
 
 function pvOpen(id) {
-  if (typeof Preview === "undefined" || !KOMAP || !S.state || !PV_WIDE.matches) return;
+  if (typeof Preview === "undefined" || !KOMAP || !S.state || !pvAvail()) return;
   const o = KOMAP.opts.find(x => idFor(x.file, x.key) === id);
   if (!o || !PV_SECTIONS.has(o.section)) return;
   if (Preview.isOpen() && Preview.current() === id) return;
