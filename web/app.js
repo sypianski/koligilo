@@ -2349,6 +2349,12 @@ function advancedValues(catalog, values) {
 // mówi, jak KOReader nazywa klucz, jakie ma presety i zakresy. Kontrolka
 // buduje wartość JS, a zapis idzie WYŁĄCZNIE przez luaSerialize (web/lua.js),
 // żeby literał był bajt w bajt taki jak Sync.serialize na czytniku.
+//
+// Mapa jest w dwóch wersjach językowych z tego samego tagu: KO (web/koreader_opts.js,
+// tłumaczenie polskie) i KO_EN (web/koreader_opts_en.js, oryginalne napisy KOReadera).
+// Kształt obu jest identyczny (tests/ko_opts_parity_test.js); wybór raz, przy wczytaniu.
+const KOMAP = (typeof I18n !== "undefined" && I18n.lang() === "en" && typeof KO_EN !== "undefined") ? KO_EN
+  : (typeof KO !== "undefined" ? KO : null);
 
 // ID wartości dla (plik, klucz) wg katalogu — null, gdy klucz nie jest synchronizowany
 // albo należy do grupy z danymi logowania (te żyją w „Konta”).
@@ -2378,8 +2384,8 @@ async function valLoadFor(known) {
 
 // Widok „Ustawienia czytników”: klucze znane mapie KOReadera (np. stopka).
 async function valLoadFull() {
-  if (typeof KO === "undefined") return;
-  await valLoadFor(new Set(KO.opts.map(o => idFor(o.file, o.key)).filter(Boolean)));
+  if (!KOMAP) return;
+  await valLoadFor(new Set(KOMAP.opts.map(o => idFor(o.file, o.key)).filter(Boolean)));
 }
 
 // Wtyczki → „Ustawienia wtyczek”: padmap KOPada bywa dłuższy niż podgląd (400 znaków).
@@ -2445,9 +2451,9 @@ const PV_SECTIONS = new Set(["font", "layout", "doc", "tweaks", "footer"]);
 // brak klucza = podgląd weźmie domyślne KOReadera.
 function pvSettings() {
   const out = {};
-  if (typeof KO === "undefined" || !S.state) return out;
+  if (!KOMAP || !S.state) return out;
   const byId = new Map(S.state.values.map(v => [v.id, v]));
-  for (const o of KO.opts) {
+  for (const o of KOMAP.opts) {
     const id = idFor(o.file, o.key);
     const cv = id ? currentValue(byId.get(id)) : { state: "absent" };
     if (cv.state === "ok") out[o.key] = cv.value;
@@ -2460,16 +2466,16 @@ PV_WIDE.addEventListener("change", () => { if (S.tab === "wspolne") render(); })
 
 // Ustawienie, na którym podgląd startuje: ostatnio zaznaczone, a bez niego „Rozmiar czcionki”.
 function pvOpenDefault() {
-  if (typeof KO === "undefined") return;
-  const o = KO.opts.find(x => S.valSel && idFor(x.file, x.key) === S.valSel && PV_SECTIONS.has(x.section))
-    || KO.opts.find(x => x.key === "copt_font_size");
+  if (!KOMAP) return;
+  const o = KOMAP.opts.find(x => S.valSel && idFor(x.file, x.key) === S.valSel && PV_SECTIONS.has(x.section))
+    || KOMAP.opts.find(x => x.key === "copt_font_size");
   const id = o && idFor(o.file, o.key);
   if (id) Preview.open({ id, key: o.key, label: o.label, settings: pvSettings(), devices: S.state.devices });
 }
 
 function pvOpen(id) {
-  if (typeof Preview === "undefined" || typeof KO === "undefined" || !S.state || !PV_WIDE.matches) return;
-  const o = KO.opts.find(x => idFor(x.file, x.key) === id);
+  if (typeof Preview === "undefined" || !KOMAP || !S.state || !PV_WIDE.matches) return;
+  const o = KOMAP.opts.find(x => idFor(x.file, x.key) === id);
   if (!o || !PV_SECTIONS.has(o.section)) return;
   if (Preview.isOpen() && Preview.current() === id) return;
   Preview.open({ id, key: o.key, label: o.label, settings: pvSettings(), devices: S.state.devices });
@@ -2613,11 +2619,11 @@ function tweaksCtl(o, id, cur, disabled) {
     ctlSave(id, next, id + "~" + tid);
   };
   const cats = new Map();
-  for (const tw of KO.tweaks) {
+  for (const tw of KOMAP.tweaks) {
     const top = tw.cat ? tw.cat.split(" › ")[0] : "—";
     (cats.get(top) || cats.set(top, []).get(top)).push(tw);
   }
-  const knownIds = new Set(KO.tweaks.map(tw => tw.id));
+  const knownIds = new Set(KOMAP.tweaks.map(tw => tw.id));
   const extra = [...on.keys()].filter(k => typeof k === "string" && !knownIds.has(k));
   const toggled = tk => { const next = new Map(on); if (on.get(tk) === true) next.delete(tk); else next.set(tk, true); return next; };
   const item = (tk, label, desc, sub) => h("label", { class: "tweak", title: desc || null, ...pvHover(id, toggled(tk)) },
@@ -2625,13 +2631,13 @@ function tweaksCtl(o, id, cur, disabled) {
       onchange: ev => set(tk, ev.target.checked) }),
     h("span", {}, label, sub && h("span", { class: "muted small" }, " · " + sub)));
   // TASK-32: włączone poprawki na wierzchu (z „×”), wszystkie 120 w zwiniętej liście kategorii
-  const known = new Map(KO.tweaks.map(tw => [tw.id, tw]));
-  const order = new Map(KO.tweaks.map((tw, i) => [tw.id, i]));
+  const known = new Map(KOMAP.tweaks.map(tw => [tw.id, tw]));
+  const order = new Map(KOMAP.tweaks.map((tw, i) => [tw.id, i]));
   const enabled = [...on.keys()].filter(k => on.get(k) === true)
     .sort((a, b) => (order.has(a) ? order.get(a) : 1e6) - (order.has(b) ? order.get(b) : 1e6) || String(a).localeCompare(String(b)));
   const enabledRow = tid => {
     const tw = known.get(tid);
-    const title = tw ? tw.title : tid, sub = tw && tw.cat ? tw.cat.split(" › ").join(" › ") : t("spoza KOReadera %1", KO.version);
+    const title = tw ? tw.title : tid, sub = tw && tw.cat ? tw.cat.split(" › ").join(" › ") : t("spoza KOReadera %1", KOMAP.version);
     return h("div", { class: "twr", ...pvHover(id, toggled(tid)) },
       h("span", { class: "grow" }, title, h("span", { class: "muted small" }, " · " + sub)),
       h("button", { type: "button", class: "twx", disabled, "aria-label": t("Wyłącz: %1", title), title: t("Wyłącz"), "data-fk": id + "~" + tid, onclick: () => set(tid, false) }, "×"));
@@ -2642,7 +2648,7 @@ function tweaksCtl(o, id, cur, disabled) {
       h("p", { class: "muted small", style: "margin:2px 0 4px" }, enabled.length ? t("Włączone wspólnie (%1)", enabled.length) : t("Żadna poprawka nie jest włączona wspólnie.")),
       enabled.map(enabledRow)),
     h("details", { class: "twall", open: allOpen || null, ontoggle: ev => { S.valOpen["tw:all"] = ev.target.open; } },
-      h("summary", {}, t("Wszystkie poprawki (%1)", KO.tweaks.length)),
+      h("summary", {}, t("Wszystkie poprawki (%1)", KOMAP.tweaks.length)),
       [...cats].map(([cat, list]) => {
         const n = list.filter(tw => on.get(tw.id) === true).length;
         const ok = "tw:" + cat;
@@ -2651,7 +2657,7 @@ function tweaksCtl(o, id, cur, disabled) {
           list.map(tw => item(tw.id, tw.title, tw.desc, tw.cat.includes(" › ") ? tw.cat.split(" › ").slice(1).join(" › ") : null)));
       })),
     extra.length > 0 && h("details", { open: !!S.valOpen["tw:?"] || null, ontoggle: ev => { S.valOpen["tw:?"] = ev.target.open; } },
-      h("summary", {}, t("Spoza KOReadera %1", KO.version), h("span", { class: "cnt" }, String(extra.length))),
+      h("summary", {}, t("Spoza KOReadera %1", KOMAP.version), h("span", { class: "cnt" }, String(extra.length))),
       extra.map(tk => item(tk, tk, t("Poprawka użytkownika albo z innej wersji KOReadera")))));
 }
 
@@ -2822,16 +2828,16 @@ const SEARCH_MAX_TWEAKS = 30;
 
 function searchHits(q) {
   const words = searchNorm(q).split(/\s+/).filter(Boolean);
-  if (!words.length || typeof KO === "undefined") return null;
+  if (!words.length || !KOMAP) return null;
   const all = hay => { const h = searchNorm(hay); return words.every(w => h.includes(w)); };
   const hits = [];
   const byName = x => all(x.kind === "tweak" ? x.t.title : x.kind === "flag" ? x.f.label : x.o.label) ? 0 : 1; // trafienia w nazwie przed trafieniami w opisie
-  for (const sec of KO.sections) {
-    for (const o of KO.opts.filter(x => x.section === sec.id)) {
+  for (const sec of KOMAP.sections) {
+    for (const o of KOMAP.opts.filter(x => x.section === sec.id)) {
       const id = idFor(o.file, o.key);
       if (!id) continue;
       if (o.kind === "tweaks") {
-        for (const t of KO.tweaks) if (all(`${t.title} ${t.desc || ""} ${t.cat || ""}`)) hits.push({ kind: "tweak", o, id, t, sec });
+        for (const t of KOMAP.tweaks) if (all(`${t.title} ${t.desc || ""} ${t.cat || ""}`)) hits.push({ kind: "tweak", o, id, t, sec });
       } else if (o.kind === "flags") {
         for (const f of o.flags) if (all(f.label)) hits.push({ kind: "flag", o, id, f, sec });
       } else if (all(`${o.label} ${(o.help || []).flat().join(" ")}`)) hits.push({ kind: "opt", o, id, sec });
@@ -2899,7 +2905,7 @@ function sectionCount(opts, byId) {
   for (const o of opts) {
     const id = idFor(o.file, o.key);
     const cv = id ? currentValue(byId.get(id)) : { state: "absent" };
-    if (o.kind === "tweaks") { total += KO.tweaks.length; if (cv.state === "ok" && cv.value instanceof Map) n += KO.tweaks.filter(t => cv.value.get(t.id) === true).length; }
+    if (o.kind === "tweaks") { total += KOMAP.tweaks.length; if (cv.state === "ok" && cv.value instanceof Map) n += KOMAP.tweaks.filter(t => cv.value.get(t.id) === true).length; }
     else if (o.kind === "flags") { total += o.flags.length; if (cv.state === "ok" && cv.value instanceof Map) n += o.flags.filter(f => cv.value.get(f.k) === true).length; }
     else { total += 1; if (cv.state !== "absent") n += 1; }
   }
@@ -2928,11 +2934,11 @@ function valuesTab() {
   const secretGroups = new Set(S.state.catalog.filter(g => g.secret).map(g => g.id));
   const values = S.state.values.filter(v => !secretGroups.has(v.group));
   const byId = new Map(values.map(v => [v.id, v]));
-  const hasKO = typeof KO !== "undefined";
+  const hasKO = !!KOMAP;
   const mapped = new Set();
   // Sekcje: wiersze budujemy dla wszystkich (znaczek i licznik „Zaawansowane” liczą z `mapped`), ale pokazujemy jedną (spis, TASK-32).
-  const secs = hasKO ? KO.sections.map(sec => {
-    const opts = KO.opts.filter(o => o.section === sec.id);
+  const secs = hasKO ? KOMAP.sections.map(sec => {
+    const opts = KOMAP.opts.filter(o => o.section === sec.id);
     const rows = opts.map(o => {
       const id = idFor(o.file, o.key);
       if (!id) return null;
@@ -2964,7 +2970,7 @@ function valuesTab() {
       h("p", { class: "muted small" }, t("Wszystkie wspólne wartości z identyfikatorami plików i kluczy, także te, których nie ma w mapie nazw KOReadera. Zmiana tutaj działa tak, jakby zrobiono ją na innym czytniku.")),
       advancedValues(catalog, values)),
     hasKO && h("p", { class: "muted small kover" },
-      t("Nazwy i opisy: KOReader %1, tłumaczenie polskie (koreader-translations %2).", KO.version, KO.l10n.slice(0, 7))));
+      t("Nazwy i opisy: KOReader %1, tłumaczenie polskie (koreader-translations %2).", KOMAP.version, KOMAP.l10n.slice(0, 7))));
 }
 
 // ------------------------------------------------ gamepad: mapowanie przycisków KOPada (TASK-25)

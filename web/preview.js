@@ -8,7 +8,9 @@
 if (typeof t === "undefined" && typeof require !== "undefined") require("./i18n.js");
 
 const Preview = (() => {
-  const KOD = typeof KO !== "undefined" ? KO : (typeof require !== "undefined" ? require("./koreader_opts.js") : null);
+  // Ta sama mapa co w app.js (KOMAP): po angielsku KO_EN (oryginalne napisy KOReadera), inaczej KO.
+  const KOD = (typeof I18n !== "undefined" && I18n.lang() === "en" && typeof KO_EN !== "undefined") ? KO_EN
+    : typeof KO !== "undefined" ? KO : (typeof require !== "undefined" ? require("./koreader_opts.js") : null);
   const LUA = typeof luaList !== "undefined" ? { luaList, luaSerialize } : require("./lua.js");
 
   // Rozdzielczość = okno KOReadera w pionie (piksele ekranu). ppi tylko do opisu.

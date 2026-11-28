@@ -4,7 +4,7 @@ Dla każdego, kto tłumaczy napisy panelu, wtyczki, serwera i dokumentacji na an
 Zasada nadrzędna: **nazwy z KOReadera piszemy tak, jak ma je KOReader** (oryginalne angielskie napisy,
 nie własne tłumaczenie z polskiego). Jeśli hasła tu nie ma, a KOReader je ma — bierzemy KOReadera.
 Nazwy opcji KOReadera (`web/koreader_opts.js`) nie są tłumaczone ręcznie, tylko generowane
-z kodu KOReadera przez `make koreader-opts`.
+z kodu KOReadera przez `make koreader-opts`. Panel po angielsku bierze je z `web/koreader_opts_en.js` — to oryginalne napisy KOReadera z tego samego tagu, nie tłumaczenie z polskiego.
 
 Źródło decyzji: test Opus / Sonnet / Kimi / Gemini na tej samej próbce (2026-11-28), tiket nadrzędny wersji angielskiej.
 

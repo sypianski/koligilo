@@ -1,11 +1,13 @@
 #!/bin/bash
-# Odświeża web/koreader_opts.js ze źródeł KOReadera przypiętych do tagu (TASK-22).
+# Odświeża web/koreader_opts.js (pl) i web/koreader_opts_en.js (oryginalne angielskie
+# napisy KOReadera, TASK-67) ze źródeł KOReadera przypiętych do tagu (TASK-22).
 #   scripts/koreader-opts.sh [TAG]      (domyślnie tag zapisany w obecnym pliku)
 # Tłumaczenia bierzemy z commitu submodułu l10n TEGO tagu, nie z gałęzi.
 # Źródła lądują w cache (KOREADER_SRC_CACHE, domyślnie ~/.cache/koligilo-koreader), nie w repo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=web/koreader_opts.js
+OUT_EN=web/koreader_opts_en.js
 TAG=${1:-$(grep -o 'version: "[^"]*"' "$OUT" 2>/dev/null | cut -d'"' -f2 || true)}
 [ -n "$TAG" ] || { echo "podaj tag KOReadera, np. v2026.07.2" >&2; exit 1; }
 CACHE=${KOREADER_SRC_CACHE:-$HOME/.cache/koligilo-koreader}
@@ -31,7 +33,11 @@ CRENGINE=$(cat "$CRE_SHA_FILE")
 EPUB_CSS=$CACHE/crengine-$CRENGINE-epub.css
 [ -s "$EPUB_CSS" ] || curl -sfL "https://raw.githubusercontent.com/koreader/crengine/$CRENGINE/cr3gui/data/epub.css" -o "$EPUB_CSS"
 
-lua scripts/koreader-opts.lua "$SRC" "$L10N_DIR/pl/koreader.po" "$TAG" "$L10N" "$EPUB_CSS" "$CRENGINE" > "$OUT.tmp.js"
+lua scripts/koreader-opts.lua "$SRC" "$L10N_DIR/pl/koreader.po" "$TAG" "$L10N" "$EPUB_CSS" "$CRENGINE" pl > "$OUT.tmp.js"
+lua scripts/koreader-opts.lua "$SRC" "$L10N_DIR/pl/koreader.po" "$TAG" "$L10N" "$EPUB_CSS" "$CRENGINE" en > "$OUT_EN.tmp.js"
 node --check "$OUT.tmp.js"
+node --check "$OUT_EN.tmp.js"
 mv "$OUT.tmp.js" "$OUT"
-echo "zapisano $OUT (KOReader $TAG, l10n ${L10N:0:12})"
+mv "$OUT_EN.tmp.js" "$OUT_EN"
+node tests/ko_opts_parity_test.js
+echo "zapisano $OUT i $OUT_EN (KOReader $TAG, l10n ${L10N:0:12})"

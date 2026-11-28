@@ -21,6 +21,7 @@ test:
 	node --check web/app.js
 	node --check web/lua.js
 	node --check web/koreader_opts.js
+	node --check web/koreader_opts_en.js
 	node --check web/preview.js
 	node --check web/padmap.js
 	node --check web/dicts.js
@@ -33,6 +34,7 @@ test:
 	node scripts/i18n-web-keys.js --check
 	node tests/dicts_test.js
 	node tests/luaser_test.js
+	node tests/ko_opts_parity_test.js
 
 # mapa ustawień KOReadera (web/koreader_opts.js) ze źródeł przypiętych do tagu
 koreader-opts:

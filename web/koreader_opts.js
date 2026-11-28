@@ -4,7 +4,7 @@
 const KO = {
   version: "v2026.07.2",
   l10n: "be4726d0fa58195dbe6f2b868ddafd2b18e472d9",
-  generated: "2026-09-29",
+  generated: "2026-11-28",
   sections: [{"id":"font","label":"Czcionka"},{"id":"layout","label":"Układ strony"},{"id":"doc","label":"Ustawienia dokumentu"},{"id":"tweaks","label":"Ulepszenia stylu"},{"id":"footer","label":"Pasek stanu"},{"id":"lists","label":"Przeglądarka plików"},{"id":"stats","label":"Statystyki czytania"}],
   opts: [
     {"default":1,"file":"settings.reader.lua","help":["Renderuj dokument na połowie szerokości ekranu i wyświetlaj dwie strony jednocześnie z jednym numerem. To sprawia, że wygląda to jak dwie kolumny.","Ta opcja jest wyłączona w trybie przewijania. Przełączenie z trybu strony z dwiema kolumnami do trybu przewijania spowoduje ponowne renderowanie dokumentu."],"key":"copt_visible_pages","kind":"switch","label":"Dwie kolumny","labels":["wyłącz","włącz"],"off":1,"on":2,"section":"layout","values":[1,2]},

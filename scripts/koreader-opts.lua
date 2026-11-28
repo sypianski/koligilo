@@ -3,7 +3,13 @@ Generator web/koreader_opts.js — mapa ustawień KOReadera dla widoku
 „Wspólne ustawienia” (TASK-22). Uruchamiaj przez scripts/koreader-opts.sh,
 który przypina źródła KOReadera do tagu.
 
-    lua scripts/koreader-opts.lua <koreader-src> <koreader.po> <tag> <commit-l10n> <epub.css> <commit-crengine> > web/koreader_opts.js
+    lua scripts/koreader-opts.lua <koreader-src> <koreader.po> <tag> <commit-l10n> <epub.css> <commit-crengine> [pl|en] > web/koreader_opts.js
+
+Siódmy argument wybiera język napisów: „pl” (domyślnie) — tłumaczenia z .po,
+plik web/koreader_opts.js ze stałą KO; „en” — oryginalne angielskie msgid-y
+KOReadera (.po nie jest czytany), plik web/koreader_opts_en.js ze stałą KO_EN.
+Kształt danych (klucze, wartości, kolejność) jest w obu identyczny
+(pilnuje tests/ko_opts_parity_test.js).
 
 Czyta prosto ze źródeł KOReadera:
   • frontend/ui/data/creoptions.lua — opcje dolnego menu (nazwy, values,
@@ -22,8 +28,10 @@ przypięte do tagu źródła, nie dane z serwera. Wynik jest deterministyczny
 --]]--
 
 local SRC, PO, TAG, L10N, EPUB_CSS, CRENGINE = arg[1], arg[2], arg[3], arg[4], arg[5], arg[6]
-assert(SRC and PO and TAG and L10N and EPUB_CSS and CRENGINE,
-    "użycie: lua koreader-opts.lua <src> <po> <tag> <commit-l10n> <epub.css> <commit-crengine>")
+local LANG = arg[7] or "pl"
+assert(SRC and PO and TAG and L10N and EPUB_CSS and CRENGINE and (LANG == "pl" or LANG == "en"),
+    "użycie: lua koreader-opts.lua <src> <po> <tag> <commit-l10n> <epub.css> <commit-crengine> [pl|en]")
+local IS_EN = LANG == "en"
 
 ---------------------------------------------------------------- .po
 
@@ -33,7 +41,7 @@ end
 
 -- KOReader (gettext.lua) pomija wpisy fuzzy i puste — robimy tak samo.
 local TR = {}
-do
+if not IS_EN then -- po angielsku tłumaczeń nie ma: tr() zwraca msgid
     local f = assert(io.open(PO, "rb"))
     local cur, field, fuzzy = {}, nil, false
     local function flush()
@@ -62,8 +70,10 @@ do
 end
 
 local missing, EN = {}, {} -- EN: tekst PL → angielski msgid (rozpoznawanie „off/on”)
--- pl: własny tekst, gdy KOReader nie ma takiego napisu (np. nazwy kart dolnego menu to ikony)
+-- pl: własny tekst, gdy KOReader nie ma takiego napisu (np. nazwy kart dolnego menu to ikony);
+-- w wersji angielskiej pomijany — wychodzi angielski msgid.
 local function tr(msgid, ctx, pl)
+    if IS_EN then EN[msgid] = EN[msgid] or msgid; return msgid end
     local s = TR[(ctx and (ctx .. "\4") or "") .. msgid]
     if not s and pl then s = pl end
     if not s then missing[#missing + 1] = (ctx and (ctx .. "|") or "") .. msgid; s = msgid end
@@ -324,9 +334,14 @@ local function json(v)
 end
 
 io.write("// WYGENEROWANE przez scripts/koreader-opts.sh — nie edytuj ręcznie.\n")
-io.write("// Źródło: KOReader " .. TAG .. ", tłumaczenia koreader-translations@" .. L10N:sub(1, 12) .. " (pl).\n")
+local CONST = IS_EN and "KO_EN" or "KO"
+if IS_EN then
+    io.write("// Źródło: KOReader " .. TAG .. ", oryginalne angielskie napisy (en; para do web/koreader_opts.js).\n")
+else
+    io.write("// Źródło: KOReader " .. TAG .. ", tłumaczenia koreader-translations@" .. L10N:sub(1, 12) .. " (pl).\n")
+end
 io.write('"use strict";\n')
-io.write("const KO = {\n")
+io.write("const " .. CONST .. " = {\n")
 io.write("  version: " .. json(TAG) .. ",\n")
 io.write("  l10n: " .. json(L10N) .. ",\n")
 io.write("  generated: " .. json(os.date("!%Y-%m-%d")) .. ",\n")
@@ -364,7 +379,7 @@ for _, o in ipairs(opts) do io.write("    " .. json(o) .. ",\n") end
 io.write("  ],\n  tweaks: [\n")
 for _, tw in ipairs(tweaks) do io.write("    " .. json(tw) .. ",\n") end
 io.write("  ],\n  preview: " .. json(PREVIEW) .. ",\n};\n")
-io.write('if (typeof module !== "undefined") module.exports = KO;\n')
+io.write('if (typeof module !== "undefined") module.exports = ' .. CONST .. ';\n')
 
 if #missing > 0 then
     io.stderr:write("brak tłumaczenia PL (" .. #missing .. "):\n")

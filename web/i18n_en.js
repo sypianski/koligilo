@@ -508,7 +508,7 @@ window.I18N_EN = {
   "Zaawansowane — surowe wartości (literały Lua)": "Advanced — raw values (Lua literals)",
   "wartości spoza mapy KOReadera": "values outside the KOReader map",
   "Wszystkie wspólne wartości z identyfikatorami plików i kluczy, także te, których nie ma w mapie nazw KOReadera. Zmiana tutaj działa tak, jakby zrobiono ją na innym czytniku.": "All shared values with file and key identifiers, including those that are not in KOReader's name map. A change here works as if it were made on another reader.",
-  "Nazwy i opisy: KOReader %1, tłumaczenie polskie (koreader-translations %2).": "Names and descriptions: KOReader %1, Polish translation (koreader-translations %2).",
+  "Nazwy i opisy: KOReader %1, tłumaczenie polskie (koreader-translations %2).": "Names and descriptions: original KOReader %1 interface (the Polish version uses koreader-translations %2).",
   "to nie jest poprawny literał Lua": "this is not a valid Lua literal",
   " — domyślnie": " — default",
   "● zmienione · domyślnie: ": "● changed · default: ",
