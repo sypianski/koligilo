@@ -4,6 +4,8 @@
 --   lua tests/installer_test.lua   (z katalogu repo)
 package.path = "plugin/koligilo.koplugin/?.lua;" .. package.path
 local Sync = require("sync")
+-- Test sprawdza polskie napisy; atrapa G_reader_settings bez "language" dałaby angielski (TASK-67.5).
+require("i18n").setLang("pl")
 
 local passed, failed = 0, 0
 local function check(name, cond, extra)

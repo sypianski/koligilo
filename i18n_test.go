@@ -273,3 +273,82 @@ func TestEnCatalogHasNoOrphans(t *testing.T) {
 		}
 	}
 }
+
+// Napisy własne, które po angielsku brzmią tak samo (nazwa programu) — jedyny
+// wyjątek od zasady „każdy tekst katalogu ma angielski odpowiednik różny od polskiego”.
+var sameInEnglish = map[string]bool{"KOPad": true}
+
+// translated mówi, czy tekst ma angielskie tłumaczenie (albo jest zwolniony jako nazwa własna).
+func translated(pl string) bool {
+	if sameInEnglish[pl] {
+		return true
+	}
+	en := tr("en", pl)
+	return en != "" && en != pl
+}
+
+// Kompletność katalogu grup: każda grupa i kategoria ma przetłumaczone teksty,
+// a nowa grupa dodana do catalog.go bez wpisu w enCatalog przerywa ten test.
+func TestCatalogFullyTranslated(t *testing.T) {
+	for _, g := range Catalog {
+		if !translated(g.Name) {
+			t.Errorf("grupa %s: brak tłumaczenia Name %q", g.ID, g.Name)
+		}
+		if !translated(g.Description) {
+			t.Errorf("grupa %s: brak tłumaczenia Description %q", g.ID, g.Description)
+		}
+		if g.Warning != "" && !translated(g.Warning) {
+			t.Errorf("grupa %s: brak tłumaczenia Warning %q", g.ID, g.Warning)
+		}
+	}
+	for _, c := range Categories {
+		if !translated(c.Name) {
+			t.Errorf("kategoria %s: brak tłumaczenia Name %q", c.ID, c.Name)
+		}
+	}
+	// przetłumaczone teksty nie zawierają polskich liter (zabezpieczenie przed pozostawieniem oryginału)
+	pl := "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+	for _, g := range localizedCatalog("en") {
+		for _, s := range []string{g.Name, g.Description, g.Warning} {
+			if strings.ContainsAny(s, pl) {
+				t.Errorf("grupa %s: po angielsku zostały polskie litery: %q", g.ID, s)
+			}
+		}
+	}
+	for _, c := range localizedCategories("en") {
+		if strings.ContainsAny(c.Name, pl) {
+			t.Errorf("kategoria %s: po angielsku zostały polskie litery: %q", c.ID, c.Name)
+		}
+	}
+}
+
+// Kompletność katalogu czcionek (fontcatalog_data.go jest generowany, więc
+// tłumaczenia siedzą w enCatalog, a nowa rodzina bez wpisu przerywa test).
+func TestFontCatalogFullyTranslated(t *testing.T) {
+	pl := "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+	for _, f := range fontCatalog {
+		if !translated(f.Description) {
+			t.Errorf("rodzina %s: brak tłumaczenia opisu %q", f.ID, f.Description)
+		}
+		if strings.ContainsAny(tr("en", f.Description), pl) {
+			t.Errorf("rodzina %s: po angielsku zostały polskie litery w opisie", f.ID)
+		}
+		for _, part := range strings.Split(f.Scripts, ", ") {
+			if part != "IPA" && !translated(part) {
+				t.Errorf("rodzina %s: brak tłumaczenia pisma %q", f.ID, part)
+			}
+		}
+		if got := trScripts("en", f.Scripts); strings.ContainsAny(got, pl) {
+			t.Errorf("rodzina %s: pisma po angielsku %q zawierają polskie litery", f.ID, got)
+		}
+	}
+}
+
+// Wartości katalogu nie mogą zawierać polskich liter (zostawiony polski fragment w tłumaczeniu).
+func TestEnCatalogValuesAreEnglish(t *testing.T) {
+	for pl, en := range enCatalog {
+		if strings.ContainsAny(en, "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ") {
+			t.Errorf("tłumaczenie %q zawiera polskie litery: %q", pl, en)
+		}
+	}
+}

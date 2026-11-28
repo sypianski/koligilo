@@ -68,13 +68,19 @@ local nliterals = 0
 for _ in pairs(literals) do nliterals = nliterals + 1 end
 check("wyciągnięto literały z main.lua/_meta.lua", nliterals > 100, nliterals)
 
+-- Klucze, których angielski tekst ma być IDENTYCZNY z kluczem — wszystko inne musi się różnić.
+local SAME = {
+    ["koligilo"] = "nazwa własna (etykieta „kto zarządza wtyczką”)",
+    ["%1 (%2 KB)"] = "sam format: nazwa pliku i rozmiar, bez tekstu",
+    ["manifest: %1"] = "„manifest” pisze się tak samo po angielsku (termin techniczny)",
+}
 local nkeys = 0
 for key, value in pairs(EN) do
     nkeys = nkeys + 1
     check("klucz nie jest sierotą: " .. key:sub(1, 50), literals[key], "brak literału _(\"…\") w main.lua/_meta.lua")
     -- (e) wartości
     check("wartość niepusta: " .. key:sub(1, 50), type(value) == "string" and value:match("%S"))
-    check("wartość różna od klucza: " .. key:sub(1, 50), value ~= key)
+    check("wartość różna od klucza: " .. key:sub(1, 50), SAME[key] or value ~= key)
     -- placeholdery %1 %2… muszą się zgadzać (T() podstawia po numerach)
     local function phs(s)
         local t = {}
@@ -85,6 +91,59 @@ for key, value in pairs(EN) do
     check("te same placeholdery: " .. key:sub(1, 50), phs(key) == phs(value))
 end
 check("katalog niepusty", nkeys > 0)
+
+-- (f) KOMPLETNOŚĆ (TASK-67.5): każdy literał `_("…")` / `_([[…]])` z main.lua i _meta.lua ma w
+-- katalogu niepusty wpis, różny od klucza (poza jawną listą niżej), z tymi samymi %N i \n.
+-- Parser literałów jest dokładny (nie regex): czyta napis tak, jak zrobi to Lua.
+local function extract_literals(path)
+    local src, out, pos = slurp(path), {}, 1
+    while true do
+        local _s, e = src:find("[^%w_]_%s*%(%s*", pos)
+        if not e then break end
+        local i, c = e + 1, src:sub(e + 1, e + 1)
+        if c == '"' then
+            local j = i + 1
+            while src:sub(j, j) ~= '"' do j = j + (src:sub(j, j) == "\\" and 2 or 1) end
+            out[#out + 1] = assert(load("return " .. src:sub(i, j)))()
+            pos = j + 1
+        elseif src:sub(i, i + 1) == "[[" then
+            local j = src:find("]]", i, true)
+            out[#out + 1] = assert(load("return " .. src:sub(i, j + 1)))()
+            pos = j + 2
+        else
+            -- `_(zmienna)` — nie literał (np. definicja `local function _(...)`); pomijamy
+            pos = e + 1
+        end
+    end
+    return out
+end
+
+local function placeholders(s)
+    local t = {}
+    for d in s:gmatch("%%(%d)") do t[#t + 1] = d end
+    table.sort(t)
+    return table.concat(t, ",")
+end
+local function newlines(s) return select(2, s:gsub("\n", "")) end
+
+local total = 0
+for _, path in ipairs({ "plugin/koligilo.koplugin/main.lua", "plugin/koligilo.koplugin/_meta.lua" }) do
+    local lits = extract_literals(path)
+    for _, key in ipairs(lits) do
+        total = total + 1
+        local label = key:sub(1, 50):gsub("\n", " ")
+        local value = EN[key]
+        check("brak wpisu w katalogu: " .. label, type(value) == "string" and value:match("%S"))
+        if type(value) == "string" then
+            if not SAME[key] then check("tłumaczenie różni się od klucza: " .. label, value ~= key) end
+            check("placeholdery zgodne: " .. label, placeholders(key) == placeholders(value),
+                placeholders(key) .. " vs " .. placeholders(value))
+            check("liczba \\n zgodna: " .. label, newlines(key) == newlines(value))
+        end
+    end
+end
+check("kompletność: wyciągnięto literały dokładnym parserem", total >= 168, total)
+for key in pairs(SAME) do check("SAME: klucz istnieje w katalogu: " .. key, EN[key] == key) end
 
 print(passed .. " ok, " .. failed .. " fail")
 os.exit(failed == 0 and 0 or 1)
