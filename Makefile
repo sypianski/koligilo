@@ -17,6 +17,7 @@ test:
 	go test ./...
 	lua tests/sync_test.lua
 	lua tests/installer_test.lua
+	lua tests/i18n_test.lua
 	node --check web/app.js
 	node --check web/lua.js
 	node --check web/koreader_opts.js

@@ -26,7 +26,10 @@ local socketutil = require("socketutil")
 local ffiutil = require("ffi/util")
 local T = ffiutil.template
 local util = require("util")
-local _ = require("gettext")
+-- Napisy: polski tekst jest kluczem, katalog angielski w i18n_en.lua (TASK-67.3).
+-- Gdy modułu nie da się wczytać, zostaje polski — wtyczka musi się wczytać zawsze.
+local has_i18n, I18n = pcall(require, "i18n")
+local _ = has_i18n and type(I18n) == "table" and I18n.gettext or function(s) return s end
 
 local Sync = require("sync")
 
@@ -526,7 +529,7 @@ function Koligilo:askServerAddress()
         title = _("Adres serwera koligilo"),
         description = _("Zwykle niepotrzebne — „Połącz z komputerem” pokaże kod do wpisania w panelu. Adres podaj tylko, jeśli używasz własnego serwera bez punktu kontaktowego."),
         input = self.settings:readSetting("server") or "",
-        input_hint = "np. koligilo.example.com",
+        input_hint = _("np. koligilo.example.com"),
         buttons = { {
             { text = _("Anuluj"), id = "close", callback = function() UIManager:close(dialog) end },
             { text = _("Połącz"), is_enter_default = true, callback = function()
@@ -938,7 +941,7 @@ local function download(url, token, limit, accept)
     local sink = function(chunk)
         if chunk == nil then return 1 end
         size = size + #chunk
-        if size > limit then return nil, "za duży plik" end
+        if size > limit then return nil, _("za duży plik") end
         chunks[#chunks + 1] = chunk
         return 1
     end
