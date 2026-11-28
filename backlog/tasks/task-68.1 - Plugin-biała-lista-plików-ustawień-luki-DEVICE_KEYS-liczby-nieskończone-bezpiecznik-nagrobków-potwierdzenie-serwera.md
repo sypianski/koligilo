@@ -3,9 +3,10 @@ id: TASK-68.1
 title: >-
   Plugin: biała lista plików ustawień, luki DEVICE_KEYS, liczby nieskończone,
   bezpiecznik nagrobków, potwierdzenie serwera
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 18:29'
+updated_date: '2026-11-28 18:50'
 labels:
   - bezpieczenstwo
   - plugin

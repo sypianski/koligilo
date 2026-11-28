@@ -1,9 +1,10 @@
 ---
 id: TASK-68.2
 title: 'Serwer: odporność parowania (rendezvous i /api/v1/pair)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 18:29'
+updated_date: '2026-11-28 18:50'
 labels:
   - bezpieczenstwo
   - serwer

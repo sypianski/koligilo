@@ -3,9 +3,10 @@ id: TASK-68.3
 title: >-
   Serwer: połączenia wychodzące i archiwa (conncheck SSRF/FTP CRLF, bomby w
   słownikach, galeria)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 18:30'
+updated_date: '2026-11-28 18:50'
 labels:
   - bezpieczenstwo
   - serwer

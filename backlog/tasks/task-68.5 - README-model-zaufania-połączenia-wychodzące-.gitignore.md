@@ -1,9 +1,10 @@
 ---
 id: TASK-68.5
 title: 'README: model zaufania, połączenia wychodzące, .gitignore'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 18:30'
+updated_date: '2026-11-28 18:50'
 labels:
   - dokumentacja
 dependencies: []

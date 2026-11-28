@@ -1,9 +1,10 @@
 ---
 id: TASK-68
 title: 'Audyt przed publikacją: poprawki bezpieczeństwa (blokery i średnie)'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-28 18:29'
+updated_date: '2026-11-28 18:50'
 labels:
   - bezpieczenstwo
   - audyt

@@ -3,9 +3,10 @@ id: TASK-68.4
 title: >-
   Serwer: nagłówki panelu, limity wysyłki z czytnika, import wtyczek wspólnych,
   przekierowania z tokenem
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 18:30'
+updated_date: '2026-11-28 18:50'
 labels:
   - bezpieczenstwo
   - serwer
