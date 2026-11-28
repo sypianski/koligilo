@@ -281,7 +281,9 @@ table.matrix { width: 100%; border-collapse: collapse; }
 .srow.open .chev { transform: rotate(45deg); }
 .srow-b { padding: 2px 0 12px 20px; display: flex; flex-direction: column; gap: 6px; }
 .slack { font-size: 11.5px; font-weight: 600; color: var(--err); white-space: nowrap; }
-.lack { color: var(--err); margin: 0; }
+/* ostrzeżenie, nie błąd: tusz ze znakiem ⚠ (czerwień zostaje dla błędów i akcji nieodwracalnych, TASK-73) */
+.lack { color: var(--text); margin: 0; }
+.lack::before { content: "⚠ "; }
 .srow.dim .srow-h { opacity: .6; }
 .devbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }

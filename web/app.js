@@ -252,10 +252,23 @@ function renderNav() {
   navFit();
 }
 
+// Czytnik ekranu słyszy tylko zmiany (TASK-73): stopka przerysowuje się co 3 s, więc nie jest
+// regionem aria-live; komunikat idzie do ukrytego #live, gdy zmieni się stan połączenia albo
+// przyjdzie nowa synchronizacja (nie przy każdej zmianie „5 min temu” → „6 min temu”).
+const liveSeen = {};
+function announce(kind, key, text) {
+  if (liveSeen[kind] === key) return;
+  const first = !(kind in liveSeen);
+  liveSeen[kind] = key;
+  if (!first) document.getElementById("live").textContent = text;
+}
+
 function renderSync() {
   const el = document.getElementById("sync");
   const last = (S.state?.devices || []).filter(d => d.last_sync).sort((a, b) => new Date(b.last_sync.at) - new Date(a.last_sync.at))[0];
-  el.textContent = !S.state ? "" : last ? t("Ostatnia synchronizacja: %1 (%2)", ago(last.last_sync.at), last.name || last.model) : t("Jeszcze bez synchronizacji");
+  const text = !S.state ? "" : last ? t("Ostatnia synchronizacja: %1 (%2)", ago(last.last_sync.at), last.name || last.model) : t("Jeszcze bez synchronizacji");
+  if (el.textContent !== text) el.textContent = text;
+  if (last) announce("sync", last.last_sync.at, text);
 }
 
 function explain(...paras) {
@@ -359,7 +372,7 @@ async function loadLocal() {
   try { S.local = await (await fetch("/api/local/config", { headers: { [HDR]: "1", ...LANGH() } })).json(); } catch { /* zostaje poprzedni */ }
 }
 
-async function refresh() {
+async function refresh(opt = {}) {
   if (S.mode === "desktop") await loadLocal();
   if (needsWizard()) return render();
   if (S.mode === "serve" && !adminToken()) return render();
@@ -400,13 +413,44 @@ async function refresh() {
       S.error = e.message;
     }
   }
+  // odświeżanie w tle (co 3 s) nie przerysowuje panelu, gdy nic się nie zmieniło: przerysowanie
+  // gubi pozycję czytnika ekranu i przewija mu stronę od nowa (TASK-73)
+  if (opt.background && viewPrint() === lastPrint) return;
   render();
 }
 
 // ---------------------------------------------------------------- render
 
+// Odcisk tego, co widać: cały S (dane z serwera i stan widoku), język i bieżąca minuta (czasy względne).
+let lastPrint = "";
+function viewPrint() {
+  try { return JSON.stringify(S) + "|" + I18n.lang() + "|" + Math.floor(Date.now() / 60000); } catch { return String(Math.random()); }
+}
+
+// Fokus po przerysowaniu (TASK-73): element z id odnajdujemy po id, a bez id po pozycji wśród
+// elementów fokusowalnych #app i po podpisie (etykieta + tekst), żeby klawiatura nie wracała na początek strony.
+const FOCUSABLE = 'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
+function focusSig(el) {
+  return el.tagName + "|" + (el.getAttribute("aria-label") || "") + "|" + (el.getAttribute("name") || "") + "|" + (el.textContent || "").trim().slice(0, 60);
+}
+function focusKey() {
+  const el = document.activeElement;
+  if (!el || el === app || !app.contains(el)) return null;
+  if (el.id) return { id: el.id };
+  return { i: [...app.querySelectorAll(FOCUSABLE)].indexOf(el), sig: focusSig(el) };
+}
+function focusRestore(k) {
+  if (!k) return;
+  let el = k.id ? document.getElementById(k.id) : null;
+  if (!el && k.sig) {
+    const list = [...app.querySelectorAll(FOCUSABLE)];
+    el = list[k.i] && focusSig(list[k.i]) === k.sig ? list[k.i] : list.find(x => focusSig(x) === k.sig);
+  }
+  el?.focus({ preventScroll: true });
+}
+
 function render() {
-  const focused = document.activeElement && document.activeElement.id;
+  const focused = focusKey();
   const scroll = app.scrollTop;
   const sheetBody = app.querySelector(".sheet-body"), sheetScroll = sheetBody ? sheetBody.scrollTop : 0;
   const langList = app.querySelector(".langlist"), langScroll = langList ? langList.scrollTop : 0;
@@ -424,7 +468,8 @@ function render() {
   if (sheetBodyNew) sheetBodyNew.scrollTop = sheetScroll;
   const langListNew = app.querySelector(".langlist");
   if (langListNew) langListNew.scrollTop = langScroll;
-  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+  focusRestore(focused);
+  lastPrint = viewPrint();
   // panel podglądu żyje poza #app (ramki nie przeładowują się co 3 s)
   // TASK-32: w „Ustawieniach czytników” podgląd stoi od początku (na wybranym ustawieniu albo „Rozmiar czcionki”),
   // ale tylko na szerokim oknie (poniżej 1100 px nie ma miejsca i jest ukryty, nie nakładany na listę).
@@ -449,6 +494,7 @@ function renderConn() {
       ? [S.error ? t("Własny serwer nie odpowiada: ") : t("Własny serwer: "), S.local.server]
       : [S.error ? t("Brak połączenia z ") : t("Połączono z "), location.origin];
   const dot = h("span", { class: "dot" }), label = h("span", {}, ...text);
+  announce("conn", (bad ? "bad|" : "ok|") + label.textContent, label.textContent);
   // tryb desktop: cały wskaźnik prowadzi do Ustawień → Serwer (dawny osobny przycisk
   // „Zmień” zniknął, TASK-18); w trybie serve nie ma czego zmieniać — zostaje tekst.
   if (S.mode === "desktop") {
@@ -813,10 +859,14 @@ function importedText(out) {
   return t("Przeniesiono: %1 urządzeń, %2 wartości, %3 wtyczek. Czytniki przy następnej synchronizacji same przejdą na nowy adres.", i.devices, i.values, i.plugins);
 }
 
-function moveOut(ev) {
+async function moveOut(ev) {
   ev.preventDefault();
   const f = ev.target;
   const body = { server: f.server.value, admin_token: f.token.value };
+  // najcięższa akcja panelu: przepina wszystkie czytniki, więc pytamy z adresem i liczbą czytników (TASK-73)
+  const n = (S.state?.devices || []).length;
+  if (!await askConfirm(t("Przenieść dane na %1?\n\nCzytniki (%2) przy najbliższej synchronizacji przejdą na ten serwer. Ten komputer przestanie przyjmować synchronizację i będzie tylko wskazywał czytnikom nowy adres. Wrócić można przyciskiem „Przenieś na ten komputer”.",
+    body.server.trim() || "?", n), t("Przenieś dane"))) return;
   srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move", body)) }));
 }
 
@@ -1204,7 +1254,8 @@ function rootUnloadedTitle(d) {
     : t("KOReader na tym czytniku nie wczytuje %1, więc zainstalowane przez koligilo wtyczki nie działają. Na czytniku: %2 → „Uwaga: wtyczki koligilo nie są wczytywane — napraw…”.", dir, MENU_PATH);
 }
 function rootUnloadedBadge(d) {
-  return d.plugin_root_unloaded && h("span", { class: "badge warn", title: rootUnloadedTitle(d) }, ROOT_UNLOADED_SHORT);
+  // pełne wyjaśnienie także dla czytnika ekranu (dymek title nie jest dostępny z klawiatury)
+  return d.plugin_root_unloaded && h("span", { class: "badge warn", title: rootUnloadedTitle(d) }, ROOT_UNLOADED_SHORT, h("span", { class: "sr" }, ". " + rootUnloadedTitle(d)));
 }
 
 // Wersja wtyczki koligilo na czytniku (TASK-49); stara wtyczka nie zgłasza numeru.
@@ -1212,7 +1263,8 @@ function koligiloVer(d) {
   const cur = S.state?.server_plugin_version, v = d.plugin_version;
   if (!v) return h("span", { class: "muted" }, t("koligilo: nieznana wersja (stara wtyczka)"));
   return h("span", {}, "koligilo " + v,
-    verOlder(v, cur) && h("span", { class: "badge warn", title: t("Na serwerze jest wersja %1.", cur) }, t("nieaktualna")),
+    // powód widoczny wprost, nie tylko w dymku (dotyk, klawiatura; TASK-73)
+    verOlder(v, cur) && h("span", { class: "badge warn" }, t("nieaktualna, na serwerze %1", cur)),
     rootUnloadedBadge(d));
 }
 
@@ -5705,6 +5757,6 @@ document.addEventListener("keydown", ev => {
     const plugSet = S.tab === "wtyczki" && S.plugView === PLUGSET;
     const focusedCtl = (S.tab === "wspolne" || plugSet) && document.activeElement !== app && app.contains(document.activeElement);
     if (!typing && !focusedCtl && !S.busy && !S.srvBusy && !S.pad.busy
-      && (plugSet || (S.tab !== "konta" && S.tab !== "wtyczki"))) refresh();
+      && (plugSet || (S.tab !== "konta" && S.tab !== "wtyczki"))) refresh({ background: true });
   }, 3000);
 })();
