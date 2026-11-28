@@ -603,6 +603,9 @@ func buildCloud(in cloudIn, old map[string]any) (map[string]any, error) {
 		if addr == "" {
 			return nil, errors.New("podaj adres serwera")
 		}
+		if typ == "ftp" && (ftpBadText(in.Username) || ftpBadText(in.Password)) {
+			return nil, errors.New("login i hasło FTP nie mogą zawierać znaku nowej linii ani bajtu zerowego")
+		}
 		acc["address"] = addr
 		acc["username"] = strings.TrimSpace(in.Username)
 		if in.Password != "" {

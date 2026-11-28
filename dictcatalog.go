@@ -7,13 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -70,7 +68,9 @@ var (
 	}
 	dictTestHTTP     = false // testy: lokalny serwer http, bez blokady adresów prywatnych
 	dictFetchTimeout = 20 * time.Minute
-	errDictNoSuchCat = errors.New("nie ma takiego słownika w katalogu")
+	// dictProcessTimeout: normalizacja jednego archiwum (oba przebiegi), z katalogu i z panelu.
+	dictProcessTimeout = 10 * time.Minute
+	errDictNoSuchCat   = errors.New("nie ma takiego słownika w katalogu")
 )
 
 func loadDictCatalog() []CatalogDict {
@@ -106,24 +106,15 @@ func dictHostOK(u *url.URL, redirect bool) bool {
 	return dictAllowedHosts[h] || (redirect && dictRedirectHosts[h])
 }
 
-// dictClient nie łączy się z adresami prywatnymi — nawet jeśli host z listy
-// kiedyś wskaże na sieć wewnętrzną (rebinding), serwer nie zrobi z tego sondy.
+// dictClient nie łączy się z adresami spoza publicznego internetu (dictDialPolicy
+// w netguard.go, sprawdzane po rozwiązaniu DNS) — nawet jeśli host z listy kiedyś
+// wskaże na sieć wewnętrzną (rebinding), serwer nie zrobi z tego sondy.
 func newDictClient() *http.Client {
-	d := &net.Dialer{Timeout: 30 * time.Second}
-	if !dictTestHTTP {
-		d.Control = func(network, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			ip := net.ParseIP(host)
-			if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-				ip.IsUnspecified() || ip.IsMulticast() || cgnat.Contains(ip) {
-				return fmt.Errorf("adres %s jest niedozwolony", host)
-			}
-			return nil
-		}
+	p := dictDialPolicy
+	if dictTestHTTP {
+		p = nil
 	}
+	d := p.dialer(30 * time.Second)
 	tr := &http.Transport{
 		DialContext:           d.DialContext,
 		TLSHandshakeTimeout:   30 * time.Second,
@@ -143,8 +134,6 @@ func newDictClient() *http.Client {
 		},
 	}
 }
-
-var _, cgnat, _ = net.ParseCIDR("100.64.0.0/10")
 
 // fetchDictToFile pobiera adres z katalogu do pliku; progress dostaje (pobrano, razem|0).
 func fetchDictToFile(ctx context.Context, raw, dst string, progress func(done, total int64)) error {
@@ -282,7 +271,10 @@ func (s *Server) runDictJob(c CatalogDict, j *dictJob) {
 		return
 	}
 	set(func(j *dictJob) { j.State = "przetwarzanie" })
-	if _, err := s.st.AddDictFile(src, c.Folder, c.Name, SrcCatalog, c.ID); err != nil {
+	// Przetwarzanie ma własny limit czasu (pobranie mogło zjeść prawie cały swój).
+	pctx, pcancel := context.WithTimeout(context.Background(), dictProcessTimeout)
+	defer pcancel()
+	if _, err := s.st.AddDictFile(pctx, src, c.Folder, c.Name, SrcCatalog, c.ID); err != nil {
 		fail(err)
 		return
 	}

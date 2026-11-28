@@ -646,6 +646,11 @@ func (g *Gallery) ResolveSHA(owner, repo, ref string) (string, error) {
 	if c.SHA == "" {
 		return "", errors.New("GitHub nie zwrócił sha commita")
 	}
+	// sha trafia dalej do adresów (zipball/{sha}, raw/…/{sha}/…) i do SourceRef —
+	// wolno tylko pełne 40 znaków szesnastkowych, nic, co zmieniłoby ścieżkę.
+	if !fullGitShaRe.MatchString(c.SHA) {
+		return "", errors.New("GitHub zwrócił niepoprawny sha commita")
+	}
 	return c.SHA, nil
 }
 
@@ -749,11 +754,15 @@ func pluginDirFor(chosen, repo string) (string, error) {
 // repackPlugin przepakowuje pliki spod prefiksu (katalog *.koplugin w
 // zipballu) do nowego ZIP-a z jednym katalogiem najwyższego poziomu o nazwie
 // pluginDir. Wynik trafia dalej do AddPlugin/NormalizePluginZip — to ona
-// pilnuje bezpieczeństwa nazw (checkZipName) i poprawności wtyczki.
+// pilnuje bezpieczeństwa nazw (checkZipName) i poprawności wtyczki. Tu, w trakcie
+// rozpakowania, pilnujemy liczby plików i łącznego rozmiaru (zip-bomba w zipballu
+// rozdęłaby bufor, zanim walidacja zobaczy wynik) oraz odrzucamy dowiązania.
 func repackPlugin(zr *zip.Reader, prefix, pluginDir string) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	want := prefix + "/"
+	files := 0
+	var total int64
 	for _, f := range zr.File {
 		if f.FileInfo().IsDir() {
 			continue
@@ -765,14 +774,23 @@ func repackPlugin(zr *zip.Reader, prefix, pluginDir string) ([]byte, error) {
 		if rel == "" || strings.HasPrefix(rel, "__MACOSX/") || path.Base(rel) == ".DS_Store" {
 			continue
 		}
+		if f.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("wtyczka zawiera dowiązanie symboliczne (%s)", rel)
+		}
+		if files++; files > pluginMaxFiles {
+			return nil, fmt.Errorf("wtyczka ma więcej niż %d plików", pluginMaxFiles)
+		}
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err
 		}
-		data, err := io.ReadAll(io.LimitReader(rc, pluginMaxUnpacked+1))
+		data, err := io.ReadAll(io.LimitReader(rc, pluginMaxUnpacked-total+1))
 		rc.Close()
 		if err != nil {
 			return nil, err
+		}
+		if total += int64(len(data)); total > pluginMaxUnpacked {
+			return nil, fmt.Errorf("wtyczka większa niż %d MB", pluginMaxUnpacked>>20)
 		}
 		h := &zip.FileHeader{Name: pluginDir + "/" + rel, Method: zip.Deflate, Modified: time.Now()}
 		h.SetMode(0o644)
@@ -881,6 +899,19 @@ func (s *Server) adminGalleryRefresh(w http.ResponseWriter, r *http.Request) {
 
 var repoRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$`)
 
+// validRepo: "owner/nazwa" jak w repoRe, ale bez segmentów "." i ".." — obie części
+// trafiają do ścieżek API GitHuba (/repos/{owner}/{repo}/…), a "../.." zmieniłoby adres.
+func validRepo(full string) bool {
+	if !repoRe.MatchString(full) {
+		return false
+	}
+	owner, repo, _ := strings.Cut(full, "/")
+	return owner != "." && owner != ".." && repo != "." && repo != ".."
+}
+
+// fullGitShaRe — sha commita zwrócone przez ResolveSHA: zawsze pełne 40 znaków.
+var fullGitShaRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 // gitShaRe — sha commita w SourceRef ("owner/repo@sha"); to sha z GitHuba
 // (git, zwykle 40 znaków), nie mylić z shaRe w plugins.go (sha256 zawartości
 // ZIP-a wtyczki w magazynie, zawsze 64 znaki).
@@ -958,7 +989,7 @@ func (s *Server) adminGalleryInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Repo = strings.TrimSpace(in.Repo)
-	if !repoRe.MatchString(in.Repo) {
+	if !validRepo(in.Repo) {
 		writeJSON(w, 400, map[string]string{"error": `pole "repo" musi mieć postać owner/nazwa`})
 		return
 	}
@@ -1049,7 +1080,7 @@ func (s *Server) adminGalleryUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	full := strings.TrimSpace(in.Repo)
-	if !repoRe.MatchString(full) {
+	if !validRepo(full) {
 		writeJSON(w, 400, map[string]string{"error": `pole "repo" musi mieć postać owner/nazwa`})
 		return
 	}

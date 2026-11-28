@@ -1,10 +1,13 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -263,7 +266,7 @@ func ghUpdatesHandler(t *testing.T, owner, repo, oldSha, newSha, releaseTag stri
 // z datą i changelogiem; POST /api/admin/gallery/update instaluje nowy sha i
 // podmienia go w stanie docelowym urządzenia, które miało starą wersję.
 func TestGalleryUpdatesReleaseAvailable(t *testing.T) {
-	const owner, repo, oldSha, newSha = "own", "plug.koplugin", "1111111111111111111111111111111111baaa", "2222222222222222222222222222222222dead"
+	const owner, repo, oldSha, newSha = "own", "plug.koplugin", "111111111111111111111111111111111111baaa", "222222222222222222222222222222222222dead"
 	oldZip := mkZip(t,
 		zent{name: owner + "-" + repo + "-" + oldSha[:7] + "/_meta.lua", body: testMeta},
 		zent{name: owner + "-" + repo + "-" + oldSha[:7] + "/main.lua", body: "return {}"},
@@ -342,7 +345,7 @@ func TestGalleryUpdatesReleaseAvailable(t *testing.T) {
 // TASK-12: repo bez release'ów porównuje commit domyślnej gałęzi; brak
 // nowego commita → update_available=false.
 func TestGalleryUpdatesNoReleaseComparesCommits(t *testing.T) {
-	const owner, repo, sha = "noreleases", "plug.koplugin", "3333333333333333333333333333333333cafe"
+	const owner, repo, sha = "noreleases", "plug.koplugin", "333333333333333333333333333333333333cafe"
 	zipb := mkZip(t,
 		zent{name: owner + "-" + repo + "-" + sha[:7] + "/_meta.lua", body: testMeta},
 		zent{name: owner + "-" + repo + "-" + sha[:7] + "/main.lua", body: "return {}"},
@@ -370,7 +373,7 @@ func TestGalleryUpdatesNoReleaseComparesCommits(t *testing.T) {
 // TASK-12 AC "429 czytelnie": limit GitHuba wyczerpany podczas sprawdzania
 // aktualizacji zwraca 429 z czytelnym komunikatem (jak refresh galerii).
 func TestGalleryUpdatesCheckRateLimit(t *testing.T) {
-	const owner, repo, sha = "limited", "plug.koplugin", "4444444444444444444444444444444444beef"
+	const owner, repo, sha = "limited", "plug.koplugin", "444444444444444444444444444444444444beef"
 	zipb := mkZip(t,
 		zent{name: owner + "-" + repo + "-" + sha[:7] + "/_meta.lua", body: testMeta},
 		zent{name: owner + "-" + repo + "-" + sha[:7] + "/main.lua", body: "return {}"},
@@ -530,5 +533,126 @@ func TestGalleryRefreshIfStale(t *testing.T) {
 	g.RefreshIfStale()
 	if searches != before {
 		t.Errorf("próba przed upływem galleryRetry")
+	}
+}
+
+// --- TASK-68.3 ---
+
+// "owner/nazwa" bez segmentów "." i ".." — trafiają do ścieżek API GitHuba.
+func TestGalleryRepoValidation(t *testing.T) {
+	for in, want := range map[string]bool{
+		"alice/foo.koplugin": true, "a-b/c_d.e": true, "a/...": true, "...b/c": true,
+		"../x": false, "x/..": false, "./x": false, "x/.": false, "../..": false,
+		"a/b/c": false, "a": false, "": false, "a/b c": false,
+	} {
+		if got := validRepo(in); got != want {
+			t.Errorf("validRepo(%q) = %v, chcę %v", in, got, want)
+		}
+	}
+	e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("żądanie do GH przy złym repo: %s", r.URL.Path)
+		w.WriteHeader(404)
+	})
+	for _, repo := range []string{"../x", "x/..", "./foo"} {
+		if code, out := e.jsonDo("POST", "/api/admin/gallery/install", map[string]string{"repo": repo}); code != 400 {
+			t.Errorf("install %q: %d %v", repo, code, out)
+		}
+		if code, out := e.jsonDo("POST", "/api/admin/gallery/update", map[string]string{"repo": repo}); code != 400 {
+			t.Errorf("update %q: %d %v", repo, code, out)
+		}
+	}
+}
+
+// ResolveSHA przyjmuje tylko pełne 40 znaków szesnastkowych — nic, co zmieniłoby ścieżkę.
+func TestGalleryResolveSHAStrict(t *testing.T) {
+	for _, bad := range []string{"abc123", "../../x", strings.Repeat("A", 40), strings.Repeat("a", 39) + "/"} {
+		e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/commits/main"):
+				json.NewEncoder(w).Encode(map[string]string{"sha": bad})
+			case r.URL.Path == "/repos/o/r.koplugin":
+				json.NewEncoder(w).Encode(map[string]string{"default_branch": "main"})
+			default:
+				t.Errorf("nieoczekiwane żądanie do GH: %s", r.URL.Path)
+				w.WriteHeader(404)
+			}
+		})
+		code, out := e.jsonDo("POST", "/api/admin/gallery/install", map[string]string{"repo": "o/r.koplugin"})
+		if msg, _ := out["error"].(string); code == 200 || !strings.Contains(msg, "niepoprawny sha") {
+			t.Errorf("sha %q: %d %v", bad, code, out)
+		}
+	}
+}
+
+// repackPlugin: dowiązania odrzucone, liczba plików i łączny rozmiar pilnowane w trakcie.
+func TestRepackPluginLimits(t *testing.T) {
+	const top = "o-r-1234567"
+	open := func(b []byte) *zip.Reader {
+		zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return zr
+	}
+	link := mkZip(t,
+		zent{name: top + "/p.koplugin/_meta.lua", body: testMeta},
+		zent{name: top + "/p.koplugin/evil", body: "/etc/passwd", mode: os.ModeSymlink | 0o777},
+	)
+	if _, err := repackPlugin(open(link), top+"/p.koplugin", "p.koplugin"); err == nil || !strings.Contains(err.Error(), "dowiązanie") {
+		t.Errorf("symlink: %v", err)
+	}
+	// dowiązanie poza wybranym katalogiem nie przeszkadza
+	if _, err := repackPlugin(open(mkZip(t,
+		zent{name: top + "/p.koplugin/_meta.lua", body: testMeta},
+		zent{name: top + "/docs/link", body: "x", mode: os.ModeSymlink | 0o777},
+	)), top+"/p.koplugin", "p.koplugin"); err != nil {
+		t.Errorf("symlink poza wtyczką: %v", err)
+	}
+	ents := []zent{{name: top + "/p.koplugin/_meta.lua", body: testMeta}}
+	for i := 0; i < pluginMaxFiles; i++ {
+		ents = append(ents, zent{name: fmt.Sprintf("%s/p.koplugin/f%d.lua", top, i)})
+	}
+	if _, err := repackPlugin(open(mkZip(t, ents...)), top+"/p.koplugin", "p.koplugin"); err == nil || !strings.Contains(err.Error(), "plików") {
+		t.Errorf("za dużo plików: %v", err)
+	}
+	// Dwa pliki, każdy poniżej limitu, razem ponad — stary kod liczył tylko pojedynczy plik.
+	half := strings.Repeat("\x00", pluginMaxUnpacked/2+1)
+	big := mkZip(t,
+		zent{name: top + "/p.koplugin/a.bin", body: half},
+		zent{name: top + "/p.koplugin/b.bin", body: half},
+	)
+	if _, err := repackPlugin(open(big), top+"/p.koplugin", "p.koplugin"); err == nil || !strings.Contains(err.Error(), "MB") {
+		t.Errorf("za duża wtyczka: %v", err)
+	}
+}
+
+// Drzewo commita: plik z raw.githubusercontent.com nie może być większy, niż zapowiada drzewo.
+func TestGalleryTreeRawSizeChecked(t *testing.T) {
+	const owner, repo, sha = "big", "mono", "abcdef1234567890abcdef1234567890abcdef12"
+	e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		switch {
+		case p == "/repos/big/mono":
+			json.NewEncoder(w).Encode(map[string]any{"default_branch": "main", "size": 300000})
+		case strings.HasSuffix(p, "/commits/main"):
+			json.NewEncoder(w).Encode(map[string]string{"sha": sha})
+		case strings.HasSuffix(p, "/git/trees/"+sha):
+			json.NewEncoder(w).Encode(map[string]any{"tree": []map[string]any{
+				{"path": "x.koplugin/_meta.lua", "type": "blob", "mode": "100644", "size": len(testMeta)},
+				{"path": "x.koplugin/main.lua", "type": "blob", "mode": "100644", "size": 3},
+			}})
+		case strings.HasSuffix(p, "/x.koplugin/_meta.lua"):
+			w.Write([]byte(testMeta))
+		case strings.HasSuffix(p, "/x.koplugin/main.lua"):
+			w.Write([]byte(strings.Repeat("x", 4096))) // więcej niż 3 bajty z drzewa
+		default:
+			t.Errorf("nieoczekiwane żądanie do GH: %s", p)
+			w.WriteHeader(404)
+		}
+	})
+	e.s.gal.rawURL = e.gh.URL + "/raw"
+	code, out := e.jsonDo("POST", "/api/admin/gallery/install", map[string]string{"repo": owner + "/" + repo})
+	if msg, _ := out["error"].(string); code == 200 || !strings.Contains(msg, "zapowiada") {
+		t.Errorf("za duży plik z raw: %d %v", code, out)
 	}
 }

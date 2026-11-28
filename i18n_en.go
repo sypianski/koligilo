@@ -333,7 +333,6 @@ var enCatalog = map[string]string{
 	"wyślij słownik w polu „file” (multipart/form-data)":                                                     "Send the dictionary in the “file” field (multipart/form-data)",
 	"nie ma takiego słownika":                                                                                "No such dictionary",
 	"nie ma takiego słownika w katalogu":                                                                     "No such dictionary in the catalog",
-	"adres %s jest niedozwolony":                                                                             "Address %s is not allowed",
 	"za dużo przekierowań":                                                                                   "Too many redirects",
 	"przekierowanie na %s — poza listą dozwolonych hostów":                                                   "Redirect to %s — not on the list of allowed hosts",
 	"pobieranie: %w":                     "Download failed: %w",
@@ -392,11 +391,28 @@ var enCatalog = map[string]string{
 	"wtyczka większa niż %d MB":                                                                                                                 "The plugin is larger than %d MB",
 	"pobieranie %s nie powiodło się: %w":                                                                                                        "Downloading %s failed: %w",
 	"GitHub zwrócił %s przy pobieraniu %s":                                                                                                      "GitHub returned %s while downloading %s",
-	"plik %s większy niż %d MB":                                                                                                                 "File %s is larger than %d MB",
+	"plik %s jest większy, niż zapowiada lista plików GitHuba":                                                                                  "File %s is larger than GitHub's file listing says",
 
 	// TASK-68.2
 	"punkt kontaktowy chwilowo wstrzymał sprawdzanie kodów (za dużo błędnych prób) — spróbuj za kilka minut": "The contact point has paused code checks for a moment (too many wrong attempts) — try again in a few minutes",
 	// TASK-68.4
 	"serwer przekierowuje na %s — wpisz w panelu ten adres serwera":                 "The server redirects to %s — enter that server address in the panel",
 	"serwer odpowiada przekierowaniem (HTTP %d) bez adresu — sprawdź adres serwera": "The server responds with a redirect (HTTP %d) without an address — check the server address",
+
+	// TASK-68.3
+	"adres niedozwolony (sieć wewnętrzna serwera)":                        "address not allowed (the server's internal network)",
+	"odmowa połączenia":                                                   "connection refused",
+	"serwer jest nieosiągalny":                                            "the server is unreachable",
+	"połączenie zostało przerwane":                                        "the connection was interrupted",
+	"certyfikat TLS serwera jest nieprawidłowy":                           "the server's TLS certificate is invalid",
+	"serwer nie odpowiada po TLS (może adres ma zaczynać się od http://)": "the server does not speak TLS (maybe the address should start with http://)",
+	"przerwano":  "cancelled",
+	"błąd sieci": "network error",
+	"Login lub hasło FTP zawiera znak nowej linii albo bajt zerowy — popraw konto (Edytuj).": "The FTP login or password contains a line break or a null byte — fix the account (Edit).",
+	"login i hasło FTP nie mogą zawierać znaku nowej linii ani bajtu zerowego":               "The FTP login and password cannot contain a line break or a null byte",
+	"przetwarzanie słownika trwało za długo albo zostało przerwane":                          "Processing the dictionary took too long or was interrupted",
+	"uszkodzone archiwum: zły rozmiar pliku %q":                                              "Corrupted archive: invalid file size of %q",
+	"brak katalogu centralnego":                                                              "no central directory",
+	"GitHub zwrócił niepoprawny sha commita":                                                 "GitHub returned an invalid commit sha",
+	"wtyczka ma więcej niż %d plików":                                                        "The plugin has more than %d files",
 }

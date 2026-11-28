@@ -84,6 +84,7 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 
 	type file struct {
 		path string
+		size int64 // rozmiar blobu wg drzewa — pobranie nie może go przekroczyć
 		data []byte
 	}
 	var files []*file
@@ -98,15 +99,20 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 		case e.Mode == "120000" && inChosen:
 			return nil, fmt.Errorf("wtyczka zawiera dowiązanie symboliczne (%s)", e.Path)
 		case inChosen:
-			total += e.Size
-			if total > pluginMaxUnpacked {
+			if e.Size < 0 || e.Size > pluginMaxUnpacked-total {
 				return nil, fmt.Errorf("wtyczka większa niż %d MB", pluginMaxUnpacked>>20)
 			}
-			files = append(files, &file{path: e.Path})
+			total += e.Size
+			files = append(files, &file{path: e.Path, size: e.Size})
 		case path.Base(e.Path) == "_meta.lua" && (path.Dir(e.Path) == "." || strings.HasSuffix(path.Dir(e.Path), ".koplugin")):
 			// Pozostali kandydaci: sama nazwa wystarczy, żeby packGalleryPlugin
 			// zwrócił tę samą listę candidates co przy zipballu.
 			files = append(files, &file{path: e.Path, data: []byte{}})
+		default:
+			continue
+		}
+		if len(files) > pluginMaxFiles {
+			return nil, fmt.Errorf("wtyczka ma więcej niż %d plików", pluginMaxFiles)
 		}
 	}
 
@@ -126,7 +132,9 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			data, err := g.rawFile(owner, repo, sha, f.path)
+			// Każdy plik najwyżej tyle, ile zapowiada drzewo (suma pilnowana wyżej),
+			// więc łącznie nie pobierzemy więcej niż pluginMaxUnpacked.
+			data, err := g.rawFile(owner, repo, sha, f.path, f.size)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil && firstErr == nil {
@@ -158,7 +166,8 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 	return buf.Bytes(), nil
 }
 
-func (g *Gallery) rawFile(owner, repo, sha, p string) ([]byte, error) {
+// rawFile pobiera jeden plik; max to rozmiar blobu z drzewa (więcej = błąd).
+func (g *Gallery) rawFile(owner, repo, sha, p string, max int64) ([]byte, error) {
 	base := g.rawURL
 	if base == "" {
 		base = ghDefaultRaw
@@ -182,12 +191,13 @@ func (g *Gallery) rawFile(owner, repo, sha, p string) ([]byte, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("GitHub zwrócił %s przy pobieraniu %s", resp.Status, p)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, pluginMaxUnpacked+1))
+	max = min(max, pluginMaxUnpacked)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > pluginMaxUnpacked {
-		return nil, fmt.Errorf("plik %s większy niż %d MB", p, pluginMaxUnpacked>>20)
+	if int64(len(data)) > max {
+		return nil, fmt.Errorf("plik %s jest większy, niż zapowiada lista plików GitHuba", p)
 	}
 	return data, nil
 }

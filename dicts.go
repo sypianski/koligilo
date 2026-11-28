@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"compress/bzip2"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -49,7 +51,19 @@ const (
 	dictMaxPath     = 200
 	dictMaxDepth    = 6
 	dictMaxSyncSize = 150 << 20 // limit pobrań na synchronizację — egzekwuje plugin
+
+	// TASK-68.3: limity liczone na KAŻDYM wpisie archiwum, także pomijanym.
+	dictMaxEntries = dictMaxFiles + 1000 // wszystkie wpisy (z katalogami i nagłówkami tar)
+	dictMaxZipDir  = 8 << 20             // katalog centralny ZIP-a (archive/zip trzyma go w pamięci)
+	// dictMaxStream: twardy limit bajtów z dekompresora w jednym przebiegu — rozmiar
+	// plików plus zapas na nagłówki i wyrównanie tar; przerywa niezależnie od nagłówków.
+	dictMaxStream = dictMaxUnpacked + 64<<20
 )
+
+// dictTmpMaxAge: plik roboczy w dicts/.tmp starszy niż to nie należy już do żadnej
+// operacji (pobranie ma dictFetchTimeout, przetwarzanie dictProcessTimeout) — to
+// resztka po przerwanym procesie i znika przy najbliższym użyciu katalogu.
+const dictTmpMaxAge = time.Hour
 
 type DictFile struct {
 	SHA256    string    `json:"sha256"`
@@ -116,6 +130,58 @@ type badDict struct{ error }
 
 func dictErr(format string, a ...any) error { return &badDict{fmt.Errorf(format, a...)} }
 
+func dictLimitErr() error {
+	return dictErr("słownik po rozpakowaniu przekracza limit (%d MB albo %d plików)", dictMaxUnpacked>>20, dictMaxFiles)
+}
+
+func dictZipTooBig() error { return dictErr("słownik po spakowaniu przekracza %d MB", dictMaxZip>>20) }
+
+// dictWrap: błąd odczytu wpisu. Nasze własne (limit, czas) idą dalej bez zmian,
+// resztę opisujemy formatem, którego ostatni czasownik (%v) dostaje err.
+func dictWrap(err error, format string, a ...any) error {
+	var bd *badDict
+	if errors.As(err, &bd) {
+		return bd
+	}
+	return dictErr(format, append(a, err)...)
+}
+
+// dictBudget: wspólny dla jednego przebiegu po archiwum licznik bajtów z
+// dekompresora z twardym limitem i sprawdzaniem kontekstu (limit czasu).
+type dictBudget struct {
+	ctx  context.Context
+	left int64
+}
+
+func (b *dictBudget) check() error {
+	if b.ctx.Err() != nil {
+		return dictErr("przetwarzanie słownika trwało za długo albo zostało przerwane")
+	}
+	return nil
+}
+
+// budgetReader liczy bajty przechodzące przez dekompresor i przerywa, gdy jest ich
+// więcej niż w budżecie — także przy przeskakiwaniu pomijanych wpisów tar.
+type budgetReader struct {
+	r io.Reader
+	b *dictBudget
+}
+
+func (br *budgetReader) Read(p []byte) (int, error) {
+	if err := br.b.check(); err != nil {
+		return 0, err
+	}
+	if int64(len(p)) > br.b.left+1 {
+		p = p[:br.b.left+1]
+	}
+	n, err := br.r.Read(p)
+	br.b.left -= int64(n)
+	if br.b.left < 0 {
+		return n, dictLimitErr()
+	}
+	return n, err
+}
+
 // --- czytanie archiwów ---
 
 // archEntry to jeden plik z archiwum po oczyszczeniu nazwy.
@@ -167,7 +233,9 @@ func cleanArchivePath(raw string) (string, bool, error) {
 // openDictArchive rozpoznaje format po nagłówku i zwraca iterator wpisów.
 // Dozwolone są wyłącznie zwykłe pliki (i katalogi, które pomijamy); linki i
 // urządzenia odrzucamy. Iterator wolno wywołać wielokrotnie (czytamy dwa razy).
-func openDictArchive(p string) (archWalker, error) {
+// Każdy przebieg ma własny budżet bajtów z dekompresora (dictMaxStream) i
+// przerywa się po anulowaniu ctx (limit czasu przetwarzania).
+func openDictArchive(ctx context.Context, p string) (archWalker, error) {
 	f, err := os.Open(p)
 	if err != nil {
 		return nil, err
@@ -175,7 +243,14 @@ func openDictArchive(p string) (archWalker, error) {
 	head := make([]byte, 512)
 	n, _ := io.ReadFull(f, head)
 	head = head[:n]
+	var zerr error
+	if bytes.HasPrefix(head, []byte("PK\x03\x04")) {
+		zerr = zipDirCheck(f)
+	}
 	f.Close()
+	if zerr != nil {
+		return nil, zerr
+	}
 	switch {
 	case bytes.HasPrefix(head, []byte("PK\x03\x04")):
 		return func(fn func(string, int64, io.Reader) error) error {
@@ -184,7 +259,14 @@ func openDictArchive(p string) (archWalker, error) {
 				return dictErr("nieczytelny ZIP: %v", err)
 			}
 			defer zr.Close()
+			if len(zr.File) > dictMaxEntries {
+				return dictLimitErr()
+			}
+			bud := &dictBudget{ctx: ctx, left: dictMaxStream}
 			for _, zf := range zr.File {
+				if err := bud.check(); err != nil {
+					return err
+				}
 				if zf.FileInfo().IsDir() {
 					continue
 				}
@@ -195,7 +277,7 @@ func openDictArchive(p string) (archWalker, error) {
 				if err != nil {
 					return dictErr("uszkodzony ZIP (%s): %v", clip(zf.Name, 80), err)
 				}
-				err = fn(zf.Name, int64(zf.UncompressedSize64), rc)
+				err = fn(zf.Name, int64(zf.UncompressedSize64), &budgetReader{r: rc, b: bud})
 				rc.Close()
 				if err != nil {
 					return err
@@ -240,14 +322,21 @@ func openDictArchive(p string) (archWalker, error) {
 				defer zd.Close()
 				r = zd
 			}
-			tr := tar.NewReader(r)
+			// Budżet stoi ZA dekompresorem: liczy także dane pomijanych wpisów, które
+			// tar.Reader przeskakuje, czytając je (strumień nie ma Seek).
+			bud := &dictBudget{ctx: ctx, left: dictMaxStream}
+			tr := tar.NewReader(&budgetReader{r: r, b: bud})
+			entries := 0
 			for {
 				h, err := tr.Next()
 				if err == io.EOF {
 					return nil
 				}
 				if err != nil {
-					return dictErr("uszkodzone archiwum tar: %v", err)
+					return dictWrap(err, "uszkodzone archiwum tar: %v")
+				}
+				if entries++; entries > dictMaxEntries {
+					return dictLimitErr()
 				}
 				switch h.Typeflag {
 				case tar.TypeReg, tar.TypeRegA:
@@ -262,6 +351,72 @@ func openDictArchive(p string) (archWalker, error) {
 		}, nil
 	}
 	return nil, dictErr("nierozpoznany format archiwum — oczekuję ZIP, tar.gz, tar.bz2, tar.zst albo tar")
+}
+
+// zipDirCheck czyta sam koniec pliku (rekord EOCD, ewentualnie ZIP64) i odrzuca ZIP,
+// którego katalog centralny zapowiada więcej wpisów niż dictMaxEntries albo zajmuje
+// więcej niż dictMaxZipDir — ZANIM archive/zip wczyta cały katalog do pamięci
+// (miliony pustych wpisów to setki MB struktur). Region liczymy tak jak archive/zip:
+// od początku katalogu (koniec − rozmiar albo zapisany offset, wcześniejszy z nich)
+// do rekordu końca, bo archive/zip czyta wpisy, dopóki trafia na ich sygnaturę.
+func zipDirCheck(f *os.File) error {
+	const eocdLen = 22
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	size := fi.Size()
+	tail := min(int64(eocdLen+65535), size)
+	buf := make([]byte, tail)
+	if _, err := f.ReadAt(buf, size-tail); err != nil && err != io.EOF {
+		return dictErr("nieczytelny ZIP: %v", err)
+	}
+	// Ostatnia sygnatura, po której mieści się rekord z komentarzem (jak archive/zip).
+	at := -1
+	for i := len(buf) - eocdLen; i >= 0; i-- {
+		if string(buf[i:i+4]) == "PK\x05\x06" {
+			if n := int(binary.LittleEndian.Uint16(buf[i+20:])); i+eocdLen+n <= len(buf) {
+				at = i
+				break
+			}
+		}
+	}
+	if at < 0 {
+		return dictErr("nieczytelny ZIP: %v", "brak katalogu centralnego")
+	}
+	e := buf[at:]
+	records := uint64(binary.LittleEndian.Uint16(e[10:]))
+	dirSize := uint64(binary.LittleEndian.Uint32(e[12:]))
+	dirOff := uint64(binary.LittleEndian.Uint32(e[16:]))
+	end := size - tail + int64(at)
+	if records == 0xffff || dirSize == 0xffffffff || dirOff == 0xffffffff {
+		loc := make([]byte, 20)
+		if end >= 20 {
+			if _, err := f.ReadAt(loc, end-20); err == nil && string(loc[:4]) == "PK\x06\x07" {
+				p := binary.LittleEndian.Uint64(loc[8:])
+				rec := make([]byte, 56)
+				if size >= 56 && p <= uint64(size-56) {
+					if _, err := f.ReadAt(rec, int64(p)); err == nil && string(rec[:4]) == "PK\x06\x06" {
+						records = binary.LittleEndian.Uint64(rec[32:])
+						dirSize = binary.LittleEndian.Uint64(rec[40:])
+						dirOff = binary.LittleEndian.Uint64(rec[48:])
+						end = int64(p)
+					}
+				}
+			}
+		}
+	}
+	start := int64(0)
+	if dirSize < uint64(end) {
+		start = end - int64(dirSize)
+	}
+	if dirOff < uint64(start) {
+		start = int64(dirOff)
+	}
+	if records > dictMaxEntries || end-start > dictMaxZipDir {
+		return dictLimitErr()
+	}
+	return nil
 }
 
 // dictMeta — to, co wiemy o słowniku po przeczytaniu .ifo.
@@ -321,12 +476,13 @@ var zipStoredExt = map[string]bool{".dz": true, ".gz": true, ".zip": true, ".png
 // normalizeDict czyta archiwum z dysku, sprawdza, że to StarDict, i zapisuje
 // znormalizowany ZIP pod dst (katalog główny = name). Zwraca sha256 ZIP-a i metadane.
 // Ta sama zawartość w tej samej kolejności wpisów daje ten sam sha256.
-func normalizeDict(src, dst, name string) (string, dictMeta, error) {
+// ctx ogranicza czas przetwarzania (oba przebiegi przerywają się po jego anulowaniu).
+func normalizeDict(ctx context.Context, src, dst, name string) (string, dictMeta, error) {
 	var meta dictMeta
 	if err := checkDictName(name); err != nil {
 		return "", meta, &badDict{err}
 	}
-	walk, err := openDictArchive(src)
+	walk, err := openDictArchive(ctx, src)
 	if err != nil {
 		return "", meta, err
 	}
@@ -334,12 +490,22 @@ func normalizeDict(src, dst, name string) (string, dictMeta, error) {
 	var files []archEntry
 	ifos := map[string][]byte{}
 	seen := map[string]bool{}
-	var total int64
+	var total, kept int64 // total: wszystkie pliki archiwum; kept: te, które zostają
+	count := 0
 	err = walk(func(raw string, size int64, r io.Reader) error {
 		p, skip, err := cleanArchivePath(raw)
 		if err != nil {
 			return err
 		}
+		if size < 0 {
+			return dictErr("uszkodzone archiwum: zły rozmiar pliku %q", clip(raw, 80))
+		}
+		// Do limitów liczy się KAŻDY plik, także pomijany (śmieci systemowe, typy spoza
+		// słownika): w tar jego dane i tak przechodzą przez dekompresor przy przeskakiwaniu.
+		if count++; count > dictMaxFiles || size > dictMaxUnpacked-total {
+			return dictLimitErr()
+		}
+		total += size
 		if skip || p == "" {
 			return nil
 		}
@@ -351,10 +517,7 @@ func normalizeDict(src, dst, name string) (string, dictMeta, error) {
 			return dictErr("ten sam plik dwa razy w archiwum: %q", clip(p, 80))
 		}
 		seen[strings.ToLower(p)] = true
-		total += size
-		if total > dictMaxUnpacked || len(files) >= dictMaxFiles {
-			return dictErr("słownik po rozpakowaniu przekracza limit (%d MB albo %d plików)", dictMaxUnpacked>>20, dictMaxFiles)
-		}
+		kept += size
 		files = append(files, archEntry{p, size})
 		if strings.HasSuffix(p, ".ifo") {
 			b, err := io.ReadAll(io.LimitReader(r, 64<<10))
@@ -413,14 +576,18 @@ func normalizeDict(src, dst, name string) (string, dictMeta, error) {
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
 	meta.Files = len(files)
-	meta.Unpacked = total
+	meta.Unpacked = kept
+	if ctx.Err() != nil {
+		return "", meta, dictErr("przetwarzanie słownika trwało za długo albo zostało przerwane")
+	}
 	// Przebieg 2: zapis ZIP-a (archiwum czytamy drugi raz, już wiedząc, co przyjąć).
 	out, err := os.Create(dst)
 	if err != nil {
 		return "", meta, err
 	}
 	h := sha256.New()
-	cw := &countWriter{w: io.MultiWriter(out, h)}
+	// countWriter z limitem przerywa zapis, gdy ZIP rośnie ponad dictMaxZip — nie dopiero po pliku.
+	cw := &countWriter{w: io.MultiWriter(out, h), max: dictMaxZip}
 	zw := zip.NewWriter(cw)
 	stamp := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	fail := func(err error) (string, dictMeta, error) {
@@ -474,15 +641,12 @@ func normalizeDict(src, dst, name string) (string, dictMeta, error) {
 		}
 		n, err := io.Copy(wr, io.LimitReader(r, want[p]+1))
 		if err != nil {
-			return dictErr("uszkodzony plik %s: %v", clip(p, 80), err)
+			return dictWrap(err, "uszkodzony plik %s: %v", clip(p, 80))
 		}
 		if n != want[p] {
 			return dictErr("plik %s ma inny rozmiar niż zapowiada archiwum", clip(p, 80))
 		}
 		written++
-		if cw.n > dictMaxZip {
-			return dictErr("słownik po spakowaniu przekracza %d MB", dictMaxZip>>20)
-		}
 		return nil
 	})
 	if err != nil {
@@ -500,17 +664,21 @@ func normalizeDict(src, dst, name string) (string, dictMeta, error) {
 	}
 	if cw.n > dictMaxZip {
 		os.Remove(dst)
-		return "", meta, dictErr("słownik po spakowaniu przekracza %d MB", dictMaxZip>>20)
+		return "", meta, dictZipTooBig()
 	}
 	return hex.EncodeToString(h.Sum(nil)), meta, nil
 }
 
 type countWriter struct {
-	w io.Writer
-	n int64
+	w   io.Writer
+	n   int64
+	max int64 // > 0: zapis ponad tyle bajtów kończy się błędem (dictZipTooBig)
 }
 
 func (c *countWriter) Write(p []byte) (int, error) {
+	if c.max > 0 && c.n+int64(len(p)) > c.max {
+		return 0, dictZipTooBig()
+	}
 	n, err := c.w.Write(p)
 	c.n += int64(n)
 	return n, err
@@ -524,21 +692,33 @@ func (st *Store) dictPath(sha string) string { return filepath.Join(st.dictDir()
 
 // dictTmpDir: pliki robocze (pobrania, składanie ZIP-a) — poza magazynem, żeby
 // nieudana operacja nie zostawiła śmieci wyglądających na słownik.
+// Przy każdym użyciu sprząta resztki starsze niż dictTmpMaxAge (przerwany proces,
+// restart w trakcie pobierania) — magazyn nie ma osobnego kroku startowego dla słowników.
 func (st *Store) dictTmpDir() (string, error) {
 	d := filepath.Join(st.dictDir(), ".tmp")
-	return d, os.MkdirAll(d, 0o700)
+	if err := os.MkdirAll(d, 0o700); err != nil {
+		return d, err
+	}
+	if ents, err := os.ReadDir(d); err == nil {
+		for _, e := range ents {
+			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > dictTmpMaxAge {
+				os.RemoveAll(filepath.Join(d, e.Name()))
+			}
+		}
+	}
+	return d, nil
 }
 
 // AddDictFile normalizuje archiwum z dysku (src zostaje nietknięte), zapisuje je
 // w magazynie i rejestruje wersję. Nowa wersja zastępuje starsze o tej samej
 // nazwie (czytniki biorą najnowszą, a słowniki są duże).
-func (st *Store) AddDictFile(src, name, title, source, ref string) (*DictFile, error) {
+func (st *Store) AddDictFile(ctx context.Context, src, name, title, source, ref string) (*DictFile, error) {
 	tmpDir, err := st.dictTmpDir()
 	if err != nil {
 		return nil, err
 	}
 	tmp := filepath.Join(tmpDir, "norm-"+randHex(6)+".zip")
-	sha, meta, err := normalizeDict(src, tmp, name)
+	sha, meta, err := normalizeDict(ctx, src, tmp, name)
 	if err != nil {
 		return nil, err
 	}
@@ -823,7 +1003,10 @@ func (s *Server) adminDictUpload(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = sanitizeDictName(stem)
 	}
-	v, err := s.st.AddDictFile(src, name, "", SrcUpload, "")
+	// Przetwarzanie ma limit czasu i kończy się też, gdy panel zerwie połączenie.
+	ctx, cancel := context.WithTimeout(r.Context(), dictProcessTimeout)
+	defer cancel()
+	v, err := s.st.AddDictFile(ctx, src, name, "", SrcUpload, "")
 	if dictError(w, err) {
 		return
 	}

@@ -4,13 +4,28 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
+
+// newLocalHarness: panel w trybie komputera (trustAdmin) — bez blokady adresów,
+// więc testy mogą łączyć się z serwerami httptest na 127.0.0.1.
+func newLocalHarness(t *testing.T) *harness {
+	hh := newHarness(t)
+	hh.s.trustAdmin = true
+	return hh
+}
 
 func testResult(t *testing.T, hh *harness, path string) (int, bool, string) {
 	t.Helper()
@@ -35,7 +50,7 @@ func TestConnCheckNeedsSavedAccount(t *testing.T) {
 }
 
 func TestConnCheckKosync(t *testing.T) {
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/users/auth" {
 			w.WriteHeader(404)
@@ -60,7 +75,7 @@ func TestConnCheckKosync(t *testing.T) {
 }
 
 func TestConnCheckWallabag(t *testing.T) {
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		switch {
@@ -95,7 +110,7 @@ func TestConnCheckWallabag(t *testing.T) {
 }
 
 func TestConnCheckDropbox(t *testing.T) {
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	dbx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
 		if r.Form.Get("grant_type") == "refresh_token" && r.Form.Get("refresh_token") == "R" && r.Form.Get("client_id") == "K" && r.Form.Get("client_secret") == "S" {
@@ -132,7 +147,7 @@ func TestConnCheckDropbox(t *testing.T) {
 }
 
 func TestConnCheckWebDAV(t *testing.T) {
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, p, _ := r.BasicAuth()
 		switch {
@@ -213,7 +228,7 @@ func fakeFTP(t *testing.T, user, pass string) string {
 
 func TestConnCheckFTP(t *testing.T) {
 	addr := fakeFTP(t, "jan", "sekret")
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	set := func(pass string) {
 		v := `{[1]={["address"]="` + addr + `",["name"]="F",["password"]="` + pass + `",["type"]="ftp",["url"]="/",["username"]="jan"}}`
 		hh.s.st.SetFromPanel(map[string]*string{cloudID: &v})
@@ -249,7 +264,7 @@ func TestConnCheckUnreachable(t *testing.T) {
 	deadAddr := dead.Addr().String()
 	dead.Close()
 
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	for _, addr := range []string{"ftp://" + ln.Addr().String(), "ftp://" + deadAddr} {
 		v := `{[1]={["address"]="` + addr + `",["name"]="F",["password"]="TAJNE",["type"]="ftp",["url"]="/",["username"]="jan"}}`
 		hh.s.st.SetFromPanel(map[string]*string{cloudID: &v})
@@ -274,7 +289,7 @@ func TestConnCheckDoesNotFollowRedirects(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	hh.call("PUT", "/api/admin/accounts/kosync", map[string]string{"server": srv.URL, "username": "jakub", "password": "tajne"})
 	hh.call("PUT", "/api/admin/accounts/wallabag", map[string]string{"server_url": srv.URL, "client_id": "id", "client_secret": "cs", "username": "u", "password": "pw"})
 	v := `{[1]={["address"]="` + srv.URL + `",["name"]="W",["password"]="p",["type"]="webdav",["url"]="/",["username"]="u"}}`
@@ -292,7 +307,7 @@ func TestConnCheckDoesNotFollowRedirects(t *testing.T) {
 // Rosetta: sukces, zły klucz (401), błąd sieci, brak konta (409). Odpowiedź nie zawiera klucza,
 // a żądanie idzie na zapisany adres z nagłówkiem Bearer i krótkim chat/completions.
 func TestConnCheckRosetta(t *testing.T) {
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	var got map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/chat/completions" || r.Method != "POST" {
@@ -363,7 +378,7 @@ func TestConnCheckRosettaDefaults(t *testing.T) {
 		w.Write([]byte(`{"choices":[{}]}`))
 	}))
 	defer srv.Close()
-	res := checkRosetta(context.Background(), srv.URL, defaultRosettaModel, "k")
+	res := checkRosetta(withDialPolicy(context.Background(), nil), srv.URL, defaultRosettaModel, "k")
 	if !res.OK || model != "google/gemini-2.5-flash" {
 		t.Errorf("%+v model=%q", res, model)
 	}
@@ -372,7 +387,7 @@ func TestConnCheckRosettaDefaults(t *testing.T) {
 // Folder celu statystyk/słowniczka: WebDAV (OK, brak folderu, zły login), Dropbox/FTP bez wsparcia,
 // brak zapisanego celu (409), wynik bez haseł.
 func TestConnCheckTargetFolder(t *testing.T) {
-	hh := newHarness(t)
+	hh := newLocalHarness(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, p, _ := r.BasicAuth()
 		switch {
@@ -424,5 +439,147 @@ func TestConnCheckTargetFolder(t *testing.T) {
 		if c != 200 || ok || !strings.Contains(msg, "nie jest dla tego typu konta") || strings.Contains(msg, "pass-sekret") {
 			t.Errorf("%s: %d %v %q", typ, c, ok, msg)
 		}
+	}
+}
+
+// TASK-68.3: na serwerze (koligilo serve) adres konta mógł przyjść z czytnika —
+// test nie łączy się z loopbackiem ani link-local (także po nazwie i w zapisie IPv6),
+// a komunikat nie zdradza adresu ani portu. Ten sam serwer w trybie komputera działa.
+func TestConnCheckServeBlocksLoopback(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Write([]byte(`{"authorized":"OK","access_token":"T","choices":[{}]}`))
+	}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	ftpAddr := fakeFTP(t, "jan", "sekret")
+
+	for _, base := range []string{srv.URL, "http://localhost:" + port, "http://[::ffff:127.0.0.1]:" + port, "http://169.254.169.254", "http://0.0.0.0:" + port} {
+		hh := newHarness(t) // tryb serwera
+		hh.call("PUT", "/api/admin/accounts/kosync", map[string]string{"server": base, "username": "jakub", "password": "tajne"})
+		hh.call("PUT", "/api/admin/accounts/wallabag", map[string]string{"server_url": base, "client_id": "id", "client_secret": "cs", "username": "u", "password": "pw"})
+		hh.call("PUT", "/api/admin/accounts/rosetta", map[string]string{"ai_base_url": base + "/v1/chat/completions", "ai_model": "m", "api_key": "k"})
+		v := `{[1]={["address"]="` + base + `",["name"]="W",["password"]="p",["type"]="webdav",["url"]="/",["username"]="u"},` +
+			`[2]={["address"]="` + ftpAddr + `",["name"]="F",["password"]="sekret",["type"]="ftp",["url"]="/",["username"]="jan"}}`
+		hh.s.st.SetFromPanel(map[string]*string{cloudID: &v})
+		for _, p := range []string{"/api/admin/accounts/kosync/test", "/api/admin/accounts/wallabag/test",
+			"/api/admin/accounts/rosetta/test", "/api/admin/accounts/cloud/0/test", "/api/admin/accounts/cloud/1/test"} {
+			c, ok, msg := testResult(t, hh, p)
+			if c != 200 || ok || !strings.Contains(msg, "adres niedozwolony") {
+				t.Errorf("%s %s: %d %v %q", base, p, c, ok, msg)
+			}
+			if strings.Contains(msg, "127.0.0.1") || strings.Contains(msg, "169.254") || strings.Contains(msg, port) {
+				t.Errorf("%s %s: komunikat zdradza adres: %q", base, p, msg)
+			}
+		}
+	}
+	if n := hits.Load(); n != 0 {
+		t.Errorf("serwer na loopbacku dostał %d żądań", n)
+	}
+
+	// Tryb komputera: kosync na localhost jest legalny.
+	hh := newLocalHarness(t)
+	hh.call("PUT", "/api/admin/accounts/kosync", map[string]string{"server": srv.URL, "username": "jakub", "password": "tajne"})
+	if _, ok, msg := testResult(t, hh, "/api/admin/accounts/kosync/test"); !ok {
+		t.Errorf("tryb komputera: %q", msg)
+	}
+	// Kontekst bez polityki = polityka serwera (bezpieczniej), nie „wszystko wolno”.
+	if res := checkKosync(context.Background(), srv.URL, "jakub", "x"); res.OK || !strings.Contains(res.Message, "adres niedozwolony") {
+		t.Errorf("kontekst bez polityki: %+v", res)
+	}
+}
+
+// netReason nie przepisuje err.Error(): żadnego adresu ani portu w komunikacie.
+func TestNetReasonHidesAddress(t *testing.T) {
+	addr := &net.TCPAddr{IP: net.ParseIP("10.0.0.5"), Port: 2222}
+	cases := map[string]error{
+		"błąd sieci":                    &net.OpError{Op: "dial", Net: "tcp", Addr: addr, Err: errors.New("cokolwiek 10.0.0.5:2222")},
+		"odmowa połączenia":             &net.OpError{Op: "dial", Net: "tcp", Addr: addr, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}},
+		"adres niedozwolony":            &url.Error{Op: "Get", URL: "http://10.0.0.5:2222/", Err: &net.OpError{Op: "dial", Net: "tcp", Addr: addr, Err: errAddrBlocked}},
+		"połączenie zostało przerwane":  &url.Error{Op: "Get", URL: "http://10.0.0.5:2222/", Err: io.EOF},
+		"przekroczono czas":             context.DeadlineExceeded,
+		"nie znaleziono takiego adresu": &net.DNSError{Err: "no such host", Name: "x.10.0.0.5.example"},
+	}
+	for want, err := range cases {
+		got := netReason(err)
+		if !strings.Contains(got, want) || strings.Contains(got, "10.0.0.5") || strings.Contains(got, "2222") {
+			t.Errorf("%v → %q, chcę %q bez adresu", err, got, want)
+		}
+	}
+	// Prawdziwa odmowa połączenia (tryb komputera, nikt nie słucha).
+	dead, _ := net.Listen("tcp", "127.0.0.1:0")
+	deadAddr := dead.Addr().String()
+	dead.Close()
+	res := checkKosync(withDialPolicy(context.Background(), nil), "http://"+deadAddr, "u", "k")
+	_, port, _ := net.SplitHostPort(deadAddr)
+	if res.OK || strings.Contains(res.Message, "127.0.0.1") || strings.Contains(res.Message, port) {
+		t.Errorf("odmowa: %+v", res)
+	}
+}
+
+// FTP: login/hasło z CR/LF/NUL nie trafia do serwera (wstrzyknięcie komendy),
+// a panel nie pozwala zapisać takiego konta.
+func TestConnCheckFTPRejectsCRLF(t *testing.T) {
+	var (
+		mu    sync.Mutex
+		lines []string
+	)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Write([]byte("220 fake\r\n"))
+			rd := bufio.NewReader(c)
+			for {
+				l, err := rd.ReadString('\n')
+				if err != nil {
+					break
+				}
+				mu.Lock()
+				lines = append(lines, l)
+				mu.Unlock()
+				c.Write([]byte("331 dalej\r\n"))
+			}
+			c.Close()
+		}
+	}()
+	hh := newLocalHarness(t)
+	for _, cred := range [][2]string{{`jan\r\nDELE plik`, "p"}, {"jan", `p\nDELE plik`}, {`jan\0`, "p"}} {
+		v := `{[1]={["address"]="ftp://` + ln.Addr().String() + `",["name"]="F",["password"]="` + cred[1] + `",["type"]="ftp",["url"]="/",["username"]="` + cred[0] + `"}}`
+		if err := hh.s.st.SetFromPanel(map[string]*string{cloudID: &v}); err != nil {
+			t.Fatalf("%q: %v", cred, err)
+		}
+		_, ok, msg := testResult(t, hh, "/api/admin/accounts/cloud/0/test")
+		if ok || !strings.Contains(msg, "nowej linii") {
+			t.Errorf("%q: ok=%v %q", cred, ok, msg)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	for _, l := range lines {
+		if strings.Contains(l, "DELE") {
+			t.Errorf("serwer FTP dostał wstrzykniętą komendę: %q", l)
+		}
+	}
+	mu.Unlock()
+	for _, in := range []map[string]any{
+		{"index": -1, "type": "ftp", "name": "F1", "address": "ftp://example.org", "username": "jan\r\nDELE x", "password": "p"},
+		{"index": -1, "type": "ftp", "name": "F2", "address": "ftp://example.org", "username": "jan", "password": "p\x00"},
+	} {
+		if c, out := hh.call("POST", "/api/admin/accounts/cloud", in); c != 400 {
+			t.Errorf("zapis %v: %d %v", in["name"], c, out)
+		}
+	}
+	// zwykłe konto FTP nadal się zapisuje
+	if c, out := hh.call("POST", "/api/admin/accounts/cloud", map[string]any{"index": -1, "type": "ftp", "name": "F3", "address": "ftp://example.org", "username": "jan", "password": "p"}); c != 200 {
+		t.Errorf("zwykłe konto: %d %v", c, out)
 	}
 }

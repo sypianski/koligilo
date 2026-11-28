@@ -5,9 +5,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -107,7 +110,7 @@ func normalize(t *testing.T, raw []byte, name string) (map[string][]byte, dictMe
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "out.zip")
 	os.WriteFile(src, raw, 0o600)
-	sha, meta, err := normalizeDict(src, dst, name)
+	sha, meta, err := normalizeDict(context.Background(), src, dst, name)
 	if err != nil {
 		if _, serr := os.Stat(dst); serr == nil {
 			t.Errorf("po błędzie został plik wynikowy")
@@ -177,9 +180,9 @@ func TestDictNormalizeDeterministic(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "s")
 	os.WriteFile(src, raw, 0o600)
-	a, _, err1 := normalizeDict(src, filepath.Join(dir, "a.zip"), "D")
+	a, _, err1 := normalizeDict(context.Background(), src, filepath.Join(dir, "a.zip"), "D")
 	time.Sleep(1100 * time.Millisecond) // zegar nie może wchodzić do ZIP-a
-	b, _, err2 := normalizeDict(src, filepath.Join(dir, "b.zip"), "D")
+	b, _, err2 := normalizeDict(context.Background(), src, filepath.Join(dir, "b.zip"), "D")
 	if err1 != nil || err2 != nil || a != b {
 		t.Fatalf("sha: %v %v (%v %v)", a, b, err1, err2)
 	}
@@ -739,5 +742,161 @@ func TestDictHostOK(t *testing.T) {
 	u, _ := url.Parse("https://release-assets.githubusercontent.com/x")
 	if !dictHostOK(u, true) || dictHostOK(u, false) {
 		t.Error("CDN GitHuba tylko jako cel przekierowania")
+	}
+}
+
+// --- TASK-68.3: bomby dekompresji ---
+
+// tarWithHuge: kompletny słownik + nagłówek pliku o ogromnym zadeklarowanym rozmiarze,
+// bez danych (archiwum ucięte). Stary kod przeskakiwał taki pomijany wpis, dekompresując
+// wszystko; teraz odrzuca go już po nagłówku z komunikatem o limicie.
+func tarWithHuge(t *testing.T, name string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	files := withPrefix("d/", starDict("d", "D"))
+	for _, n := range files.names() {
+		tw.WriteHeader(&tar.Header{Name: n, Mode: 0o644, Size: int64(len(files[n])), Typeflag: tar.TypeReg})
+		tw.Write(files[n])
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: dictMaxUnpacked + 1, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes() // bez Close: danych wpisu nie ma
+}
+
+func TestDictSkippedEntriesCountToLimits(t *testing.T) {
+	for _, name := range []string{"d/.ukryty", "__MACOSX/d/x", "d/kod.lua"} {
+		raw := tarWithHuge(t, name)
+		for label, b := range map[string][]byte{"tar": raw, "tar.zst": zstOf(t, raw), "tar.gz": gzOf(raw)} {
+			if _, _, err := normalize(t, b, "D"); err == nil || !strings.Contains(err.Error(), "limit") {
+				t.Errorf("%s %s: %v", label, name, err)
+			}
+		}
+	}
+	// Tysiące pomijanych wpisów też liczą się do limitu liczby plików.
+	many := withPrefix("d/", starDict("d", "D"))
+	for i := 0; i < dictMaxFiles; i++ {
+		many[fmt.Sprintf("__MACOSX/d/._%d", i)] = nil
+	}
+	if _, _, err := normalize(t, zstOf(t, tarOf(t, many)), "D"); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Errorf("tar z tysiącami pomijanych: %v", err)
+	}
+	dropped := withPrefix("d/", starDict("d", "D"))
+	for i := 0; i < dictMaxFiles; i++ {
+		dropped[fmt.Sprintf("d/x%d.lua", i)] = []byte{1}
+	}
+	if _, _, err := normalize(t, zipOf(t, dropped), "D"); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Errorf("zip z tysiącami odrzuconych: %v", err)
+	}
+	// Mały słownik z kilkoma pomijanymi plikami przechodzi jak dotąd.
+	ok := withPrefix("d/", starDict("d", "D"))
+	ok["d/.DS_Store"], ok["d/x.lua"] = []byte("x"), []byte("x")
+	if _, meta, err := normalize(t, gzOf(tarOf(t, ok)), "D"); err != nil || meta.Dropped != 1 || meta.Unpacked != 40+64+int64(len(ok["d/d.ifo"])) {
+		t.Errorf("zwykły słownik: %v %+v", err, meta)
+	}
+}
+
+// ZIP z tysiącami wpisów odpada na katalogu centralnym, zanim archive/zip go wczyta.
+func TestDictZipEntryLimit(t *testing.T) {
+	files := withPrefix("d/", starDict("d", "D"))
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	for _, n := range files.names() {
+		w, _ := zw.Create(n)
+		w.Write(files[n])
+	}
+	for i := 0; i <= dictMaxEntries; i++ {
+		zw.Create(fmt.Sprintf("d/k%d/", i))
+	}
+	zw.Close()
+	if _, _, err := normalize(t, b.Bytes(), "D"); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Errorf("zip z %d wpisami: %v", dictMaxEntries+4, err)
+	}
+	dir := t.TempDir()
+	check := func(raw []byte) error {
+		p := filepath.Join(dir, "z.zip")
+		os.WriteFile(p, raw, 0o600)
+		f, err := os.Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		return zipDirCheck(f)
+	}
+	if err := check(b.Bytes()); err == nil {
+		t.Error("zipDirCheck przepuścił za dużo wpisów")
+	}
+	if err := check(zipOf(t, files)); err != nil {
+		t.Errorf("zipDirCheck na zwykłym ZIP-ie: %v", err)
+	}
+	if err := check([]byte("PK\x03\x04 ucięty, bez katalogu centralnego")); err == nil {
+		t.Error("zipDirCheck bez EOCD")
+	}
+}
+
+// Licznik za dekompresorem przerywa niezależnie od nagłówków, a kontekst — po czasie.
+func TestDictBudgetAndContext(t *testing.T) {
+	b := &dictBudget{ctx: context.Background(), left: 10}
+	if _, err := io.ReadAll(&budgetReader{r: bytes.NewReader(make([]byte, 11)), b: b}); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Errorf("11 bajtów przy budżecie 10: %v", err)
+	}
+	b = &dictBudget{ctx: context.Background(), left: 10}
+	if n, err := io.Copy(io.Discard, &budgetReader{r: bytes.NewReader(make([]byte, 10)), b: b}); err != nil || n != 10 {
+		t.Errorf("10 bajtów przy budżecie 10: %d %v", n, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	b = &dictBudget{ctx: ctx, left: 1 << 20}
+	if _, err := io.ReadAll(&budgetReader{r: bytes.NewReader(make([]byte, 5)), b: b}); err == nil || !strings.Contains(err.Error(), "za długo") {
+		t.Errorf("anulowany kontekst: %v", err)
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "s")
+	os.WriteFile(src, zstOf(t, tarOf(t, withPrefix("d/", starDict("d", "D")))), 0o600)
+	if _, _, err := normalizeDict(ctx, src, filepath.Join(dir, "o.zip"), "D"); err == nil || !strings.Contains(err.Error(), "za długo") {
+		t.Errorf("normalizeDict po czasie: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "o.zip")); err == nil {
+		t.Error("po przerwaniu został plik wynikowy")
+	}
+}
+
+// Rozmiar wynikowego ZIP-a jest pilnowany w trakcie zapisu.
+func TestDictZipWriterLimit(t *testing.T) {
+	cw := &countWriter{w: io.Discard, max: 10}
+	if _, err := cw.Write(make([]byte, 6)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := cw.Write(make([]byte, 5))
+	var bd *badDict
+	if !errors.As(err, &bd) || cw.n != 6 {
+		t.Errorf("zapis ponad limit: %v, n=%d", err, cw.n)
+	}
+}
+
+// Stare resztki w dicts/.tmp znikają, świeże pliki (trwające operacje) zostają.
+func TestDictTmpCleanup(t *testing.T) {
+	st, _, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := st.dictTmpDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, fresh := filepath.Join(d, "dl-stary"), filepath.Join(d, "dl-swiezy")
+	os.WriteFile(old, []byte("x"), 0o600)
+	os.WriteFile(fresh, []byte("x"), 0o600)
+	past := time.Now().Add(-2 * dictTmpMaxAge)
+	os.Chtimes(old, past, past)
+	if _, err := st.dictTmpDir(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); err == nil {
+		t.Error("stara resztka została")
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Error("świeży plik zniknął")
 	}
 }

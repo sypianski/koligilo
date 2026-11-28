@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -22,6 +25,12 @@ import (
 //
 // Niepowodzenie testu to wynik (HTTP 200, ok=false), a nie błąd żądania. Kod 409 oznacza, że
 // konta nie ma (jeszcze nie zapisano albo zniknęło po stronie serwera).
+//
+// Adres konta mógł jednak przyjść z czytnika (synchronizacja grup), więc na serwerze
+// (koligilo serve) połączenia idą przez connServePolicy z netguard.go: bez loopbacku,
+// link-local (metadane chmury), adresów nieokreślonych, multicastu i broadcastu —
+// sprawdzane PO rozwiązaniu DNS. W trybie komputera (trustAdmin) blokady nie ma.
+// Komunikaty o błędach sieci nie zawierają adresu ani portu (netReason).
 
 const defaultKosyncServer = "https://sync.koreader.rocks:443" // jak w kosync.koplugin
 
@@ -43,11 +52,28 @@ func fail(format string, a ...any) checkResult { return checkResult{false, fmt.S
 func passed(msg string) checkResult            { return checkResult{true, msg} }
 
 func (s *Server) connRoutes(m *http.ServeMux) {
-	m.HandleFunc("POST /api/admin/accounts/kosync/test", s.admin(s.kosyncTest))
-	m.HandleFunc("POST /api/admin/accounts/wallabag/test", s.admin(s.wallabagTest))
-	m.HandleFunc("POST /api/admin/accounts/cloud/{i}/test", s.admin(s.cloudTest))
-	m.HandleFunc("POST /api/admin/accounts/rosetta/test", s.admin(s.rosettaTest))
-	m.HandleFunc("POST /api/admin/accounts/target/{which}/test", s.admin(s.targetTest))
+	m.HandleFunc("POST /api/admin/accounts/kosync/test", s.admin(s.withConnPolicy(s.kosyncTest)))
+	m.HandleFunc("POST /api/admin/accounts/wallabag/test", s.admin(s.withConnPolicy(s.wallabagTest)))
+	m.HandleFunc("POST /api/admin/accounts/cloud/{i}/test", s.admin(s.withConnPolicy(s.cloudTest)))
+	m.HandleFunc("POST /api/admin/accounts/rosetta/test", s.admin(s.withConnPolicy(s.rosettaTest)))
+	m.HandleFunc("POST /api/admin/accounts/target/{which}/test", s.admin(s.withConnPolicy(s.targetTest)))
+}
+
+// connPolicy: tryb komputera (panel lokalny za guard(), trustAdmin) łączy się z czym
+// chce — kosync na localhost jest tam legalny; serwer (koligilo serve) nie łączy się
+// z adresami samego siebie (connServePolicy).
+func (s *Server) connPolicy() dialPolicy {
+	if s.trustAdmin {
+		return nil
+	}
+	return connServePolicy
+}
+
+// withConnPolicy wkłada politykę do kontekstu żądania; checkClient i checkFTP biorą ją stamtąd.
+func (s *Server) withConnPolicy(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		h(w, r.WithContext(withDialPolicy(r.Context(), s.connPolicy())))
+	}
 }
 
 func notSaved(w http.ResponseWriter, what string) {
@@ -152,9 +178,22 @@ func (s *Server) targetTest(w http.ResponseWriter, r *http.Request) {
 
 // Klient testu NIE idzie za przekierowaniami: nagłówki (x-auth-key) i ciało POST (client_secret,
 // hasło) mogłyby trafić na inny host. Przekierowanie to wynik testu, nie powód do dalszej drogi.
-func checkClient() *http.Client {
+// Adres połączenia sprawdza polityka z kontekstu (dialPolicyFrom; brak = polityka serwera).
+func checkClient(ctx context.Context) *http.Client {
+	p := dialPolicyFrom(ctx)
+	tr := &http.Transport{}
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+		tr = dt.Clone()
+	}
+	tr.DialContext = p.dialer(checkTimeout).DialContext
+	tr.DisableKeepAlives = true // klient jest jednorazowy — nie zostawiamy otwartych połączeń
+	if p != nil {
+		// Przez proxy z otoczenia Control widziałby adres proxy, nie celu.
+		tr.Proxy = nil
+	}
 	return &http.Client{
 		Timeout:       checkTimeout,
+		Transport:     tr,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -165,20 +204,41 @@ func redirected(code int) checkResult {
 	return fail("Serwer przekierował żądanie (HTTP %d) — nie idę za przekierowaniami, żeby nie wysłać haseł na inny adres. Podaj adres docelowy (np. https zamiast http albo ścieżkę z końcowym „/”).", code)
 }
 
-// netReason: powód błędu sieci bez adresu i bez danych logowania z URL-a.
+// netReason: powód błędu sieci jednym z kilku stałych napisów — bez adresu, portu i danych
+// logowania z URL-a. err.Error() zdradzałby np. „dial tcp 10.0.0.5:22: connection refused”,
+// a z takich odpowiedzi panel robiłby skaner portów sieci serwera.
 func netReason(err error) string {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
-	}
-	var ne net.Error
+	var (
+		ne   net.Error
+		rh   tls.RecordHeaderError
+		cv   *tls.CertificateVerificationError
+		ua   x509.UnknownAuthorityError
+		hn   x509.HostnameError
+		inv  x509.CertificateInvalidError
+		dnsE *net.DNSError
+	)
 	switch {
+	case errors.Is(err, errAddrBlocked):
+		return "adres niedozwolony (sieć wewnętrzna serwera)"
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
 		return "serwer nie odpowiada (przekroczono czas)"
-	case errors.As(err, new(*net.DNSError)):
+	case errors.As(err, &dnsE):
 		return "nie znaleziono takiego adresu"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "odmowa połączenia"
+	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
+		return "serwer jest nieosiągalny"
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return "połączenie zostało przerwane"
+	case errors.As(err, &cv) || errors.As(err, &ua) || errors.As(err, &hn) || errors.As(err, &inv):
+		return "certyfikat TLS serwera jest nieprawidłowy"
+	case errors.As(err, &rh):
+		return "serwer nie odpowiada po TLS (może adres ma zaczynać się od http://)"
+	case errors.Is(err, context.Canceled):
+		return "przerwano"
 	}
-	return err.Error()
+	return "błąd sieci"
 }
 
 func unreachable(err error) checkResult {
@@ -201,7 +261,7 @@ func checkKosync(ctx context.Context, server, user, key string) checkResult {
 	req.Header.Set("Accept", "application/vnd.koreader.v1+json")
 	req.Header.Set("x-auth-user", user)
 	req.Header.Set("x-auth-key", key)
-	resp, err := checkClient().Do(req)
+	resp, err := checkClient(ctx).Do(req)
 	if err != nil {
 		return unreachable(err)
 	}
@@ -229,7 +289,7 @@ func checkWallabag(ctx context.Context, server, clientID, clientSecret, user, pa
 		return fail("Adres serwera jest nieprawidłowy.")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := checkClient().Do(req)
+	resp, err := checkClient(ctx).Do(req)
 	if err != nil {
 		return unreachable(err)
 	}
@@ -268,7 +328,7 @@ func checkDropbox(ctx context.Context, key, secret, refresh string) checkResult 
 		return fail("Nie mogę zbudować żądania do Dropboxa.")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := checkClient().Do(req)
+	resp, err := checkClient(ctx).Do(req)
 	if err != nil {
 		return unreachable(err)
 	}
@@ -305,7 +365,7 @@ func propfind(ctx context.Context, target, user, pass string) (int, error) {
 	if user != "" {
 		req.SetBasicAuth(user, pass)
 	}
-	resp, err := checkClient().Do(req)
+	resp, err := checkClient(ctx).Do(req)
 	if err != nil {
 		return 0, err
 	}
@@ -395,7 +455,7 @@ func checkRosetta(ctx context.Context, endpoint, model, key string) checkResult 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+key)
-	resp, err := checkClient().Do(req)
+	resp, err := checkClient(ctx).Do(req)
 	if err != nil {
 		return unreachable(err)
 	}
@@ -433,12 +493,15 @@ func checkFTP(ctx context.Context, address, user, pass string) checkResult {
 	if err != nil || u.Host == "" {
 		return fail("Adres FTP jest nieprawidłowy (oczekiwany ftp://serwer).")
 	}
+	if ftpBadText(user) || ftpBadText(pass) {
+		// PrintfLine nie filtruje CR/LF: login „jan\r\nDELE x” wysłałby serwerowi drugą komendę.
+		return fail("Login lub hasło FTP zawiera znak nowej linii albo bajt zerowy — popraw konto (Edytuj).")
+	}
 	host := u.Host
 	if u.Port() == "" {
 		host = net.JoinHostPort(u.Hostname(), "21")
 	}
-	d := net.Dialer{Timeout: checkTimeout}
-	conn, err := d.DialContext(ctx, "tcp", host)
+	conn, err := dialPolicyFrom(ctx).dialer(checkTimeout).DialContext(ctx, "tcp", host)
 	if err != nil {
 		return unreachable(err)
 	}
@@ -475,6 +538,9 @@ func checkFTP(ctx context.Context, address, user, pass string) checkResult {
 	}
 	return fail("Serwer FTP odpowiedział kodem %d.", code)
 }
+
+// ftpBadText: znaki, które w linii komendy FTP kończą albo ucinają komendę.
+func ftpBadText(s string) bool { return strings.ContainsAny(s, "\r\n\x00") }
 
 func ftpErr(err error) string {
 	var pe *textproto.Error
