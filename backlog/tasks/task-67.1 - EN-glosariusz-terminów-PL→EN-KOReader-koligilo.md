@@ -1,10 +1,10 @@
 ---
 id: TASK-67.1
 title: 'EN: glosariusz terminów PL→EN (KOReader, koligilo)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 14:50'
-updated_date: '2026-11-28 16:12'
+updated_date: '2026-11-28 17:34'
 labels:
   - i18n
 dependencies: []
@@ -21,7 +21,7 @@ Jeden plik glosariusza (docs/glosariusz-en.md), który dostaje każdy agent tłu
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [x] #1 Plik docs/glosariusz-en.md z hasłami PL→EN i krótkim uzasadnieniem każdego
-- [ ] #2 Hasła KOReadera zweryfikowane z jego własnymi napisami (nie z pamięci modelu)
+- [x] #2 Hasła KOReadera zweryfikowane z jego własnymi napisami (nie z pamięci modelu)
 - [x] #3 Rozstrzygnięte sporne: stan docelowy wtyczek, Server migration vs Move server
 <!-- AC:END -->
 
@@ -29,4 +29,12 @@ Jeden plik glosariusza (docs/glosariusz-en.md), który dostaje każdy agent tłu
 
 <!-- SECTION:NOTES:BEGIN -->
 Glosariusz: docs/glosariusz-en.md. Rozstrzygnięcia: panel „Target plugin versions”, dokumentacja „target state”; „Server migration” w nagłówkach, „Move server” na przycisku. Pkt 2 (weryfikacja haseł KOReadera) częściowo: „File browser” potwierdzone przez scripts/koreader-opts.lua (tr("File browser")); reszta haseł wg pamięci testowanych modeli, do sprawdzenia przy tłumaczeniu pliku po pliku.
+
+2026-11-28: hasła KOReadera zweryfikowane w źródłach v2026.07.2 (nazwy działów z generatora opcji, ścieżki menu Tools/Cloud storage/Progress sync, nazwy akcji dispatchera); niezweryfikowane tylko akcje własne KOPada.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Glosariusz PL→EN z rozstrzygniętymi spornymi terminami i zweryfikowanymi nazwami KOReadera.
+<!-- SECTION:FINAL_SUMMARY:END -->

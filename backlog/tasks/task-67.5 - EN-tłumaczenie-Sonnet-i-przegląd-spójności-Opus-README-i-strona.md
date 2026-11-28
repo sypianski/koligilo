@@ -1,11 +1,11 @@
 ---
 id: TASK-67.5
 title: 'EN: tłumaczenie (Sonnet) i przegląd spójności (Opus), README i strona'
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-11-28 14:50'
-updated_date: '2026-11-28 17:31'
+updated_date: '2026-11-28 17:34'
 labels:
   - i18n
 dependencies: []
@@ -23,7 +23,7 @@ Po warstwach i18n: Sonnet tłumaczy hurtem plik po pliku z glosariuszem, Opus ro
 <!-- AC:BEGIN -->
 - [x] #1 Komplet kluczy en bez pustych i bez kopii polskiego
 - [x] #2 Opus przejrzał spójność wg glosariusza, poprawki naniesione
-- [ ] #3 README i strona bez informacji, że panel jest tylko po polsku
+- [x] #3 README i strona bez informacji, że panel jest tylko po polsku
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -38,4 +38,12 @@ Etap 1 gotowy (commit lokalny): wtyczka 168/168 literałów _() przetłumaczone 
 2026-11-28: generator emituje web/koreader_opts_en.js (oryginalne napisy KOReadera v2026.07.2), panel wybiera mapę wg języka, test zgodności pl/en w make test. Zostaje: README i strona (AC3, po wydaniu), podgląd panelu po angielsku w przeglądarce (wymaga przebudowy binarki), wydanie z podbiciem wersji.
 
 2026-11-28: wydanie 0.11.0 wdrożone: serwer na VPS (binarka linux/arm64 zbudowana na MacBooku z czystego HEAD, usługa zrestartowana, pliki panelu serwowane przez 127.0.0.1:7210 zgodne z HEAD, wtyczka 0.11.0 w ZIP), aplikacja na Macu mini (0.11.0, podpis ad hoc, kopia poprzedniej /Applications/koligilo.app.bak-0.10.6, aplikacji nie uruchamiano). Panel obejrzany po EN i PL (pusty stan, bez sparowanego czytnika). Zostaje: README i strona (AC3), push do publicznego repo, czyszczenie cache Cloudflare dla plików panelu (dashboard, bo token DNS nie ma uprawnień).
+
+2026-11-28: README (EN/PL/EO) i strona sypian.ski/koligilo (EN/EO/PL) bez informacji o polskim interfejsie; plakietka interface-English · Polski. Push do publicznego repo wykonany na polecenie usera. Linia pobierania w README (DMG 0.10.6) bez zmian: wydanie 0.11.0 DMG wymaga notaryzacji, zbudowano tylko wersję ad hoc.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Angielski tekst panelu, wtyczki i serwera przetłumaczony i sprawdzony pod kątem spójności, README i strona zaktualizowane.
+<!-- SECTION:FINAL_SUMMARY:END -->
