@@ -107,6 +107,43 @@ var (
 	)
 )
 
+// selfAddrs: adresy interfejsów tej maszyny. Zmienna, żeby test mógł podstawić własne.
+var selfAddrs = func() []netip.Addr {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var out []netip.Addr
+	for _, a := range addrs {
+		var ip net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			ip = v.IP
+		case *net.IPAddr:
+			ip = v.IP
+		}
+		if na, ok := netip.AddrFromSlice(ip); ok {
+			out = append(out, na.Unmap().WithZone(""))
+		}
+	}
+	return out
+}
+
+// connServePolicyNow (TASK-72): connServePolicy plus własne adresy interfejsów serwera
+// (publiczny, prywatny, Tailscale). Usługi nasłuchujące na 0.0.0.0 są osiągalne pod
+// własnym adresem tak samo jak pod loopbackiem, więc bez tego „Sprawdź połączenie”
+// dałoby się skierować na usługi samego serwera. Liczone przy każdym użyciu — adresy
+// interfejsów się zmieniają (DHCP, VPN). Skutek uboczny: kosync/WebDAV stojący na TEJ SAMEJ
+// maszynie nie przejdzie testu pod jej własnym adresem (pod nazwą widoczną z zewnątrz też
+// nie — adres ten sam); w trybie komputera polityki nie ma, więc tam to działa.
+func connServePolicyNow() dialPolicy {
+	p := append(dialPolicy(nil), connServePolicy...)
+	for _, a := range selfAddrs() {
+		p = append(p, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return p
+}
+
 // Polityka „Sprawdź połączenie” jedzie w kontekście żądania. Brak wpisu
 // w kontekście = polityka serwera (bezpieczniejsza), nigdy „wszystko wolno”.
 type dialPolicyKey struct{}
@@ -121,5 +158,5 @@ func dialPolicyFrom(ctx context.Context) dialPolicy {
 	if b, ok := ctx.Value(dialPolicyKey{}).(dialPolicyBox); ok {
 		return b.p
 	}
-	return connServePolicy
+	return connServePolicyNow()
 }

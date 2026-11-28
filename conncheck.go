@@ -61,12 +61,12 @@ func (s *Server) connRoutes(m *http.ServeMux) {
 
 // connPolicy: tryb komputera (panel lokalny za guard(), trustAdmin) łączy się z czym
 // chce — kosync na localhost jest tam legalny; serwer (koligilo serve) nie łączy się
-// z adresami samego siebie (connServePolicy).
+// z adresami samego siebie (connServePolicy + adresy jego interfejsów).
 func (s *Server) connPolicy() dialPolicy {
 	if s.trustAdmin {
 		return nil
 	}
-	return connServePolicy
+	return connServePolicyNow()
 }
 
 // withConnPolicy wkłada politykę do kontekstu żądania; checkClient i checkFTP biorą ją stamtąd.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 	"testing"
@@ -60,5 +61,38 @@ func TestDialPolicies(t *testing.T) {
 		if err := connServePolicy.control("tcp", addr, nil); !errors.Is(err, want) && !(want == nil && err == nil) {
 			t.Errorf("control(%s) = %v, chcę %v", addr, err, want)
 		}
+	}
+}
+
+// TASK-72: „Sprawdź połączenie” na serwerze nie sięga pod własne adresy interfejsów.
+func TestConnServePolicyBlocksOwnAddresses(t *testing.T) {
+	old := selfAddrs
+	defer func() { selfAddrs = old }()
+	selfAddrs = func() []netip.Addr {
+		return []netip.Addr{netip.MustParseAddr("203.0.113.5"), netip.MustParseAddr("2001:db8::5"), netip.MustParseAddr("100.64.1.2")}
+	}
+	p := connServePolicyNow()
+	for addr, blocked := range map[string]bool{
+		"203.0.113.5": true, "2001:db8::5": true, "100.64.1.2": true, "::ffff:203.0.113.5": true,
+		"203.0.113.6": false, "100.64.1.3": false, "10.1.2.3": false, "127.0.0.1": true, "8.8.8.8": false,
+	} {
+		if got := p.blocked(netip.MustParseAddr(addr)); got != blocked {
+			t.Errorf("%s: zablokowany=%v, chcę %v", addr, got, blocked)
+		}
+	}
+	// bazowa lista nie została zmieniona przez dopisanie adresów (kopia, nie append w miejscu)
+	if connServePolicy.blocked(netip.MustParseAddr("203.0.113.5")) {
+		t.Error("connServePolicyNow zmodyfikował connServePolicy")
+	}
+	// prawdziwe interfejsy: żaden adres tej maszyny nie przechodzi
+	selfAddrs = old
+	for _, a := range old() {
+		if !connServePolicyNow().blocked(a) {
+			t.Errorf("własny adres %s nie jest blokowany", a)
+		}
+	}
+	// brak polityki w kontekście = polityka serwera (też z adresami własnymi)
+	if !dialPolicyFrom(context.Background()).blocked(netip.MustParseAddr("127.0.0.1")) {
+		t.Error("domyślna polityka powinna blokować loopback")
 	}
 }
