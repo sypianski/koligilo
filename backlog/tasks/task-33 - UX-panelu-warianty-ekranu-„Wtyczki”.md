@@ -22,7 +22,7 @@ Selektor wariantów UX (skill /ux): kod widoku + zrzut → artefakt z 2–4 wari
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Wybór z selektora: https://claude.ai/artifact/<id> (wybor/wtyczki). Zrobione: kroki 1–2 (teksty, macierz Zainstalowane). Dalej: jedna strona + wstęp 3 kroki, kreator dodawania, karta 3 kroki, wtyczki wspólne (PC-017).
+Wybór z selektora: (adres artefaktu usunięty) (wybor/wtyczki). Zrobione: kroki 1–2 (teksty, macierz Zainstalowane). Dalej: jedna strona + wstęp 3 kroki, kreator dodawania, karta 3 kroki, wtyczki wspólne (PC-017).
 
 Krok 3+4 (wdrożone lokalnie, bez wersji): jedna strona bez zakładek; przyciski „＋ Dodaj wtyczkę” i „Ustawienia wtyczek” (osobny ekran z powrotem); kartka „Trzy kroki” z „Zrozumiano” (zapamiętane w localStorage, wraca przyciskiem „Jak to działa?”); arkusz „Dodaj wtyczkę” (galeria / ZIP / magazyn, wybór czytników, pełne ostrzeżenie dla wtyczek społeczności przed przyciskiem, Esc, pułapka Tab, / i #galeria otwierają arkusz). Zostało: krok 5 (karta „3 kroki” dla nowego czytnika) i 6 (wtyczki wspólne, PC-017).
 

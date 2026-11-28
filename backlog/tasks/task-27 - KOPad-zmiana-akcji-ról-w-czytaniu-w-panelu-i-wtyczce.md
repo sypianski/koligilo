@@ -17,7 +17,7 @@ ordinal: 27000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Ustawienia KOPada w koligilo pozwalają zmieniać mapowanie przycisków (kontrolka → rola), ale nie samą akcję (np. następna strona → ustawienia). Dodać drugą warstwę: rola → akcja w czytaniu, jako opcjonalny klucz `actions` w `padmap` (PC-014). Po stronie wtyczki kopad (osobne repo `~/projekti/koreader-kopad`) akcja ma działać w czystym czytaniu; panel dostaje kartę „Gamepad (KOPad): akcje w czytaniu” w Wtyczki → Ustawienia wtyczek. Zakres wdrożenia na Decka i przebudowy aplikacji na Macu — poza tym taskiem.
+Ustawienia KOPada w koligilo pozwalają zmieniać mapowanie przycisków (kontrolka → rola), ale nie samą akcję (np. następna strona → ustawienia). Dodać drugą warstwę: rola → akcja w czytaniu, jako opcjonalny klucz `actions` w `padmap` (PC-014). Po stronie wtyczki kopad (osobne repo `koreader-kopad (osobne repo)`) akcja ma działać w czystym czytaniu; panel dostaje kartę „Gamepad (KOPad): akcje w czytaniu” w Wtyczki → Ustawienia wtyczek. Zakres wdrożenia na Decka i przebudowy aplikacji na Macu — poza tym taskiem.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria

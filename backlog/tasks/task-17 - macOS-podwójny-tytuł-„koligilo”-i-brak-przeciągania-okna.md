@@ -40,7 +40,7 @@ Kierunek: win.titleVisibility = .hidden (tytuł zostaje dla Mission Control/menu
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Kod: titleVisibility=.hidden, DragStripView 28px (mouseDownCanMoveWindow + dblclick wg AppleActionOnDoubleClick), most JS [data-drag]→performDrag, .mac-app .side padding-top. make test zielone, build na Macu czysty. Weryfikacja dyrygenta: AC4 potwierdzony (serwowany HTML bez mac-app). AC1-3,5 NIEPOTWIERDZONE wizualnie — ssh na Macu bez Screen Recording/Accessibility. Wątpliwość: most JS woła performDrag z NSApp.currentEvent w asynchronicznym handlerze wiadomości — zdarzenie może już nie być mouseDown, więc przeciąganie za pusty pasek boczny może nie działać (pasek 28 px powinien). Testowy build: ~/tmp/koligilo-build/dist/koligilo.app na Macu.
+Kod: titleVisibility=.hidden, DragStripView 28px (mouseDownCanMoveWindow + dblclick wg AppleActionOnDoubleClick), most JS [data-drag]→performDrag, .mac-app .side padding-top. make test zielone, build na Macu czysty. Weryfikacja dyrygenta: AC4 potwierdzony (serwowany HTML bez mac-app). AC1-3,5 NIEPOTWIERDZONE wizualnie — sesja zdalna na Macu bez uprawnień Screen Recording/Accessibility. Wątpliwość: most JS woła performDrag z NSApp.currentEvent w asynchronicznym handlerze wiadomości — zdarzenie może już nie być mouseDown, więc przeciąganie za pusty pasek boczny może nie działać (pasek 28 px powinien). Testowy build: testowy katalog na Macu.
 
 Zrzut usera z Maca (2026-09-29 19:02, scratchpad/mac/shot1.png): tytuł „koligilo” widoczny raz, pod semaforami — AC1 potwierdzony wizualnie. Przeciąganie/dblclick czekają na potwierdzenie usera.
 <!-- SECTION:NOTES:END -->

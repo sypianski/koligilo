@@ -23,7 +23,7 @@ Selektor wariantów UX (skill /ux): kod widoku + zrzut → artefakt z 2–4 wari
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Wybór usera (artefakt https://claude.ai/artifact/<id>, wybor/urzadzenia, zatwierdzony 2026-10-23): stylistyka Tusz ze stanem; wstęp → podpis pod nagłówkiem; prośba → zwarty baner; wiersz → tabela; stan → kropka i słowo (próg ciszy do ustalenia); dodawanie → jedna karta z zakładkami (domyślnie Kablem USB); zapomnij/zmiana nazwy → pasek w miejscu. Uwaga usera: wątpliwość, czy „Dodaj czytnik” jest sensownie pomyślany — do omówienia przed wdrożeniem tej części.
+Wybór usera (artefakt (adres artefaktu usunięty), wybor/urzadzenia, zatwierdzony 2026-10-23): stylistyka Tusz ze stanem; wstęp → podpis pod nagłówkiem; prośba → zwarty baner; wiersz → tabela; stan → kropka i słowo (próg ciszy do ustalenia); dodawanie → jedna karta z zakładkami (domyślnie Kablem USB); zapomnij/zmiana nazwy → pasek w miejscu. Uwaga usera: wątpliwość, czy „Dodaj czytnik” jest sensownie pomyślany — do omówienia przed wdrożeniem tej części.
 
 Wdrożone lokalnie (5 commitów, make test zielone, sprawdzone w Chromium na kopii z symulowanymi czytnikami): tokeny stanu + kropki (próg QUIET_DAYS=7), podpis pod nagłówkiem (VIEW_SUB), zwarty baner, tabela z paskiem w miejscu (S.devEdit), karta „Dodaj czytnik” z zakładkami wg sytuacji (domyślnie Kabel USB). NIE zrobiono: bump wersji, build/wdrożenie na Maca i VPS, test na prawdziwym czytniku i w oknie aplikacji (WKWebView).
 

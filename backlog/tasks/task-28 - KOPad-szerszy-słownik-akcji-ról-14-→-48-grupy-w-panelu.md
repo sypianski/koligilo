@@ -32,5 +32,5 @@ Karta „Gamepad (KOPad): akcje w czytaniu” oferowała tylko 14 akcji. Rozszer
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Słownik: padmap.go (padmapActions), web/padmap.js (ACTION_GROUPS → ACTION_IDS, etykiety), web/app.js (optgroup w padActRow), testy padmap_test.go / tests/padmap_test.js. Sprawdzone w przeglądarce na tymczasowej instancji: 7 grup, 48 opcji, zapis rb=next_chapter przyjęty, nieznana akcja → 400. Wdrożone 2026-10-13: usługa koligilo na VPS zrestartowana jako 0.5.9; koligilo.app 0.5.9 (podpis ad hoc) w /Applications na Macu, poprzednia w ~/koligilo.app.bak-0.5.8. Nie pushowano na GitHub (origin/public). Nazwy zdarzeń KOReadera po stronie kopad nie były testowane na urządzeniu — zob. kopad TASK-6.
+Słownik: padmap.go (padmapActions), web/padmap.js (ACTION_GROUPS → ACTION_IDS, etykiety), web/app.js (optgroup w padActRow), testy padmap_test.go / tests/padmap_test.js. Sprawdzone w przeglądarce na tymczasowej instancji: 7 grup, 48 opcji, zapis rb=next_chapter przyjęty, nieznana akcja → 400. Wdrożone 2026-10-13: usługa koligilo na VPS zrestartowana jako 0.5.9; koligilo.app 0.5.9 (podpis ad hoc) na Macu, poprzednia wersja zachowana jako kopia. Nie pushowano na GitHub (origin/public). Nazwy zdarzeń KOReadera po stronie kopad nie były testowane na urządzeniu — zob. kopad TASK-6.
 <!-- SECTION:NOTES:END -->

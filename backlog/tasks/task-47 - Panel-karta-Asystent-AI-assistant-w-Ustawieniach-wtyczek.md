@@ -22,7 +22,7 @@ Grupa asystent jest w katalogu (provider, response_language, dict_language, dict
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [x] #1 Karta Asystent AI w Wtyczki → Ustawienia wtyczek przez ten sam mechanizm co ROSETTA_OPTS (web/app.js: settingRow/control, ustawienia z catalog.go grupy asystent), z domyślnymi zgodnymi z wtyczką assistant.koplugin (sprawdzić w źródle w ~/modi/koreader/koplugins/assistant.koplugin) i wskazówką, że klucze API są w lokalnym configuration.lua czytnika i się nie synchronizują
+- [x] #1 Karta Asystent AI w Wtyczki → Ustawienia wtyczek przez ten sam mechanizm co ROSETTA_OPTS (web/app.js: settingRow/control, ustawienia z catalog.go grupy asystent), z domyślnymi zgodnymi z wtyczką assistant.koplugin (sprawdzić w źródle w koplugins/assistant.koplugin) i wskazówką, że klucze API są w lokalnym configuration.lua czytnika i się nie synchronizują
 - [x] #2 Ostrzeżenie gdy provider wskazuje dostawcę, dla którego nic nie wiadomo o kluczu — NIE zgadywać; tylko tekst pomocy. Ustawienia assistant oznaczone jako mapped w valuesTab (nie liczą się do Zaawansowane)
 - [x] #3 Rozważona karta Klawiatura ekranowa (kokeyboard: label_order, label_style) jako prosty wybór; make test zielony
 <!-- AC:END -->

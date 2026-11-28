@@ -21,5 +21,5 @@ Kolejna runda /ux dla widoku Urządzenia (web/app.js devicesTab). Pierwsza runda
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Wdrożone jako 0.10.3 (2026-10-26): VPS (origin = HEAD 89aaa63) i aplikacja na Macu (stara: /Applications/koligilo.app.bak-0.10.2). Commity: a27ac41, b4ba6be, 50a695e, 89aaa63. Bez pusha i wydania na GitHubie.
+Wdrożone jako 0.10.3 (2026-10-26): VPS (origin = HEAD 89aaa63) i aplikacja na Macu (poprzednia wersja zachowana jako kopia). Commity: a27ac41, b4ba6be, 50a695e, 89aaa63. Bez pusha i wydania na GitHubie.
 <!-- SECTION:NOTES:END -->
