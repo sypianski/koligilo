@@ -202,6 +202,7 @@ type PairRequest struct {
 	Status    string    `json:"status"` // pending | approved | rejected
 	DeviceID  string    `json:"device_id,omitempty"`
 	token     string    // tylko w pamięci: odbiera go plugin jednym odpytaniem
+	from      string    // tylko w pamięci: klucz adresu czytnika (addrKey), limit pairPerAddr
 }
 
 type Value struct {
@@ -368,24 +369,46 @@ func (st *Store) DeviceByToken(tok string) *Device {
 
 // --- parowanie ---
 
+// Limity oczekujących próśb: pairMaxPending razem, pairPerAddr z jednego
+// klucza adresu (addrKey: IPv4 = adres, IPv6 = /64). Bez limitu per adres
+// jeden klient zajmował wszystkie miejsca i blokował parowanie innym
+// (TASK-68.2); 2 zostawia miejsce na dwa czytniki w jednym domu za NAT-em.
+const (
+	pairMaxPending = 5
+	pairPerAddr    = 2
+)
+
+// NewPairRequest: prośba bez znanego adresu (wywołania wewnętrzne i testy) —
+// liczy się tylko do limitu globalnego. Żądania HTTP idą przez NewPairRequestFrom.
 func (st *Store) NewPairRequest(name, model, platform, kover string) (*PairRequest, error) {
+	return st.NewPairRequestFrom("", name, model, platform, kover)
+}
+
+// NewPairRequestFrom: from = klucz adresu czytnika (addrKey(clientIP(r))).
+func (st *Store) NewPairRequestFrom(from, name, model, platform, kover string) (*PairRequest, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.expireLocked()
-	n := 0
+	n, mine := 0, 0
 	for _, p := range st.S.pending {
 		if p.Status == "pending" {
 			n++
+			if from != "" && p.from == from {
+				mine++
+			}
 		}
 	}
-	if n >= 5 {
+	if n >= pairMaxPending {
 		return nil, errors.New("za dużo oczekujących próśb o połączenie — zatwierdź albo odrzuć istniejące")
+	}
+	if mine >= pairPerAddr {
+		return nil, errors.New("za dużo oczekujących próśb o połączenie z tego adresu — zatwierdź albo odrzuć je w panelu")
 	}
 	code, _ := rand.Int(rand.Reader, big.NewInt(10000))
 	p := &PairRequest{
 		ID: randHex(16), Code: fmt.Sprintf("%04d", code.Int64()),
 		Name: clip(name, 60), Model: clip(model, 60), Platform: clip(platform, 30),
-		KOVersion: clip(kover, 40), Created: time.Now(), Status: "pending",
+		KOVersion: clip(kover, 40), Created: time.Now(), Status: "pending", from: from,
 	}
 	st.S.pending[p.ID] = p
 	return p, nil

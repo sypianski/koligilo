@@ -237,10 +237,12 @@ func TestRendezvousForwardedForCannotBypassLockout(t *testing.T) {
 
 func TestClientIP(t *testing.T) {
 	for _, tc := range []struct{ remote, xff, want string }{
-		{"198.51.100.7:1", "1.1.1.1", "198.51.100.7"},           // nie z proxy: nagłówek ignorowany
-		{"127.0.0.1:1", "203.0.113.9, 10.0.0.1", "203.0.113.9"}, // lokalny nginx: pierwszy z XFF
+		{"198.51.100.7:1", "1.1.1.1", "198.51.100.7"},                // nie z proxy: nagłówek ignorowany
+		{"127.0.0.1:1", "203.0.113.9, 198.51.100.4", "198.51.100.4"}, // lokalny nginx: OSTATNI z XFF (dopisany przez proxy)
 		{"127.0.0.1:1", "", "127.0.0.1"},
+		{"127.0.0.1:1", "203.0.113.9, ", "127.0.0.1"}, // pusty ostatni element: nie zgadujemy z wcześniejszych
 		{"[::1]:5", "203.0.113.9", "203.0.113.9"},
+		{"[2001:db8::1]:5", "203.0.113.9", "2001:db8::1"},
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = tc.remote
@@ -324,8 +326,10 @@ func TestPairStartValidation(t *testing.T) {
 func TestPairPendingLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	var first string
+	// każda prośba z innego adresu — limit per adres (pairPerAddr) sprawdza osobny test
+	addr := func(i int) string { return fmt.Sprintf("198.51.100.%d:4000", 50+i) }
 	for i := 0; i < 5; i++ {
-		c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", "")
+		c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", addr(i))
 		if c != 200 {
 			t.Fatalf("prośba %d: %d %v", i+1, c, out)
 		}
@@ -333,12 +337,12 @@ func TestPairPendingLimit(t *testing.T) {
 			first = out["id"].(string)
 		}
 	}
-	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", ""); c != 429 {
+	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", addr(5)); c != 429 {
 		t.Errorf("szósta oczekująca: %d, chcę 429", c)
 	}
 	// odrzucenie zwalnia miejsce
 	e.adm("POST", "/api/admin/pair/"+first, map[string]bool{"approve": false})
-	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", ""); c != 200 {
+	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", addr(6)); c != 200 {
 		t.Errorf("po odrzuceniu jednej: %d, chcę 200", c)
 	}
 }

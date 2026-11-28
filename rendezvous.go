@@ -9,6 +9,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -27,13 +28,56 @@ import (
 
 const rvTTL = 10 * time.Minute
 
-// rvPerIP: tyle naraz otwartych sesji z jednego adresu. Globalny limit (500)
-// bez tego dawał się zapchać z jednego IP i blokował parowanie wszystkim;
-// 20 zostawia zapas na wspólny NAT (eduroam, hotel).
-const rvPerIP = 20
+// Wszystkie limity poniżej liczą się per KLUCZ ADRESU (addrKey), nie per pełny
+// IP: IPv4 = adres, IPv6 = prefiks /64 (TASK-68.2). Jedno łącze IPv6 dostaje
+// zwykle całe /64 i może bez kosztów zmieniać adres w jego obrębie.
+const (
+	// rvPerIP: tyle naraz otwartych sesji z jednego klucza adresu. Globalny
+	// limit (rvMaxSessions) bez tego dawał się zapchać z jednego łącza
+	// i blokował parowanie wszystkim; 20 zostawia zapas na wspólny NAT
+	// (eduroam, hotel).
+	rvPerIP       = 20
+	rvMaxSessions = 500
+
+	// rvFailPerKey: tyle nieudanych lookup/claim z jednego klucza w ciągu
+	// rvTTL = blokada tego klucza (także dla poprawnego kodu).
+	rvFailPerKey = 10
+
+	// rvGlobalFails / rvGlobalWindow: nieudane lookup/claim ze WSZYSTKICH
+	// adresów razem. Po przekroczeniu punkt kontaktowy odpowiada 429 każdemu
+	// (także na poprawny kod — inaczej 429 vs 200 byłoby wyrocznią), aż
+	// najstarsze próby wyjdą z okna, czyli najwyżej na rvGlobalWindow.
+	//
+	// Po co: limit per klucz nie zatrzyma kogoś z wieloma adresami (/48,
+	// botnet). Limit globalny ogranicza tempo zgadywania dla WSZYSTKICH
+	// atakujących razem do rvGlobalFails/rvGlobalWindow = 30/5 min = 360/h.
+	// Kod ma 10^6 wartości, więc przy N aktywnych sesjach jedna próba trafia
+	// z szansą N/10^6:
+	//   N = 1:  ~0,036%/h, ~0,86%/dobę (średnio 10^6/360 h ≈ 116 dni
+	//           ciągłego ataku do pierwszego trafienia),
+	//   N = 10: ~0,36%/h,  ~8,3%/dobę (1 − e^(−8640·10/10^6)).
+	// (Kod każdej sesji jest losowy, więc systematyczne przeszukiwanie nie
+	// pomaga — każda próba to niezależne N/10^6.)
+	// W praktyce N jest średnio dużo mniejsze od 1 (sesja żyje 10 min, a
+	// parowań jest kilka dziennie), a ciągły atak przez cały czas blokuje
+	// parowanie wszystkim, więc jest widoczny. Dla porównania: przed TASK-68.2
+	// jedno /64 miało nieograniczone tempo.
+	// Uczciwy użytkownik myli się 1–3 razy; 30 błędów w 5 min to ≥3 osoby
+	// wyczerpujące naraz własny limit — w ruchu bez ataku praktycznie nie
+	// występuje, a przy fałszywym alarmie blokada trwa ≤5 min.
+	rvGlobalFails  = 30
+	rvGlobalWindow = 5 * time.Minute
+
+	// rvMaxFailKeys: twardy sufit mapy failures. Normalnie i tak nie urośnie
+	// ponad rvGlobalFails żywych kluczy (gdy limit globalny jest przekroczony,
+	// nowych błędów nie zapisujemy), a stare wpisy czyści expireLocked —
+	// sufit to tylko bezpiecznik na wypadek zmiany tamtych reguł.
+	rvMaxFailKeys = 4096
+)
 
 type rvSession struct {
-	id, code, ip                 string
+	id, code                     string
+	ip                           string // klucz adresu czytnika (addrKey), nie pełny IP
 	name, model, platform, kover string
 	created                      time.Time
 	server, token, deviceID      string // wypełnione po claim
@@ -44,13 +88,16 @@ type Rendezvous struct {
 	mu       sync.Mutex
 	byID     map[string]*rvSession
 	byCode   map[string]*rvSession
-	failures map[string][]time.Time // IP → nieudane lookup/claim (ochrona przed zgadywaniem)
+	failures map[string][]time.Time // klucz adresu → nieudane lookup/claim (ochrona przed zgadywaniem)
+	global   []time.Time            // nieudane lookup/claim ze wszystkich adresów, rosnąco w czasie
 }
 
 func NewRendezvous() *Rendezvous {
 	return &Rendezvous{byID: map[string]*rvSession{}, byCode: map[string]*rvSession{}, failures: map[string][]time.Time{}}
 }
 
+// expireLocked: wygasza sesje i przedawnione próby. Bez sprzątania failures
+// rotacja adresów (każdy z jednym błędem) zjadałaby pamięć bez końca.
 func (rv *Rendezvous) expireLocked() {
 	for id, s := range rv.byID {
 		if time.Since(s.created) > rvTTL {
@@ -58,6 +105,26 @@ func (rv *Rendezvous) expireLocked() {
 			delete(rv.byCode, s.code)
 		}
 	}
+	for k, ts := range rv.failures {
+		if keep := recent(ts, rvTTL); len(keep) == 0 {
+			delete(rv.failures, k)
+		} else {
+			rv.failures[k] = keep
+		}
+	}
+	rv.global = recent(rv.global, rvGlobalWindow)
+}
+
+// recent: znaczniki młodsze niż okno (ts rośnie w czasie — tniemy z przodu).
+func recent(ts []time.Time, window time.Duration) []time.Time {
+	i := 0
+	for i < len(ts) && time.Since(ts[i]) >= window {
+		i++
+	}
+	if i == len(ts) {
+		return nil
+	}
+	return ts[i:]
 }
 
 func normCode(c string) string {
@@ -71,34 +138,82 @@ func normCode(c string) string {
 
 // clientIP: X-Forwarded-For tylko od lokalnego reverse proxy (nginx) —
 // inaczej klient podałby sobie dowolny nagłówek i omijał limit prób.
+//
+// Bierzemy OSTATNI element: to ten, który dopisało nasze proxy. Przy
+// `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for` wcześniejsze
+// elementy pochodzą od klienta, więc pierwszy element dawałby się podmieniać
+// przy każdym żądaniu. Na VPS nginx sam zamienia CF-Connecting-IP na
+// $remote_addr (real_ip_header + set_real_ip_from z zakresami Cloudflare)
+// i ustawia X-Forwarded-For = $remote_addr; CF-Connecting-IP celowo NIE jest
+// czytany tutaj — ufamy tylko temu, co poda lokalne proxy, w jednym miejscu.
 func clientIP(r *http.Request) string {
-	h, _, _ := net.SplitHostPort(r.RemoteAddr)
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		h = r.RemoteAddr
+	}
 	if ip := net.ParseIP(h); ip != nil && ip.IsLoopback() {
-		if f := r.Header.Get("X-Forwarded-For"); f != "" {
-			return strings.TrimSpace(strings.Split(f, ",")[0])
+		if vals := r.Header.Values("X-Forwarded-For"); len(vals) > 0 {
+			parts := strings.Split(vals[len(vals)-1], ",")
+			if last := strings.TrimSpace(parts[len(parts)-1]); last != "" {
+				return last
+			}
 		}
 	}
 	return h
 }
 
-// tooMany: >10 nieudanych prób z jednego IP w ciągu 10 minut = blokada.
-// Przy 6 cyfrach i 10 próbach szansa trafienia cudzego kodu to 1:100 000.
-func (rv *Rendezvous) tooMany(ip string) bool {
-	var keep []time.Time
-	for _, t := range rv.failures[ip] {
-		if time.Since(t) < rvTTL {
-			keep = append(keep, t)
-		}
+// addrKey: klucz, po którym liczą się limity — IPv4 (także IPv4-mapped
+// ::ffff:a.b.c.d) = adres, IPv6 = prefiks /64. Coś, co nie jest adresem
+// (np. zepsuty nagłówek od proxy), zostaje jak jest, przycięte.
+func addrKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return clip(ip, 64)
 	}
-	if len(keep) == 0 {
-		delete(rv.failures, ip) // bez tego mapa rosłaby o każdy IP, który się kiedyś pomylił
-	} else {
-		rv.failures[ip] = keep
+	a = a.Unmap().WithZone("")
+	if a.Is4() {
+		return a.String()
 	}
-	return len(keep) >= 10
+	p, err := a.Prefix(64)
+	if err != nil {
+		return a.String()
+	}
+	return p.String()
 }
 
-func (rv *Rendezvous) fail(ip string) { rv.failures[ip] = append(rv.failures[ip], time.Now()) }
+const (
+	rvMsgTooManyKey    = "za dużo błędnych kodów — odczekaj kilka minut"
+	rvMsgTooManyGlobal = "punkt kontaktowy chwilowo wstrzymał sprawdzanie kodów (za dużo błędnych prób) — spróbuj za kilka minut"
+)
+
+// blocked: "" = wolno sprawdzać kod; inaczej komunikat do 429.
+// Wymaga rv.mu i świeżego expireLocked.
+func (rv *Rendezvous) blocked(key string) string {
+	if len(rv.failures[key]) >= rvFailPerKey {
+		return rvMsgTooManyKey
+	}
+	if len(rv.global) >= rvGlobalFails {
+		return rvMsgTooManyGlobal
+	}
+	return ""
+}
+
+// tooMany: blocked() po sprzątaniu, jako bool (TASK-52, hardening_test.go).
+// Wymaga rv.mu.
+func (rv *Rendezvous) tooMany(key string) bool {
+	rv.expireLocked()
+	return rv.blocked(key) != ""
+}
+
+// fail: zapisuje nieudaną próbę w liczniku klucza i w globalnym. Wołane tylko
+// po blocked() == "", więc w oknie jest najwyżej rvGlobalFails wpisów.
+func (rv *Rendezvous) fail(key string) {
+	now := time.Now()
+	rv.global = append(rv.global, now)
+	if _, ok := rv.failures[key]; ok || len(rv.failures) < rvMaxFailKeys {
+		rv.failures[key] = append(rv.failures[key], now)
+	}
+}
 
 func (rv *Rendezvous) Routes(m *http.ServeMux) {
 	// czytnik: nowa sesja
@@ -108,11 +223,11 @@ func (rv *Rendezvous) Routes(m *http.ServeMux) {
 		rv.mu.Lock()
 		defer rv.mu.Unlock()
 		rv.expireLocked()
-		if len(rv.byID) > 500 {
+		if len(rv.byID) > rvMaxSessions {
 			writeJSON(w, 429, map[string]string{"error": "punkt kontaktowy przeciążony — spróbuj za chwilę"})
 			return
 		}
-		ip, open := clientIP(r), 0
+		ip, open := addrKey(clientIP(r)), 0
 		for _, s := range rv.byID {
 			if s.ip == ip {
 				open++
@@ -176,12 +291,13 @@ func (rv *Rendezvous) lookup(ip, code string) (map[string]string, int) {
 	rv.mu.Lock()
 	defer rv.mu.Unlock()
 	rv.expireLocked()
-	if rv.tooMany(ip) {
-		return map[string]string{"error": "za dużo błędnych kodów — odczekaj kilka minut"}, 429
+	key := addrKey(ip)
+	if msg := rv.blocked(key); msg != "" {
+		return map[string]string{"error": msg}, 429
 	}
 	s := rv.byCode[normCode(code)]
 	if s == nil || s.claimed {
-		rv.fail(ip)
+		rv.fail(key)
 		return map[string]string{"error": "nie ma czytnika z takim kodem — sprawdź cyfry albo odśwież kod na czytniku"}, 404
 	}
 	return map[string]string{"name": s.name, "model": s.model, "platform": s.platform, "ko_version": s.kover}, 200
@@ -191,12 +307,13 @@ func (rv *Rendezvous) claim(ip, code, server, token, devID string) (int, string)
 	rv.mu.Lock()
 	defer rv.mu.Unlock()
 	rv.expireLocked()
-	if rv.tooMany(ip) {
-		return 429, "za dużo błędnych kodów — odczekaj kilka minut"
+	key := addrKey(ip)
+	if msg := rv.blocked(key); msg != "" {
+		return 429, msg
 	}
 	s := rv.byCode[normCode(code)]
 	if s == nil || s.claimed {
-		rv.fail(ip)
+		rv.fail(key)
 		return 404, "nie ma czytnika z takim kodem"
 	}
 	if !strings.HasPrefix(server, "http") || token == "" {

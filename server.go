@@ -128,7 +128,7 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 	if in.Name == "" {
 		in.Name = in.Model
 	}
-	p, err := s.st.NewPairRequest(in.Name, in.Model, in.Platform, in.KOVersion)
+	p, err := s.st.NewPairRequestFrom(addrKey(clientIP(r)), in.Name, in.Model, in.Platform, in.KOVersion)
 	if err != nil {
 		writeJSON(w, 429, map[string]string{"error": err.Error()})
 		return

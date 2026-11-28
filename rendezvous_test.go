@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Jeden adres nie może zapchać punktu kontaktowego: po rvPerIP sesjach
@@ -29,5 +31,210 @@ func TestRendezvousPerIPLimit(t *testing.T) {
 	}
 	if c := open("198.51.100.9:1234"); c != 200 {
 		t.Fatalf("inny adres: kod %d, chcę 200", c)
+	}
+}
+
+// --- TASK-68.2: klucz adresu, limit globalny, sprzątanie, XFF, limity per adres ---
+
+func TestAddrKey(t *testing.T) {
+	for in, want := range map[string]string{
+		"198.51.100.7":            "198.51.100.7",
+		"::ffff:198.51.100.7":     "198.51.100.7", // IPv4-mapped = IPv4
+		"2001:db8:1:2::1":         "2001:db8:1:2::/64",
+		"2001:db8:1:2:ffff:1:2:3": "2001:db8:1:2::/64",
+		"2001:db8:1:3::1":         "2001:db8:1:3::/64",
+		"fe80::1%eth0":            "fe80::/64",
+		"nie-adres":               "nie-adres",
+		"":                        "",
+	} {
+		if got := addrKey(in); got != want {
+			t.Errorf("addrKey(%q) = %q, chcę %q", in, got, want)
+		}
+	}
+	if got := addrKey(strings.Repeat("x", 500)); len(got) > 64 {
+		t.Errorf("klucz ze śmieci nie jest przycięty: %d znaków", len(got))
+	}
+}
+
+// Adresy z jednego /64 dzielą limit błędnych prób; sąsiednie /64 nie.
+func TestRendezvousIPv6Slash64SharesFailLimit(t *testing.T) {
+	e := newPairEnv(t, "")
+	_, code := e.readerStartsRV("Kobo")
+	wrong := wrongCode(code)
+	for i := 1; i <= rvFailPerKey; i++ {
+		addr := fmt.Sprintf("[2001:db8:1:2::%x]:4000", i)
+		if c, _ := e.do("GET", "/api/v1/rv/code/"+wrong, nil, "", addr); c != 404 {
+			t.Fatalf("błędna próba %d: %d, chcę 404", i, c)
+		}
+	}
+	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", "[2001:db8:1:2:dead:beef::1]:4000"); c != 429 {
+		t.Errorf("nowy adres w tym samym /64: %d, chcę 429", c)
+	}
+	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", "[2001:db8:1:3::1]:4000"); c != 200 {
+		t.Errorf("inne /64: %d, chcę 200", c)
+	}
+}
+
+// IPv4-mapped IPv6 to ten sam klucz co zwykły IPv4.
+func TestRendezvousIPv4MappedSharesFailLimit(t *testing.T) {
+	e := newPairEnv(t, "")
+	_, code := e.readerStartsRV("Kobo")
+	wrong := wrongCode(code)
+	for i := 0; i < rvFailPerKey; i++ {
+		e.do("GET", "/api/v1/rv/code/"+wrong, nil, "", "[::ffff:203.0.113.5]:4000")
+	}
+	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", "203.0.113.5:4000"); c != 429 {
+		t.Errorf("ten sam IPv4 bez mapowania: %d, chcę 429", c)
+	}
+}
+
+// Wiele adresów, każdy poniżej własnego limitu, razem wyczerpuje limit
+// globalny: wtedy 429 dostaje każdy, także z poprawnym kodem; po wyjściu
+// prób z okna parowanie wraca.
+func TestRendezvousGlobalFailLimit(t *testing.T) {
+	e := newPairEnv(t, "")
+	id, code := e.readerStartsRV("Kobo")
+	wrong := wrongCode(code)
+	for i := 0; i < rvGlobalFails; i++ {
+		addr := fmt.Sprintf("203.0.%d.%d:4000", i/200, i%200+1)
+		if c, _ := e.do("GET", "/api/v1/rv/code/"+wrong, nil, "", addr); c != 404 {
+			t.Fatalf("błędna próba %d: %d, chcę 404", i+1, c)
+		}
+	}
+	c, out := e.do("GET", "/api/v1/rv/code/"+code, nil, "", "192.0.2.77:4000")
+	if c != 429 || out["error"] != rvMsgTooManyGlobal {
+		t.Fatalf("po %d błędach z różnych adresów: %d %v, chcę 429 z komunikatem globalnym", rvGlobalFails, c, out)
+	}
+	claim := map[string]string{"server": "https://s.test", "token": "t"}
+	if c, _ := e.do("POST", "/api/v1/rv/code/"+code+"/claim", claim, "", "192.0.2.78:4000"); c != 429 {
+		t.Errorf("claim przy blokadzie globalnej: %d, chcę 429", c)
+	}
+	if _, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); out["status"] != "waiting" {
+		t.Errorf("zablokowany claim zajął sesję: %v", out)
+	}
+	// próby przy blokadzie nie są zapisywane — licznik nie rośnie ponad limit
+	e.s.rv.mu.Lock()
+	n := len(e.s.rv.global)
+	old := time.Now().Add(-2 * rvGlobalWindow)
+	for i := range e.s.rv.global {
+		e.s.rv.global[i] = old
+	}
+	e.s.rv.mu.Unlock()
+	if n != rvGlobalFails {
+		t.Errorf("licznik globalny = %d, chcę %d", n, rvGlobalFails)
+	}
+	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", "192.0.2.77:4000"); c != 200 {
+		t.Errorf("po wyjściu prób z okna: %d, chcę 200", c)
+	}
+}
+
+// Stare wpisy failures znikają przy kolejnym żądaniu, a mapa ma twardy sufit.
+func TestRendezvousFailuresMapCleanup(t *testing.T) {
+	e := newPairEnv(t, "")
+	_, code := e.readerStartsRV("Kobo")
+	wrong := wrongCode(code)
+	for i := 0; i < 20; i++ {
+		e.do("GET", "/api/v1/rv/code/"+wrong, nil, "", fmt.Sprintf("203.0.113.%d:4000", i+1))
+	}
+	e.s.rv.mu.Lock()
+	if n := len(e.s.rv.failures); n != 20 {
+		e.s.rv.mu.Unlock()
+		t.Fatalf("failures ma %d kluczy, chcę 20", n)
+	}
+	old := time.Now().Add(-2 * rvTTL)
+	for k := range e.s.rv.failures {
+		e.s.rv.failures[k] = []time.Time{old}
+	}
+	e.s.rv.mu.Unlock()
+	// dowolne żądanie, które woła expireLocked
+	e.do("GET", "/api/v1/rv/nie-ma", nil, "", "")
+	e.s.rv.mu.Lock()
+	n := len(e.s.rv.failures)
+	// sufit: mapa pełna świeżych kluczy nie przyjmuje nowych, licznik globalny nadal liczy
+	for i := 0; i < rvMaxFailKeys; i++ {
+		e.s.rv.failures[fmt.Sprintf("k%d", i)] = []time.Time{time.Now()}
+	}
+	g := len(e.s.rv.global)
+	e.s.rv.mu.Unlock()
+	if n != 0 {
+		t.Errorf("po przedawnieniu failures ma %d kluczy, chcę 0", n)
+	}
+	e.do("GET", "/api/v1/rv/code/"+wrong, nil, "", "198.51.100.200:4000")
+	e.s.rv.mu.Lock()
+	defer e.s.rv.mu.Unlock()
+	if n := len(e.s.rv.failures); n > rvMaxFailKeys {
+		t.Errorf("failures ma %d kluczy, sufit %d", n, rvMaxFailKeys)
+	}
+	if len(e.s.rv.global) != g+1 {
+		t.Errorf("licznik globalny %d → %d, chcę +1", g, len(e.s.rv.global))
+	}
+}
+
+// Za lokalnym proxy liczy się OSTATNI element X-Forwarded-For: klient,
+// który dokleja własne adresy na początku, nie omija blokady.
+func TestRendezvousForwardedForLastElement(t *testing.T) {
+	e := newPairEnv(t, "")
+	_, code := e.readerStartsRV("Kobo")
+	wrong := wrongCode(code)
+	viaProxy := func(path, xff string) int {
+		r := e.req("GET", path, nil)
+		r.RemoteAddr = "127.0.0.1:5555"
+		r.Header.Set("X-Forwarded-For", xff)
+		c, _ := e.serve(r)
+		return c
+	}
+	for i := 0; i < rvFailPerKey; i++ {
+		viaProxy("/api/v1/rv/code/"+wrong, fmt.Sprintf("10.9.9.%d, 198.51.100.77", i+1))
+	}
+	if c := viaProxy("/api/v1/rv/code/"+code, "10.9.9.200, 198.51.100.77"); c != 429 {
+		t.Errorf("podmiana pierwszego elementu XFF ominęła blokadę: %d, chcę 429", c)
+	}
+	if c := viaProxy("/api/v1/rv/code/"+code, "198.51.100.77, 198.51.100.78"); c != 200 {
+		t.Errorf("inny adres dopisany przez proxy: %d, chcę 200", c)
+	}
+}
+
+// Limit otwartych sesji liczy się per /64, nie per pełny adres IPv6.
+func TestRendezvousPerSlash64SessionLimit(t *testing.T) {
+	e := newPairEnv(t, "")
+	for i := 1; i <= rvPerIP; i++ {
+		addr := fmt.Sprintf("[2001:db8:5:6::%x]:4000", i)
+		if c, out := e.do("POST", "/api/v1/rv", map[string]string{"name": "K"}, "", addr); c != 200 {
+			t.Fatalf("sesja %d: %d %v", i, c, out)
+		}
+	}
+	if c, _ := e.do("POST", "/api/v1/rv", map[string]string{"name": "K"}, "", "[2001:db8:5:6:1::1]:4000"); c != 429 {
+		t.Errorf("kolejny adres z tego samego /64: %d, chcę 429", c)
+	}
+	if c, _ := e.do("POST", "/api/v1/rv", map[string]string{"name": "K"}, "", "[2001:db8:5:7::1]:4000"); c != 200 {
+		t.Errorf("inne /64: %d, chcę 200", c)
+	}
+}
+
+// /api/v1/pair: jeden adres zajmuje najwyżej pairPerAddr z pairMaxPending
+// miejsc; inny adres dalej może prosić, a rozpatrzenie prośby zwalnia miejsce.
+func TestPairPerAddrLimit(t *testing.T) {
+	e := newPairEnv(t, "")
+	var first string
+	for i := 0; i < pairPerAddr; i++ {
+		addr := fmt.Sprintf("[2001:db8:9:9::%x]:4000", i+1)
+		c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", addr)
+		if c != 200 {
+			t.Fatalf("prośba %d: %d %v", i+1, c, out)
+		}
+		if i == 0 {
+			first = out["id"].(string)
+		}
+	}
+	c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", "[2001:db8:9:9:abcd::1]:4000")
+	if c != 429 || !strings.Contains(fmt.Sprint(out["error"]), "z tego adresu") {
+		t.Errorf("trzecia z tego samego /64: %d %v, chcę 429 z komunikatem o adresie", c, out)
+	}
+	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", "198.51.100.30:4000"); c != 200 {
+		t.Errorf("inny adres: %d, chcę 200", c)
+	}
+	e.adm("POST", "/api/admin/pair/"+first, map[string]bool{"approve": false})
+	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", "[2001:db8:9:9::99]:4000"); c != 200 {
+		t.Errorf("po odrzuceniu jednej: %d, chcę 200", c)
 	}
 }

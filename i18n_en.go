@@ -393,4 +393,7 @@ var enCatalog = map[string]string{
 	"pobieranie %s nie powiodło się: %w":                                                                                                        "Downloading %s failed: %w",
 	"GitHub zwrócił %s przy pobieraniu %s":                                                                                                      "GitHub returned %s while downloading %s",
 	"plik %s większy niż %d MB":                                                                                                                 "File %s is larger than %d MB",
+
+	// TASK-68.2
+	"punkt kontaktowy chwilowo wstrzymał sprawdzanie kodów (za dużo błędnych prób) — spróbuj za kilka minut": "The contact point has paused code checks for a moment (too many wrong attempts) — try again in a few minutes",
 }
