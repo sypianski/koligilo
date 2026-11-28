@@ -12,6 +12,7 @@
 // Każdy klucz musi występować w kodzie (pilnuje tests/i18n_web_test.js).
 window.I18N_EN = {
   // --- index.html ---
+  "Przejdź do treści": "Skip to content",
   "Widoki panelu": "Panel views",
   "Ładowanie…": "Loading…",
   "Język": "Language",
@@ -38,6 +39,7 @@ window.I18N_EN = {
   "Jasny": "Light",
   "Ciemny": "Dark",
   "Motyw": "Theme",
+  "czytnik czeka na połączenie": "a reader is waiting to connect",
   "Czytnik czeka na połączenie": "A reader is waiting to connect",
   "Ostatnia synchronizacja: %1 (%2)": "Last sync: %1 (%2)",
   "Jeszcze bez synchronizacji": "No sync yet",
@@ -1286,15 +1288,14 @@ window.I18N_EN = {
   "Szerokość (px)": "Width (px)",
   "Wysokość (px)": "Height (px)",
   "kolorowy": "color",
-  "Przybliżenie w przeglądarce (CSS), nie render crengine — łamanie wierszy i stron może się różnić o kilka wierszy.": "A browser approximation (CSS), not the crengine render — line and page breaks may differ by a few lines.",
-  "Wierny podgląd prawdziwym crengine — w przygotowaniu (TASK-24)": "A faithful preview with the real crengine — coming soon (TASK-24)",
-  "Wierny podgląd (crengine)": "Faithful preview (crengine)",
+  "To przybliżenie w przeglądarce, nie obraz z KOReadera: łamanie wierszy i stron może się różnić o kilka wierszy. Wierny podgląd w silniku KOReadera jest w przygotowaniu.": "This is an approximation in the browser, not a KOReader rendering: line and page breaks may differ by a few lines. A faithful preview using KOReader's own engine is in the works.",
   "Podaj szerokość i wysokość 200–10000 px oraz ppi 50–1000.": "Enter a width and height of 200–10000 px and a ppi of 50–1000.",
   "Podgląd strony — przed zmianą": "Page preview — before the change",
   "Podgląd strony — po zmianie": "Page preview — after the change",
   "%1 (domyślne)": "%1 (default)",
   "%1 (domyślna)": "%1 (default)",
   "(bez zmian)": "(unchanged)",
+  "Nie udało się narysować podglądu tej wartości. Zapisane ustawienia są bezpieczne, a reszta panelu działa.": "Couldn't draw the preview for this value. Your saved settings are safe and the rest of the panel works.",
   "jak %1": "like %1",
   "Najedź na inną wartość albo wpisz własną, żeby zobaczyć ją przed zapisaniem": "Hover over another value or type your own to see it before saving",
   "%1, %2×%3 px, %4 ppi. Czcionka %5 → %6 px ekranu (KOReader: rozmiar × krótszy bok / 600).": "%1, %2×%3 px, %4 ppi. Font %5 → %6 screen px (KOReader: size × shorter side / 600).",

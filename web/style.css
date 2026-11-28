@@ -25,7 +25,7 @@
   --page: #e6e6e2;       /* tło strony — szarość wygaszonego e-ink */
   --ink: #161616;
   --ink-2: #45453f;      /* tekst drugoplanowy, 9:1 na papierze */
-  --hair: #8f8f88;       /* cienkie linie wewnątrz kart */
+  --hair: #85857e;       /* cienkie linie wewnątrz kart; ≥3,4:1 na papierze (TASK-69) */
   --tint: #d9d9d3;       /* zaznaczenie, tło kodu parowania */
 
   --bg: var(--page);
@@ -65,14 +65,14 @@
 /* odwrócony e-ink: wg systemu, chyba że użytkownik wybrał jasny */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #1c1c1b; --page: #121211; --ink: #ececE6; --ink-2: #b5b5ad; --hair: #5f5f5a; --tint: #3a3a37;
+    --paper: #1c1c1b; --page: #121211; --ink: #ececE6; --ink-2: #b5b5ad; --hair: #73736d; --tint: #3a3a37;
     --field: #0f0f0e; --err: #ff9b8f; --warn-soft: #2a2a28; --ctp-crust: #000000;
     --st-ok: #7bd39d; --st-warn: #f0b429;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --paper: #1c1c1b; --page: #121211; --ink: #ececE6; --ink-2: #b5b5ad; --hair: #5f5f5a; --tint: #3a3a37;
+  --paper: #1c1c1b; --page: #121211; --ink: #ececE6; --ink-2: #b5b5ad; --hair: #73736d; --tint: #3a3a37;
   --field: #0f0f0e; --err: #ff9b8f; --warn-soft: #2a2a28; --ctp-crust: #000000;
   --st-ok: #7bd39d; --st-warn: #f0b429;
   color-scheme: dark;
@@ -588,6 +588,8 @@ button.pmopen:hover { text-decoration: underline; }
 .pv-custom .pv-custom-color { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 5px; }
 .pv-custom-err { flex-basis: 100%; margin: 0; color: var(--danger, #b3261e); }
 .pv-custom-err:empty { display: none; }
+.pv-err { margin: 0; padding: 10px 12px; border: 2px solid var(--err); border-radius: 8px; color: var(--err); font-size: 13.5px; }
+.pv-err[hidden] { display: none; }
 .pv-stage { display: flex; gap: 12px; justify-content: center; align-items: flex-start; min-height: 0; }
 .pv-frame { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pv-frame figcaption { font-size: 12px; color: var(--subtext); font-variant-numeric: tabular-nums; width: 0; min-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -599,8 +601,6 @@ button.pmopen:hover { text-decoration: underline; }
 .pv-nav button { border: 1px solid var(--border); background: var(--field); color: var(--text); border-radius: 6px; width: 30px; height: 26px; padding: 0; font-size: 16px; line-height: 1; }
 .pv-nav button:disabled { opacity: .45; }
 .pv-metrics, .pv-note { margin: 0; font-size: 12px; color: var(--subtext); }
-.pv-note button.linkish { color: var(--subtext); font-size: 12px; }
-.pv-note button.linkish:disabled { cursor: not-allowed; text-decoration-style: dotted; }
 
 /* węższe okno: panel jako nakładka z prawej (niemodalna — lista ustawień dalej działa) */
 @media (max-width: 1100px) {
@@ -784,6 +784,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .card .card { border-width: 1px; border-color: var(--hair); }
 
 /* gamepad: mapowanie przycisków KOPada (TASK-25) */
+/* link „Przejdź do treści” (TASK-69): niewidoczny, dopóki nie dostanie fokusu z klawiatury */
+.skip { position: absolute; left: 12px; top: -60px; z-index: 50; padding: 8px 14px; background: var(--ink); color: var(--paper); border-radius: 8px; font-weight: 700; text-decoration: none; }
+.skip:focus { top: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Wtyczki → Ustawienia wtyczek (TASK-26): sekcja na wtyczkę, nagłówek z nazwą */
 .plugset > section + section { margin-top: 22px; }

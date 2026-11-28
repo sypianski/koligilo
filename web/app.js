@@ -230,14 +230,17 @@ function renderNav() {
   const keep = nav.scrollLeft;
   nav.replaceChildren(h("ul", {}, VIEWS.map(([id, label, count], i) => {
     const n = count ? count(S.state) : 0;
+    const waiting = id === "urzadzenia" && S.state.pending.length > 0;
+    // nazwa dla czytnika ekranu niesie też licznik i kropkę „czeka” (TASK-69; sam label je gubił)
+    const name = [label, n > 0 && String(n), waiting && t("czytnik czeka na połączenie")].filter(Boolean).join(", ");
     return h("li", {},
       h("button", {
-        type: "button", class: "nav-item", id: "nav-" + id, "data-view": id, "aria-label": label,
+        type: "button", class: "nav-item", id: "nav-" + id, "data-view": id, "aria-label": name,
         "aria-current": S.tab === id ? "page" : null, "aria-keyshortcuts": "Alt+" + (i + 1),
         title: `${label} (Alt+${i + 1})`, onclick: () => showTab(id),
       },
         h("span", { class: "label" }, label),
-        id === "urzadzenia" && S.state.pending.length > 0 && h("span", { class: "pend", title: t("Czytnik czeka na połączenie") }),
+        waiting && h("span", { class: "pend", title: t("Czytnik czeka na połączenie") }),
         n > 0 && h("span", { class: "count" }, n)));
   })));
   nav.scrollLeft = keep;
@@ -637,7 +640,7 @@ function forgetToken() {
 
 function shortcutsList() {
   return h("dl", { class: "shortcuts" },
-    h("dt", {}, h("kbd", {}, "Alt"), "+", h("kbd", {}, "1"), "…", h("kbd", {}, "7")), h("dd", {}, t("przełącz zakładkę")),
+    h("dt", {}, h("kbd", {}, "Alt"), "+", h("kbd", {}, "1"), "…", h("kbd", {}, String(VIEWS.length))), h("dd", {}, t("przełącz zakładkę")),
     h("dt", {}, h("kbd", {}, "/")), h("dd", {}, t("szukaj w galerii wtyczek (otwiera „Dodaj wtyczkę”)")),
     h("dt", {}, h("kbd", {}, "←"), " ", h("kbd", {}, "→"), " ", h("kbd", {}, "Home"), " ", h("kbd", {}, "End")), h("dd", {}, t("po zakładkach, gdy jest na nich fokus")),
     h("dt", {}, h("kbd", {}, "?")), h("dd", {}, t("ta lista skrótów")));
@@ -5578,6 +5581,8 @@ function showTab(id) {
 
 // Stary hash #galeria (dawna osobna pozycja nawigacji) → „Wtyczki” z otwartym
 // arkuszem „Dodaj wtyczkę” na galerii (TASK-19, TASK-33).
+// „Przejdź do treści”: fokus na treść bez zmiany #widoku w adresie (adres trzyma bieżącą zakładkę)
+document.querySelector(".skip")?.addEventListener("click", ev => { ev.preventDefault(); app.focus(); });
 if (location.hash === "#galeria") { S.tab = "wtyczki"; S.addSheet = newSheet("galeria"); }
 else if (TABS.includes(location.hash.slice(1)) || location.hash === "#ustawienia") S.tab = location.hash.slice(1);
 

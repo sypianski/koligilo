@@ -407,15 +407,16 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
           h("input", { type: "number", inputmode: "numeric", "data-k": k, min: 50, step: 1, oninput: customInput }))),
         h("label", { class: "pv-custom-color" }, h("input", { type: "checkbox", "data-k": "color", onchange: customInput }), h("span", {}, t("kolorowy"))),
         h("p", { id: "pv-custom-err", class: "pv-custom-err", role: "alert" })),
+      h("p", { id: "pv-err", class: "pv-err", role: "alert", hidden: true }),
       h("div", { id: "pv-stage", class: "pv-stage" }),
       h("div", { class: "pv-nav" },
         h("button", { type: "button", id: "pv-prev", "aria-label": t("Poprzednia strona"), onclick: () => flip(-1) }, "‹"),
         h("span", { id: "pv-pg", "aria-live": "polite" }),
         h("button", { type: "button", id: "pv-next", "aria-label": t("Następna strona"), onclick: () => flip(1) }, "›")),
       h("p", { id: "pv-metrics", class: "pv-metrics" }),
+      // zamiast wyłączonego przycisku „Wierny podgląd” zdanie, które da się przeczytać (TASK-69)
       h("p", { class: "pv-note" },
-        t("Przybliżenie w przeglądarce (CSS), nie render crengine — łamanie wierszy i stron może się różnić o kilka wierszy.") + " ",
-        h("button", { type: "button", class: "linkish", disabled: true, title: t("Wierny podgląd prawdziwym crengine — w przygotowaniu (TASK-24)") }, t("Wierny podgląd (crengine)"))));
+        t("To przybliżenie w przeglądarce, nie obraz z KOReadera: łamanie wierszy i stron może się różnić o kilka wierszy. Wierny podgląd w silniku KOReadera jest w przygotowaniu.")));
     shell.append(aside);
     new ResizeObserver(() => st.open && fit()).observe(aside);
   }
@@ -460,11 +461,28 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     let txt = "";
     if (o && typeof fmtValue === "function" && o.values) txt = v === undefined ? t("%1 (domyślne)", fmtValue(o, o.default)) : fmtValue(o, v);
     else if (o?.kind === "font") txt = v ? String(v) : t("%1 (domyślna)", KOD.preview.default_font);
-    const same = which === "po" && LUA.luaSerialize(settingsFor("po")[st.key] ?? null) === LUA.luaSerialize(settingsFor("przed")[st.key] ?? null);
+    // brak wartości po obu stronach = „bez zmian”; luaSerialize(null) rzuca, więc nie podajemy mu nil (TASK-69)
+    const ser = v => { if (v == null) return ""; try { return LUA.luaSerialize(v); } catch { return null; } };
+    const a = ser(settingsFor("po")[st.key]), b = ser(settingsFor("przed")[st.key]);
+    const same = which === "po" && a !== null && a === b;
     return (which === "przed" ? t("Przed") : t("Po")) + (txt ? ": " + txt : "") + (same ? " " + t("(bez zmian)") : "");
   }
 
+  // Błąd rysowania nie może zostawić pustej kartki bez słowa (TASK-69): komunikat zamiast podglądu.
   function draw() {
+    const err = $("pv-err");
+    try {
+      drawPage();
+      if (err) err.hidden = true;
+    } catch (e) {
+      console.warn("koligilo preview:", e);
+      if (!err) return;
+      err.textContent = t("Nie udało się narysować podglądu tej wartości. Zapisane ustawienia są bezpieczne, a reszta panelu działa.");
+      err.hidden = false;
+    }
+  }
+
+  function drawPage() {
     if (!st.open) return;
     const p = profile();
     const sel = $("pv-prof");
