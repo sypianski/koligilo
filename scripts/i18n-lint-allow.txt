@@ -1,0 +1,41 @@
+# Wyjątki i18n-lint-web.js: świadome polskie literały, które nie są napisami UI
+# (identyfikatory widoków, wartości protokołu z serwera, nazwy plików, próbki tekstu).
+# Format: plik:=pełny literał   (plik bez katalogu; literał musi się zgadzać co do znaku)
+#         plik:^początek        (długa próbka tekstu; literał zaczyna się od tego)
+#         plik:fragment         (podciąg — unikać, przykrywa też prawdziwe napisy)
+# Linie z # to komentarze. Każdy wpis ma komentarz z powodem. Przegląd tego, co przykrywa:
+#   node scripts/i18n-lint-web.js --list --no-allow
+
+# --- identyfikatory widoków i zakładek (S.tab, S.appTab, S.plugView, location.hash) ---
+# S.plugView: ekran „Ustawienia wtyczek”
+app.js:=ustawienia-wtyczek
+# S.tab: zakładka „Wtyczki”
+app.js:=wtyczki
+# S.tab: zakładka „Aplikacja”
+app.js:=ustawienia
+# S.appTab: podzakładka „Serwer” w Aplikacji
+app.js:=serwer
+# location.hash dla zakładki „Aplikacja”
+app.js:=#ustawienia
+# location.hash dla zakładki „Wtyczki” (history.replaceState)
+app.js:=#wtyczki
+
+# --- wartości protokołu i nazwy plików ---
+# nazwa pliku eksportu archiwum serwera (downloadArchive)
+app.js:=koligilo-serwer
+# Plugin.source / Font.source z API serwera (klucz w SRC_LABEL/FONT_SRC; podpis idzie przez t())
+app.js:=urządzenie
+# stan zadania pobierania słownika z API serwera (job.state)
+app.js:=błąd
+dicts.js:=błąd
+
+# --- próbki tekstu do podglądu czcionek i składu ---
+# próbka pisma w karcie rodziny czcionek
+app.js:=Zażółć gęślą jaźń · Pchnąć w tę łódź jeża · 0123456789
+# próbka w podglądzie układu książki (preview.js): autor, nagłówek, rozdział, tekst
+preview.js:=Anna Przykładowa
+preview.js:=III. Nad rzeką
+preview.js:=Ąg
+preview.js:=Zażółć gęślą jaźń 0123
+# cały przykładowy rozdział (HTML z miękkimi łącznikami) — dane próbki, nie UI
+preview.js:^<h1 class="ch">Rozdział trzeci

@@ -24,8 +24,13 @@ test:
 	node --check web/preview.js
 	node --check web/padmap.js
 	node --check web/dicts.js
+	node --check web/i18n.js
+	node --check web/i18n_en.js
 	node tests/preview_test.js
 	node tests/padmap_test.js
+	node tests/i18n_web_test.js
+	node scripts/i18n-lint-web.js
+	node scripts/i18n-web-keys.js --check
 	node tests/dicts_test.js
 	node tests/luaser_test.js
 

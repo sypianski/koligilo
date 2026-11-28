@@ -148,27 +148,25 @@ function icon(name) {
 // czytników” to ustawienia urządzenia/KOReadera; ustawienia samych wtyczek (np.
 // mapowanie przycisków KOPada) żyją w Wtyczki → „Ustawienia wtyczek”.
 const VIEWS = [
-  ["urzadzenia", "Urządzenia", st => st.devices.length],
-  ["grupy", "Co synchronizować"],
-  ["konta", "Konta"],
-  ["wspolne", "Ustawienia czytników", st => st.values.filter(v => !v.deleted).length],
-  ["wtyczki", "Wtyczki"],
-  ["czcionki", "Czcionki", st => (st.fonts || []).length],
-  ["slowniki", "Słowniki", () => (S.dicts || []).length],
-  ["jak", "Jak to działa"],
-  ["ustawienia", "Aplikacja"],
+  ["urzadzenia", t("Urządzenia"), st => st.devices.length],
+  ["grupy", t("Co synchronizować")],
+  ["konta", t("Konta")],
+  ["wspolne", t("Ustawienia czytników"), st => st.values.filter(v => !v.deleted).length],
+  ["wtyczki", t("Wtyczki")],
+  ["czcionki", t("Czcionki"), st => (st.fonts || []).length],
+  ["slowniki", t("Słowniki"), () => (S.dicts || []).length],
+  ["jak", t("Jak to działa")],
+  ["ustawienia", t("Aplikacja")],
 ];
 
 // Motyw: "auto" (wg prefers-color-scheme) | "light" (papier) | "dark" (odwrócony e-ink).
 // Podpis pod nagłówkiem widoku (TASK-29): jedna linia zamiast karty ze wstępem. Widok bez wpisu go nie ma.
-function plPl(n, one, few, many) {
-  return n === 1 ? one : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? few : many;
-}
+function plPl(n, one, few, many) { return tp(n, one, few, many); } // logika w i18n.js
 const VIEW_SUB = {
-  urzadzenia: st => st.devices.length === 0 ? "Nie połączono jeszcze żadnego czytnika"
-    : `${st.devices.length} ${plPl(st.devices.length, "czytnik połączony", "czytniki połączone", "czytników połączonych")}`,
+  urzadzenia: st => st.devices.length === 0 ? t("Nie połączono jeszcze żadnego czytnika")
+    : `${st.devices.length} ${tp(st.devices.length, "czytnik połączony", "czytniki połączone", "czytników połączonych")}`,
   konta: st => accountsSub(st),
-  wspolne: () => "Wspólna wersja ustawień. Czytnik bez wpisu zostaje przy własnym.",
+  wspolne: () => t("Wspólna wersja ustawień. Czytnik bez wpisu zostaje przy własnym."),
 };
 
 const THEME_KEY = "koligilo.theme";
@@ -182,12 +180,12 @@ function themeSet(t) {
   themeApply(t); render();
   document.querySelector(`#theme [data-t="${t}"]`)?.focus();
 }
-const THEME_OPTS = [["auto", "Jak w systemie"], ["light", "Jasny"], ["dark", "Ciemny"]];
+const THEME_OPTS = [["auto", t("Jak w systemie")], ["light", t("Jasny")], ["dark", t("Ciemny")]];
 // Radiogroup motywu — węzeł budowany na nowo przy każdym renderze widoku Ustawień
 // (w odróżnieniu od dawnego renderTheme(), które mutowało stały #theme poza #app).
 function themeControl() {
   const cur = themeGet();
-  return h("div", { id: "theme", class: "theme", role: "radiogroup", "aria-label": "Motyw" },
+  return h("div", { id: "theme", class: "theme", role: "radiogroup", "aria-label": t("Motyw") },
     THEME_OPTS.map(([t, label], i) => h("button", {
       type: "button", role: "radio", "aria-checked": String(cur === t), "aria-label": label, title: label,
       "data-t": t, tabindex: cur === t ? "0" : "-1", onclick: () => themeSet(t),
@@ -230,7 +228,7 @@ function renderNav() {
         title: `${label} (Alt+${i + 1})`, onclick: () => showTab(id),
       },
         h("span", { class: "label" }, label),
-        id === "urzadzenia" && S.state.pending.length > 0 && h("span", { class: "pend", title: "Czytnik czeka na połączenie" }),
+        id === "urzadzenia" && S.state.pending.length > 0 && h("span", { class: "pend", title: t("Czytnik czeka na połączenie") }),
         n > 0 && h("span", { class: "count" }, n)));
   })));
   nav.scrollLeft = keep;
@@ -245,7 +243,7 @@ function renderNav() {
 function renderSync() {
   const el = document.getElementById("sync");
   const last = (S.state?.devices || []).filter(d => d.last_sync).sort((a, b) => new Date(b.last_sync.at) - new Date(a.last_sync.at))[0];
-  el.textContent = !S.state ? "" : last ? `Ostatnia synchronizacja: ${ago(last.last_sync.at)} (${last.name || last.model})` : "Jeszcze bez synchronizacji";
+  el.textContent = !S.state ? "" : last ? t("Ostatnia synchronizacja: %1 (%2)", ago(last.last_sync.at), last.name || last.model) : t("Jeszcze bez synchronizacji");
 }
 
 function explain(...paras) {
@@ -275,12 +273,12 @@ function explainFold(key, title, ...paras) {
 }
 
 function ago(iso) {
-  if (!iso || iso.startsWith("0001")) return "nigdy";
+  if (!iso || iso.startsWith("0001")) return t("nigdy");
   const s = (Date.now() - new Date(iso)) / 1000;
-  if (s < 60) return "przed chwilą";
-  if (s < 3600) return `${Math.round(s / 60)} min temu`;
-  if (s < 86400) return `${Math.round(s / 3600)} godz. temu`;
-  return new Date(iso).toLocaleDateString("pl-PL", { day: "numeric", month: "long", year: "numeric" });
+  if (s < 60) return t("przed chwilą");
+  if (s < 3600) return t("%1 min temu", Math.round(s / 60));
+  if (s < 86400) return t("%1 godz. temu", Math.round(s / 3600));
+  return new Date(iso).toLocaleDateString(I18n.lang() === "en" ? "en-GB" : "pl-PL", { day: "numeric", month: "long", year: "numeric" });
 }
 
 // ---------------------------------------------------------------- API
@@ -295,9 +293,11 @@ function adminToken() {
 // Access-Control-Allow-*, więc obca strona nie dostanie na to zgody. W trybie
 // serwera (koligilo serve) nagłówek jest niegroźny — serwer go ignoruje.
 const HDR = "X-Koligilo";
+// Język panelu dla serwera (i18n.go tłumaczy pola error/message i katalog grup po tym nagłówku).
+const LANGH = () => ({ "X-Koligilo-Lang": I18n.lang() });
 
 async function api(method, path, body) {
-  const headers = { "Content-Type": "application/json", [HDR]: "1" };
+  const headers = { "Content-Type": "application/json", [HDR]: "1", ...LANGH() };
   if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
   const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   let data = null;
@@ -313,7 +313,7 @@ async function api(method, path, body) {
 // apiRaw: jak api(), ale nie rzuca na błąd HTTP — potrzebne tam, gdzie ciało
 // błędu niesie dodatkowe pola (np. "candidates" przy instalacji z galerii).
 async function apiRaw(method, path, body) {
-  const headers = { "Content-Type": "application/json", [HDR]: "1" };
+  const headers = { "Content-Type": "application/json", [HDR]: "1", ...LANGH() };
   if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
   const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   let data = null;
@@ -324,7 +324,7 @@ async function apiRaw(method, path, body) {
 // apiUpload: multipart/form-data (ZIP wtyczki) — api() wymusza JSON, więc to
 // osobna funkcja. Bez nagłówka Content-Type: przeglądarka sama dokleja boundary.
 async function apiUpload(path, formData) {
-  const headers = { [HDR]: "1" };
+  const headers = { [HDR]: "1", ...LANGH() };
   if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
   const r = await fetch(path, { method: "POST", headers, body: formData });
   let data = null;
@@ -338,13 +338,13 @@ async function apiUpload(path, formData) {
 }
 
 async function detectMode() {
-  const r = await fetch("/api/local/config", { headers: { [HDR]: "1" } });
+  const r = await fetch("/api/local/config", { headers: { [HDR]: "1", ...LANGH() } });
   if (r.ok) { S.mode = "desktop"; S.local = await r.json(); }
   else S.mode = "serve";
 }
 
 async function loadLocal() {
-  try { S.local = await (await fetch("/api/local/config", { headers: { [HDR]: "1" } })).json(); } catch { /* zostaje poprzedni */ }
+  try { S.local = await (await fetch("/api/local/config", { headers: { [HDR]: "1", ...LANGH() } })).json(); } catch { /* zostaje poprzedni */ }
 }
 
 async function refresh() {
@@ -378,12 +378,12 @@ async function refresh() {
       try { S.gallery = await api("GET", "/api/admin/gallery?" + qs); } catch (e) { S.gallery = null; S.error = e.message; }
     }
     if (usbWanted()) {
-      try { S.usb = await (await fetch("/api/local/usb", { headers: { [HDR]: "1" } })).json(); } catch { S.usb = null; }
+      try { S.usb = await (await fetch("/api/local/usb", { headers: { [HDR]: "1", ...LANGH() } })).json(); } catch { S.usb = null; }
     }
   } catch (e) {
     if (e.status === 401 && S.mode === "serve") {
       try { localStorage.removeItem("koligilo.admin"); } catch {}
-      S.error = "Token administratora nie pasuje — wklej go ponownie.";
+      S.error = t("Token administratora nie pasuje — wklej go ponownie.");
     } else {
       S.error = e.message;
     }
@@ -404,7 +404,7 @@ function render() {
   renderSync();
   if (needsWizard()) app.append(wizard());
   else if (S.mode === "serve" && !adminToken()) app.append(login());
-  else if (!S.state) app.append(S.error ? errorCard(S.error) : h("p", { class: "loading" }, "Łączę z serwerem…"));
+  else if (!S.state) app.append(S.error ? errorCard(S.error) : h("p", { class: "loading" }, t("Łączę z serwerem…")));
   else app.append(main());
   document.getElementById("ver").textContent = "koligilo " + (S.state ? S.state.version : "");
   app.scrollTop = scroll;
@@ -431,16 +431,16 @@ function renderConn() {
   const bad = !!S.error || (local && !S.local.device_up);
   c.className = "conn" + (bad ? " bad" : "");
   const text = local
-    ? (S.local.device_up ? ["Ten komputer jest serwerem · czytniki: ", S.local.public_url || "brak adresu w sieci"]
-      : ["Serwer na tym komputerze nie działa"])
+    ? (S.local.device_up ? [t("Ten komputer jest serwerem · czytniki: "), S.local.public_url || t("brak adresu w sieci")]
+      : [t("Serwer na tym komputerze nie działa")])
     : S.mode === "desktop"
-      ? [S.error ? "Własny serwer nie odpowiada: " : "Własny serwer: ", S.local.server]
-      : [S.error ? "Brak połączenia z " : "Połączono z ", location.origin];
+      ? [S.error ? t("Własny serwer nie odpowiada: ") : t("Własny serwer: "), S.local.server]
+      : [S.error ? t("Brak połączenia z ") : t("Połączono z "), location.origin];
   const dot = h("span", { class: "dot" }), label = h("span", {}, ...text);
   // tryb desktop: cały wskaźnik prowadzi do Ustawień → Serwer (dawny osobny przycisk
   // „Zmień” zniknął, TASK-18); w trybie serve nie ma czego zmieniać — zostaje tekst.
   if (S.mode === "desktop") {
-    c.replaceChildren(h("button", { type: "button", onclick: () => { S.appTab = "serwer"; showTab("ustawienia"); }, title: "Aplikacja → Serwer" }, dot, label));
+    c.replaceChildren(h("button", { type: "button", onclick: () => { S.appTab = "serwer"; showTab("ustawienia"); }, title: t("Aplikacja → Serwer") }, dot, label));
   } else {
     c.replaceChildren(dot, label);
   }
@@ -448,66 +448,66 @@ function renderConn() {
 
 function errorCard(msg) {
   return h("div", { class: "card" },
-    h("h2", {}, "Nie mogę pobrać danych"),
+    h("h2", {}, t("Nie mogę pobrać danych")),
     h("p", { class: "err" }, msg),
-    h("p", { class: "muted" }, "Sprawdzam ponownie co kilka sekund. Jeśli serwer stoi na VPS-ie, upewnij się, że działa (np. ", h("code", {}, "systemctl status koligilo"), ")."));
+    h("p", { class: "muted" }, t("Sprawdzam ponownie co kilka sekund. Jeśli serwer stoi na VPS-ie, upewnij się, że działa (np. "), h("code", {}, "systemctl status koligilo"), ")."));
 }
 
 // ------------------------------------------------ kreator (tryb desktop)
 
 const TRANSPORTS = [
   {
-    id: "local", name: "Ten komputer", badge: "Polecane",
-    for: "Nic nie trzeba stawiać ani wpisywać — ten komputer sam jest serwerem.",
-    plus: ["Działa od razu: czytnik w tej samej sieci Wi-Fi znajdzie go sam",
-      "Twoje dane zostają na tym komputerze",
-      "Później możesz przenieść wszystko na własny serwer bez ponownego łączenia czytników"],
-    minus: ["Czytniki synchronizują się tylko wtedy, gdy ten komputer jest włączony i widoczny (ta sama sieć albo Tailscale) — do tego czasu zmiany czekają na czytniku"],
+    id: "local", name: t("Ten komputer"), badge: t("Polecane"),
+    for: t("Nic nie trzeba stawiać ani wpisywać — ten komputer sam jest serwerem."),
+    plus: [t("Działa od razu: czytnik w tej samej sieci Wi-Fi znajdzie go sam"),
+      t("Twoje dane zostają na tym komputerze"),
+      t("Później możesz przenieść wszystko na własny serwer bez ponownego łączenia czytników")],
+    minus: [t("Czytniki synchronizują się tylko wtedy, gdy ten komputer jest włączony i widoczny (ta sama sieć albo Tailscale) — do tego czasu zmiany czekają na czytniku")],
   },
   {
-    id: "server", name: "Mój serwer",
-    for: "Masz VPS albo inny komputer, który stoi stale włączony.",
-    plus: ["Zmiany dochodzą z każdego miejsca, niezależnie od tego komputera",
-      "Twoje dane nie trafiają do żadnej firmy"],
-    minus: ["Serwer trzeba raz postawić i utrzymywać (jedna binarka: koligilo serve)"],
+    id: "server", name: t("Mój serwer"),
+    for: t("Masz VPS albo inny komputer, który stoi stale włączony."),
+    plus: [t("Zmiany dochodzą z każdego miejsca, niezależnie od tego komputera"),
+      t("Twoje dane nie trafiają do żadnej firmy")],
+    minus: [t("Serwer trzeba raz postawić i utrzymywać (jedna binarka: koligilo serve)")],
   },
   {
     id: "dropbox", name: "Dropbox", soon: true,
-    for: "Nie masz serwera, masz (albo założysz) darmowe konto Dropbox.",
-    plus: ["Nic nie trzeba stawiać — logujesz się raz w przeglądarce",
-      "Działa z każdego miejsca, nie tylko w domowej sieci"],
-    minus: ["Pliki leżą u zewnętrznej firmy (hasła szyfrujemy przed wysłaniem)",
-      "Wolniejsze: czytniki sprawdzają zmiany co jakiś czas"],
+    for: t("Nie masz serwera, masz (albo założysz) darmowe konto Dropbox."),
+    plus: [t("Nic nie trzeba stawiać — logujesz się raz w przeglądarce"),
+      t("Działa z każdego miejsca, nie tylko w domowej sieci")],
+    minus: [t("Pliki leżą u zewnętrznej firmy (hasła szyfrujemy przed wysłaniem)"),
+      t("Wolniejsze: czytniki sprawdzają zmiany co jakiś czas")],
   },
   {
-    id: "webdav", name: "WebDAV (np. Koofr)", soon: true,
-    for: "Nie masz serwera i wolisz otwarty standard — np. darmowe 10 GB w Koofr.",
-    plus: ["Otwarty standard, wielu dostawców (Koofr, Nextcloud…)",
-      "Ten sam serwer mogą używać statystyki czytania KOReadera"],
-    minus: ["Adres i hasło trzeba raz wpisać w panelu",
-      "Szybkość zależy od dostawcy"],
+    id: "webdav", name: t("WebDAV (np. Koofr)"), soon: true,
+    for: t("Nie masz serwera i wolisz otwarty standard — np. darmowe 10 GB w Koofr."),
+    plus: [t("Otwarty standard, wielu dostawców (Koofr, Nextcloud…)"),
+      t("Ten sam serwer mogą używać statystyki czytania KOReadera")],
+    minus: [t("Adres i hasło trzeba raz wpisać w panelu"),
+      t("Szybkość zależy od dostawcy")],
   },
 ];
 
 function wizard() {
-  const choice = TRANSPORTS.find(t => t.id === S.wizardChoice);
+  const choice = TRANSPORTS.find(tr => tr.id === S.wizardChoice);
   return h("section", { class: "wizard" },
-    h("h2", {}, "Gdzie mają spotykać się Twoje czytniki?"),
+    h("h2", {}, t("Gdzie mają spotykać się Twoje czytniki?")),
     explain(
-      "koligilo potrzebuje miejsca, przez które urządzenia wymieniają ustawienia. Czytniki rzadko są włączone jednocześnie, więc nie mogą rozmawiać bezpośrednio — zostawiają zmiany w tym miejscu, a pozostałe odbierają je, gdy tylko połączą się z Wi-Fi.",
-      "Wybór możesz później zmienić. Ustawienia na czytnikach nie zależą od niego."),
+      t("koligilo potrzebuje miejsca, przez które urządzenia wymieniają ustawienia. Czytniki rzadko są włączone jednocześnie, więc nie mogą rozmawiać bezpośrednio — zostawiają zmiany w tym miejscu, a pozostałe odbierają je, gdy tylko połączą się z Wi-Fi."),
+      t("Wybór możesz później zmienić. Ustawienia na czytnikach nie zależą od niego.")),
     h("div", { class: "options", role: "radiogroup" },
-      TRANSPORTS.map(t => h("button", {
-        class: "option" + (S.wizardChoice === t.id ? " selected" : ""),
-        role: "radio", "aria-checked": String(S.wizardChoice === t.id),
-        disabled: t.soon, onclick: () => { S.wizardChoice = t.id; render(); },
+      TRANSPORTS.map(tr => h("button", {
+        class: "option" + (S.wizardChoice === tr.id ? " selected" : ""),
+        role: "radio", "aria-checked": String(S.wizardChoice === tr.id),
+        disabled: tr.soon, onclick: () => { S.wizardChoice = tr.id; render(); },
       },
-        h("h3", {}, t.name, t.badge && h("span", { class: "badge" }, t.badge), t.soon && h("span", { class: "badge soon" }, "wkrótce")),
-        h("p", { class: "for" }, t.for),
-        h("ul", {}, t.plus.map(p => h("li", { class: "plus" }, p)), t.minus.map(m => h("li", { class: "minus" }, m))),
+        h("h3", {}, tr.name, tr.badge && h("span", { class: "badge" }, tr.badge), tr.soon && h("span", { class: "badge soon" }, t("wkrótce"))),
+        h("p", { class: "for" }, tr.for),
+        h("ul", {}, tr.plus.map(p => h("li", { class: "plus" }, p)), tr.minus.map(m => h("li", { class: "minus" }, m))),
       ))),
     choice.id === "local" && h("div", { class: "row" },
-      h("button", { class: "primary", disabled: S.busy, onclick: () => setMode("local") }, "Zacznij na tym komputerze")),
+      h("button", { class: "primary", disabled: S.busy, onclick: () => setMode("local") }, t("Zacznij na tym komputerze"))),
     choice.id === "server" && serverForm(),
     S.error && choice.id === "local" && h("p", { class: "err" }, S.error),
   );
@@ -515,16 +515,16 @@ function wizard() {
 
 function serverForm() {
   return h("form", { class: "card", onsubmit: saveServer },
-    h("h3", { style: "margin-top:0" }, "Połącz z serwerem"),
+    h("h3", { style: "margin-top:0" }, t("Połącz z serwerem")),
     h("label", { class: "field" },
-      h("span", {}, "Adres serwera"),
+      h("span", {}, t("Adres serwera")),
       h("input", { type: "text", id: "f-server", name: "server", placeholder: "koligilo.twojadomena.pl", autocomplete: "url", required: true }),
-      h("small", {}, "Ten sam adres, pod którym czytniki będą widziały serwer. Przy parowaniu panel sam poda go czytnikom w tej sieci Wi-Fi.")),
+      h("small", {}, t("Ten sam adres, pod którym czytniki będą widziały serwer. Przy parowaniu panel sam poda go czytnikom w tej sieci Wi-Fi."))),
     h("label", { class: "field" },
-      h("span", {}, "Token administratora"),
+      h("span", {}, t("Token administratora")),
       h("input", { type: "password", id: "f-token", name: "token", placeholder: "kol-…", autocomplete: "off", required: true }),
-      h("small", {}, "Serwer wypisuje go jeden raz, przy pierwszym uruchomieniu ", h("code", {}, "koligilo serve"), ". Zostaje tylko na tym komputerze.")),
-    h("div", { class: "row" }, h("button", { class: "primary", type: "submit", disabled: S.busy }, S.busy ? "Sprawdzam…" : "Sprawdź i połącz")),
+      h("small", {}, t("Serwer wypisuje go jeden raz, przy pierwszym uruchomieniu "), h("code", {}, "koligilo serve"), t(". Zostaje tylko na tym komputerze."))),
+    h("div", { class: "row" }, h("button", { class: "primary", type: "submit", disabled: S.busy }, S.busy ? t("Sprawdzam…") : t("Sprawdź i połącz"))),
     S.error && h("p", { class: "err" }, S.error));
 }
 
@@ -562,14 +562,14 @@ async function setMode(mode) {
 // TASK-35: trzy zakładki wewnętrzne (jak „Dodaj czytnik”): Serwer (tryb i adres), Dane (przenosiny
 // i kopia — rzadkie akcje), Panel (motyw). W trybie serwera (VPS) nie ma „Dane”.
 function appTabList() {
-  return S.mode === "desktop" ? [["serwer", "Serwer"], ["dane", "Dane"], ["panel", "Panel"]]
-    : [["serwer", "Serwer"], ["panel", "Panel"]];
+  return S.mode === "desktop" ? [["serwer", t("Serwer")], ["dane", t("Dane")], ["panel", t("Panel")]]
+    : [["serwer", t("Serwer")], ["panel", t("Panel")]];
 }
 
 function showAppTab(id) { S.appTab = id; render(); document.getElementById("apptab-" + id)?.focus(); }
 
 function appTablist(list, cur) {
-  return h("div", { class: "tabs", role: "tablist", "aria-label": "Aplikacja" },
+  return h("div", { class: "tabs", role: "tablist", "aria-label": t("Aplikacja") },
     list.map(([id, label], i) => h("button", {
       type: "button", role: "tab", id: "apptab-" + id, "aria-selected": String(cur === id),
       "aria-controls": "apppanel", tabindex: cur === id ? "0" : "-1", class: "tab" + (cur === id ? " selected" : ""),
@@ -596,7 +596,7 @@ function ustawieniaTab() {
 
 function panelPane() {
   return h("div", {},
-    h("p", { class: "muted small", style: "margin-top:0" }, "Motyw panelu — zapamiętywany w tej przeglądarce."),
+    h("p", { class: "muted small", style: "margin-top:0" }, t("Motyw panelu — zapamiętywany w tej przeglądarce.")),
     themeControl());
 }
 
@@ -608,19 +608,19 @@ function serverTabServe() {
   return h("div", {},
     h("div", { class: "statline" },
       h("span", { class: "dot" }),
-      h("span", { class: "grow" }, h("b", {}, "Połączono z " + location.origin),
-        h("span", { class: "muted" }, " · token administratora jest zapamiętany tylko w tej przeglądarce")),
-      h("button", { type: "button", onclick: forgetToken }, "Zapomnij token")),
+      h("span", { class: "grow" }, h("b", {}, t("Połączono z %1", location.origin)),
+        h("span", { class: "muted" }, t(" · token administratora jest zapamiętany tylko w tej przeglądarce"))),
+      h("button", { type: "button", onclick: forgetToken }, t("Zapomnij token"))),
     h("section", { class: "sub" },
-      h("h4", {}, "Kopia danych serwera"),
-      h("p", { class: "muted small" }, "Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz. Wczytasz ją na innym serwerze poleceniem ", h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
-      h("button", { onclick: downloadServerExport }, "Pobierz kopię serwera")));
+      h("h4", {}, t("Kopia danych serwera")),
+      h("p", { class: "muted small" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz. Wczytasz ją na innym serwerze poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
+      h("button", { onclick: downloadServerExport }, t("Pobierz kopię serwera"))));
 }
 
 // „Zapomnij token” (TASK-35): usuwa token z tej przeglądarki i wraca do ekranu logowania. Serwer niczego nie zmienia.
 // Token pokazuje się tylko przy pierwszym uruchomieniu serwera, więc ostrzegamy, że nie da się go odzyskać z panelu.
 function forgetToken() {
-  if (!confirm("Zapomnieć token administratora w tej przeglądarce? Żeby wrócić do panelu, trzeba będzie wkleić go ponownie — serwer pokazał go tylko przy pierwszym uruchomieniu, a ten panel nie potrafi go odtworzyć.")) return;
+  if (!confirm(t("Zapomnieć token administratora w tej przeglądarce? Żeby wrócić do panelu, trzeba będzie wkleić go ponownie — serwer pokazał go tylko przy pierwszym uruchomieniu, a ten panel nie potrafi go odtworzyć."))) return;
   try { localStorage.removeItem("koligilo.admin"); } catch {}
   S.state = null; S.error = null; S.srvMsg = null;
   refresh();
@@ -628,10 +628,10 @@ function forgetToken() {
 
 function shortcutsList() {
   return h("dl", { class: "shortcuts" },
-    h("dt", {}, h("kbd", {}, "Alt"), "+", h("kbd", {}, "1"), "…", h("kbd", {}, "7")), h("dd", {}, "przełącz zakładkę"),
-    h("dt", {}, h("kbd", {}, "/")), h("dd", {}, "szukaj w galerii wtyczek (otwiera „Dodaj wtyczkę”)"),
-    h("dt", {}, h("kbd", {}, "←"), " ", h("kbd", {}, "→"), " ", h("kbd", {}, "Home"), " ", h("kbd", {}, "End")), h("dd", {}, "po zakładkach, gdy jest na nich fokus"),
-    h("dt", {}, h("kbd", {}, "?")), h("dd", {}, "ta lista skrótów"));
+    h("dt", {}, h("kbd", {}, "Alt"), "+", h("kbd", {}, "1"), "…", h("kbd", {}, "7")), h("dd", {}, t("przełącz zakładkę")),
+    h("dt", {}, h("kbd", {}, "/")), h("dd", {}, t("szukaj w galerii wtyczek (otwiera „Dodaj wtyczkę”)")),
+    h("dt", {}, h("kbd", {}, "←"), " ", h("kbd", {}, "→"), " ", h("kbd", {}, "Home"), " ", h("kbd", {}, "End")), h("dd", {}, t("po zakładkach, gdy jest na nich fokus")),
+    h("dt", {}, h("kbd", {}, "?")), h("dd", {}, t("ta lista skrótów")));
 }
 
 // Okno ze skrótami (TASK-35): przycisk „? skróty” w stopce i klawisz „?”. Natywny <dialog> — fokus zostaje w oknie,
@@ -641,8 +641,8 @@ function openKeys() {
   if (d.open) return;
   d.replaceChildren(
     h("div", { class: "sheet-head" },
-      h("h2", { id: "keys-title" }, "Skróty klawiszowe"),
-      h("button", { type: "button", "aria-label": "Zamknij", onclick: () => d.close() }, "×")),
+      h("h2", { id: "keys-title" }, t("Skróty klawiszowe")),
+      h("button", { type: "button", "aria-label": t("Zamknij"), onclick: () => d.close() }, "×")),
     h("div", { class: "keys-body" }, shortcutsList()));
   d.showModal();
 }
@@ -655,15 +655,15 @@ function serverTab() {
   const L = S.local, local = L.mode === "local";
   return h("div", {},
     explain(local
-      ? "Ten komputer jest serwerem koligilo. Czytniki synchronizują się tylko wtedy, gdy jest włączony i widoczny — w tej samej sieci Wi-Fi albo przez Tailscale. Do tego czasu zmiany czekają na czytniku i dojdą przy następnym połączeniu."
-      : "Panel pokazuje Twój własny serwer. Dane tego komputera leżą nietknięte — możesz w każdej chwili wrócić do trybu „Ten komputer”."),
+      ? t("Ten komputer jest serwerem koligilo. Czytniki synchronizują się tylko wtedy, gdy jest włączony i widoczny — w tej samej sieci Wi-Fi albo przez Tailscale. Do tego czasu zmiany czekają na czytniku i dojdą przy następnym połączeniu.")
+      : t("Panel pokazuje Twój własny serwer. Dane tego komputera leżą nietknięte — możesz w każdej chwili wrócić do trybu „Ten komputer”.")),
     L.moved_to && h("section", { class: "card", style: "margin-bottom:var(--card-gap)" },
-      h("h3", { style: "margin-top:0" }, "Dane tego komputera przeniesiono"),
-      h("p", {}, "Czytniki, które zgłoszą się tutaj, dostają nowy adres: ", h("code", {}, L.moved_to), " — i same się przepinają, bez ponownego łączenia."),
-      local && h("button", { disabled: S.srvBusy, onclick: stopRedirect }, "Przestań przekierowywać")),
-    h("div", { class: "options", role: "radiogroup", "aria-label": "Gdzie działa serwer" },
-      [["local", "Ten komputer", "Serwer działa tutaj; nic nie trzeba stawiać."],
-       ["remote", "Mój serwer", L.server ? "Panel rozmawia z " + L.server + "." : "VPS albo inny stale włączony komputer."]]
+      h("h3", { style: "margin-top:0" }, t("Dane tego komputera przeniesiono")),
+      h("p", {}, t("Czytniki, które zgłoszą się tutaj, dostają nowy adres: "), h("code", {}, L.moved_to), t(" — i same się przepinają, bez ponownego łączenia.")),
+      local && h("button", { disabled: S.srvBusy, onclick: stopRedirect }, t("Przestań przekierowywać"))),
+    h("div", { class: "options", role: "radiogroup", "aria-label": t("Gdzie działa serwer") },
+      [["local", t("Ten komputer"), t("Serwer działa tutaj; nic nie trzeba stawiać.")],
+       ["remote", t("Mój serwer"), L.server ? t("Panel rozmawia z %1.", L.server) : t("VPS albo inny stale włączony komputer.")]]
         .map(([id, name, desc]) => h("button", {
           class: "option" + (L.mode === id ? " selected" : ""), role: "radio", "aria-checked": String(L.mode === id),
           disabled: S.srvBusy, onclick: () => switchMode(id),
@@ -677,9 +677,9 @@ function dataPane() {
   return h("div", {},
     L.mode === "local" ? moveOutForm() : remoteCards(),
     h("section", { class: "sub" },
-      h("h4", {}, "Kopia danych tego komputera"),
-      h("p", { class: "muted small", style: "margin-top:0" }, "Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz (", h("code", {}, L.data_dir), "). Na serwerze wczytasz ją poleceniem ", h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
-      h("button", { onclick: downloadExport }, "Pobierz kopię")));
+      h("h4", {}, t("Kopia danych tego komputera")),
+      h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz ("), h("code", {}, L.data_dir), t("). Na serwerze wczytasz ją poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
+      h("button", { onclick: downloadExport }, t("Pobierz kopię"))));
 }
 
 // Adres dla czytników (TASK-35): jedna linia pod wyborem trybu; pole zapisu i „Wykrywaj sam” rozwijają się po „zmień adres”.
@@ -687,45 +687,45 @@ function addressLine() {
   const L = S.local, edit = !!S.addrEdit;
   if (L.device_error) return h("p", { class: "err", style: "margin:0" }, L.device_error);
   return h("div", { class: "addrline" },
-    h("p", { style: "margin:0" }, "Czytniki łączą się z ", h("code", {}, L.public_url || "(nie znam adresu tego komputera w sieci)"),
-      L.public_override ? " (wpisany ręcznie) · " : " · ",
+    h("p", { style: "margin:0" }, t("Czytniki łączą się z "), h("code", {}, L.public_url || t("(nie znam adresu tego komputera w sieci)")),
+      L.public_override ? t(" (wpisany ręcznie) · ") : " · ",
       h("button", {
         type: "button", class: "linkbtn", "aria-expanded": String(edit), "aria-controls": "addr-form",
         onclick: () => { S.addrEdit = !edit; render(); if (S.addrEdit) document.getElementById("f-puburl")?.focus(); },
-      }, "zmień adres")),
+      }, t("zmień adres"))),
     edit && h("form", { id: "addr-form", class: "sub", onsubmit: savePublicURL },
-      !L.public_override && h("p", { class: "muted small" }, "Adres wykryty automatycznie; Tailscale ma pierwszeństwo, a czytnik w tej samej sieci Wi-Fi dostaje adres z tej sieci."),
+      !L.public_override && h("p", { class: "muted small" }, t("Adres wykryty automatycznie; Tailscale ma pierwszeństwo, a czytnik w tej samej sieci Wi-Fi dostaje adres z tej sieci.")),
       h("div", { class: "row" },
-        h("input", { type: "text", name: "url", id: "f-puburl", "aria-label": "Adres dla czytników", placeholder: "http://192.168.1.10:" + (L.device_port || 7210), style: "max-width:320px" }),
-        h("button", { type: "submit", disabled: S.srvBusy }, "Zapisz adres"),
-        L.public_override && h("button", { type: "button", disabled: S.srvBusy, onclick: () => savePublicURL(null, "") }, "Wykrywaj sam"))));
+        h("input", { type: "text", name: "url", id: "f-puburl", "aria-label": t("Adres dla czytników"), placeholder: "http://192.168.1.10:" + (L.device_port || 7210), style: "max-width:320px" }),
+        h("button", { type: "submit", disabled: S.srvBusy }, t("Zapisz adres")),
+        L.public_override && h("button", { type: "button", disabled: S.srvBusy, onclick: () => savePublicURL(null, "") }, t("Wykrywaj sam")))));
 }
 
 function moveOutForm() {
   const L = S.local;
   return h("form", { class: "sub", onsubmit: moveOut },
-    h("h4", {}, "Przenieś na mój serwer"),
-    h("p", { class: "muted small", style: "margin-top:0" }, "Urządzenia, ustawienia czytników i wtyczki trafią na serwer. Czytniki przy następnej synchronizacji same dostaną nowy adres — nie trzeba ich łączyć od nowa. Ten komputer zostanie panelem serwera."),
-    h("label", { class: "field" }, h("span", {}, "Adres serwera"),
+    h("h4", {}, t("Przenieś na mój serwer")),
+    h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników i wtyczki trafią na serwer. Czytniki przy następnej synchronizacji same dostaną nowy adres — nie trzeba ich łączyć od nowa. Ten komputer zostanie panelem serwera.")),
+    h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
       h("input", { type: "text", id: "f-mvserver", name: "server", placeholder: "koligilo.twojadomena.pl", required: true, value: L.server || "" })),
-    h("label", { class: "field" }, h("span", {}, "Token administratora"),
+    h("label", { class: "field" }, h("span", {}, t("Token administratora")),
       h("input", { type: "password", id: "f-mvtoken", name: "token", placeholder: "kol-…", autocomplete: "off", required: true })),
-    h("button", { class: "primary", type: "submit", disabled: S.srvBusy }, S.srvBusy ? "Przenoszę…" : "Przenieś dane"));
+    h("button", { class: "primary", type: "submit", disabled: S.srvBusy }, S.srvBusy ? t("Przenoszę…") : t("Przenieś dane")));
 }
 
 function remoteCards() {
   return [
     h("section", { class: "sub" },
-      h("h4", {}, "Przenieś dane na ten komputer"),
-      h("p", { class: "muted small", style: "margin-top:0" }, "Urządzenia, ustawienia i wtyczki z serwera trafią tutaj, a serwer zacznie kierować czytniki pod adres tego komputera. Potem czytniki synchronizują się tylko, gdy ten komputer jest włączony i widoczny."),
-      h("button", { class: "primary", disabled: S.srvBusy, onclick: moveHere }, S.srvBusy ? "Przenoszę…" : "Przenieś na ten komputer")),
+      h("h4", {}, t("Przenieś dane na ten komputer")),
+      h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia i wtyczki z serwera trafią tutaj, a serwer zacznie kierować czytniki pod adres tego komputera. Potem czytniki synchronizują się tylko, gdy ten komputer jest włączony i widoczny.")),
+      h("button", { class: "primary", disabled: S.srvBusy, onclick: moveHere }, S.srvBusy ? t("Przenoszę…") : t("Przenieś na ten komputer"))),
     h("form", { class: "sub", onsubmit: saveServer },
-      h("h4", {}, "Inny serwer"),
-      h("label", { class: "field" }, h("span", {}, "Adres serwera"),
+      h("h4", {}, t("Inny serwer")),
+      h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
         h("input", { type: "text", id: "f-server", name: "server", required: true, value: S.local.server || "" })),
-      h("label", { class: "field" }, h("span", {}, "Token administratora"),
+      h("label", { class: "field" }, h("span", {}, t("Token administratora")),
         h("input", { type: "password", id: "f-token", name: "token", placeholder: "kol-…", autocomplete: "off", required: true })),
-      h("button", { type: "submit", disabled: S.busy }, "Sprawdź i połącz")),
+      h("button", { type: "submit", disabled: S.busy }, t("Sprawdź i połącz"))),
   ];
 }
 
@@ -741,21 +741,21 @@ function switchMode(mode) {
   if (mode === S.local.mode) return;
   if (mode === "remote" && !S.local.server) {
     S.appTab = "dane";
-    S.srvMsg = { ok: false, text: "Podaj adres i token swojego serwera w zakładce „Dane” (formularz „Przenieś na mój serwer”) albo wybierz go w kreatorze." };
+    S.srvMsg = { ok: false, text: t("Podaj adres i token swojego serwera w zakładce „Dane” (formularz „Przenieś na mój serwer”) albo wybierz go w kreatorze.") };
     return render();
   }
   const q = mode === "local"
-    ? "Przełączyć na „Ten komputer”? Panel pokaże dane tego komputera, a czytniki połączone z serwerem dalej będą synchronizować się z serwerem. Żeby przenieść je tutaj, użyj „Przenieś dane na ten komputer”."
-    : "Przełączyć panel na Twój serwer? Czytniki połączone z tym komputerem nie będą się synchronizować, dopóki nie wrócisz do tego trybu albo nie przeniesiesz danych („Przenieś na mój serwer”). Dane tego komputera zostaną nietknięte.";
+    ? t("Przełączyć na „Ten komputer”? Panel pokaże dane tego komputera, a czytniki połączone z serwerem dalej będą synchronizować się z serwerem. Żeby przenieść je tutaj, użyj „Przenieś dane na ten komputer”.")
+    : t("Przełączyć panel na Twój serwer? Czytniki połączone z tym komputerem nie będą się synchronizować, dopóki nie wrócisz do tego trybu albo nie przeniesiesz danych („Przenieś na mój serwer”). Dane tego komputera zostaną nietknięte.");
   if (!confirm(q)) return;
-  srvDo(async () => { await api("POST", "/api/local/mode", { mode }); return { ok: true, text: "Przełączono." }; });
+  srvDo(async () => { await api("POST", "/api/local/mode", { mode }); return { ok: true, text: t("Przełączono.") }; });
 }
 
 function savePublicURL(ev, value) {
   if (ev) ev.preventDefault();
   const url = value ?? ev.target.url.value;
   S.addrEdit = false;
-  srvDo(async () => { await api("POST", "/api/local/public-url", { url }); return { ok: true, text: "Zapisano adres dla czytników." }; });
+  srvDo(async () => { await api("POST", "/api/local/public-url", { url }); return { ok: true, text: t("Zapisano adres dla czytników.") }; });
 }
 
 // Przenosiny: needs_replace = na celu są już dane; pytamy i ponawiamy z replace.
@@ -763,7 +763,7 @@ async function moveCall(path, body) {
   const r = await apiRaw("POST", path, body);
   if (r.ok) return r.data;
   if (r.data && r.data.needs_replace && !body.replace
-    && confirm((r.data.error || "") + "\n\nZastąpić je? Kopia starego stanu zostanie w katalogu danych (.pre-import-…).")) {
+    && confirm((r.data.error || "") + "\n\n" + t("Zastąpić je? Kopia starego stanu zostanie w katalogu danych (.pre-import-…)."))) {
     return moveCall(path, { ...body, replace: true });
   }
   throw new Error((r.data && r.data.error) || `HTTP ${r.status}`);
@@ -771,7 +771,7 @@ async function moveCall(path, body) {
 
 function importedText(out) {
   const i = out.imported || {};
-  return `Przeniesiono: ${i.devices} urządzeń, ${i.values} wartości, ${i.plugins} wtyczek. Czytniki przy następnej synchronizacji same przejdą na nowy adres.`;
+  return t("Przeniesiono: %1 urządzeń, %2 wartości, %3 wtyczek. Czytniki przy następnej synchronizacji same przejdą na nowy adres.", i.devices, i.values, i.plugins);
 }
 
 function moveOut(ev) {
@@ -782,22 +782,22 @@ function moveOut(ev) {
 }
 
 function moveHere() {
-  if (!confirm("Przenieść dane z serwera na ten komputer? Serwer zacznie kierować czytniki pod adres tego komputera (" + (S.local.public_url || "?") + ").")) return;
+  if (!confirm(t("Przenieść dane z serwera na ten komputer? Serwer zacznie kierować czytniki pod adres tego komputera (%1).", S.local.public_url || "?"))) return;
   srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move-here", {})) }));
 }
 
 function stopRedirect() {
-  if (!confirm("Przestać kierować czytniki na " + S.local.moved_to + "? Czytniki, które się tu zgłoszą, znowu będą synchronizować się z tym komputerem.")) return;
-  srvDo(async () => { await api("POST", "/api/admin/moved", { moved_to: "" }); return { ok: true, text: "Przekierowanie wyłączone." }; });
+  if (!confirm(t("Przestać kierować czytniki na %1? Czytniki, które się tu zgłoszą, znowu będą synchronizować się z tym komputerem.", S.local.moved_to))) return;
+  srvDo(async () => { await api("POST", "/api/admin/moved", { moved_to: "" }); return { ok: true, text: t("Przekierowanie wyłączone.") }; });
 }
 
 async function downloadArchive(path, name, headers) {
   try {
-    const r = await fetch(path, { headers: { [HDR]: "1", ...headers } });
+    const r = await fetch(path, { headers: { [HDR]: "1", ...LANGH(), ...headers } });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const a = h("a", { href: URL.createObjectURL(await r.blob()), download: `${name}-${new Date().toISOString().slice(0, 10)}.tar.gz` });
     document.body.append(a); a.click(); a.remove();
-  } catch (e) { S.srvMsg = { ok: false, text: "Nie udało się pobrać kopii: " + e.message }; render(); }
+  } catch (e) { S.srvMsg = { ok: false, text: t("Nie udało się pobrać kopii: %1", e.message) }; render(); }
 }
 
 function downloadExport() { return downloadArchive("/api/local/export", "koligilo-komputer"); }
@@ -813,11 +813,11 @@ function login() {
     try { localStorage.setItem("koligilo.admin", ev.target.token.value.trim()); } catch {}
     refresh();
   } },
-    h("h2", { style: "margin-top:0" }, "Panel serwera koligilo"),
-    explain("Ten panel działa na serwerze. Żeby nim zarządzać, wklej token administratora — serwer wypisał go przy pierwszym uruchomieniu. Token zostanie zapamiętany w tej przeglądarce."),
-    h("label", { class: "field" }, h("span", {}, "Token administratora"),
+    h("h2", { style: "margin-top:0" }, t("Panel serwera koligilo")),
+    explain(t("Ten panel działa na serwerze. Żeby nim zarządzać, wklej token administratora — serwer wypisał go przy pierwszym uruchomieniu. Token zostanie zapamiętany w tej przeglądarce.")),
+    h("label", { class: "field" }, h("span", {}, t("Token administratora")),
       h("input", { type: "password", name: "token", id: "f-login", placeholder: "kol-…", required: true })),
-    h("button", { class: "primary", type: "submit" }, "Wejdź"),
+    h("button", { class: "primary", type: "submit" }, t("Wejdź")),
     S.error && h("p", { class: "err" }, S.error));
 }
 
@@ -831,7 +831,7 @@ function main() {
     h("header", { class: "view-head", "data-drag": true }, h("h1", { id: "view-title" }, view[1]),
       HOW_HELP[S.tab] && helpMark(HOW_HELP[S.tab]),
       VIEW_SUB[S.tab] && h("span", { class: "sub" }, VIEW_SUB[S.tab](st)),
-      S.tab === "urzadzenia" && st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, "＋ Dodaj czytnik")),
+      S.tab === "urzadzenia" && st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik"))),
     pendingInAdd() ? null : st.pending.map(pairBanner),
     S.error && h("p", { class: "err" }, S.error),
     { urzadzenia: devicesTab, grupy: groupsTab, konta: accountsTab, wspolne: valuesTab,
@@ -842,14 +842,14 @@ function pairBanner(p) {
   // TASK-29: zwarty baner — kod, nazwa i przyciski w jednej linii, zdanie ostrzegawcze zostaje
   // (zatwierdzenie jest zawsze ręczne i wymaga porównania kodu z ekranem czytnika)
   return h("section", { class: "card pair", "aria-live": "polite" },
-    h("div", { class: "code", "aria-label": "Kod parowania " + p.code.split("").join(" ") }, p.code),
+    h("div", { class: "code", "aria-label": t("Kod parowania %1", p.code.split("").join(" ")) }, p.code),
     h("div", { class: "what" },
-      h("h3", {}, `„${p.name || p.model}” chce dołączyć`,
+      h("h3", {}, t("„%1” chce dołączyć", p.name || p.model),
         h("span", { class: "muted small" }, " ", [p.platform, p.ko_version && "KOReader " + p.ko_version].filter(Boolean).join(" · "))),
-      h("p", { class: "muted small" }, "Porównaj kod z tym na ekranie czytnika. Jeśli jest inny albo nikt teraz niczego nie łączy — odrzuć.")),
+      h("p", { class: "muted small" }, t("Porównaj kod z tym na ekranie czytnika. Jeśli jest inny albo nikt teraz niczego nie łączy — odrzuć."))),
     h("div", { class: "row pair-acts" },
-      h("button", { class: "primary", onclick: () => decide(p.id, true) }, "Kody się zgadzają — połącz"),
-      h("button", { onclick: () => decide(p.id, false) }, "Odrzuć")));
+      h("button", { class: "primary", onclick: () => decide(p.id, true) }, t("Kody się zgadzają — połącz")),
+      h("button", { onclick: () => decide(p.id, false) }, t("Odrzuć"))));
 }
 
 async function decide(id, approve) {
@@ -895,10 +895,10 @@ function openAddReader() {
 }
 function closeAddReader() { S.addReader = null; render(); document.getElementById("b-add-reader")?.focus(); }
 
-const ADD_STEPS = [[1, "Plugin na czytniku"], [2, "Połączenie"]];
+const ADD_STEPS = [[1, t("Plugin na czytniku")], [2, t("Połączenie")]];
 function addStepTabs(cur) {
   const go = (n, focus) => { Promise.resolve(setAdd({ step: n })).then(() => { if (usbWanted()) return refresh(); }).then(() => { if (focus) document.getElementById("addr-tab-" + n)?.focus(); }); };
-  return h("div", { class: "tabs addr-tabs", role: "tablist", "aria-label": "Kroki dodawania czytnika" },
+  return h("div", { class: "tabs addr-tabs", role: "tablist", "aria-label": t("Kroki dodawania czytnika") },
     ADD_STEPS.map(([n, label]) => h("button", {
       type: "button", role: "tab", id: "addr-tab-" + n, "aria-selected": String(cur === n), tabindex: cur === n ? "0" : "-1",
       class: "tab" + (cur === n ? " selected" : ""), onclick: () => go(n, false),
@@ -916,20 +916,20 @@ function addPending() {
 // Krok 1: kabel USB (tylko aplikacja na komputerze) albo ręcznie. Kabel robi też krok 2, stąd zdanie i brak „Dalej”.
 function addStep1() {
   const st = addState(), desk = S.mode === "desktop";
-  const seg = desk && h("div", { class: "seg addr-seg", role: "group", "aria-label": "Jak wgrać plugin" },
-    [[false, "Kablem USB"], [true, "Ręcznie, bez kabla"]].map(([hand, label]) => h("button", {
+  const seg = desk && h("div", { class: "seg addr-seg", role: "group", "aria-label": t("Jak wgrać plugin") },
+    [[false, t("Kablem USB")], [true, t("Ręcznie, bez kabla")]].map(([hand, label]) => h("button", {
       type: "button", "aria-pressed": String(st.hand === hand), id: "addr-seg-" + (hand ? "hand" : "usb"),
       onclick: () => Promise.resolve(setAdd({ hand })).then(() => usbWanted() && refresh()) }, label)));
   const manual = [
     h("ol", { class: "steps" },
-      h("li", {}, "Otwórz w przeglądarce czytnika ", h("code", {}, serverURL() + "/koligilo.koplugin.zip"),
-        ", rozpakuj do ", h("code", {}, "koreader/plugins/"), " (na Androidzie: ", h("code", {}, "/sdcard/koreader/plugins/"), ")."),
-      h("li", {}, "Uruchom KOReader ponownie.")),
-    h("p", { class: "muted small" }, "Plugin koligilo instalujesz na czytniku raz. Potem krok 2 łączy go z tym panelem."),
+      h("li", {}, t("Otwórz w przeglądarce czytnika "), h("code", {}, serverURL() + "/koligilo.koplugin.zip"),
+        t(", rozpakuj do "), h("code", {}, "koreader/plugins/"), t(" (na Androidzie: "), h("code", {}, "/sdcard/koreader/plugins/"), ")."),
+      h("li", {}, t("Uruchom KOReader ponownie."))),
+    h("p", { class: "muted small" }, t("Plugin koligilo instalujesz na czytniku raz. Potem krok 2 łączy go z tym panelem.")),
   ];
   return [seg, !desk || st.hand ? manual : [
     usbBody(),
-    h("p", { class: "muted small" }, "Z kablem krok 2 odpada: czytnik dostaje adres serwera i łączy się sam — na czytniku zostaje potwierdzić pierwszą synchronizację."),
+    h("p", { class: "muted small" }, t("Z kablem krok 2 odpada: czytnik dostaje adres serwera i łączy się sam — na czytniku zostaje potwierdzić pierwszą synchronizację.")),
   ]];
 }
 
@@ -938,18 +938,18 @@ function addStep1() {
 function addStep2() {
   return [
     h("ol", { class: "steps" },
-      h("li", {}, "Na czytniku: ", h("b", {}, MENU_PATH_PAIR)),
-      h("li", {}, "W tej samej sieci czytnik sam znajdzie ten komputer — pojawi się tu prośba z czterocyfrowym kodem do porównania."),
-      h("li", {}, "W każdej innej sieci (także uczelnianej, hotelowej, przez VPN) czytnik pokaże sześciocyfrowy kod — wpisz go tutaj:",
+      h("li", {}, t("Na czytniku: "), h("b", {}, MENU_PATH_PAIR)),
+      h("li", {}, t("W tej samej sieci czytnik sam znajdzie ten komputer — pojawi się tu prośba z czterocyfrowym kodem do porównania.")),
+      h("li", {}, t("W każdej innej sieci (także uczelnianej, hotelowej, przez VPN) czytnik pokaże sześciocyfrowy kod — wpisz go tutaj:"),
         codeForm()),
-      h("li", {}, "Na czytniku potwierdź pierwszą synchronizację. Gotowe.")),
-    S.state.pending.length === 0 && h("p", { class: "muted small addr-wait", role: "status", "aria-live": "polite" }, "Czekam na zgłoszenie czytnika…"),
+      h("li", {}, t("Na czytniku potwierdź pierwszą synchronizację. Gotowe."))),
+    S.state.pending.length === 0 && h("p", { class: "muted small addr-wait", role: "status", "aria-live": "polite" }, t("Czekam na zgłoszenie czytnika…")),
     // informacja o punkcie kontaktowym zostaje widoczna przy wpisywaniu kodu
     h("p", { class: "muted small" },
-      "Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa."),
+      t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")),
   ];
 }
-const MENU_PATH_PAIR = "Menu → Narzędzia → koligilo → Połącz z komputerem…";
+const MENU_PATH_PAIR = t("Menu → Narzędzia → koligilo → Połącz z komputerem…");
 
 function addBody() {
   const cur = addState().step;
@@ -961,10 +961,10 @@ function addBody() {
 function addFoot(sheet) {
   const cur = addState().step, st = addState();
   const usb = S.mode === "desktop" && !st.hand;
-  const close = sheet && h("button", { type: "button", id: "addr-close2", onclick: closeAddReader }, "Zamknij");
+  const close = sheet && h("button", { type: "button", id: "addr-close2", onclick: closeAddReader }, t("Zamknij"));
   const next = h("button", { type: "button", class: "primary", id: "addr-next",
-    onclick: () => Promise.resolve(setAdd({ step: 2 })).then(() => document.getElementById("f-rvcode")?.focus()) }, "Dalej: połącz →");
-  const back = h("button", { type: "button", id: "addr-back", onclick: () => Promise.resolve(setAdd({ step: 1 })).then(() => usbWanted() && refresh()) }, "← Wstecz");
+    onclick: () => Promise.resolve(setAdd({ step: 2 })).then(() => document.getElementById("f-rvcode")?.focus()) }, t("Dalej: połącz →"));
+  const back = h("button", { type: "button", id: "addr-back", onclick: () => Promise.resolve(setAdd({ step: 1 })).then(() => usbWanted() && refresh()) }, t("← Wstecz"));
   return cur === 1 ? [close, !usb && next] : [back, close];
 }
 
@@ -972,8 +972,8 @@ function addReaderSheet() {
   return h("div", { class: "sheet-back", onmousedown: ev => { if (ev.target === ev.currentTarget) closeAddReader(); } },
     h("div", { class: "sheet addsheet addr", role: "dialog", "aria-modal": "true", "aria-labelledby": "addr-title" },
       h("header", { class: "sheet-head" },
-        h("h2", { id: "addr-title" }, "Dodaj czytnik"),
-        h("button", { type: "button", id: "addr-close", "aria-label": "Zamknij", onclick: closeAddReader }, "×")),
+        h("h2", { id: "addr-title" }, t("Dodaj czytnik")),
+        h("button", { type: "button", id: "addr-close", "aria-label": t("Zamknij"), onclick: closeAddReader }, "×")),
       addStepTabs(addState().step),
       h("div", { class: "sheet-body" }, addBody()),
       h("footer", { class: "sheet-foot addr-foot" }, h("div", { class: "row" }, addFoot(true)))));
@@ -982,8 +982,8 @@ function addReaderSheet() {
 // Pusta lista: ta sama treść w karcie na stronie, bez „Zamknij”.
 function addReaderInline() {
   return h("section", { class: "card addr-inline", style: "margin-bottom:var(--card-gap)" },
-    h("h3", { style: "margin-top:0" }, "Połącz pierwszy czytnik"),
-    h("p", { class: "muted small", style: "margin-top:0" }, "Każdy czytnik po połączeniu z Wi-Fi sam wysyła swoje zmiany i odbiera zmiany z pozostałych."),
+    h("h3", { style: "margin-top:0" }, t("Połącz pierwszy czytnik")),
+    h("p", { class: "muted small", style: "margin-top:0" }, t("Każdy czytnik po połączeniu z Wi-Fi sam wysyła swoje zmiany i odbiera zmiany z pozostałych.")),
     addStepTabs(addState().step),
     addBody(),
     h("div", { class: "row addr-foot" }, addFoot(false)));
@@ -1001,21 +1001,21 @@ function addDoneNote() {
 function codeForm() {
   return h("div", { class: "codeform" },
     h("form", { class: "row", onsubmit: ev => { ev.preventDefault(); rvLookup(); } },
-      h("input", { type: "text", id: "f-rvcode", inputmode: "numeric", autocomplete: "off", "aria-label": "Sześciocyfrowy kod z czytnika",
+      h("input", { type: "text", id: "f-rvcode", inputmode: "numeric", autocomplete: "off", "aria-label": t("Sześciocyfrowy kod z czytnika"),
         placeholder: "123 456", style: "max-width:180px;font:600 22px/1 var(--mono);letter-spacing:.12em",
         value: S.rvCode, oninput: ev => { S.rvCode = ev.target.value; } }),
-      h("button", { type: "submit", disabled: S.rvBusy }, "Sprawdź kod")),
+      h("button", { type: "submit", disabled: S.rvBusy }, t("Sprawdź kod"))),
     S.rvFound && h("div", { class: "row", style: "margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)" },
-      h("div", { style: "flex:1" }, "Czytnik: ", h("b", {}, S.rvFound.name || S.rvFound.model || "?"),
+      h("div", { style: "flex:1" }, t("Czytnik: "), h("b", {}, S.rvFound.name || S.rvFound.model || "?"),
         h("span", { class: "muted small" }, " · ", [S.rvFound.platform, S.rvFound.ko_version && "KOReader " + S.rvFound.ko_version].filter(Boolean).join(" · "))),
-      h("button", { class: "primary", disabled: S.rvBusy, onclick: rvClaim }, S.rvBusy ? "Łączę…" : "To mój czytnik — połącz"),
-      h("button", { onclick: () => { S.rvFound = null; S.rvCode = ""; render(); } }, "Anuluj")),
+      h("button", { class: "primary", disabled: S.rvBusy, onclick: rvClaim }, S.rvBusy ? t("Łączę…") : t("To mój czytnik — połącz")),
+      h("button", { onclick: () => { S.rvFound = null; S.rvCode = ""; render(); } }, t("Anuluj"))),
     S.rvMsg && h("p", { class: S.rvMsg.ok ? "" : "err" }, S.rvMsg.text));
 }
 
 async function rvLookup() {
   const code = S.rvCode.replace(/\D/g, "");
-  if (code.length !== 6) { S.rvMsg = { ok: false, text: "Kod ma sześć cyfr." }; return render(); }
+  if (code.length !== 6) { S.rvMsg = { ok: false, text: t("Kod ma sześć cyfr.") }; return render(); }
   S.rvBusy = true; S.rvMsg = null; render();
   try { S.rvFound = await api("GET", `/api/admin/rv/${code}`); }
   catch (e) { S.rvFound = null; S.rvMsg = { ok: false, text: e.message }; }
@@ -1027,7 +1027,7 @@ async function rvClaim() {
   S.rvBusy = true; render();
   try {
     await api("POST", `/api/admin/rv/${code}/claim`);
-    S.rvMsg = { ok: true, text: `Połączono „${S.rvFound.name || "czytnik"}”. Na czytniku pojawi się pytanie o pierwszą synchronizację.` };
+    S.rvMsg = { ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", S.rvFound.name || t("czytnik")) };
     S.rvFound = null; S.rvCode = "";
   } catch (e) { S.rvMsg = { ok: false, text: e.message }; }
   S.rvBusy = false; refresh();
@@ -1037,23 +1037,23 @@ function usbBody() {
   const readers = S.usb?.readers || [];
   return h("div", { class: "usb" },
     h("p", { class: "muted small", style: "margin-top:0" },
-      "Najprostsza droga: podłącz czytnik do tego komputera kablem USB. koligilo wgra plugin i zapisze na czytniku adres serwera — na czytniku zostaje tylko potwierdzić pierwszą synchronizację. Działa w każdej sieci, także uczelnianej."),
-    !S.usb ? h("p", { class: "muted" }, "Szukam podłączonych czytników…")
+      t("Najprostsza droga: podłącz czytnik do tego komputera kablem USB. koligilo wgra plugin i zapisze na czytniku adres serwera — na czytniku zostaje tylko potwierdzić pierwszą synchronizację. Działa w każdej sieci, także uczelnianej.")),
+    !S.usb ? h("p", { class: "muted" }, t("Szukam podłączonych czytników…"))
       : readers.length === 0
-        ? h("p", { class: "muted" }, "Nie widzę podłączonego czytnika z KOReaderem. ",
-            "Kobo, Kindle i PocketBook: podłącz i wybierz na czytniku tryb dysku USB. ",
-            "Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty",
-            S.usb.adb ? "." : " — i zainstaluj na komputerze adb (Android platform-tools).")
+        ? h("p", { class: "muted" }, t("Nie widzę podłączonego czytnika z KOReaderem. "),
+            t("Kobo, Kindle i PocketBook: podłącz i wybierz na czytniku tryb dysku USB. "),
+            S.usb.adb ? t("Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty.")
+              : t("Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty — i zainstaluj na komputerze adb (Android platform-tools)."))
         : readers.map(r => h("div", { class: "row", style: "justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)" },
             h("div", {}, h("b", {}, r.label), h("div", { class: "muted small" },
-              r.kind === "android" ? "Android, przez adb" : "dysk USB", r.paired ? " · już ma konfigurację koligilo" : "")),
+              r.kind === "android" ? t("Android, przez adb") : t("dysk USB"), r.paired ? t(" · już ma konfigurację koligilo") : "")),
             h("button", { class: r.paired ? "" : "primary", disabled: !!S.usbBusy, onclick: () => pairUSB(r) },
-              S.usbBusy === r.id ? "Łączę…" : r.paired ? "Połącz ponownie" : "Połącz ten czytnik"))),
+              S.usbBusy === r.id ? t("Łączę…") : r.paired ? t("Połącz ponownie") : t("Połącz ten czytnik")))),
     S.usbMsg && h("p", { class: S.usbMsg.ok ? "" : "err" }, S.usbMsg.text));
 }
 
 async function pairUSB(r) {
-  if (r.paired && !confirm(`„${r.label}” ma już konfigurację koligilo. Połączyć go od nowa? Powstanie nowy wpis urządzenia — stary możesz potem zapomnieć.`)) return;
+  if (r.paired && !confirm(t("„%1” ma już konfigurację koligilo. Połączyć go od nowa? Powstanie nowy wpis urządzenia — stary możesz potem zapomnieć.", r.label))) return;
   S.usbBusy = r.id; S.usbMsg = null; render();
   try {
     const out = await api("POST", "/api/local/usb/pair", { id: r.id });
@@ -1074,14 +1074,14 @@ function syncHealth(d) {
   // TASK-50: bezpiecznik wtyczki wstrzymał synchronizację; znika po pierwszej udanej (serwer czyści zgłoszenie)
   const sb = d.sync_blocked;
   if (sb && sb.count > 0) {
-    const n = sb.count, w = n === 1 ? "ustawienie" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? "ustawienia" : "ustawień";
-    return { k: "stop", text: `wstrzymana: zniknęło ${n} ${w}`,
-      title: `Wtyczka wstrzymała synchronizację ${ago(sb.at)}: ${n} ${w} zniknęło naraz z tego czytnika. Nic nie zostało wysłane ani zmienione. Zmień ustawienia pojedynczo albo wyłącz ich grupy.` };
+    const n = sb.count, w = tp(n, "ustawienie", "ustawienia", "ustawień");
+    return { k: "stop", text: t("wstrzymana: zniknęło %1 %2", n, w), what: t("zniknęło %1 %2", n, w),
+      title: t("Wtyczka wstrzymała synchronizację %1: %2 %3 zniknęło naraz z tego czytnika. Nic nie zostało wysłane ani zmienione. Zmień ustawienia pojedynczo albo wyłącz ich grupy.", ago(sb.at), n, w) };
   }
-  if (!ls) return { k: "na", text: "jeszcze nie synchronizował", title: "Połączony " + ago(d.paired_at) };
+  if (!ls) return { k: "na", text: t("jeszcze nie synchronizował"), title: t("Połączony %1", ago(d.paired_at)) };
   const days = Math.floor((Date.now() - new Date(ls.at)) / 86400000);
-  if (days >= QUIET_DAYS) return { k: "warn", text: `cicho od ${days} dni`, title: "Ostatnia synchronizacja: " + ago(ls.at) };
-  return { k: "ok", text: ago(ls.at), title: "Ostatnio widziany " + ago(d.last_seen) };
+  if (days >= QUIET_DAYS) return { k: "warn", text: t("cicho od %1 dni", days), title: t("Ostatnia synchronizacja: %1", ago(ls.at)) };
+  return { k: "ok", text: ago(ls.at), title: t("Ostatnio widziany %1", ago(d.last_seen)) };
 }
 // kropka (kształt niesie stan bez koloru) + słowo; kropka jest dla czytników ekranu zbędna, bo słowo mówi to samo
 function healthCell(d) {
@@ -1111,23 +1111,26 @@ function verOlder(a, b) {
 // nie kolor). Zgodę daje się wyłącznie na czytniku (menu koligilo → Zgody; PC-004, PC-018, PC-019, PC-020) —
 // panel jej nie ustawia, tylko opisuje.
 const DEV_CONSENTS = [
-  ["plugins_allowed", "Wtyczki"], ["fonts_allowed", "Czcionki"], ["dicts_allowed", "Słowniki"],
-  ["self_update_allowed", "Aktualizacja koligilo"], ["merge_after_sync", "Scalanie statystyk"], ["wallabag_after_sync", "Wallabag"],
+  ["plugins_allowed", t("Wtyczki")], ["fonts_allowed", t("Czcionki")], ["dicts_allowed", t("Słowniki")],
+  ["self_update_allowed", t("Aktualizacja koligilo")], ["merge_after_sync", t("Scalanie statystyk")], ["wallabag_after_sync", "Wallabag"],
 ];
 function consentChips(d) {
-  return h("div", { class: "cchips", title: "Zgodę daje się wyłącznie na czytniku: menu koligilo → Zgody." },
+  return h("div", { class: "cchips", title: t("Zgodę daje się wyłącznie na czytniku: menu koligilo → Zgody.") },
     DEV_CONSENTS.map(([k, label]) => h("span", { class: "cc" + (d[k] ? " on" : "") },
-      label, h("span", { class: "sr" }, d[k] ? " (pozwolone na czytniku)" : " (niepozwolone na czytniku)"))));
+      label, h("span", { class: "sr" }, d[k] ? t(" (pozwolone na czytniku)") : t(" (niepozwolone na czytniku)")))));
 }
 
 // TASK-65: KOReader na czytniku nie wczytuje katalogu, do którego koligilo instaluje wtyczki
 // (extra_plugin_paths ustawione bez katalogu danych). Naprawa wyłącznie na czytniku (PC-004).
-const ROOT_UNLOADED_SHORT = "wtyczki koligilo nie są wczytywane";
+const ROOT_UNLOADED_SHORT = t("wtyczki koligilo nie są wczytywane");
 function rootUnloadedTitle(d) {
   const extra = (d.plugin_extra_paths || []).join(", ");
-  return `KOReader na tym czytniku nie wczytuje katalogu ${d.plugin_root || "wtyczek koligilo"}` +
-    (extra ? ` (extra_plugin_paths = ${extra})` : "") +
-    `, więc zainstalowane przez koligilo wtyczki nie działają. Na czytniku: ${MENU_PATH} → „Uwaga: wtyczki koligilo nie są wczytywane — napraw…”.`;
+  // Cała fraza („katalogu /ścieżka” / „katalogu wtyczek koligilo”) jako jeden napis: zapasowa nazwa
+  // nie może być dopełnieniem wstawianym po „katalogu”, bo po angielsku szyk jest inny.
+  const dir = d.plugin_root ? t("katalogu %1", d.plugin_root) : t("katalogu wtyczek koligilo");
+  return extra
+    ? t("KOReader na tym czytniku nie wczytuje %1 (extra_plugin_paths = %2), więc zainstalowane przez koligilo wtyczki nie działają. Na czytniku: %3 → „Uwaga: wtyczki koligilo nie są wczytywane — napraw…”.", dir, extra, MENU_PATH)
+    : t("KOReader na tym czytniku nie wczytuje %1, więc zainstalowane przez koligilo wtyczki nie działają. Na czytniku: %2 → „Uwaga: wtyczki koligilo nie są wczytywane — napraw…”.", dir, MENU_PATH);
 }
 function rootUnloadedBadge(d) {
   return d.plugin_root_unloaded && h("span", { class: "badge warn", title: rootUnloadedTitle(d) }, ROOT_UNLOADED_SHORT);
@@ -1136,9 +1139,9 @@ function rootUnloadedBadge(d) {
 // Wersja wtyczki koligilo na czytniku (TASK-49); stara wtyczka nie zgłasza numeru.
 function koligiloVer(d) {
   const cur = S.state?.server_plugin_version, v = d.plugin_version;
-  if (!v) return h("span", { class: "muted" }, "koligilo: nieznana wersja (stara wtyczka)");
+  if (!v) return h("span", { class: "muted" }, t("koligilo: nieznana wersja (stara wtyczka)"));
   return h("span", {}, "koligilo " + v,
-    verOlder(v, cur) && h("span", { class: "badge warn", title: `Na serwerze jest wersja ${cur}.` }, "nieaktualna"),
+    verOlder(v, cur) && h("span", { class: "badge warn", title: t("Na serwerze jest wersja %1.", cur) }, t("nieaktualna")),
     rootUnloadedBadge(d));
 }
 
@@ -1146,8 +1149,8 @@ function koligiloVer(d) {
 // ile grup z katalogu jest włączonych i ile wtyczek ma przypisanych. Dane już są w /api/admin/state.
 function deviceScope(d) {
   const cat = S.state.catalog || [], n = cat.filter(g => d.groups[g.id]).length, np = Object.keys(d.plugins || {}).length;
-  return `dostaje ${n} z ${cat.length} ${cat.length === 1 ? "grupy" : "grup"} · `
-    + (np === 0 ? "bez wtyczek" : `${np} ${plPl(np, "wtyczka", "wtyczki", "wtyczek")}`);
+  return t("dostaje %1 z %2 %3", n, cat.length, tp(cat.length, "grupy", "grup", "grup")) + " · "
+    + (np === 0 ? t("bez wtyczek") : `${np} ${tp(np, "wtyczka", "wtyczki", "wtyczek")}`);
 }
 
 // Pasek nad kartami: jedna linia o czytnikach, które się zatrzymały (wstrzymana synchronizacja albo cisza od
@@ -1159,7 +1162,7 @@ function deviceStrip(devs) {
     h("span", { class: "hdot stop", "aria-hidden": "true" }),
     h("span", {}, items.map(([d, x], i) => [
       i > 0 && " · ", h("b", {}, d.name), ": ",
-      x.k === "stop" ? `synchronizacja wstrzymana (${x.text.replace(/^wstrzymana: /, "")})` : x.text,
+      x.k === "stop" ? t("synchronizacja wstrzymana (%1)", x.what) : x.text,
     ])));
 }
 
@@ -1178,38 +1181,38 @@ function deviceCard(d) {
       h("div", { class: "dmenu" },
         h("button", {
           type: "button", class: "grp-more", id: `f-dev-${d.id}-menu`, "aria-haspopup": "menu", "aria-expanded": String(open),
-          "aria-label": `Operacje na urządzeniu ${d.name}`, title: "Operacje na urządzeniu",
+          "aria-label": t("Operacje na urządzeniu %1", d.name), title: t("Operacje na urządzeniu"),
           onclick: ev => { ev.stopPropagation(); devMenuToggle(d); },
         }, "⋯"),
-        open && h("div", { class: "cmenu", role: "menu", "aria-label": `Operacje na urządzeniu ${d.name}`, onkeydown: devMenuKey },
-          item("rename", "Zmień nazwę"), item("forget", "Zapomnij", "danger")))),
+        open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Operacje na urządzeniu %1", d.name), onkeydown: devMenuKey },
+          item("rename", t("Zmień nazwę")), item("forget", t("Zapomnij"), "danger")))),
     meta && h("div", { class: "muted small" }, meta),
     h("div", {}, healthCell(d)),
     h("div", { class: "small" }, koligiloVer(d)),
     consentChips(d),
-    h("div", { class: "muted small", title: "Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”." }, deviceScope(d)),
+    h("div", { class: "muted small", title: t("Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”.") }, deviceScope(d)),
     E && deviceEditBar(d));
 }
 
 function deviceEditBar(d) {
   const E = S.devEdit;
-  const cancel = h("button", { type: "button", id: "f-devcancel", onclick: devEditCancel }, "Anuluj");
+  const cancel = h("button", { type: "button", id: "f-devcancel", onclick: devEditCancel }, t("Anuluj"));
   const onkey = ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); devEditCancel(); } };
   if (E.mode === "rename") {
     return h("div", { class: "dedit", onkeydown: onkey },
       h("form", { class: "row", onsubmit: ev => { ev.preventDefault(); devRenameSave(d); } },
-        h("label", { for: "f-devname", class: "dlabel" }, "Nowa nazwa (np. „Kobo w sypialni”)"),
+        h("label", { for: "f-devname", class: "dlabel" }, t("Nowa nazwa (np. „Kobo w sypialni”)")),
         h("input", { type: "text", id: "f-devname", value: E.name, autocomplete: "off", style: "max-width:300px",
           oninput: ev => { E.name = ev.target.value; } }),
-        h("button", { type: "submit", class: "primary", id: "f-devsave", disabled: E.busy }, E.busy ? "Zapisuję…" : "Zapisz"),
+        h("button", { type: "submit", class: "primary", id: "f-devsave", disabled: E.busy }, E.busy ? t("Zapisuję…") : t("Zapisz")),
         cancel,
         E.error && h("span", { class: "err", role: "alert" }, E.error)));
   }
   return h("div", { class: "dedit", onkeydown: onkey },
     h("div", { class: "row" },
-      h("div", { style: "flex:1;min-width:200px" }, h("b", {}, `Zapomnieć „${d.name}”?`), " ",
-        "Urządzenie przestanie się synchronizować. Jego ustawienia zostaną takie, jakie są. Żeby je znowu połączyć, trzeba będzie sparować je od nowa."),
-      h("button", { type: "button", class: "danger", id: "f-devforget", disabled: E.busy, onclick: () => devForget(d) }, E.busy ? "Zapominam…" : "Zapomnij"),
+      h("div", { style: "flex:1;min-width:200px" }, h("b", {}, t("Zapomnieć „%1”?", d.name)), " ",
+        t("Urządzenie przestanie się synchronizować. Jego ustawienia zostaną takie, jakie są. Żeby je znowu połączyć, trzeba będzie sparować je od nowa.")),
+      h("button", { type: "button", class: "danger", id: "f-devforget", disabled: E.busy, onclick: () => devForget(d) }, E.busy ? t("Zapominam…") : t("Zapomnij")),
       cancel,
       E.error && h("span", { class: "err", role: "alert" }, E.error)));
 }
@@ -1260,7 +1263,7 @@ function serverURL() {
 
 async function devRenameSave(d) {
   const E = S.devEdit, name = E.name.trim();
-  if (!name) { E.error = "Nazwa nie może być pusta."; return render(); }
+  if (!name) { E.error = t("Nazwa nie może być pusta."); return render(); }
   if (name === d.name) return devEditCancel();
   E.busy = true; E.error = null; render();
   try { await api("POST", `/api/admin/devices/${d.id}/rename`, { name }); S.devEdit = null; }
@@ -1291,16 +1294,16 @@ function grpCount(g, devices) {
 }
 
 function grpChip(g, devices) {
-  const { n, t } = grpCount(g, devices);
-  if (n === 0) return h("span", { class: "cn zero" }, "wyłączona wszędzie");
-  if (n === 1 && t > 1) return h("span", { class: "cn one" }, `tylko 1 z ${t} — nic się nie dzieli`);
-  return h("span", { class: "cn" }, `na ${n} z ${t}`);
+  const { n, t: tot } = grpCount(g, devices);
+  if (n === 0) return h("span", { class: "cn zero" }, t("wyłączona wszędzie"));
+  if (n === 1 && tot > 1) return h("span", { class: "cn one" }, t("tylko 1 z %1 — nic się nie dzieli", tot));
+  return h("span", { class: "cn" }, t("na %1 z %2", n, tot));
 }
 
 function grpMarks(g) {
   return [
-    g.secret && h("span", { class: "badge key", title: "Zawiera hasła lub tokeny" }, "🔑 dane logowania"),
-    g.warning && h("span", { class: "badge warn", title: "Rozwiń wiersz, by przeczytać ostrzeżenie" }, "⚠ uwaga"),
+    g.secret && h("span", { class: "badge key", title: t("Zawiera hasła lub tokeny") }, t("🔑 dane logowania")),
+    g.warning && h("span", { class: "badge warn", title: t("Rozwiń wiersz, by przeczytać ostrzeżenie") }, t("⚠ uwaga")),
   ];
 }
 
@@ -1315,8 +1318,8 @@ function grpAccHint(g, devices) {
   const on = devices.filter(d => d.groups[g.id]).map(d => d.name);
   if (!on.length) return null;
   return h("div", { class: "gacc small", role: "note" },
-    h("span", {}, "⚠ Grupa włączona, ale konto nie jest skonfigurowane"), h("span", { class: "muted" }, ` (${on.join(", ")})`), " ",
-    h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = a.id; showTab("konta"); } }, "Przejdź do Kont"));
+    h("span", {}, t("⚠ Grupa włączona, ale konto nie jest skonfigurowane")), h("span", { class: "muted" }, ` (${on.join(", ")})`), " ",
+    h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = a.id; showTab("konta"); } }, t("Przejdź do Kont")));
 }
 
 function grpNameCell(g, devices) {
@@ -1336,7 +1339,7 @@ function grpSwitch(g, d) {
   return h("label", { class: "switch", title: `${g.name} — ${d.name}` },
     h("input", {
       type: "checkbox", checked: d.groups[g.id], disabled: S.grp.busy,
-      "aria-label": `${g.name} na ${d.name}`,
+      "aria-label": t("%1 na %2", g.name, d.name),
       onchange: ev => grpToggle(g, d, ev.target.checked),
     }),
     h("span", {}));
@@ -1344,18 +1347,18 @@ function grpSwitch(g, d) {
 
 // Kolumna „Wszystkie”: trzy stany (wszędzie / częściowo / nigdzie). Kliknięcie ustawia wszędzie albo nigdzie.
 function grpAllSwitch(g, devices) {
-  const { n, t } = grpCount(g, devices);
+  const { n, t: tot } = grpCount(g, devices);
   const input = h("input", {
-    type: "checkbox", checked: t > 0 && n === t, disabled: S.grp.busy,
-    "aria-label": `${g.name} na wszystkich urządzeniach`,
+    type: "checkbox", checked: tot > 0 && n === tot, disabled: S.grp.busy,
+    "aria-label": t("%1 na wszystkich urządzeniach", g.name),
     onchange: ev => {
       const on = ev.target.checked;
       grpApply(devices.filter(d => !!d.groups[g.id] !== on).map(d => grpChange(g, d, on)),
-        `${on ? "Włączono" : "Wyłączono"} „${g.name}” na wszystkich urządzeniach.`);
+        on ? t("Włączono „%1” na wszystkich urządzeniach.", g.name) : t("Wyłączono „%1” na wszystkich urządzeniach.", g.name));
     },
   });
-  input.indeterminate = n > 0 && n < t;
-  return h("label", { class: "switch" + (input.indeterminate ? " part" : ""), title: "Wszystkie urządzenia" }, input, h("span", {}));
+  input.indeterminate = n > 0 && n < tot;
+  return h("label", { class: "switch" + (input.indeterminate ? " part" : ""), title: t("Wszystkie urządzenia") }, input, h("span", {}));
 }
 
 function grpChange(g, d, on) {
@@ -1364,21 +1367,21 @@ function grpChange(g, d, on) {
 
 function grpToggle(g, d, on) {
   grpApply([grpChange(g, d, on)], on
-    ? `Włączono „${g.name}” na ${d.name}. Przyjmie wersję wspólną przy najbliższej synchronizacji.`
-    : `Wyłączono „${g.name}” na ${d.name}. Ustawienia z tej grupy zostają na urządzeniu, ale przestają się synchronizować.`);
+    ? t("Włączono „%1” na %2. Przyjmie wersję wspólną przy najbliższej synchronizacji.", g.name, d.name)
+    : t("Wyłączono „%1” na %2. Ustawienia z tej grupy zostają na urządzeniu, ale przestają się synchronizować.", g.name, d.name));
 }
 
 // Wykonuje zmiany po kolei; po sukcesie pokazuje pasek z „Cofnij” (odwrócone zmiany). undo=true: bez paska.
 async function grpApply(changes, text, undo) {
   clearTimeout(grpSnackTimer);
   if (!changes.length) {
-    S.grp.snack = { text: "Bez zmian — wszystko już jest tak ustawione." };
+    S.grp.snack = { text: t("Bez zmian — wszystko już jest tak ustawione.") };
     return grpSnackShow();
   }
   S.grp.busy = true; S.grp.snack = null; render();
   try {
     for (const c of changes) await api("POST", `/api/admin/devices/${c.dev}/groups`, { group: c.group, on: c.on });
-    S.grp.snack = undo ? { text: "Cofnięto." } : { text, undo: changes.map(c => ({ ...c, on: c.was, was: c.on })) };
+    S.grp.snack = undo ? { text: t("Cofnięto.") } : { text, undo: changes.map(c => ({ ...c, on: c.was, was: c.on })) };
   } catch (e) {
     S.error = e.message;
   }
@@ -1398,8 +1401,8 @@ function grpSnack() {
   if (!sn) return null;
   return h("div", { class: "snack", role: "status", "aria-live": "polite" },
     h("span", { class: "grow" }, sn.text),
-    sn.undo && h("button", { type: "button", id: "grp-undo", onclick: () => grpApply(sn.undo, "", true) }, "Cofnij"),
-    h("button", { type: "button", class: "snack-x", "aria-label": "Zamknij", onclick: () => { S.grp.snack = null; render(); } }, "×"));
+    sn.undo && h("button", { type: "button", id: "grp-undo", onclick: () => grpApply(sn.undo, "", true) }, t("Cofnij")),
+    h("button", { type: "button", class: "snack-x", "aria-label": t("Zamknij"), onclick: () => { S.grp.snack = null; render(); } }, "×"));
 }
 
 // Menu „⋯” w nagłówku kolumny: kopiuje układ z innego urządzenia albo przywraca domyślne grupy z katalogu.
@@ -1408,13 +1411,13 @@ function grpMenu(d, devices, catalog) {
   const items = [];
   const others = devices.filter(x => x.id !== d.id);
   if (others.length) {
-    items.push(h("span", { class: "cmenu-h" }, "Ustaw jak…"));
+    items.push(h("span", { class: "cmenu-h" }, t("Ustaw jak…")));
     for (const o of others) items.push(h("button", {
       type: "button", role: "menuitem", class: "s",
       onclick: () => {
         S.grp.menu = null;
         const ch = catalog.filter(g => !!d.groups[g.id] !== !!o.groups[g.id]).map(g => grpChange(g, d, !!o.groups[g.id]));
-        grpApply(ch, `Ustawiono „${d.name}” jak „${o.name}”: ${ch.length} ${plPl(ch.length, "zmiana", "zmiany", "zmian")}.`);
+        grpApply(ch, t("Ustawiono „%1” jak „%2”: %3 %4.", d.name, o.name, ch.length, tp(ch.length, "zmiana", "zmiany", "zmian")));
       },
     }, o.name));
   }
@@ -1423,16 +1426,16 @@ function grpMenu(d, devices, catalog) {
     onclick: () => {
       S.grp.menu = null;
       const ch = catalog.filter(g => !!d.groups[g.id] !== !!g.default).map(g => grpChange(g, d, !!g.default));
-      grpApply(ch, `Przywrócono domyślne grupy na „${d.name}”: ${ch.length} ${plPl(ch.length, "zmiana", "zmiany", "zmian")}.`);
+      grpApply(ch, t("Przywrócono domyślne grupy na „%1”: %2 %3.", d.name, ch.length, tp(ch.length, "zmiana", "zmiany", "zmian")));
     },
-  }, "Przywróć domyślne"));
+  }, t("Przywróć domyślne")));
   return [
     h("button", {
       type: "button", class: "grp-more", id, "aria-haspopup": "menu", "aria-expanded": String(open),
-      "aria-label": `Operacje na urządzeniu ${d.name}`, title: "Operacje na urządzeniu",
+      "aria-label": t("Operacje na urządzeniu %1", d.name), title: t("Operacje na urządzeniu"),
       onclick: ev => { ev.stopPropagation(); S.grp.menu = open ? null : d.id; render(); },
     }, "⋯"),
-    open && h("div", { class: "cmenu", role: "menu", "aria-label": `Operacje na urządzeniu ${d.name}` }, items),
+    open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Operacje na urządzeniu %1", d.name) }, items),
   ];
 }
 document.addEventListener("click", ev => {
@@ -1450,33 +1453,33 @@ function grpSections(catalog) {
     .filter(c => c.groups.length);
   const known = new Set(cats.flatMap(c => c.groups.map(g => g.id)));
   const rest = catalog.filter(g => !known.has(g.id));
-  if (rest.length) cats.push({ id: "_inne", name: "Inne", groups: rest });
+  if (rest.length) cats.push({ id: "_inne", name: t("Inne"), groups: rest });
   return cats;
 }
 
 function groupsTab() {
   const { catalog, devices, never } = S.state;
-  const nGroups = n => `${n} ${plPl(n, "grupa", "grupy", "grup")}`;
+  const nGroups = n => `${n} ${tp(n, "grupa", "grupy", "grup")}`;
   return h("section", { class: "grp" },
-    explainFold("grupy", "Włączona grupa działa w obie strony: urządzenie wysyła swoje zmiany i przyjmuje cudze.",
-      "Gdy włączasz grupę na urządzeniu, które już ma swoje wartości, przy najbliższej synchronizacji przyjmie wersję wspólną. Jeśli dwa urządzenia zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer."),
+    explainFold("grupy", t("Włączona grupa działa w obie strony: urządzenie wysyła swoje zmiany i przyjmuje cudze."),
+      t("Gdy włączasz grupę na urządzeniu, które już ma swoje wartości, przy najbliższej synchronizacji przyjmie wersję wspólną. Jeśli dwa urządzenia zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer.")),
     h("details", {
       class: "explain fold grp-never", open: S.grp.never,
       ontoggle: ev => { S.grp.never = ev.target.open; },
     },
-      h("summary", {}, `${never.length} ${plPl(never.length, "ustawienie zostaje", "ustawienia zostają", "ustawień zostaje")} na każdym urządzeniu osobno`),
-      h("p", { class: "muted small" }, "Tych ustawień koligilo nigdy nie przenosi — nawet gdyby ktoś próbował:"),
+      h("summary", {}, t("%1 %2 na każdym urządzeniu osobno", never.length, tp(never.length, "ustawienie zostaje", "ustawienia zostają", "ustawień zostaje"))),
+      h("p", { class: "muted small" }, t("Tych ustawień koligilo nigdy nie przenosi — nawet gdyby ktoś próbował:")),
       h("ul", {}, never.map(n => h("li", {}, h("b", {}, n.name), " — ", n.reason)))),
     devices.length === 0
-      ? h("p", { class: "muted" }, "Na razie nie ma połączonych urządzeń — tabela pokaże się po sparowaniu pierwszego czytnika.")
+      ? h("p", { class: "muted" }, t("Na razie nie ma połączonych urządzeń — tabela pokaże się po sparowaniu pierwszego czytnika."))
       : [groupMatrix(catalog, devices, grpSections(catalog), nGroups), groupCards(devices, grpSections(catalog), nGroups)],
     grpSnack());
 }
 
 function groupMatrix(catalog, devices, sections, nGroups) {
   const head = h("thead", {}, h("tr", {},
-    h("th", { scope: "col" }, "Ustawienia"),
-    h("th", { scope: "col" }, "Wszystkie"),
+    h("th", { scope: "col" }, t("Ustawienia")),
+    h("th", { scope: "col" }, t("Wszystkie")),
     devices.map(d => h("th", { scope: "col", class: "hc" }, d.name, grpMenu(d, devices, catalog)))));
   const body = h("tbody", {}, sections.map(c => {
     const open = !!S.grp.cats[c.id], id = "grp-cat-" + c.id;
@@ -1489,7 +1492,7 @@ function groupMatrix(catalog, devices, sections, nGroups) {
           }, h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"), c.name),
           h("span", { class: "muted small" }, " · ", nGroups(c.groups.length))),
         h("td", {}),
-        devices.map(d => h("td", { class: "cell small", "aria-label": `${c.name} na ${d.name}: włączone ${c.groups.filter(g => d.groups[g.id]).length} z ${c.groups.length}` },
+        devices.map(d => h("td", { class: "cell small", "aria-label": t("%1 na %2: włączone %3 z %4", c.name, d.name, c.groups.filter(g => d.groups[g.id]).length, c.groups.length) },
           `${c.groups.filter(g => d.groups[g.id]).length}/${c.groups.length}`))),
       open && c.groups.map(g => h("tr", { class: "gr" },
         grpNameCell(g, devices),
@@ -1521,18 +1524,18 @@ function groupCards(devices, sections, nGroups) {
 
 // Etykiety stanu i grupy katalogu, z których wiersze liczą „kto dostaje” (devices[].groups).
 const ACCOUNTS = [
-  { id: "kosync", name: "Postęp czytania (kosync)", short: "kosync", group: "konto_kosync",
-    desc: "Dzięki temu każdy czytnik otworzy książkę na stronie, na której skończyłeś na innym. Konto zakładasz raz — np. w KOReaderze: Narzędzia → Synchronizacja postępu → Zarejestruj." },
+  { id: "kosync", name: t("Postęp czytania (kosync)"), short: "kosync", group: "konto_kosync",
+    desc: t("Dzięki temu każdy czytnik otworzy książkę na stronie, na której skończyłeś na innym. Konto zakładasz raz — np. w KOReaderze: Narzędzia → Synchronizacja postępu → Zarejestruj.") },
   { id: "wallabag", name: "Wallabag", short: "Wallabag", group: "konto_wallabag",
-    desc: "Client ID i secret założysz w Wallabagu: Zarządzanie klientami API → Utwórz nowego klienta. Folder pobierania artykułów zostaje osobny na każdym czytniku." },
-  { id: "cloud", name: "Konta w chmurze", short: "konta w chmurze", plural: true, group: "konta_chmura",
-    desc: "To samo co Menu → Chmura w KOReaderze: miejsca, z których czytnik pobiera książki i w których statystyki oraz słowniczek trzymają wspólną bazę. Na czytnikach pojawią się pod tymi samymi nazwami." },
-  { id: "opds", name: "Katalogi OPDS", short: "katalogi OPDS", plural: true, group: "konto_opds",
-    desc: "To ten sam spis co Menu → OPDS w KOReaderze: katalogi książek (np. Calibre, Project Gutenberg), z których czytnik pobiera pliki. Czytniki dostaną ich nazwy, adresy i loginy z hasłami. Pobrane pliki, kolejka synchronizacji i lokalne foldery zostają na każdym urządzeniu osobno." },
-  { id: "targets", name: "Statystyki i słowniczek", short: "statystyki i słowniczek", plural: true, group: "konto_statystyki",
-    desc: "Statystyki czytania i słowniczek (w KOReaderze: Kreator słownictwa) mogą być wspólne dla wszystkich czytników. Tu wybierasz, na którym koncie w chmurze leży ich wspólna baza; scalanie robi KOReader, kiedy każesz mu to zrobić na czytniku." },
-  { id: "rosetta", name: "Rosetta — klucze API", short: "Rosetta", group: "rosetta_klucze",
-    desc: "Rosetta tłumaczy strony na żywo. Google Translate działa bez żadnych kluczy; dostęp do modelu AI jest potrzebny tylko wtedy, gdy wybierzesz w ustawieniach wtyczki tłumaczenie „Model AI” (albo „Gotowy przekład” z modelem na brakujące akapity). Klucz to sekret — włączaj tę grupę tylko między urządzeniami, którym ufasz." },
+    desc: t("Client ID i secret założysz w Wallabagu: Zarządzanie klientami API → Utwórz nowego klienta. Folder pobierania artykułów zostaje osobny na każdym czytniku.") },
+  { id: "cloud", name: t("Konta w chmurze"), short: t("konta w chmurze"), plural: true, group: "konta_chmura",
+    desc: t("To samo co Menu → Chmura w KOReaderze: miejsca, z których czytnik pobiera książki i w których statystyki oraz słowniczek trzymają wspólną bazę. Na czytnikach pojawią się pod tymi samymi nazwami.") },
+  { id: "opds", name: t("Katalogi OPDS"), short: t("katalogi OPDS"), plural: true, group: "konto_opds",
+    desc: t("To ten sam spis co Menu → OPDS w KOReaderze: katalogi książek (np. Calibre, Project Gutenberg), z których czytnik pobiera pliki. Czytniki dostaną ich nazwy, adresy i loginy z hasłami. Pobrane pliki, kolejka synchronizacji i lokalne foldery zostają na każdym urządzeniu osobno.") },
+  { id: "targets", name: t("Statystyki i słowniczek"), short: t("statystyki i słowniczek"), plural: true, group: "konto_statystyki",
+    desc: t("Statystyki czytania i słowniczek (w KOReaderze: Kreator słownictwa) mogą być wspólne dla wszystkich czytników. Tu wybierasz, na którym koncie w chmurze leży ich wspólna baza; scalanie robi KOReader, kiedy każesz mu to zrobić na czytniku.") },
+  { id: "rosetta", name: t("Rosetta — klucze API"), short: "Rosetta", group: "rosetta_klucze",
+    desc: t("Rosetta tłumaczy strony na żywo. Google Translate działa bez żadnych kluczy; dostęp do modelu AI jest potrzebny tylko wtedy, gdy wybierzesz w ustawieniach wtyczki tłumaczenie „Model AI” (albo „Gotowy przekład” z modelem na brakujące akapity). Klucz to sekret — włączaj tę grupę tylko między urządzeniami, którym ufasz.") },
 ];
 
 function hostOf(url) {
@@ -1545,40 +1548,40 @@ function accInfo(id) {
   const cloud = a.cloud || [];
   if (id === "kosync") {
     const k = a.kosync;
-    return k ? { conf: true, sum: [k.username, k.server ? hostOf(k.server) : "serwer KOReadera"].filter(Boolean).join(" · ") }
-      : { conf: false, sum: "nie skonfigurowane" };
+    return k ? { conf: true, sum: [k.username, k.server ? hostOf(k.server) : t("serwer KOReadera")].filter(Boolean).join(" · ") }
+      : { conf: false, sum: t("nie skonfigurowane") };
   }
   if (id === "wallabag") {
     const w = a.wallabag;
     return w ? { conf: true, sum: [w.username, hostOf(w.server_url)].filter(Boolean).join(" · ") }
-      : { conf: false, sum: "nie skonfigurowane" };
+      : { conf: false, sum: t("nie skonfigurowane") };
   }
   if (id === "cloud") {
-    if (!cloud.length) return { conf: false, sum: a.cloud_error || "nie skonfigurowane" };
+    if (!cloud.length) return { conf: false, sum: a.cloud_error || t("nie skonfigurowane") };
     const broken = cloud.some(c => c.broken);
     return { conf: true, warn: broken,
-      sum: cloud.map(c => { const t = CLOUD_TYPES[c.type] || c.type; return t === c.name ? c.name : `${c.name} (${t})`; }).join(" · ")
-        + (broken ? " · ⚠ wymaga ponownego połączenia" : "") };
+      sum: cloud.map(c => { const ct = CLOUD_TYPES[c.type] || c.type; return ct === c.name ? c.name : `${c.name} (${ct})`; }).join(" · ")
+        + (broken ? t(" · ⚠ wymaga ponownego połączenia") : "") };
   }
   if (id === "opds") {
     const l = a.opds || [];
     return l.length ? { conf: true, sum: l.map(o => o.title).join(" · ") }
-      : { conf: false, sum: a.opds_error || "nie skonfigurowane" };
+      : { conf: false, sum: a.opds_error || t("nie skonfigurowane") };
   }
   if (id === "targets") {
-    const t = a.targets || {};
-    const parts = TARGETS.map(([which, label]) => t[which]
-      ? `${label.toLowerCase().split(" ")[0]} → ${t[which].name}, ${t[which].folder || "/"}` : null);
+    const tg = a.targets || {};
+    const parts = TARGETS.map(([which]) => tg[which]
+      ? `${TARGET_SHORT[which]} → ${tg[which].name}, ${tg[which].folder || "/"}` : null);
     const on = parts.filter(Boolean);
-    if (!on.length) return { conf: false, sum: cloud.length ? "wyłączone" : "najpierw dodaj konto w chmurze" };
-    const off = TARGETS.filter(([which]) => !t[which]).map(([which, label]) => label.toLowerCase().split(" ")[0] + (which === "statystyki" ? " wyłączone" : " wyłączony"));
-    const broken = TARGETS.some(([which]) => t[which]?.broken);
+    if (!on.length) return { conf: false, sum: cloud.length ? t("wyłączone") : t("najpierw dodaj konto w chmurze") };
+    const off = TARGETS.filter(([which]) => !tg[which]).map(([which]) => TARGET_SHORT[which] + " " + (which === "statystyki" ? t("wyłączone") : t("wyłączony")));
+    const broken = TARGETS.some(([which]) => tg[which]?.broken);
     return { conf: true, warn: broken,
-      sum: [...on, ...off].join(" · ") + (broken ? " · ⚠ wymaga ponownego połączenia" : "") };
+      sum: [...on, ...off].join(" · ") + (broken ? t(" · ⚠ wymaga ponownego połączenia") : "") };
   }
   const r = a.rosetta;
-  return r ? { conf: true, sum: [r.ai_base_url && hostOf(r.ai_base_url), r.ai_model].filter(Boolean).join(" · ") || "klucz zapisany" }
-    : { conf: false, sum: "nie skonfigurowane" };
+  return r ? { conf: true, sum: [r.ai_base_url && hostOf(r.ai_base_url), r.ai_model].filter(Boolean).join(" · ") || t("klucz zapisany") }
+    : { conf: false, sum: t("nie skonfigurowane") };
 }
 
 // Ile czytników dostaje grupę: {n, total, on:[nazwy], off:[nazwy]} albo null bez czytników.
@@ -1591,29 +1594,29 @@ function accReach(group) {
 }
 
 function reachBadge(a, conf) {
-  if (!conf) return h("span", { class: "badge soon" }, "nie skonfigurowane");
+  if (!conf) return h("span", { class: "badge soon" }, t("nie skonfigurowane"));
   const r = accReach(a.group);
-  if (!r) return h("span", { class: "badge soon", title: "Nie sparowano jeszcze żadnego czytnika" }, "brak czytników");
-  const title = `Dostają: ${r.on.join(", ") || "nikt"}.` + (r.off.length ? ` Grupa wyłączona na: ${r.off.join(", ")} (zakładka „Co synchronizować”).` : "");
-  if (r.n === 0) return h("span", { class: "badge warn", title }, "nikt nie dostaje");
-  if (r.n === r.total) return h("span", { class: "badge soon", title }, `u wszystkich (${r.n})`);
-  return h("span", { class: "badge warn", title }, `u ${r.n} z ${r.total}`);
+  if (!r) return h("span", { class: "badge soon", title: t("Nie sparowano jeszcze żadnego czytnika") }, t("brak czytników"));
+  const title = t("Dostają: %1.", r.on.join(", ") || t("nikt")) + (r.off.length ? " " + t("Grupa wyłączona na: %1 (zakładka „Co synchronizować”).", r.off.join(", ")) : "");
+  if (r.n === 0) return h("span", { class: "badge warn", title }, t("nikt nie dostaje"));
+  if (r.n === r.total) return h("span", { class: "badge soon", title }, t("u wszystkich (%1)", r.n));
+  return h("span", { class: "badge warn", title }, t("u %1 z %2", r.n, r.total));
 }
 
 // Podpis pod nagłówkiem widoku: ile usług jest skonfigurowanych i które nie dochodzą do wszystkich czytników.
 function accountsSub(st) {
   if (!S.acc) return "";
   const conf = ACCOUNTS.filter(a => accInfo(a.id).conf);
-  if (!conf.length) return "Nic jeszcze nie skonfigurowano";
-  const head = `${conf.length} z ${ACCOUNTS.length} usług skonfigurowanych`;
+  if (!conf.length) return t("Nic jeszcze nie skonfigurowano");
+  const head = t("%1 z %2 usług skonfigurowanych", conf.length, ACCOUNTS.length);
   const devs = st.devices || [];
-  if (!devs.length) return head + " · brak sparowanych czytników";
+  if (!devs.length) return head + t(" · brak sparowanych czytników");
   const partial = conf.map(a => ({ a, r: accReach(a.group) })).filter(x => x.r.n < x.r.total);
-  if (!partial.length) return head + " · wszystkie trafiają na wszystkie czytniki";
+  if (!partial.length) return head + t(" · wszystkie trafiają na wszystkie czytniki");
   const say = ({ a, r }) => r.n === 0
-    ? `${a.short} ${a.plural ? "nie trafiają" : "nie trafia"} na żaden czytnik`
-    : `${a.short} ${a.plural ? "trafiają" : "trafia"} na ${r.n} z ${r.total} czytników`;
-  return head + " · " + partial.slice(0, 2).map(say).join(" · ") + (partial.length > 2 ? ` · i ${partial.length - 2} więcej` : "");
+    ? (a.plural ? t("%1 nie trafiają na żaden czytnik", a.short) : t("%1 nie trafia na żaden czytnik", a.short))
+    : (a.plural ? t("%1 trafiają na %2 z %3 czytników", a.short, r.n, r.total) : t("%1 trafia na %2 z %3 czytników", a.short, r.n, r.total));
+  return head + " · " + partial.slice(0, 2).map(say).join(" · ") + (partial.length > 2 ? t(" · i %1 więcej", partial.length - 2) : "");
 }
 
 // Szkic formularza: przy pierwszym renderze wypełniony z serwera, potem żyje
@@ -1643,19 +1646,19 @@ function secretField(d, key, label, o = {}) {
     const id = `f-${o.form || "acc"}-${key}`;
     return h("div", {},
       field(d, key, label, { form: o.form, type: "password", hint: o.hint,
-        placeholder: o.saved ? "wpisz nowe — puste zostawia zapisane" : "" }),
+        placeholder: o.saved ? t("wpisz nowe — puste zostawia zapisane") : "" }),
       o.saved && h("button", { type: "button", class: "linkbtn small", onclick: () => {
-        d._chg[key] = false; d[key] = ""; render(); } }, "Anuluj zmianę"));
+        d._chg[key] = false; d[key] = ""; render(); } }, t("Anuluj zmianę")));
   }
   return h("div", { class: "field" },
     h("span", {}, label),
     h("div", { class: "secret-saved" },
-      h("span", { class: "dots", role: "img", "aria-label": "zapisane, ukryte" }, "••••••••"),
-      h("span", { class: "muted small" }, "zapisane"),
+      h("span", { class: "dots", role: "img", "aria-label": t("zapisane, ukryte") }, "••••••••"),
+      h("span", { class: "muted small" }, t("zapisane")),
       h("button", { type: "button", id: `f-${o.form || "acc"}-${key}-chg`, onclick: () => {
         d._chg[key] = true; render();
         document.getElementById(`f-${o.form || "acc"}-${key}`)?.focus();
-      } }, "Zmień")),
+      } }, t("Zmień"))),
     o.hint && h("small", {}, o.hint));
 }
 
@@ -1669,7 +1672,7 @@ async function accSave(name, method, path, body, after) {
   try {
     await api(method, path, body);
     delete S.dr[name];
-    S.accMsg[name] = { ok: true, text: "Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji." };
+    S.accMsg[name] = { ok: true, text: t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.") };
     if (after) after();
   } catch (e) {
     S.accMsg[name] = { ok: false, text: e.message };
@@ -1685,7 +1688,7 @@ async function accTest(msgKey, path, label, dirty) {
   try {
     const r = await api("POST", path);
     let text = (label ? label + ": " : "") + r.message;
-    if (dirty) text += " Sprawdzono zapisane dane — zmian z formularza jeszcze nie zapisano.";
+    if (dirty) text += t(" Sprawdzono zapisane dane — zmian z formularza jeszcze nie zapisano.");
     S.accMsg[msgKey] = { ok: !!r.ok, text };
   } catch (e) {
     S.accMsg[msgKey] = { ok: false, text: (label ? label + ": " : "") + e.message };
@@ -1694,34 +1697,34 @@ async function accTest(msgKey, path, label, dirty) {
   render();
 }
 
-function testBtn(msgKey, path, label, dirty, text = "Sprawdź połączenie") {
+function testBtn(msgKey, path, label, dirty, text = t("Sprawdź połączenie")) {
   const busy = S.accTesting === path;
   return h("button", { type: "button", id: "test" + path.replace(/[^a-z0-9]+/gi, "-"), disabled: !!S.accTesting || S.accBusy === msgKey,
-    onclick: () => accTest(msgKey, path, label, typeof dirty === "function" ? dirty() : dirty) }, busy ? "Sprawdzam…" : text);
+    onclick: () => accTest(msgKey, path, label, typeof dirty === "function" ? dirty() : dirty) }, busy ? t("Sprawdzam…") : text);
 }
 
 // Zapis na górze, „Usuń konto z czytników” jako link po prawej pod kreską. Usunięcia nie da się cofnąć
 // (wartości lecą jako nagrobki, a sekretów przeglądarka nie ma), więc potwierdzenie zostaje.
 function accActions(name, o) {
   return h("div", { class: "row endrow" },
-    h("button", { class: "primary", type: "submit", disabled: S.accBusy === name }, "Zapisz"),
+    h("button", { class: "primary", type: "submit", disabled: S.accBusy === name }, t("Zapisz")),
     o.cur && o.test && testBtn(name, o.test, "", o.dirty),
     h("span", { class: "grow" }),
     o.cur && h("button", { type: "button", class: "linkbtn danger", onclick: () => {
       if (confirm(o.confirm)) accSave(name, "DELETE", o.path);
-    } }, "Usuń konto z czytników"));
+    } }, t("Usuń konto z czytników")));
 }
 
 function accountsTab() {
-  if (!S.acc) return h("p", { class: "loading" }, "Wczytuję konta…");
+  if (!S.acc) return h("p", { class: "loading" }, t("Wczytuję konta…"));
   return h("section", {},
     h("div", { class: "card acclist" }, ACCOUNTS.map(accRow)),
-    h("p", { class: "muted small acc-foot" }, "Hasła i tokeny nigdy nie wracają do przeglądarki."));
+    h("p", { class: "muted small acc-foot" }, t("Hasła i tokeny nigdy nie wracają do przeglądarki.")));
 }
 
 function accRow(a) {
   const info = accInfo(a.id), open = S.accOpen === a.id;
-  const label = open ? "Zwiń ▴" : info.conf ? "Edytuj ▾" : a.id === "targets" && (S.acc.cloud || []).length ? "Ustaw ▾" : "Dodaj ▾";
+  const label = open ? t("Zwiń ▴") : info.conf ? t("Edytuj ▾") : a.id === "targets" && (S.acc.cloud || []).length ? t("Ustaw ▾") : t("Dodaj ▾");
   return h("div", { class: "accrow" + (open ? " open" : ""), "data-acc": a.id },
     h("div", { class: "acch" },
       h("span", { class: "hdot " + (info.conf ? "ok" : "na"), "aria-hidden": "true" }),
@@ -1763,8 +1766,8 @@ function changedOnly(d, keys) {
 
 // Etykiety jak w kosync.koplugin (SYNC_STRATEGY / CHECKSUM_METHOD) — te pola
 // to enumy liczbowe, NIE bool/string (patrz komentarz w accounts.go).
-const SYNC_STRATEGY_OPTS = [[1, "Pytaj"], [2, "Po cichu"], [3, "Nigdy"]];
-const CHECKSUM_METHOD_OPTS = [[0, "Zawartość pliku (binarnie)"], [1, "Nazwa pliku"]];
+const SYNC_STRATEGY_OPTS = [[1, t("Pytaj")], [2, t("Po cichu")], [3, t("Nigdy")]];
+const CHECKSUM_METHOD_OPTS = [[0, t("Zawartość pliku (binarnie)")], [1, t("Nazwa pliku")]];
 
 function kosyncForm() {
   const cur = S.acc.kosync;
@@ -1779,19 +1782,19 @@ function kosyncForm() {
   return h("form", { class: "accform", onsubmit: ev => { ev.preventDefault();
       accSave("kosync", "PUT", "/api/admin/accounts/kosync",
         { server: d.server, username: d.username, password: d.password, ...changedOnly(d, extraKeys) }); } },
-    field(d, "server", "Serwer", { form: "ks", placeholder: "puste = serwer KOReadera (sync.koreader.rocks)" }),
-    field(d, "username", "Login", { form: "ks" }),
-    secretField(d, "password", "Hasło", { form: "ks", saved: cur?.has_password,
-      hint: "Serwer zapisze tylko skrót hasła (md5) — tak jak KOReader." }),
+    field(d, "server", t("Serwer"), { form: "ks", placeholder: t("puste = serwer KOReadera (sync.koreader.rocks)") }),
+    field(d, "username", t("Login"), { form: "ks" }),
+    secretField(d, "password", t("Hasło"), { form: "ks", saved: cur?.has_password,
+      hint: t("Serwer zapisze tylko skrót hasła (md5) — tak jak KOReader.") }),
     h("details", { class: "help" },
-      h("summary", {}, "Więcej opcji"),
-      checkboxField(d, "auto_sync", "Automatyczna synchronizacja postępu"),
-      selectField(d, "sync_forward", "Przeskok do nowszej pozycji (na innym czytniku przeczytano dalej)", SYNC_STRATEGY_OPTS),
-      selectField(d, "sync_backward", "Przeskok do starszej pozycji (na innym czytniku jest wcześniej)", SYNC_STRATEGY_OPTS),
-      selectField(d, "checksum_method", "Metoda sumy kontrolnej", CHECKSUM_METHOD_OPTS)),
+      h("summary", {}, t("Więcej opcji")),
+      checkboxField(d, "auto_sync", t("Automatyczna synchronizacja postępu")),
+      selectField(d, "sync_forward", t("Przeskok do nowszej pozycji (na innym czytniku przeczytano dalej)"), SYNC_STRATEGY_OPTS),
+      selectField(d, "sync_backward", t("Przeskok do starszej pozycji (na innym czytniku jest wcześniej)"), SYNC_STRATEGY_OPTS),
+      selectField(d, "checksum_method", t("Metoda sumy kontrolnej"), CHECKSUM_METHOD_OPTS)),
     accActions("kosync", { cur, test: "/api/admin/accounts/kosync/test",
       dirty: () => !!(d.password || d.username !== (cur?.username || "") || d.server !== (cur?.server || "")),
-      path: "/api/admin/accounts/kosync", confirm: "Usunąć konto kosync ze wszystkich czytników?" }),
+      path: "/api/admin/accounts/kosync", confirm: t("Usunąć konto kosync ze wszystkich czytników?") }),
     accMsg("kosync"));
 }
 
@@ -1809,27 +1812,27 @@ function wallabagForm() {
       accSave("wallabag", "PUT", "/api/admin/accounts/wallabag",
         { server_url: d.server_url, client_id: d.client_id, client_secret: d.client_secret,
           username: d.username, password: d.password, ...changedOnly(d, extraKeys) }); } },
-    field(d, "server_url", "Serwer", { form: "wb", placeholder: "https://app.wallabag.it" }),
+    field(d, "server_url", t("Serwer"), { form: "wb", placeholder: "https://app.wallabag.it" }),
     h("div", { class: "grid2" },
       field(d, "client_id", "Client ID", { form: "wb" }),
       secretField(d, "client_secret", "Client secret", { form: "wb", saved: cur?.has_client_secret })),
     h("div", { class: "grid2" },
-      field(d, "username", "Login", { form: "wb" }),
-      secretField(d, "password", "Hasło", { form: "wb", saved: cur?.has_password })),
+      field(d, "username", t("Login"), { form: "wb" }),
+      secretField(d, "password", t("Hasło"), { form: "wb", saved: cur?.has_password })),
     h("details", { class: "help" },
-      h("summary", {}, "Więcej opcji"),
-      field(d, "filter_tag", "Tag filtrujący", { form: "wb" }),
-      field(d, "ignore_tags", "Ignorowane tagi", { form: "wb" }),
-      field(d, "auto_tags", "Automatyczne tagi", { form: "wb" }),
-      field(d, "articles_per_sync", "Artykułów na synchronizację", { form: "wb" }),
-      checkboxField(d, "is_delete_finished", "Usuwaj ukończone"),
-      checkboxField(d, "is_delete_read", "Usuwaj przeczytane"),
-      checkboxField(d, "is_auto_delete", "Automatyczne usuwanie"),
-      checkboxField(d, "send_review_as_tags", "Wysyłaj ocenę jako tagi")),
+      h("summary", {}, t("Więcej opcji")),
+      field(d, "filter_tag", t("Tag filtrujący"), { form: "wb" }),
+      field(d, "ignore_tags", t("Ignorowane tagi"), { form: "wb" }),
+      field(d, "auto_tags", t("Automatyczne tagi"), { form: "wb" }),
+      field(d, "articles_per_sync", t("Artykułów na synchronizację"), { form: "wb" }),
+      checkboxField(d, "is_delete_finished", t("Usuwaj ukończone")),
+      checkboxField(d, "is_delete_read", t("Usuwaj przeczytane")),
+      checkboxField(d, "is_auto_delete", t("Automatyczne usuwanie")),
+      checkboxField(d, "send_review_as_tags", t("Wysyłaj ocenę jako tagi"))),
     accActions("wallabag", { cur, test: "/api/admin/accounts/wallabag/test",
       dirty: () => !!(d.password || d.client_secret || d.username !== (cur?.username || "") || d.client_id !== (cur?.client_id || "")
         || d.server_url !== (cur?.server_url || "")),
-      path: "/api/admin/accounts/wallabag", confirm: "Usunąć konto Wallabag ze wszystkich czytników?" }),
+      path: "/api/admin/accounts/wallabag", confirm: t("Usunąć konto Wallabag ze wszystkich czytników?") }),
     accMsg("wallabag"));
 }
 
@@ -1840,23 +1843,23 @@ function cloudBody() {
   const d = S.dr.cloud;
   return h("div", {},
     S.acc.cloud_error && h("p", { class: "err" }, S.acc.cloud_error),
-    list.length === 0 && !d && h("p", { class: "muted" }, "Brak kont. Dodaj pierwsze — albo zsynchronizuj czytnik, który już je ma."),
+    list.length === 0 && !d && h("p", { class: "muted" }, t("Brak kont. Dodaj pierwsze — albo zsynchronizuj czytnik, który już je ma.")),
     list.map((c, i) => h("div", { class: "cloudrow" },
       h("div", { class: "what" },
         h("b", {}, c.name), h("span", { class: "badge" }, CLOUD_TYPES[c.type] || c.type),
         h("div", { class: "muted small" },
-          c.type === "dropbox" ? `aplikacja ${c.app_key || "?"}` : [c.address, c.username].filter(Boolean).join(" · "),
-          c.folder && ` · folder ${c.folder}`),
-        c.broken && h("div", { class: "err small" }, "⚠ Ten czytnik zapisał tylko krótkotrwały token Dropboxa — połącz konto ponownie (Edytuj).")),
+          c.type === "dropbox" ? t("aplikacja %1", c.app_key || "?") : [c.address, c.username].filter(Boolean).join(" · "),
+          c.folder && t(" · folder %1", c.folder)),
+        c.broken && h("div", { class: "err small" }, t("⚠ Ten czytnik zapisał tylko krótkotrwały token Dropboxa — połącz konto ponownie (Edytuj)."))),
       !d && h("div", { class: "row" },
         testBtn("cloud", `/api/admin/accounts/cloud/${i}/test`, c.name, false),
-        h("button", { onclick: () => { S.dr.cloud = cloudDraft(c, i); S.accMsg.cloud = null; render(); } }, "Edytuj"),
+        h("button", { onclick: () => { S.dr.cloud = cloudDraft(c, i); S.accMsg.cloud = null; render(); } }, t("Edytuj")),
         h("button", { class: "danger", onclick: () => {
-          if (confirm(`Usunąć konto „${c.name}” ze wszystkich czytników?`)) accSave("cloud", "DELETE", `/api/admin/accounts/cloud/${i}`);
-        } }, "Usuń")))),
+          if (confirm(t("Usunąć konto „%1” ze wszystkich czytników?", c.name))) accSave("cloud", "DELETE", `/api/admin/accounts/cloud/${i}`);
+        } }, t("Usuń"))))),
     d ? cloudForm(d, list[d.index])
       : h("div", { class: "row", style: "margin-top:12px" },
-          h("button", { onclick: () => { S.dr.cloud = cloudDraft(null, -1); S.accMsg.cloud = null; render(); } }, "+ Dodaj konto")),
+          h("button", { onclick: () => { S.dr.cloud = cloudDraft(null, -1); S.accMsg.cloud = null; render(); } }, t("+ Dodaj konto"))),
     accMsg("cloud"));
 }
 
@@ -1889,7 +1892,7 @@ function applyCloudSteps(root, d, cur) {
     const x = st[i]; if (!x) return;
     li.className = x.done ? "done" : i === now ? "cur" : "";
     li.querySelector(":scope > b").textContent = x.done ? "✓" : String(i + 1);
-    const sr = li.querySelector(".sr"); if (sr) sr.textContent = x.done ? " (zrobione)" : "";
+    const sr = li.querySelector(".sr"); if (sr) sr.textContent = x.done ? t(" (zrobione)") : "";
   });
 }
 
@@ -1903,42 +1906,42 @@ function cloudForm(d, cur) {
   const isNew = d.index < 0;
   const dropbox = d.type === "dropbox";
   const steps = [];
-  steps.push(cloudStep(1, "Typ konta",
+  steps.push(cloudStep(1, t("Typ konta"),
     isNew
-      ? h("div", { class: "row", role: "radiogroup", "aria-label": "Typ konta", style: "margin-top:4px" },
-          Object.entries(CLOUD_TYPES).map(([t, label]) => h("button", {
-            type: "button", role: "radio", "aria-checked": String(d.type === t),
-            class: d.type === t ? "primary" : "", onclick: () => { d.type = t; render(); },
+      ? h("div", { class: "row", role: "radiogroup", "aria-label": t("Typ konta"), style: "margin-top:4px" },
+          Object.entries(CLOUD_TYPES).map(([ty, label]) => h("button", {
+            type: "button", role: "radio", "aria-checked": String(d.type === ty),
+            class: d.type === ty ? "primary" : "", onclick: () => { d.type = ty; render(); },
           }, label)))
       : h("p", { class: "muted small" }, CLOUD_TYPES[d.type] || d.type)));
   if (dropbox) {
     const needToken = !cur || !cur.has_password || cur.broken;
-    steps.push(cloudStep(2, "Utwórz aplikację w Dropboxie",
+    steps.push(cloudStep(2, t("Utwórz aplikację w Dropboxie"),
       h("small", { class: "stsub" },
-        "Otwórz ", h("a", { href: "https://www.dropbox.com/developers/apps", target: "_blank", rel: "noopener" }, "dropbox.com/developers/apps"),
-        " → Create app → Scoped access → App folder → dowolna nazwa (np. „koreader-twoje-imie”). W zakładce Permissions zaznacz files.metadata.read, files.content.read i files.content.write, potem Submit. Masz już aplikację dla KOReadera? Użyj tej samej — czytniki zobaczą te same pliki.")));
-    steps.push(cloudStep(3, "Wpisz App key i App secret",
-      h("small", { class: "stsub" }, "Z zakładki Settings aplikacji."),
+        t("Otwórz "), h("a", { href: "https://www.dropbox.com/developers/apps", target: "_blank", rel: "noopener" }, "dropbox.com/developers/apps"),
+        t(" → Create app → Scoped access → App folder → dowolna nazwa (np. „koreader-twoje-imie”). W zakładce Permissions zaznacz files.metadata.read, files.content.read i files.content.write, potem Submit. Masz już aplikację dla KOReadera? Użyj tej samej — czytniki zobaczą te same pliki."))));
+    steps.push(cloudStep(3, t("Wpisz App key i App secret"),
+      h("small", { class: "stsub" }, t("Z zakładki Settings aplikacji.")),
       h("div", { class: "grid2" },
         field(d, "app_key", "App key", { form: "cl" }),
         secretField(d, "app_secret", "App secret", { form: "cl", saved: cur?.has_app_secret }))));
-    steps.push(cloudStep(4, needToken ? "Połącz z Dropboxem" : "Połączenie z Dropboxem",
-      !needToken && h("small", { class: "stsub" }, "Konto jest połączone. Połącz ponownie tylko, jeśli czytniki zgłaszają błąd logowania."),
+    steps.push(cloudStep(4, needToken ? t("Połącz z Dropboxem") : t("Połączenie z Dropboxem"),
+      !needToken && h("small", { class: "stsub" }, t("Konto jest połączone. Połącz ponownie tylko, jeśli czytniki zgłaszają błąd logowania.")),
       h("div", { class: "row" },
         h("button", { type: "button", disabled: !d.app_key.trim(), id: "f-cl-open", onclick: () => window.open(dropboxAuthURL(d.app_key), "_blank", "noopener") },
-          "1. Otwórz Dropbox i kliknij „Zezwól”"),
-        h("input", { id: "f-cl-code", type: "text", value: d.code, placeholder: "2. wklej kod z Dropboxa", autocomplete: "off",
-          "aria-label": "Kod z Dropboxa", style: "flex:1;min-width:200px", oninput: ev => { d.code = ev.target.value; } })),
-      h("small", { class: "stsub" }, "Kod działa raz i tylko kilka minut — zapisz konto zaraz po wklejeniu. ",
+          t("1. Otwórz Dropbox i kliknij „Zezwól”")),
+        h("input", { id: "f-cl-code", type: "text", value: d.code, placeholder: t("2. wklej kod z Dropboxa"), autocomplete: "off",
+          "aria-label": t("Kod z Dropboxa"), style: "flex:1;min-width:200px", oninput: ev => { d.code = ev.target.value; } })),
+      h("small", { class: "stsub" }, t("Kod działa raz i tylko kilka minut — zapisz konto zaraz po wklejeniu. "),
         h("a", { href: "#", onclick: ev => { ev.preventDefault(); d.manual = !d.manual; render(); } },
-          d.manual ? "Ukryj pole refresh tokenu" : "Mam już refresh token")),
+          d.manual ? t("Ukryj pole refresh tokenu") : t("Mam już refresh token"))),
       d.manual && field(d, "refresh_token", "Refresh token", { form: "cl", type: "password" })));
   } else {
-    steps.push(cloudStep(2, "Adres i dane logowania",
-      field(d, "address", "Adres", { form: "cl", placeholder: d.type === "webdav" ? "https://app.koofr.net/dav/Koofr" : "ftp://example.com" }),
+    steps.push(cloudStep(2, t("Adres i dane logowania"),
+      field(d, "address", t("Adres"), { form: "cl", placeholder: d.type === "webdav" ? "https://app.koofr.net/dav/Koofr" : "ftp://example.com" }),
       h("div", { class: "grid2" },
-        field(d, "username", "Login", { form: "cl" }),
-        secretField(d, "password", "Hasło", { form: "cl", saved: cur?.has_password }))));
+        field(d, "username", t("Login"), { form: "cl" }),
+        secretField(d, "password", t("Hasło"), { form: "cl", saved: cur?.has_password }))));
   }
   const form = h("form", { class: "subform", onsubmit: ev => { ev.preventDefault();
       accSave("cloud", "POST", "/api/admin/accounts/cloud", d); },
@@ -1947,15 +1950,15 @@ function cloudForm(d, cur) {
         applyCloudSteps(ev.currentTarget, d, cur);
         const open = ev.currentTarget.querySelector("#f-cl-open"); if (open) open.disabled = !d.app_key.trim();
       } },
-    h("h4", {}, isNew ? "Nowe konto" : `Edycja: ${cur?.name}`),
+    h("h4", {}, isNew ? t("Nowe konto") : t("Edycja: %1", cur?.name)),
     h("ol", { class: "acsteps" }, steps),
-    field(d, "name", "Nazwa", { form: "cl", placeholder: dropbox ? "Dropbox" : "np. Koofr",
-      hint: "Tak konto będzie się nazywać w menu Chmura na czytnikach." }),
-    field(d, "folder", "Folder startowy", { form: "cl", placeholder: "/", hint: "Gdzie czytnik otworzy to konto w menu Chmura." }),
+    field(d, "name", t("Nazwa"), { form: "cl", placeholder: dropbox ? "Dropbox" : t("np. Koofr"),
+      hint: t("Tak konto będzie się nazywać w menu Chmura na czytnikach.") }),
+    field(d, "folder", t("Folder startowy"), { form: "cl", placeholder: "/", hint: t("Gdzie czytnik otworzy to konto w menu Chmura.") }),
     h("div", { class: "row" },
       h("button", { class: "primary", type: "submit", disabled: S.accBusy === "cloud" },
-        S.accBusy === "cloud" ? "Zapisuję…" : "Zapisz konto"),
-      h("button", { type: "button", onclick: () => { delete S.dr.cloud; S.accMsg.cloud = null; render(); } }, "Anuluj")));
+        S.accBusy === "cloud" ? t("Zapisuję…") : t("Zapisz konto")),
+      h("button", { type: "button", onclick: () => { delete S.dr.cloud; S.accMsg.cloud = null; render(); } }, t("Anuluj"))));
   applyCloudSteps(form, d, cur);
   return form;
 }
@@ -1967,19 +1970,19 @@ function opdsBody() {
   const d = S.dr.opds;
   return h("div", {},
     S.acc.opds_error && h("p", { class: "err" }, S.acc.opds_error),
-    list.length === 0 && !d && h("p", { class: "muted" }, "Brak katalogów. Dodaj pierwszy — albo zsynchronizuj czytnik, który już je ma."),
+    list.length === 0 && !d && h("p", { class: "muted" }, t("Brak katalogów. Dodaj pierwszy — albo zsynchronizuj czytnik, który już je ma.")),
     list.map((o, i) => h("div", { class: "cloudrow" },
       h("div", { class: "what" },
         h("b", {}, o.title),
         h("div", { class: "muted small" }, [hostOf(o.url), o.username].filter(Boolean).join(" · "))),
       !d && h("div", { class: "row" },
-        h("button", { onclick: () => { S.dr.opds = opdsDraft(o, i); S.accMsg.opds = null; render(); } }, "Edytuj"),
+        h("button", { onclick: () => { S.dr.opds = opdsDraft(o, i); S.accMsg.opds = null; render(); } }, t("Edytuj")),
         h("button", { class: "danger", onclick: () => {
-          if (confirm(`Usunąć katalog „${o.title}” ze wszystkich czytników?`)) accSave("opds", "DELETE", `/api/admin/accounts/opds/${i}`);
-        } }, "Usuń")))),
+          if (confirm(t("Usunąć katalog „%1” ze wszystkich czytników?", o.title))) accSave("opds", "DELETE", `/api/admin/accounts/opds/${i}`);
+        } }, t("Usuń"))))),
     d ? opdsForm(d, list[d.index])
       : h("div", { class: "row", style: "margin-top:12px" },
-          h("button", { onclick: () => { S.dr.opds = opdsDraft(null, -1); S.accMsg.opds = null; render(); } }, "+ Dodaj katalog")),
+          h("button", { onclick: () => { S.dr.opds = opdsDraft(null, -1); S.accMsg.opds = null; render(); } }, t("+ Dodaj katalog"))),
     accMsg("opds"));
 }
 
@@ -1991,25 +1994,28 @@ function opdsForm(d, cur) {
   const isNew = d.index < 0;
   return h("form", { class: "subform", onsubmit: ev => { ev.preventDefault();
       accSave("opds", "POST", "/api/admin/accounts/opds", d); } },
-    h("h4", {}, isNew ? "Nowy katalog" : `Edycja: ${cur?.title}`),
-    field(d, "title", "Nazwa", { form: "op", placeholder: "np. Calibre",
-      hint: "Tak katalog będzie się nazywać w menu OPDS na czytnikach." }),
-    field(d, "url", "Adres katalogu", { form: "op", placeholder: "https://calibre.example.com/opds",
-      hint: "Adres http:// albo https://. Bez przedrostka KOReader też dopisuje http://." }),
+    h("h4", {}, isNew ? t("Nowy katalog") : t("Edycja: %1", cur?.title)),
+    field(d, "title", t("Nazwa"), { form: "op", placeholder: t("np. Calibre"),
+      hint: t("Tak katalog będzie się nazywać w menu OPDS na czytnikach.") }),
+    field(d, "url", t("Adres katalogu"), { form: "op", placeholder: "https://calibre.example.com/opds",
+      hint: t("Adres http:// albo https://. Bez przedrostka KOReader też dopisuje http://.") }),
     h("div", { class: "grid2" },
-      field(d, "username", "Login", { form: "op", hint: "Zostaw puste, jeśli katalog nie wymaga logowania." }),
-      secretField(d, "password", "Hasło", { form: "op", saved: cur?.has_password,
-        hint: "Po wyczyszczeniu loginu hasło też jest usuwane." })),
+      field(d, "username", t("Login"), { form: "op", hint: t("Zostaw puste, jeśli katalog nie wymaga logowania.") }),
+      secretField(d, "password", t("Hasło"), { form: "op", saved: cur?.has_password,
+        hint: t("Po wyczyszczeniu loginu hasło też jest usuwane.") })),
     h("div", { class: "row" },
       h("button", { class: "primary", type: "submit", disabled: S.accBusy === "opds" },
-        S.accBusy === "opds" ? "Zapisuję…" : "Zapisz katalog"),
-      h("button", { type: "button", onclick: () => { delete S.dr.opds; S.accMsg.opds = null; render(); } }, "Anuluj")));
+        S.accBusy === "opds" ? t("Zapisuję…") : t("Zapisz katalog")),
+      h("button", { type: "button", onclick: () => { delete S.dr.opds; S.accMsg.opds = null; render(); } }, t("Anuluj"))));
 }
 
 const TARGETS = [
-  ["statystyki", "Statystyki czytania", "Wspólna baza statystyk (czas czytania, strony, kalendarz)."],
-  ["slowniczek", "Słowniczek", "Wspólna lista słówek do powtórek (w KOReaderze: Kreator słownictwa)."],
+  ["statystyki", t("Statystyki czytania"), t("Wspólna baza statystyk (czas czytania, strony, kalendarz).")],
+  ["slowniczek", t("Słowniczek"), t("Wspólna lista słówek do powtórek (w KOReaderze: Kreator słownictwa).")],
 ];
+// Krótka nazwa w podsumowaniu konta („statystyki → Koofr, /”) — osobny napis, a nie pierwsze słowo
+// przetłumaczonej etykiety (po angielsku wyszłoby „reading”).
+const TARGET_SHORT = { statystyki: t("statystyki"), slowniczek: t("słowniczek") };
 
 function targetDraft(which) {
   const cur = S.acc.targets?.[which];
@@ -2036,7 +2042,7 @@ async function targetsSave() {
     } catch (e) { errs.push(`${label}: ${e.message}`); }
   }
   S.accMsg.targets = errs.length ? { ok: false, text: errs.join(" · ") }
-    : { ok: true, text: "Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji." };
+    : { ok: true, text: t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.") };
   S.accBusy = null;
   refresh();
 }
@@ -2050,41 +2056,41 @@ function targetsDirtyUI(form, ds) {
 function targetsBody() {
   const list = S.acc.cloud || [];
   if (list.length === 0) {
-    return h("p", { class: "muted" }, "Najpierw dodaj konto w chmurze — to na nim będą leżeć wspólne pliki. ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "cloud"; render(); } }, "Przejdź do kont w chmurze"));
+    return h("p", { class: "muted" }, t("Najpierw dodaj konto w chmurze — to na nim będą leżeć wspólne pliki. "),
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "cloud"; render(); } }, t("Przejdź do kont w chmurze")));
   }
   const ds = TARGETS.map(([which]) => targetDraft(which));
   const dirty = ds.some(targetDirty);
   return h("form", { class: "accform", onsubmit: ev => { ev.preventDefault(); targetsSave(); } },
     h("ol", { class: "steps tgsteps" },
-      h("li", {}, h("b", {}, "Wybierz, co ma być wspólne. "),
-        "Włącz statystyki i/lub słowniczek, wskaż konto i folder. Folder ma być ten sam dla wszystkich czytników (np. /koreader) i najlepiej już istnieć na koncie."),
-      h("li", {}, h("b", {}, "Zapisz. "),
-        "Czytniki z włączoną grupą „Synchronizacja statystyk i słowniczka” dostaną ustawienie przy najbliższej synchronizacji koligilo (Menu → Narzędzia → koligilo → Synchronizuj teraz)."),
-      h("li", {}, h("b", {}, "Na czytniku włącz scalanie. "),
-        "KOReader sam z siebie nie scala tych baz. Najprościej raz na każdym czytniku zaznaczyć w menu koligilo (Zgody) „Scalaj statystyki i słowniczek po synchronizacji” — wtedy dzieje się to po każdej synchronizacji. Ręcznie: Statystyki czytania → Synchronizuj teraz oraz Kreator słownictwa → Synchronizacja w chmurze → Synchronizuj teraz (albo gest „Statystyki czytania: synchronizuj”).")),
+      h("li", {}, h("b", {}, t("Wybierz, co ma być wspólne. ")),
+        t("Włącz statystyki i/lub słowniczek, wskaż konto i folder. Folder ma być ten sam dla wszystkich czytników (np. /koreader) i najlepiej już istnieć na koncie.")),
+      h("li", {}, h("b", {}, t("Zapisz. ")),
+        t("Czytniki z włączoną grupą „Synchronizacja statystyk i słowniczka” dostaną ustawienie przy najbliższej synchronizacji koligilo (Menu → Narzędzia → koligilo → Synchronizuj teraz).")),
+      h("li", {}, h("b", {}, t("Na czytniku włącz scalanie. ")),
+        t("KOReader sam z siebie nie scala tych baz. Najprościej raz na każdym czytniku zaznaczyć w menu koligilo (Zgody) „Scalaj statystyki i słowniczek po synchronizacji” — wtedy dzieje się to po każdej synchronizacji. Ręcznie: Statystyki czytania → Synchronizuj teraz oraz Kreator słownictwa → Synchronizacja w chmurze → Synchronizuj teraz (albo gest „Statystyki czytania: synchronizuj”)."))),
     TARGETS.map(([which, label, desc], i) => {
       const d = ds[i], cur = S.acc.targets?.[which];
       return h("div", { class: "tgl" + (d.on ? "" : " off") },
         switchCtl(label, d.on, on => { d.on = on; render(); }, "t-" + which),
         h("div", { class: "what" }, h("b", {}, label), h("div", { class: "muted small" }, desc),
-          cur?.account < 0 && h("div", { class: "err small" }, "Zapisane konto nie ma już odpowiednika na liście — wybierz konto i zapisz."),
-          cur?.broken && h("div", { class: "err small" }, "⚠ Zapisany jest krótkotrwały token — wybierz konto ponownie i zapisz.")),
+          cur?.account < 0 && h("div", { class: "err small" }, t("Zapisane konto nie ma już odpowiednika na liście — wybierz konto i zapisz.")),
+          cur?.broken && h("div", { class: "err small" }, t("⚠ Zapisany jest krótkotrwały token — wybierz konto ponownie i zapisz."))),
         h("div", { class: "tgfields" },
-          h("label", { class: "tgf" }, h("span", {}, "Konto w chmurze"),
+          h("label", { class: "tgf" }, h("span", {}, t("Konto w chmurze")),
             h("select", { disabled: !d.on, onchange: ev => { d.account = ev.target.value; targetsDirtyUI(ev.target.form, ds); } },
               list.map((c, j) => h("option", { value: j, selected: Number(d.account) === j || undefined }, `${c.name} (${CLOUD_TYPES[c.type] || c.type})`)))),
-          h("label", { class: "tgf" }, h("span", {}, "Folder na koncie"),
-            h("input", { id: `f-t-${which}`, type: "text", value: d.folder, placeholder: "np. /koreader", disabled: !d.on,
+          h("label", { class: "tgf" }, h("span", {}, t("Folder na koncie")),
+            h("input", { id: `f-t-${which}`, type: "text", value: d.folder, placeholder: t("np. /koreader"), disabled: !d.on,
               autocomplete: "off", spellcheck: "false", oninput: ev => { d.folder = ev.target.value; targetsDirtyUI(ev.target.form, ds); } })),
           // TASK-51: serwer sprawdza ZAPISANY cel (konto i folder), nie to, co jest w polach
           d.on && cur && h("div", { class: "tgtest" },
-            testBtn("targets", `/api/admin/accounts/target/${which}/test`, label, () => targetDirty(d), "Sprawdź folder"))));
+            testBtn("targets", `/api/admin/accounts/target/${which}/test`, label, () => targetDirty(d), t("Sprawdź folder")))));
     }),
     h("div", { class: "row", style: "margin-top:10px" },
       h("button", { class: "primary", type: "submit", disabled: !dirty || S.accBusy === "targets" },
-        S.accBusy === "targets" ? "Zapisuję…" : "Zapisz zmiany"),
-      h("span", { class: "muted small" }, "Wyłączony przełącznik usuwa ustawienie z czytników; zapisane na koncie pliki zostają.")),
+        S.accBusy === "targets" ? t("Zapisuję…") : t("Zapisz zmiany")),
+      h("span", { class: "muted small" }, t("Wyłączony przełącznik usuwa ustawienie z czytników; zapisane na koncie pliki zostają."))),
     accMsg("targets"));
 }
 
@@ -2104,27 +2110,27 @@ function rosettaForm() {
   return h("form", { class: "accform", onsubmit: ev => { ev.preventDefault();
       accSave("rosetta", "PUT", "/api/admin/accounts/rosetta", { ...changedOnly(d, extraKeys), api_key: d.api_key }); } },
     h("div", { class: "row rpresets" },
-      h("span", { class: "muted small" }, "Szybki start:"),
+      h("span", { class: "muted small" }, t("Szybki start:")),
       ROSETTA_PRESETS.map(p => h("button", { type: "button", onclick: () => { d.ai_base_url = p.url; d.ai_model = p.model; render(); } }, p.name)),
-      h("span", { class: "muted small" }, "wpisuje adres i przykładowy model — klucz zdobywasz u dostawcy.")),
-    field(d, "ai_base_url", "Adres API", { form: "ro", placeholder: "https://openrouter.ai/api/v1/chat/completions",
-      hint: "Pełny adres, który kończy się na /chat/completions. Zadziała każdy dostawca zgodny z OpenAI. Puste = OpenRouter." }),
-    field(d, "ai_model", "Model", { form: "ro", placeholder: "google/gemini-2.5-flash",
-      hint: "Nazwa modelu dokładnie tak, jak podaje ją dostawca. Puste = google/gemini-2.5-flash." }),
-    secretField(d, "api_key", "Klucz API", { form: "ro", saved: cur?.has_api_key,
-      hint: "Klucz z konta u dostawcy. Trafia na czytniki, które mają włączoną grupę „Rosetta — klucze API”." }),
+      h("span", { class: "muted small" }, t("wpisuje adres i przykładowy model — klucz zdobywasz u dostawcy."))),
+    field(d, "ai_base_url", t("Adres API"), { form: "ro", placeholder: "https://openrouter.ai/api/v1/chat/completions",
+      hint: t("Pełny adres, który kończy się na /chat/completions. Zadziała każdy dostawca zgodny z OpenAI. Puste = OpenRouter.") }),
+    field(d, "ai_model", t("Model"), { form: "ro", placeholder: "google/gemini-2.5-flash",
+      hint: t("Nazwa modelu dokładnie tak, jak podaje ją dostawca. Puste = google/gemini-2.5-flash.") }),
+    secretField(d, "api_key", t("Klucz API"), { form: "ro", saved: cur?.has_api_key,
+      hint: t("Klucz z konta u dostawcy. Trafia na czytniki, które mają włączoną grupę „Rosetta — klucze API”.") }),
     h("details", { class: "rmore" },
-      h("summary", {}, "Więcej opcji (zwykle zostaw puste)"),
+      h("summary", {}, t("Więcej opcji (zwykle zostaw puste)")),
       h("div", { class: "grid2" },
-        field(d, "ai_max_tokens", "Limit tokenów", { form: "ro", placeholder: "4096",
-          hint: "Najdłuższa odpowiedź modelu. Przy długich stronach podnieś." }),
-        field(d, "ai_temperature", "Temperatura", { form: "ro", placeholder: "0.3",
-          hint: "0–2. Niska wartość to wierniejszy, mniej „kreatywny” przekład." }))),
+        field(d, "ai_max_tokens", t("Limit tokenów"), { form: "ro", placeholder: "4096",
+          hint: t("Najdłuższa odpowiedź modelu. Przy długich stronach podnieś.") }),
+        field(d, "ai_temperature", t("Temperatura"), { form: "ro", placeholder: "0.3",
+          hint: t("0–2. Niska wartość to wierniejszy, mniej „kreatywny” przekład.") }))),
     accActions("rosetta", { cur, test: "/api/admin/accounts/rosetta/test",
       dirty: () => !!d.api_key || Object.keys(changedOnly(d, extraKeys)).length > 0,
-      path: "/api/admin/accounts/rosetta", confirm: "Usunąć klucze API Rosetty ze wszystkich czytników?" }),
-    h("p", { class: "muted small" }, "Język tłumaczenia, wybór Google/AI i wygląd panelu ustawiasz w ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.plugView = PLUGSET; showTab("wtyczki"); } }, "Wtyczki → Ustawienia wtyczek → Rosetta"), "."),
+      path: "/api/admin/accounts/rosetta", confirm: t("Usunąć klucze API Rosetty ze wszystkich czytników?") }),
+    h("p", { class: "muted small" }, t("Język tłumaczenia, wybór Google/AI i wygląd panelu ustawiasz w "),
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.plugView = PLUGSET; showTab("wtyczki"); } }, t("Wtyczki → Ustawienia wtyczek → Rosetta")), "."),
     accMsg("rosetta"));
 }
 
@@ -2188,10 +2194,10 @@ async function valEdit(v) {
   S.valBusy = v.id; render();
   try {
     const full = await api("GET", "/api/admin/values/" + encodeURIComponent(v.id));
-    const t = detectType(full.value);
+    const ty = detectType(full.value);
     let text = full.value;
-    let type = t;
-    if (t === "string") {
+    let type = ty;
+    if (ty === "string") {
       const s = luaUnquoteString(full.value);
       if (s == null) type = "raw"; else text = s;
     }
@@ -2221,7 +2227,7 @@ async function valSave(id, d) {
     await api("POST", "/api/admin/values", { set: { [id]: literal } });
     delete S.valDrafts[id];
     delete S.valNew[groupOfId(id)];
-    S.valMsg[id] = { ok: true, text: "Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji." };
+    S.valMsg[id] = { ok: true, text: t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.") };
   } catch (e) {
     d.error = e.message; // zostaw wpisany tekst — użytkownik nie traci pracy
   }
@@ -2229,7 +2235,7 @@ async function valSave(id, d) {
 }
 
 async function valDelete(id) {
-  if (!confirm(`Usunąć tę wartość (${id})?\n\nPozostałe urządzenia też ją usuną przy najbliższej synchronizacji.`)) return;
+  if (!confirm(t("Usunąć tę wartość (%1)?\n\nPozostałe urządzenia też ją usuną przy najbliższej synchronizacji.", id))) return;
   S.valBusy = id; render();
   try { await api("POST", "/api/admin/values", { delete: [id] }); delete S.valDrafts[id]; }
   catch (e) { S.valMsg[id] = { ok: false, text: e.message }; }
@@ -2244,19 +2250,19 @@ function groupOfId(id) {
 
 // Edytor prostego/surowego literału — wspólny dla edycji i dodawania.
 function valueEditor(id, d, onSave) {
-  const typeSelect = !d.secret && h("select", { "aria-label": "Typ wartości", value: d.type,
+  const typeSelect = !d.secret && h("select", { "aria-label": t("Typ wartości"), value: d.type,
     onchange: ev => { d.type = ev.target.value; render(); } },
-    ["string", "number", "bool", "raw"].map(t => h("option", { value: t, selected: d.type === t },
-      { string: "tekst", number: "liczba", bool: "prawda/fałsz", raw: "tabela (literał Lua)" }[t])));
+    ["string", "number", "bool", "raw"].map(ty => h("option", { value: ty, selected: d.type === ty },
+      { string: t("tekst"), number: t("liczba"), bool: t("prawda/fałsz"), raw: t("tabela (literał Lua)") }[ty])));
   let field;
   if (d.secret) {
     field = h("input", { type: "password", autocomplete: "new-password", value: d.text,
-      placeholder: "nowa wartość — zostaw puste, żeby anulować",
+      placeholder: t("nowa wartość — zostaw puste, żeby anulować"),
       oninput: ev => { d.text = ev.target.value; } });
   } else if (d.type === "bool") {
     field = h("label", { class: "row", style: "font-weight:400" },
       h("input", { type: "checkbox", checked: d.bool, onchange: ev => { d.bool = ev.target.checked; } }),
-      d.bool ? "prawda" : "fałsz");
+      d.bool ? t("prawda") : t("fałsz"));
   } else if (d.type === "raw") {
     field = h("textarea", { rows: 4, style: "width:100%;font-family:var(--mono);font-size:12.5px",
       oninput: ev => { d.text = ev.target.value; } }, d.text);
@@ -2269,8 +2275,8 @@ function valueEditor(id, d, onSave) {
     field,
     h("div", { class: "row", style: "margin-top:8px" },
       h("button", { class: "primary", disabled: S.valBusy === id, onclick: () => onSave(d) },
-        S.valBusy === id ? "Zapisuję…" : "Zapisz"),
-      h("button", { type: "button", onclick: () => { delete S.valDrafts[id]; delete S.valNew[groupOfId(id) || id]; render(); } }, "Anuluj")),
+        S.valBusy === id ? t("Zapisuję…") : t("Zapisz")),
+      h("button", { type: "button", onclick: () => { delete S.valDrafts[id]; delete S.valNew[groupOfId(id) || id]; render(); } }, t("Anuluj"))),
     d.error && h("p", { class: "err small" }, d.error));
 }
 
@@ -2283,12 +2289,12 @@ function valueRow(v) {
       d
         ? valueEditor(v.id, d, dd => valSave(v.id, dd))
         : h("div", {},
-            h("pre", {}, v.deleted ? "(usunięte)" : v.preview),
-            h("div", { class: "meta" }, `z: ${v.from || "urządzenia, które już usunięto"} · ${ago(v.t)}`),
+            h("pre", {}, v.deleted ? t("(usunięte)") : v.preview),
+            h("div", { class: "meta" }, t("z: %1 · %2", v.from || t("urządzenia, które już usunięto"), ago(v.t))),
             h("div", { class: "row", style: "margin-top:6px" },
               h("button", { disabled: S.valBusy === v.id, onclick: () => valEdit(v) },
-                S.valBusy === v.id ? "Wczytuję…" : (v.deleted ? "Przywróć / ustaw od nowa" : "Edytuj")),
-              !v.deleted && h("button", { class: "danger", disabled: S.valBusy === v.id, onclick: () => valDelete(v.id) }, "Usuń")),
+                S.valBusy === v.id ? t("Wczytuję…") : (v.deleted ? t("Przywróć / ustaw od nowa") : t("Edytuj"))),
+              !v.deleted && h("button", { class: "danger", disabled: S.valBusy === v.id, onclick: () => valDelete(v.id) }, t("Usuń"))),
             valMsgFor(v.id))));
 }
 
@@ -2313,10 +2319,10 @@ function newPrefixForm(g) {
   const id = prefixEntry.file + "#" + d.key.trim();
   return h("div", { class: "newval" },
     h("div", { class: "row" },
-      h("input", { type: "text", placeholder: "nazwa klucza (np. copt_status_line)", value: d.key,
+      h("input", { type: "text", placeholder: t("nazwa klucza (np. copt_status_line)"), value: d.key,
         oninput: ev => { d.key = ev.target.value; } })),
     d.key.trim() && valueEditor(id, d, dd => {
-      if (!dd.key.trim()) { dd.error = "podaj nazwę klucza"; render(); return; }
+      if (!dd.key.trim()) { dd.error = t("podaj nazwę klucza"); render(); return; }
       valSave(id, dd);
     }));
 }
@@ -2400,8 +2406,8 @@ async function ctlSave(id, value, focusKey) {
     await api("POST", "/api/admin/values", { set: { [id]: literal } });
     const lack = devLacking(id, S.state.devices);
     S.valMsg[id] = { ok: true, text: lack.length
-      ? `Zapisane — ale ${lack.map(d => d.name).join(", ")} ${lack.length > 1 ? "nie dostaną" : "nie dostanie"} tego (grupa wyłączona).${lack.length < S.state.devices.length ? " Pozostałe czytniki dostaną to przy najbliższej synchronizacji." : ""}`
-      : "Zapisane — czytniki dostaną to przy najbliższej synchronizacji." };
+      ? t("Zapisane — ale %1 %2 tego (grupa wyłączona).%3", lack.map(d => d.name).join(", "), lack.length > 1 ? t("nie dostaną") : t("nie dostanie"), lack.length < S.state.devices.length ? t(" Pozostałe czytniki dostaną to przy najbliższej synchronizacji.") : "")
+      : t("Zapisane — czytniki dostaną to przy najbliższej synchronizacji.") };
     pvCand(id, undefined);
     for (const k of Object.keys(S.ctl)) if (k === id || k.startsWith(id + "~")) delete S.ctl[k];
   } catch (e) {
@@ -2413,7 +2419,7 @@ async function ctlSave(id, value, focusKey) {
 }
 
 async function ctlReset(id, label) {
-  if (!confirm(`Usunąć wspólną wartość „${label}”?\n\nCzytniki usuną ją u siebie i wrócą do ustawienia domyślnego KOReadera.`)) return;
+  if (!confirm(t("Usunąć wspólną wartość „%1”?\n\nCzytniki usuną ją u siebie i wrócą do ustawienia domyślnego KOReadera.", label))) return;
   S.valBusy = id; render();
   try { await api("POST", "/api/admin/values", { delete: [id] }); delete S.valMsg[id]; }
   catch (e) { S.valMsg[id] = { ok: false, text: e.message }; }
@@ -2509,16 +2515,16 @@ function numField(id, part, spec, cur, label, onval) {
   return h("label", { class: "num" },
     label && h("span", {}, label),
     h("input", { type: "number", inputmode: "decimal", min: spec.min, max: spec.max, step: spec.step || "any",
-      value: text, "data-fk": k, "aria-label": label || "Wartość",
+      value: text, "data-fk": k, "aria-label": label || t("Wartość"),
       oninput: ev => { S.ctl[k] = ev.target.value; if (onval) onval(); } }),
     spec.unit && h("span", { class: "unit" }, spec.unit));
 }
 
 function numValue(text, spec) {
   const n = Number(String(text).replace(",", "."));
-  if (String(text).trim() === "" || !Number.isFinite(n)) return { err: "wpisz liczbę" };
-  if (spec.min != null && n < spec.min) return { err: `najmniej ${spec.min}` };
-  if (spec.max != null && n > spec.max) return { err: `najwięcej ${spec.max}` };
+  if (String(text).trim() === "" || !Number.isFinite(n)) return { err: t("wpisz liczbę") };
+  if (spec.min != null && n < spec.min) return { err: t("najmniej %1", spec.min) };
+  if (spec.max != null && n > spec.max) return { err: t("najwięcej %1", spec.max) };
   return { n };
 }
 
@@ -2547,10 +2553,10 @@ function customEditor(o, id, cur, disabled) {
   };
   return h("form", { class: "custom", onsubmit: ev => { ev.preventDefault(); save(); } },
     c.pair
-      ? [numField(id, "l", { ...c.left, unit: c.unit }, pair[0], c.left.label || "lewy", live),
-         numField(id, "r", { ...c.right, unit: c.unit }, pair[1], c.right.label || "prawy", live)]
-      : numField(id, "v", c, typeof cur === "number" ? cur : o.default, o.values.length ? "Własna" : null, live),
-    h("button", { type: "submit", disabled }, "Ustaw"));
+      ? [numField(id, "l", { ...c.left, unit: c.unit }, pair[0], c.left.label || t("lewy"), live),
+         numField(id, "r", { ...c.right, unit: c.unit }, pair[1], c.right.label || t("prawy"), live)]
+      : numField(id, "v", c, typeof cur === "number" ? cur : o.default, o.values.length ? t("Własna") : null, live),
+    h("button", { type: "submit", disabled }, t("Ustaw")));
 }
 
 // Wartość tekstowa (kod języka, nazwa czcionki): pole z podpowiedziami (o.suggest = [[wartość, opis]]).
@@ -2559,15 +2565,15 @@ function textCtl(o, id, cur, disabled) {
   const k = id + "~t", list = o.suggest ? "dl-" + id.replace(/\W/g, "_") : null;
   const shown = S.ctl[k] ?? (typeof cur === "string" ? cur : (o.default ?? ""));
   const save = () => {
-    const t = String(S.ctl[k] ?? shown).trim();
-    if (!t && !o.allowEmpty) { S.valMsg[id] = { ok: false, text: "wpisz wartość" }; return render(); }
-    ctlSave(id, t, k);
+    const val = String(S.ctl[k] ?? shown).trim();
+    if (!val && !o.allowEmpty) { S.valMsg[id] = { ok: false, text: t("wpisz wartość") }; return render(); }
+    ctlSave(id, val, k);
   };
   return h("form", { class: "custom", onsubmit: ev => { ev.preventDefault(); save(); } },
     h("input", { type: "text", list, value: shown, placeholder: o.placeholder, "data-fk": k, "aria-label": o.label,
       autocomplete: "off", spellcheck: "false", oninput: ev => { S.ctl[k] = ev.target.value; } }),
     list && h("datalist", { id: list }, o.suggest.map(([v, l]) => h("option", { value: v }, l))),
-    h("button", { type: "submit", disabled }, "Ustaw"));
+    h("button", { type: "submit", disabled }, t("Ustaw")));
 }
 
 function switchCtl(label, checked, onchange, fk, disabled, extra) {
@@ -2588,14 +2594,14 @@ function fontCtl(o, id, cur, disabled) {
   return h("form", { class: "custom", onsubmit: ev => {
       ev.preventDefault();
       const name = (S.ctl[k] ?? cur ?? "").trim();
-      if (!name) { S.valMsg[id] = { ok: false, text: "podaj nazwę czcionki" }; return render(); }
+      if (!name) { S.valMsg[id] = { ok: false, text: t("podaj nazwę czcionki") }; return render(); }
       ctlSave(id, name, k);
     } },
     h("input", { type: "text", list: listId, value: S.ctl[k] ?? (typeof cur === "string" ? cur : ""), "data-fk": k,
-      "aria-label": o.label, placeholder: "nazwa czcionki, np. Noto Serif",
+      "aria-label": o.label, placeholder: t("nazwa czcionki, np. Noto Serif"),
       oninput: ev => { S.ctl[k] = ev.target.value; pvCand(id, ev.target.value.trim() || undefined); } }),
     h("datalist", { id: listId }, [...known].sort().map(f => h("option", { value: f }))),
-    h("button", { type: "submit", disabled }, "Ustaw"));
+    h("button", { type: "submit", disabled }, t("Ustaw")));
 }
 
 // Poprawki stylu: zbiór id → true. Odznaczenie usuwa klucz; nieznane id zostają nietknięte.
@@ -2607,76 +2613,76 @@ function tweaksCtl(o, id, cur, disabled) {
     ctlSave(id, next, id + "~" + tid);
   };
   const cats = new Map();
-  for (const t of KO.tweaks) {
-    const top = t.cat ? t.cat.split(" › ")[0] : "—";
-    (cats.get(top) || cats.set(top, []).get(top)).push(t);
+  for (const tw of KO.tweaks) {
+    const top = tw.cat ? tw.cat.split(" › ")[0] : "—";
+    (cats.get(top) || cats.set(top, []).get(top)).push(tw);
   }
-  const knownIds = new Set(KO.tweaks.map(t => t.id));
+  const knownIds = new Set(KO.tweaks.map(tw => tw.id));
   const extra = [...on.keys()].filter(k => typeof k === "string" && !knownIds.has(k));
-  const toggled = t => { const next = new Map(on); if (on.get(t) === true) next.delete(t); else next.set(t, true); return next; };
-  const item = (t, label, desc, sub) => h("label", { class: "tweak", title: desc || null, ...pvHover(id, toggled(t)) },
-    h("input", { type: "checkbox", checked: on.get(t) === true, disabled, "data-fk": id + "~" + t,
-      onchange: ev => set(t, ev.target.checked) }),
+  const toggled = tk => { const next = new Map(on); if (on.get(tk) === true) next.delete(tk); else next.set(tk, true); return next; };
+  const item = (tk, label, desc, sub) => h("label", { class: "tweak", title: desc || null, ...pvHover(id, toggled(tk)) },
+    h("input", { type: "checkbox", checked: on.get(tk) === true, disabled, "data-fk": id + "~" + tk,
+      onchange: ev => set(tk, ev.target.checked) }),
     h("span", {}, label, sub && h("span", { class: "muted small" }, " · " + sub)));
   // TASK-32: włączone poprawki na wierzchu (z „×”), wszystkie 120 w zwiniętej liście kategorii
-  const known = new Map(KO.tweaks.map(t => [t.id, t]));
-  const order = new Map(KO.tweaks.map((t, i) => [t.id, i]));
+  const known = new Map(KO.tweaks.map(tw => [tw.id, tw]));
+  const order = new Map(KO.tweaks.map((tw, i) => [tw.id, i]));
   const enabled = [...on.keys()].filter(k => on.get(k) === true)
     .sort((a, b) => (order.has(a) ? order.get(a) : 1e6) - (order.has(b) ? order.get(b) : 1e6) || String(a).localeCompare(String(b)));
   const enabledRow = tid => {
-    const t = known.get(tid);
-    const title = t ? t.title : tid, sub = t && t.cat ? t.cat.split(" › ").join(" › ") : "spoza KOReadera " + KO.version;
+    const tw = known.get(tid);
+    const title = tw ? tw.title : tid, sub = tw && tw.cat ? tw.cat.split(" › ").join(" › ") : t("spoza KOReadera %1", KO.version);
     return h("div", { class: "twr", ...pvHover(id, toggled(tid)) },
       h("span", { class: "grow" }, title, h("span", { class: "muted small" }, " · " + sub)),
-      h("button", { type: "button", class: "twx", disabled, "aria-label": "Wyłącz: " + title, title: "Wyłącz", "data-fk": id + "~" + tid, onclick: () => set(tid, false) }, "×"));
+      h("button", { type: "button", class: "twx", disabled, "aria-label": t("Wyłącz: %1", title), title: t("Wyłącz"), "data-fk": id + "~" + tid, onclick: () => set(tid, false) }, "×"));
   };
   const allOpen = !!S.valOpen["tw:all"];
   return h("div", { class: "tweaks" },
     h("div", { class: "twon" },
-      h("p", { class: "muted small", style: "margin:2px 0 4px" }, enabled.length ? `Włączone wspólnie (${enabled.length})` : "Żadna poprawka nie jest włączona wspólnie."),
+      h("p", { class: "muted small", style: "margin:2px 0 4px" }, enabled.length ? t("Włączone wspólnie (%1)", enabled.length) : t("Żadna poprawka nie jest włączona wspólnie.")),
       enabled.map(enabledRow)),
     h("details", { class: "twall", open: allOpen || null, ontoggle: ev => { S.valOpen["tw:all"] = ev.target.open; } },
-      h("summary", {}, `Wszystkie poprawki (${KO.tweaks.length})`),
+      h("summary", {}, t("Wszystkie poprawki (%1)", KO.tweaks.length)),
       [...cats].map(([cat, list]) => {
-        const n = list.filter(t => on.get(t.id) === true).length;
+        const n = list.filter(tw => on.get(tw.id) === true).length;
         const ok = "tw:" + cat;
         return h("details", { open: !!S.valOpen[ok] || null, ontoggle: ev => { S.valOpen[ok] = ev.target.open; } },
           h("summary", {}, cat, n > 0 && h("span", { class: "cnt" }, String(n))),
-          list.map(t => item(t.id, t.title, t.desc, t.cat.includes(" › ") ? t.cat.split(" › ").slice(1).join(" › ") : null)));
+          list.map(tw => item(tw.id, tw.title, tw.desc, tw.cat.includes(" › ") ? tw.cat.split(" › ").slice(1).join(" › ") : null)));
       })),
     extra.length > 0 && h("details", { open: !!S.valOpen["tw:?"] || null, ontoggle: ev => { S.valOpen["tw:?"] = ev.target.open; } },
-      h("summary", {}, `Spoza KOReadera ${KO.version}`, h("span", { class: "cnt" }, String(extra.length))),
-      extra.map(t => item(t, t, "Poprawka użytkownika albo z innej wersji KOReadera"))));
+      h("summary", {}, t("Spoza KOReadera %1", KO.version), h("span", { class: "cnt" }, String(extra.length))),
+      extra.map(tk => item(tk, tk, t("Poprawka użytkownika albo z innej wersji KOReadera")))));
 }
 
 // Stopka: tabela ustawień — przełączniki dla znanych pól, reszta zostaje bez zmian.
 function flagsCtl(o, id, cur, disabled) {
-  const t = cur instanceof Map ? cur : new Map();
-  const put = (k, val, fk) => { const next = new Map(t); next.set(k, val); ctlSave(id, next, fk); };
+  const fm = cur instanceof Map ? cur : new Map();
+  const put = (k, val, fk) => { const next = new Map(fm); next.set(k, val); ctlSave(id, next, fk); };
   return h("div", { class: "flags" },
-    o.flags.filter(f => t.has(f.k)).map(f => {
-      const val = t.get(f.k) === true;
-      return h("div", { class: "flag", ...pvHover(id, new Map(t).set(f.k, !val)) },
+    o.flags.filter(f => fm.has(f.k)).map(f => {
+      const val = fm.get(f.k) === true;
+      return h("div", { class: "flag", ...pvHover(id, new Map(fm).set(f.k, !val)) },
         switchCtl(f.label, f.invert ? !val : val, c => put(f.k, f.invert ? !c : c, id + "~" + f.k), id + "~" + f.k, disabled),
         h("span", {}, f.label));
     }),
-    (o.nums || []).filter(n => typeof t.get(n.k) === "number").map(n => h("form", { class: "custom", onsubmit: ev => {
+    (o.nums || []).filter(n => typeof fm.get(n.k) === "number").map(n => h("form", { class: "custom", onsubmit: ev => {
         ev.preventDefault();
-        const a = numValue(S.ctl[id + "~" + n.k] ?? t.get(n.k), n);
+        const a = numValue(S.ctl[id + "~" + n.k] ?? fm.get(n.k), n);
         if (a.err) { S.valMsg[id] = { ok: false, text: a.err }; return render(); }
         put(n.k, a.n, id + "~" + n.k);
-      } }, numField(id, n.k, n, t.get(n.k), n.label), h("button", { type: "submit", disabled }, "Ustaw"))));
+      } }, numField(id, n.k, n, fm.get(n.k), n.label), h("button", { type: "submit", disabled }, t("Ustaw")))));
 }
 
 function control(o, id, cv) {
   const disabled = S.valBusy === id;
   const cur = cv.value;
-  if (cv.state === "loading") return h("p", { class: "muted small" }, "Wczytuję…");
-  if (cv.state === "bad") return h("p", { class: "muted small" }, "Tej wartości nie da się tu pokazać — zobacz „Zaawansowane”.");
+  if (cv.state === "loading") return h("p", { class: "muted small" }, t("Wczytuję…"));
+  if (cv.state === "bad") return h("p", { class: "muted small" }, t("Tej wartości nie da się tu pokazać — zobacz „Zaawansowane”."));
   // Tabele (stopka, poprawki) edytujemy tylko, gdy wspólna wartość już istnieje:
   // częściowa tabela nadpisałaby na czytniku domyślne KOReadera.
   if ((o.kind === "flags" || o.kind === "tweaks") && cv.state === "absent")
-    return h("p", { class: "muted small" }, "Brak wspólnej wartości — pojawi się po pierwszej synchronizacji czytnika z włączoną grupą.");
+    return h("p", { class: "muted small" }, t("Brak wspólnej wartości — pojawi się po pierwszej synchronizacji czytnika z włączoną grupą."));
   switch (o.kind) {
     case "switch":
       return switchCtl(o.label, luaSame(cur ?? o.default, o.on), c => ctlSave(id, c ? o.on : o.off, id + "~s"), id + "~s", disabled,
@@ -2688,7 +2694,7 @@ function control(o, id, cv) {
       const known = o.values.some(p => luaSame(p, shown));
       return h("div", { class: "choice" },
         o.values.length > 0 && segmented(o, id, shown, disabled),
-        !known && shown != null && o.values.length > 0 && h("span", { class: "own" }, "własna: " + fmtValue(o, shown)),
+        !known && shown != null && o.values.length > 0 && h("span", { class: "own" }, t("własna: %1", fmtValue(o, shown))),
         o.custom && customEditor(o, id, shown, disabled));
     }
     case "text": return textCtl(o, id, cur, disabled);
@@ -2709,7 +2715,7 @@ function helpText(o, id) {
     block(o.help[0]),
     rest.length > 0 && open && rest.map(block),
     rest.length > 0 && h("button", { type: "button", class: "more", "aria-expanded": String(open),
-      onclick: ev => { ev.stopPropagation(); S.valOpen[k] = !open; render(); } }, open ? "mniej" : "więcej"));
+      onclick: ev => { ev.stopPropagation(); S.valOpen[k] = !open; render(); } }, open ? t("mniej") : t("więcej")));
 }
 
 // TASK-32: wiersz zwinięty to kropka (● wspólne, ○ nieustawione), nazwa i wartość tekstem;
@@ -2717,13 +2723,13 @@ function helpText(o, id) {
 // Tabele sekcji (stopka, poprawki) zostają zawsze rozwinięte.
 function valueText(o, cv) {
   if (cv.state === "loading") return "…";
-  if (cv.state === "bad") return "nie do pokazania";
+  if (cv.state === "bad") return t("nie do pokazania");
   const x = cv.state === "ok" ? cv.value : (o.kind === "bool" ? false : o.default);
   if (x === undefined || x === null) return "—";
-  if (o.kind === "switch") return luaSame(x, o.on) ? "włączone" : "wyłączone";
-  if (o.kind === "bool") return x === true ? "włączone" : "wyłączone";
-  const t = fmtValue(o, x);
-  return o.unit && /^[-+−]?\d/.test(t) && !t.includes(o.unit) ? t + " " + o.unit : t; // jednostka tylko przy liczbach, nie przy „średni”/„brak”
+  if (o.kind === "switch") return luaSame(x, o.on) ? t("włączone") : t("wyłączone");
+  if (o.kind === "bool") return x === true ? t("włączone") : t("wyłączone");
+  const fv = fmtValue(o, x);
+  return o.unit && /^[-+−]?\d/.test(fv) && !fv.includes(o.unit) ? fv + " " + o.unit : fv; // jednostka tylko przy liczbach, nie przy „średni”/„brak”
 }
 
 // Czytniki, które NIE dostaną ustawienia, bo mają wyłączoną jego grupę (domyślnie wyłączone
@@ -2741,9 +2747,9 @@ function devPicked() {
 function settingMeta(o, id, v, cv, def) {
   const set = cv.state !== "absent";
   return h("div", { class: "meta" },
-    set ? `z: ${v.from || "urządzenia, które już usunięto"} · ${ago(v.t)}` : (def != null ? `domyślnie: ${def}` : "nie ustawiono"),
+    set ? t("z: %1 · %2", v.from || t("urządzenia, które już usunięto"), ago(v.t)) : (def != null ? t("domyślnie: %1", def) : t("nie ustawiono")),
     set && h("button", { type: "button", class: "linkish", disabled: S.valBusy === id,
-      onclick: ev => { ev.stopPropagation(); ctlReset(id, o.label); } }, "usuń"));
+      onclick: ev => { ev.stopPropagation(); ctlReset(id, o.label); } }, t("usuń")));
 }
 
 function lackNote(id) {
@@ -2751,9 +2757,9 @@ function lackNote(id) {
   if (!lack.length) return null;
   const g = catalogGroup(groupOfId(id));
   return h("p", { class: "lack small" },
-    `${lack.map(d => d.name).join(", ")} ${lack.length > 1 ? "nie dostaną" : "nie dostanie"} tego: grupa „${g ? g.name : groupOfId(id)}” jest wyłączona. `,
-    "Możesz ustawić wartość — zapisze się, ale nie rozpropaguje na ", lack.length > 1 ? "te czytniki" : "ten czytnik", ". ",
-    h("button", { type: "button", class: "linkish", onclick: () => showTab("grupy") }, "Włącz w „Co synchronizować”"));
+    t("%1 %2 tego: grupa „%3” jest wyłączona. ", lack.map(d => d.name).join(", "), lack.length > 1 ? t("nie dostaną") : t("nie dostanie"), g ? g.name : groupOfId(id)),
+    t("Możesz ustawić wartość — zapisze się, ale nie rozpropaguje na "), lack.length > 1 ? t("te czytniki") : t("ten czytnik"), ". ",
+    h("button", { type: "button", class: "linkish", onclick: () => showTab("grupy") }, t("Włącz w „Co synchronizować”")));
 }
 
 function settingRow(o, id, v, secLabel) {
@@ -2769,19 +2775,19 @@ function settingRow(o, id, v, secLabel) {
       h("div", { class: "sc" }, control(o, id, cv), lackNote(id), settingMeta(o, id, v, cv, def), valMsgFor(id)));
   }
   const open = S.valEx === id;
-  const text = valueText(o, cv) + (set ? "" : " (domyślnie)");
+  const text = valueText(o, cv) + (set ? "" : t(" (domyślnie)"));
   return h("div", { class: cls + (open ? " open" : ""), "data-id": id },
     h("button", { type: "button", class: "srow-h", "aria-expanded": String(open), "aria-controls": "sb-" + id, "data-fk": id + "~h",
-        title: set ? `z: ${v.from || "urządzenia, które już usunięto"} · ${ago(v.t)}` : null,
+        title: set ? t("z: %1 · %2", v.from || t("urządzenia, które już usunięto"), ago(v.t)) : null,
         onclick: () => {
           S.valEx = open ? null : id;
           if (!open) valSelect(id);
           render();
           app.querySelector(`[data-fk="${CSS.escape(id + "~h")}"]`)?.focus();
         } },
-      h("span", { class: "sdot " + (set ? "on" : "off"), role: "img", "aria-label": set ? "wspólne" : "nieustawione" }),
+      h("span", { class: "sdot " + (set ? "on" : "off"), role: "img", "aria-label": set ? t("wspólne") : t("nieustawione") }),
       h("span", { class: "sname" }, o.label),
-      dim && h("span", { class: "slack" }, "nie dostaje"),
+      dim && h("span", { class: "slack" }, t("nie dostaje")),
       h("span", { class: "sval" + (set ? "" : " def") }, text),
       h("span", { class: "chev", "aria-hidden": "true" })),
     open && h("div", { class: "srow-b", id: "sb-" + id, onfocusin: () => valSelect(id) },
@@ -2798,14 +2804,14 @@ function deviceBar(mapped, byId) {
   const n = (list) => [...mapped].filter(id => byId.get(id) && !byId.get(id).deleted && devLacking(id, list).length > 0).length;
   const chip = (d) => h("button", { type: "button", "aria-pressed": String(d ? d.id === pick?.id : !pick), "data-fk": "dev~" + (d ? d.id : "all"),
     onclick: () => { S.valDev = d ? d.id : null; render(); app.querySelector(`[data-fk="${CSS.escape("dev~" + (d ? d.id : "all"))}"]`)?.focus(); } },
-    d ? d.name : "Wszystkie");
+    d ? d.name : t("Wszystkie"));
   const k = pick ? n([pick]) : n(ds);
   const note = pick
-    ? (k > 0 ? `${pick.name} nie dostaje ${k} ${plPl(k, "ustawienie", "ustawienia", "ustawień")} (grupa wyłączona)` : `${pick.name} dostaje wszystkie ustawione wartości`)
-    : (k > 0 ? `${k} ${plPl(k, "ustawienie nie trafia", "ustawienia nie trafiają", "ustawień nie trafia")} na każdy czytnik — wybierz czytnik, żeby zobaczyć które` : "Każdy czytnik dostaje wszystkie ustawione wartości");
+    ? (k > 0 ? t("%1 nie dostaje %2 %3 (grupa wyłączona)", pick.name, k, tp(k, "ustawienie", "ustawienia", "ustawień")) : t("%1 dostaje wszystkie ustawione wartości", pick.name))
+    : (k > 0 ? t("%1 %2 na każdy czytnik — wybierz czytnik, żeby zobaczyć które", k, tp(k, "ustawienie nie trafia", "ustawienia nie trafiają", "ustawień nie trafia")) : t("Każdy czytnik dostaje wszystkie ustawione wartości"));
   return h("div", { class: "devbar" },
-    h("span", { class: "muted small" }, "Pokaż dla:"),
-    h("div", { class: "seg", role: "group", "aria-label": "Pokaż dla czytnika" }, (ds.length > 1 ? [chip(null)] : []).concat(ds.map(chip))),
+    h("span", { class: "muted small" }, t("Pokaż dla:")),
+    h("div", { class: "seg", role: "group", "aria-label": t("Pokaż dla czytnika") }, (ds.length > 1 ? [chip(null)] : []).concat(ds.map(chip))),
     h("span", { class: "small " + (k > 0 ? "lack" : "muted") }, note));
 }
 
@@ -2836,38 +2842,38 @@ function searchHits(q) {
 
 // Poprawka stylu jako wynik szukania: przełącznik działa tak jak w tabeli poprawek (ctlSave na całej tabeli).
 function tweakHit(h_, byId) {
-  const { o, id, t } = h_, cv = currentValue(byId.get(id));
+  const { o, id, t: tw } = h_, cv = currentValue(byId.get(id));
   const editable = cv.state === "ok" && cv.value instanceof Map;
   const on = editable ? cv.value : new Map();
-  const sub = t.cat ? t.cat.split(" › ").join(" › ") : null;
-  const next = () => { const m = new Map(on); if (on.get(t.id) === true) m.delete(t.id); else m.set(t.id, true); return m; };
-  return h("label", { class: "tweak", title: t.desc || null, ...pvHover(id, next()) },
-    h("input", { type: "checkbox", checked: on.get(t.id) === true, disabled: !editable || S.valBusy === id, "data-fk": id + "~" + t.id,
-      onchange: ev => ctlSave(id, (() => { const m = new Map(on); if (ev.target.checked) m.set(t.id, true); else m.delete(t.id); return m; })(), id + "~" + t.id) }),
-    h("span", {}, t.title, sub && h("span", { class: "muted small" }, " · " + sub),
-      !editable && h("span", { class: "muted small" }, " · brak wspólnej wartości")));
+  const sub = tw.cat ? tw.cat.split(" › ").join(" › ") : null;
+  const next = () => { const m = new Map(on); if (on.get(tw.id) === true) m.delete(tw.id); else m.set(tw.id, true); return m; };
+  return h("label", { class: "tweak", title: tw.desc || null, ...pvHover(id, next()) },
+    h("input", { type: "checkbox", checked: on.get(tw.id) === true, disabled: !editable || S.valBusy === id, "data-fk": id + "~" + tw.id,
+      onchange: ev => ctlSave(id, (() => { const m = new Map(on); if (ev.target.checked) m.set(tw.id, true); else m.delete(tw.id); return m; })(), id + "~" + tw.id) }),
+    h("span", {}, tw.title, sub && h("span", { class: "muted small" }, " · " + sub),
+      !editable && h("span", { class: "muted small" }, t(" · brak wspólnej wartości"))));
 }
 
 function flagHit(h_, byId) {
   const { o, id, f } = h_, cv = currentValue(byId.get(id));
-  const t = cv.state === "ok" && cv.value instanceof Map ? cv.value : null;
-  if (!t || !t.has(f.k)) return h("div", { class: "flag muted" }, h("span", {}, f.label, " · brak wspólnej wartości"));
-  const val = t.get(f.k) === true;
-  return h("div", { class: "flag", ...pvHover(id, new Map(t).set(f.k, !val)) },
-    switchCtl(f.label, f.invert ? !val : val, c => ctlSave(id, new Map(t).set(f.k, f.invert ? !c : c), id + "~" + f.k), id + "~" + f.k, S.valBusy === id),
+  const fm = cv.state === "ok" && cv.value instanceof Map ? cv.value : null;
+  if (!fm || !fm.has(f.k)) return h("div", { class: "flag muted" }, h("span", {}, f.label, t(" · brak wspólnej wartości")));
+  const val = fm.get(f.k) === true;
+  return h("div", { class: "flag", ...pvHover(id, new Map(fm).set(f.k, !val)) },
+    switchCtl(f.label, f.invert ? !val : val, c => ctlSave(id, new Map(fm).set(f.k, f.invert ? !c : c), id + "~" + f.k), id + "~" + f.k, S.valBusy === id),
     h("span", {}, f.label));
 }
 
 function findBar() {
   return h("div", { class: "vfind" },
-    h("input", { type: "search", id: "f-valq", "aria-label": "Szukaj ustawienia", placeholder: "Szukaj ustawienia…", value: S.valQ,
+    h("input", { type: "search", id: "f-valq", "aria-label": t("Szukaj ustawienia"), placeholder: t("Szukaj ustawienia…"), value: S.valQ,
       oninput: ev => {
         const pos = ev.target.selectionStart;
         S.valQ = ev.target.value; render();
         const el = document.getElementById("f-valq");
         if (el) { el.focus(); el.setSelectionRange(pos, pos); }
       } }),
-    S.valQ && h("button", { type: "button", onclick: () => { S.valQ = ""; render(); document.getElementById("f-valq")?.focus(); } }, "Wyczyść"));
+    S.valQ && h("button", { type: "button", onclick: () => { S.valQ = ""; render(); document.getElementById("f-valq")?.focus(); } }, t("Wyczyść")));
 }
 
 // Wyniki zastępują sekcje (te same wiersze nie mogą stać dwa razy z tym samym id rozwinięcia).
@@ -2878,13 +2884,13 @@ function searchResults(hits, byId) {
     if (x.kind === "tweak" && tw.indexOf(x) >= SEARCH_MAX_TWEAKS) { skipped++; continue; }
     shown.push(x);
   }
-  return h("section", { class: "card sgroup", "aria-label": "Wyniki szukania" },
-    h("h3", {}, `Trafienia (${hits.length})`),
-    hits.length === 0 && h("p", { class: "muted" }, `Nic nie pasuje do „${S.valQ.trim()}”.`),
+  return h("section", { class: "card sgroup", "aria-label": t("Wyniki szukania") },
+    h("h3", {}, t("Trafienia (%1)", hits.length)),
+    hits.length === 0 && h("p", { class: "muted" }, t("Nic nie pasuje do „%1”.", S.valQ.trim())),
     shown.map(x => h("div", { class: "hit" },
       h("span", { class: "hitsec muted small" }, x.sec.label),
       x.kind === "opt" ? settingRow(x.o, x.id, byId.get(x.id), null) : x.kind === "tweak" ? tweakHit(x, byId) : flagHit(x, byId))),
-    skipped > 0 && h("p", { class: "muted small" }, `… i ${skipped} ${plPl(skipped, "poprawka więcej", "poprawki więcej", "poprawek więcej")} — zawęź szukanie.`));
+    skipped > 0 && h("p", { class: "muted small" }, t("… i %1 %2 — zawęź szukanie.", skipped, tp(skipped, "poprawka więcej", "poprawki więcej", "poprawek więcej"))));
 }
 
 // Licznik sekcji w spisie: [ustawione, wszystkie]. Poprawki i flagi liczą włączone pozycje, nie wiersz.
@@ -2906,13 +2912,13 @@ function sectionNav(secs, cur) {
   const pick = id => { S.valSec = id; S.valEx = null; render(); };
   const lbl = ([n, t]) => `${n}/${t}`;
   return h("div", { class: "secnav" },
-    h("nav", { class: "secnav-list", "aria-label": "Sekcje ustawień" }, secs.map(x =>
+    h("nav", { class: "secnav-list", "aria-label": t("Sekcje ustawień") }, secs.map(x =>
       h("button", { type: "button", "aria-current": x.sec.id === cur.sec.id ? "true" : null, "data-fk": "sec~" + x.sec.id,
         onclick: () => { pick(x.sec.id); app.querySelector(`[data-fk="${CSS.escape("sec~" + x.sec.id)}"]`)?.focus(); },
-        title: `${x.count[0]} z ${x.count[1]} ustawionych wspólnie` },
+        title: t("%1 z %2 ustawionych wspólnie", x.count[0], x.count[1]) },
         h("span", {}, x.sec.label), h("small", {}, lbl(x.count))))),
-    h("label", { class: "secnav-sel" }, h("span", { class: "muted small" }, "Sekcja"),
-      h("select", { id: "f-valsec", "aria-label": "Sekcja ustawień", onchange: ev => { pick(ev.target.value); document.getElementById("f-valsec")?.focus(); } },
+    h("label", { class: "secnav-sel" }, h("span", { class: "muted small" }, t("Sekcja")),
+      h("select", { id: "f-valsec", "aria-label": t("Sekcja ustawień"), onchange: ev => { pick(ev.target.value); document.getElementById("f-valsec")?.focus(); } },
         secs.map(x => h("option", { value: x.sec.id, selected: x.sec.id === cur.sec.id }, `${x.sec.label} (${lbl(x.count)})`)))));
 }
 
@@ -2953,12 +2959,12 @@ function valuesTab() {
     deviceBar(mapped, byId),
     hits ? searchResults(hits, byId) : sections,
     h("details", { class: "card adv", open: S.valAdv || null, ontoggle: ev => { S.valAdv = ev.target.open; } },
-      h("summary", {}, "Zaawansowane — surowe wartości (literały Lua)",
-        unmapped > 0 && h("span", { class: "cnt", title: "wartości spoza mapy KOReadera" }, String(unmapped))),
-      h("p", { class: "muted small" }, "Wszystkie wspólne wartości z identyfikatorami plików i kluczy, także te, których nie ma w mapie nazw KOReadera. Zmiana tutaj działa tak, jakby zrobiono ją na innym czytniku."),
+      h("summary", {}, t("Zaawansowane — surowe wartości (literały Lua)"),
+        unmapped > 0 && h("span", { class: "cnt", title: t("wartości spoza mapy KOReadera") }, String(unmapped))),
+      h("p", { class: "muted small" }, t("Wszystkie wspólne wartości z identyfikatorami plików i kluczy, także te, których nie ma w mapie nazw KOReadera. Zmiana tutaj działa tak, jakby zrobiono ją na innym czytniku.")),
       advancedValues(catalog, values)),
     hasKO && h("p", { class: "muted small kover" },
-      `Nazwy i opisy: KOReader ${KO.version}, tłumaczenie polskie (koreader-translations ${KO.l10n.slice(0, 7)}).`));
+      t("Nazwy i opisy: KOReader %1, tłumaczenie polskie (koreader-translations %2).", KO.version, KO.l10n.slice(0, 7))));
 }
 
 // ------------------------------------------------ gamepad: mapowanie przycisków KOPada (TASK-25)
@@ -2980,7 +2986,7 @@ function padSaved() {
   const cv = currentValue(v);
   if (cv.state === "loading") return { state: "loading", layouts: {}, actions: {}, quick: {} };
   if (cv.state === "absent") return { state: "absent", layouts: {}, actions: {}, quick: {} };
-  if (cv.state === "bad") return { state: "bad", reason: "to nie jest poprawny literał Lua" };
+  if (cv.state === "bad") return { state: "bad", reason: t("to nie jest poprawny literał Lua") };
   return Padmap.fromValue(cv.value);
 }
 
@@ -3052,21 +3058,21 @@ function padRow(layout, c, map, acts) {
       h("span", { class: "pk" }, P.printed(layout, c)),
       h("span", { class: "muted small" }, P.POSITIONS[c])),
     h("select", { id, onchange: ev => { S.pad.drafts[layout] = { ...map, [c]: ev.target.value }; render(); } },
-      P.ROLE_IDS.map(r => h("option", { value: r, selected: map[c] === r }, P.roleLabel(r, acts) + (r === def ? " — domyślnie" : "")))),
-    changed && h("span", { class: "padnote muted small" }, "● zmienione · domyślnie: " + P.roleLabel(def, acts) + " ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.pad.drafts[layout] = { ...map, [c]: def }; render(); } }, "↺ przywróć")));
+      P.ROLE_IDS.map(r => h("option", { value: r, selected: map[c] === r }, P.roleLabel(r, acts) + (r === def ? t(" — domyślnie") : "")))),
+    changed && h("span", { class: "padnote muted small" }, t("● zmienione · domyślnie: ") + P.roleLabel(def, acts) + " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.pad.drafts[layout] = { ...map, [c]: def }; render(); } }, t("↺ przywróć"))));
 }
 
 const PAD_LAYOUT_NOTES = {
-  xbox: "Przyciski mają tu te same nazwy co role KOPada.",
-  playstation: "Pozycje jak w Xboksie: ✕ to dolny przycisk (rola A). Różnią się tylko symbole.",
-  nintendo: "Drukowane A jest po prawej, więc domyślnie rola A leży pod prawym przyciskiem (A↔B i X↔Y zamienione względem Xboksa).",
-  valve: "Pozycje jak w Xboksie, różnią się tylko etykiety (Widok i Menu zamiast Wstecz i Start, L1/R1, L2/R2). Pady Valve mają też tylne przyciski L4/L5/R4/R5, których KOPad nie obsługuje, więc nie da się ich tu przemapować.",
+  xbox: t("Przyciski mają tu te same nazwy co role KOPada."),
+  playstation: t("Pozycje jak w Xboksie: ✕ to dolny przycisk (rola A). Różnią się tylko symbole."),
+  nintendo: t("Drukowane A jest po prawej, więc domyślnie rola A leży pod prawym przyciskiem (A↔B i X↔Y zamienione względem Xboksa)."),
+  valve: t("Pozycje jak w Xboksie, różnią się tylko etykiety (Widok i Menu zamiast Wstecz i Start, L1/R1, L2/R2). Pady Valve mają też tylne przyciski L4/L5/R4/R5, których KOPad nie obsługuje, więc nie da się ich tu przemapować."),
 };
 
 function padTablist(base) {
   const ids = Padmap.LAYOUT_IDS;
-  return h("div", { class: "tabs", role: "tablist", "aria-label": "Układ pada" },
+  return h("div", { class: "tabs", role: "tablist", "aria-label": t("Układ pada") },
     ids.map((id, i) => {
       const sel = S.pad.layout === id;
       const map = S.pad.drafts[id], dirty = !!map && Padmap.differs(base, id, map);
@@ -3084,8 +3090,8 @@ function padTablist(base) {
           document.getElementById("padtab-" + nid)?.focus();
         },
       }, Padmap.LAYOUT_SHORT[id],
-        n > 0 && h("span", { class: "cnt", title: `${n} z 10 kontrolek zmienionych względem domyślnych` }, String(n)),
-        dirty && h("span", { class: "dirty", title: "niezapisane zmiany" }, "●", h("span", { class: "sr" }, " niezapisane zmiany")));
+        n > 0 && h("span", { class: "cnt", title: t("%1 z 10 kontrolek zmienionych względem domyślnych", n) }, String(n)),
+        dirty && h("span", { class: "dirty", title: t("niezapisane zmiany") }, "●", h("span", { class: "sr" }, t(" niezapisane zmiany"))));
     }));
 }
 
@@ -3105,8 +3111,8 @@ async function padSave(layout) {
     delete P.drafts[layout];
     P.fresh = false;
     P.msg = { ok: true, text: lit === null
-      ? "Zapisane — ani żaden układ, ani żadna akcja nie ma już nadpisań, więc wspólna wartość została usunięta. Czytniki wrócą do domyślnych mapowań."
-      : "Zapisane — czytniki z włączoną grupą „KOPad” dostaną to przy najbliższej synchronizacji." };
+      ? t("Zapisane — ani żaden układ, ani żadna akcja nie ma już nadpisań, więc wspólna wartość została usunięta. Czytniki wrócą do domyślnych mapowań.")
+      : t("Zapisane — czytniki z włączoną grupą „KOPad” dostaną to przy najbliższej synchronizacji.") };
   } catch (e) {
     P.msg = { ok: false, text: e.message };
   }
@@ -3119,13 +3125,13 @@ async function padSave(layout) {
 // bo bez niej mapowanie nie dotrze na czytnik.
 function padIntro(k) {
   const on = S.state.devices.filter(d => d.groups && d.groups.kopad).map(d => d.name);
-  const text = k === 1 ? "Wybierz układ pada i ustaw rolę każdej kontrolki. Zapisujemy tylko różnice względem domyślnych."
-    : k === 3 ? "Wychylenie prawej gałki otwiera koło z akcjami: kierunek wskazuje wycinek, A go uruchamia, B zamyka. Puste kierunki znikają z koła."
-    : "Ustaw, co rola robi podczas czytania. Akcja należy do roli, nie do przycisku.";
+  const text = k === 1 ? t("Wybierz układ pada i ustaw rolę każdej kontrolki. Zapisujemy tylko różnice względem domyślnych.")
+    : k === 3 ? t("Wychylenie prawej gałki otwiera koło z akcjami: kierunek wskazuje wycinek, A go uruchamia, B zamyka. Puste kierunki znikają z koła.")
+    : t("Ustaw, co rola robi podczas czytania. Akcja należy do roli, nie do przycisku.");
   return [
-    h("p", { class: "muted small padintro" }, text + " ", h("button", { type: "button", class: "linkbtn", onclick: () => showHow("kopad") }, "Jak to działa ›")),
-    k === 1 && h("p", { class: "muted small padintro" }, on.length ? `Grupa „KOPad” jest włączona na: ${on.join(", ")}.`
-      : "Grupa „KOPad” nie jest włączona na żadnym urządzeniu — włącz ją w „Co synchronizować”, żeby mapowanie dotarło na czytnik.")];
+    h("p", { class: "muted small padintro" }, text + " ", h("button", { type: "button", class: "linkbtn", onclick: () => showHow("kopad") }, t("Jak to działa ›"))),
+    k === 1 && h("p", { class: "muted small padintro" }, on.length ? t("Grupa „KOPad” jest włączona na: %1.", on.join(", "))
+      : t("Grupa „KOPad” nie jest włączona na żadnym urządzeniu — włącz ją w „Co synchronizować”, żeby mapowanie dotarło na czytnik."))];
 }
 
 // Zawartość zakładki „Przyciski” karty KOPada (TASK-41: wcześniej osobna karta).
@@ -3135,21 +3141,21 @@ function padmapBody() {
   if (!g || g.secret) return null;
   const P = S.pad, saved = padSaved(), base = padBase(saved), acts = padActs(saved);
   const head = padIntro(1);
-  if (saved.state === "loading") return [head, h("p", { class: "muted small" }, "Wczytuję…")];
+  if (saved.state === "loading") return [head, h("p", { class: "muted small" }, t("Wczytuję…"))];
   if (base === null) {
     return [head,
       h("div", { class: "padwarn", role: "alert" },
-        h("p", {}, h("strong", {}, "Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie")),
-        h("p", { class: "small" }, `Powód: ${saved.reason}. Nie zmieniam jej po cichu — możesz ją obejrzeć w Ustawienia czytników → „Zaawansowane” (klucz kopad.lua | padmap) albo zacząć od zera: pierwszy zapis zastąpi dotychczasową wartość.`),
-        h("button", { type: "button", onclick: () => { P.fresh = true; P.drafts = {}; P.actDraft = null; P.qDraft = null; render(); } }, "Zacznij od zera"))];
+        h("p", {}, h("strong", {}, t("Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie"))),
+        h("p", { class: "small" }, t("Powód: %1. Nie zmieniam jej po cichu — możesz ją obejrzeć w Ustawienia czytników → „Zaawansowane” (klucz kopad.lua | padmap) albo zacząć od zera: pierwszy zapis zastąpi dotychczasową wartość.", saved.reason)),
+        h("button", { type: "button", onclick: () => { P.fresh = true; P.drafts = {}; P.actDraft = null; P.qDraft = null; render(); } }, t("Zacznij od zera")))];
   }
   const L = P.layout, map = P.drafts[L] || Padmap.effective(base, L);
   const dirty = !!P.drafts[L] && Padmap.differs(base, L, P.drafts[L]);
   const modified = Padmap.changed(L, map).length > 0;
   return [head,
     P.fresh && saved.state === "bad" && h("div", { class: "padwarn" },
-      h("p", { class: "small" }, "Zaczynasz od zera: pierwszy zapis zastąpi zapisaną wartość, której edytor nie rozumiał."),
-      h("button", { type: "button", onclick: () => { P.fresh = false; P.drafts = {}; P.actDraft = null; P.qDraft = null; render(); } }, "Wróć bez zmian")),
+      h("p", { class: "small" }, t("Zaczynasz od zera: pierwszy zapis zastąpi zapisaną wartość, której edytor nie rozumiał.")),
+      h("button", { type: "button", onclick: () => { P.fresh = false; P.drafts = {}; P.actDraft = null; P.qDraft = null; render(); } }, t("Wróć bez zmian"))),
     padTablist(base),
     h("div", { id: "padpanel", role: "tabpanel", "aria-labelledby": "padtab-" + L, class: "padpanel" },
       h("p", { class: "muted small" }, Padmap.LAYOUT_LABELS[L] + ". " + PAD_LAYOUT_NOTES[L]),
@@ -3158,11 +3164,11 @@ function padmapBody() {
         h("div", { class: "padlist" }, Padmap.CONTROL_IDS.map(c => padRow(L, c, map, acts)))),
       h("div", { class: "row padactions" },
         h("button", { type: "button", class: "primary", disabled: !dirty || P.busy, onclick: () => padSave(L) },
-          P.busy ? "Zapisuję…" : "Zapisz układ"),
-        h("button", { type: "button", disabled: !dirty || P.busy, onclick: () => { delete P.drafts[L]; P.msg = null; render(); } }, "Odrzuć zmiany"),
+          P.busy ? t("Zapisuję…") : t("Zapisz układ")),
+        h("button", { type: "button", disabled: !dirty || P.busy, onclick: () => { delete P.drafts[L]; P.msg = null; render(); } }, t("Odrzuć zmiany")),
         h("button", { type: "button", disabled: !modified || P.busy, onclick: () => { P.drafts[L] = Padmap.defaultMap(L); P.msg = null; render(); } },
-          "Przywróć domyślne"),
-        dirty && h("span", { class: "muted small" }, "Niezapisane zmiany.")),
+          t("Przywróć domyślne")),
+        dirty && h("span", { class: "muted small" }, t("Niezapisane zmiany."))),
       P.msg && h("p", { class: (P.msg.ok ? "ok" : "err") + " small", role: "status" }, P.msg.text))];
 }
 
@@ -3177,7 +3183,7 @@ function padRoleHint(layout, role) {
   const P = Padmap, base = padBase(padSaved());
   const map = S.pad.drafts[layout] || (base ? P.effective(base, layout) : P.defaultMap(layout));
   const ctl = P.controlsFor(map, role);
-  return `${P.LAYOUT_SHORT[layout]}: ` + (ctl.length ? ctl.map(c => P.printed(layout, c)).join(", ") : "żaden przycisk");
+  return t("%1: %2", P.LAYOUT_SHORT[layout], ctl.length ? ctl.map(c => P.printed(layout, c)).join(", ") : t("żaden przycisk"));
 }
 
 function padActRow(role, map) {
@@ -3190,11 +3196,11 @@ function padActRow(role, map) {
       h("span", { class: "pk" }, P.roleName(role)),
       h("span", { class: "muted small" }, padRoleHint(S.pad.layout, role))),
     h("select", { id, onchange: ev => { S.pad.actDraft = { ...map, [role]: ev.target.value === "" ? null : ev.target.value }; S.pad.actMsg = null; render(); } },
-      def === null ? opt(null, P.actionLabel(null) + " — domyślnie") : null,
+      def === null ? opt(null, P.actionLabel(null) + t(" — domyślnie")) : null,
       P.ACTION_GROUPS.map(g => h("optgroup", { label: g.label },
-        g.ids.map(a => opt(a, P.ACTION_LABELS[a] + (a === def ? " — domyślnie" : "")))))),
-    changed && h("span", { class: "padnote muted small" }, "● zmienione · domyślnie: " + P.actionLabel(def) + " ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.pad.actDraft = { ...map, [role]: def }; S.pad.actMsg = null; render(); } }, "↺ przywróć")));
+        g.ids.map(a => opt(a, P.ACTION_LABELS[a] + (a === def ? t(" — domyślnie") : "")))))),
+    changed && h("span", { class: "padnote muted small" }, t("● zmienione · domyślnie: ") + P.actionLabel(def) + " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.pad.actDraft = { ...map, [role]: def }; S.pad.actMsg = null; render(); } }, t("↺ przywróć"))));
 }
 
 async function padSaveActions() {
@@ -3212,8 +3218,8 @@ async function padSaveActions() {
     P.actDraft = null;
     P.fresh = false;
     P.actMsg = { ok: true, text: lit === null
-      ? "Zapisane — ani żadna akcja, ani żaden układ nie ma już nadpisań, więc wspólna wartość została usunięta. Czytniki wrócą do domyślnych."
-      : "Zapisane — czytniki z włączoną grupą „KOPad” dostaną to przy najbliższej synchronizacji." };
+      ? t("Zapisane — ani żadna akcja, ani żaden układ nie ma już nadpisań, więc wspólna wartość została usunięta. Czytniki wrócą do domyślnych.")
+      : t("Zapisane — czytniki z włączoną grupą „KOPad” dostaną to przy najbliższej synchronizacji.") };
   } catch (e) {
     P.actMsg = { ok: false, text: e.message };
   }
@@ -3229,9 +3235,9 @@ function padActionsBody() {
   if (!g || g.secret) return null;
   const P = S.pad, saved = padSaved(), base = padBase(saved);
   const head = padIntro(2);
-  if (saved.state === "loading") return [head, h("p", { class: "muted small" }, "Wczytuję…")];
+  if (saved.state === "loading") return [head, h("p", { class: "muted small" }, t("Wczytuję…"))];
   if (base === null) {
-    return [head, h("p", { class: "muted small", role: "status" }, "Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie — rozwiąż to w zakładce „Przyciski”.")];
+    return [head, h("p", { class: "muted small", role: "status" }, t("Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie — rozwiąż to w zakładce „Przyciski”."))];
   }
   const savedActs = padSavedActions(saved);
   const map = P.actDraft || Padmap.effectiveActions(savedActs);
@@ -3241,11 +3247,11 @@ function padActionsBody() {
     h("div", { class: "padlist" }, Padmap.ROLE_IDS.map(r => padActRow(r, map))),
     h("div", { class: "row padactions" },
       h("button", { type: "button", id: "padact-save", class: "primary", disabled: !dirty || P.busy, onclick: () => padSaveActions() },
-        P.busy ? "Zapisuję…" : "Zapisz akcje"),
-      h("button", { type: "button", disabled: !dirty || P.busy, onclick: () => { P.actDraft = null; P.actMsg = null; render(); } }, "Odrzuć zmiany"),
+        P.busy ? t("Zapisuję…") : t("Zapisz akcje")),
+      h("button", { type: "button", disabled: !dirty || P.busy, onclick: () => { P.actDraft = null; P.actMsg = null; render(); } }, t("Odrzuć zmiany")),
       h("button", { type: "button", disabled: !modified || P.busy, onclick: () => { P.actDraft = { ...Padmap.DEFAULT_ACTIONS }; P.actMsg = null; render(); } },
-        "Przywróć domyślne"),
-      dirty && h("span", { class: "muted small" }, "Niezapisane zmiany.")),
+        t("Przywróć domyślne")),
+      dirty && h("span", { class: "muted small" }, t("Niezapisane zmiany."))),
     P.actMsg && h("p", { class: (P.actMsg.ok ? "ok" : "err") + " small", role: "status" }, P.actMsg.text)];
 }
 
@@ -3263,14 +3269,14 @@ function padQuickRow(set, d, m) {
   return h("div", { class: "padrow" + (changed ? " chg" : "") },
     h("label", { for: id }, h("span", { class: "pk" }, P.QUICK_DIR_LABELS[d])),
     h("select", { id, onchange: ev => pick(ev.target.value === "" ? null : ev.target.value) },
-      opt(null, "— pusto" + (def === null ? " — domyślnie" : "")),
+      opt(null, t("— pusto") + (def === null ? t(" — domyślnie") : "")),
       P.ACTION_GROUPS.map(g => {
         const ids = g.ids.filter(a => a !== "none" && P.quickAllowed(set, a));
         return ids.length ? h("optgroup", { label: g.label },
-          ids.map(a => opt(a, P.ACTION_LABELS[a] + (a === def ? " — domyślnie" : "")))) : null;
+          ids.map(a => opt(a, P.ACTION_LABELS[a] + (a === def ? t(" — domyślnie") : "")))) : null;
       })),
-    changed && h("span", { class: "padnote muted small" }, "● zmienione · domyślnie: " + (def === null ? "pusto" : P.ACTION_LABELS[def]) + " ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => pick(def) }, "↺ przywróć")));
+    changed && h("span", { class: "padnote muted small" }, t("● zmienione · domyślnie: ") + (def === null ? t("pusto") : P.ACTION_LABELS[def]) + " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => pick(def) }, t("↺ przywróć"))));
 }
 
 async function padSaveQuick() {
@@ -3288,8 +3294,8 @@ async function padSaveQuick() {
     P.qDraft = null;
     P.fresh = false;
     P.qMsg = { ok: true, text: lit === null
-      ? "Zapisane — nic w mapowaniu nie różni się już od domyślnych, więc wspólna wartość została usunięta. Czytniki wrócą do wbudowanego koła."
-      : "Zapisane — czytniki z włączoną grupą „KOPad” dostaną to przy najbliższej synchronizacji." };
+      ? t("Zapisane — nic w mapowaniu nie różni się już od domyślnych, więc wspólna wartość została usunięta. Czytniki wrócą do wbudowanego koła.")
+      : t("Zapisane — czytniki z włączoną grupą „KOPad” dostaną to przy najbliższej synchronizacji.") };
   } catch (e) {
     P.qMsg = { ok: false, text: e.message };
   }
@@ -3305,9 +3311,9 @@ function padQuickBody() {
   if (!g || g.secret) return null;
   const P = S.pad, saved = padSaved(), base = padBase(saved);
   const head = padIntro(3);
-  if (saved.state === "loading") return [head, h("p", { class: "muted small" }, "Wczytuję…")];
+  if (saved.state === "loading") return [head, h("p", { class: "muted small" }, t("Wczytuję…"))];
   if (base === null) {
-    return [head, h("p", { class: "muted small", role: "status" }, "Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie — rozwiąż to w zakładce „Przyciski”.")];
+    return [head, h("p", { class: "muted small", role: "status" }, t("Zapisana wartość mapowania jest w formacie, którego ten edytor nie rozumie — rozwiąż to w zakładce „Przyciski”."))];
   }
   const savedQ = padSavedQuick(saved);
   const map = P.qDraft || Padmap.effectiveQuick(savedQ);
@@ -3316,25 +3322,25 @@ function padQuickBody() {
   return [head,
     Padmap.QUICK_SETS.map(set => [
       h("h4", { class: "padqhead" }, Padmap.QUICK_SET_LABELS[set]),
-      set === "files" && h("p", { class: "muted small" }, "Tu nie ma otwartej książki, więc do wyboru są tylko akcje biblioteki, menu i ekranu."),
+      set === "files" && h("p", { class: "muted small" }, t("Tu nie ma otwartej książki, więc do wyboru są tylko akcje biblioteki, menu i ekranu.")),
       h("div", { class: "padlist" }, Padmap.QUICK_DIRS.map(d => padQuickRow(set, d, map[set])))]),
     h("div", { class: "row padactions" },
       h("button", { type: "button", id: "padq-save", class: "primary", disabled: !dirty || P.busy, onclick: () => padSaveQuick() },
-        P.busy ? "Zapisuję…" : "Zapisz koło"),
-      h("button", { type: "button", disabled: !dirty || P.busy, onclick: () => { P.qDraft = null; P.qMsg = null; render(); } }, "Odrzuć zmiany"),
+        P.busy ? t("Zapisuję…") : t("Zapisz koło")),
+      h("button", { type: "button", disabled: !dirty || P.busy, onclick: () => { P.qDraft = null; P.qMsg = null; render(); } }, t("Odrzuć zmiany")),
       h("button", { type: "button", disabled: !modified || P.busy, onclick: () => { P.qDraft = Padmap.effectiveQuick({}); P.qMsg = null; render(); } },
-        "Przywróć domyślne"),
-      dirty && h("span", { class: "muted small" }, "Niezapisane zmiany.")),
+        t("Przywróć domyślne")),
+      dirty && h("span", { class: "muted small" }, t("Niezapisane zmiany."))),
     P.qMsg && h("p", { class: (P.qMsg.ok ? "ok" : "err") + " small", role: "status" }, P.qMsg.text)];
 }
 
 // Jedna karta KOPada z zakładkami „Przyciski”, „Akcje w czytaniu” i „Koło szybkich akcji” (TASK-41). Szkice obu żyją w S.pad,
 // więc przełączanie zakładek ich nie gubi; kropka „niezapisane” stoi na zakładce z niezapisaną zmianą.
-const PAD_VIEWS = [["btn", "Przyciski"], ["act", "Akcje w czytaniu"], ["quick", "Koło szybkich akcji"]];
+const PAD_VIEWS = [["btn", t("Przyciski")], ["act", t("Akcje w czytaniu")], ["quick", t("Koło szybkich akcji")]];
 function showPadView(id) { S.pad.view = id; render(); document.getElementById("padview-" + id)?.focus(); }
 function kopadCard() {
   const btn = padmapBody();
-  if (!btn) return h("p", { class: "muted" }, "Ten serwer nie zna ustawień KOPada.");
+  if (!btn) return h("p", { class: "muted" }, t("Ten serwer nie zna ustawień KOPada."));
   const act = padActionsBody(), quick = padQuickBody();
   const v = act && S.pad.view === "act" ? "act" : quick && S.pad.view === "quick" ? "quick" : "btn";
   const saved = padSaved(), base = padBase(saved);
@@ -3342,7 +3348,7 @@ function kopadCard() {
     act: !!base && !!S.pad.actDraft && Padmap.actionsDiffer(padSavedActions(saved), S.pad.actDraft),
     quick: !!base && !!S.pad.qDraft && Padmap.quickDiffer(padSavedQuick(saved), S.pad.qDraft) };
   return h("section", { class: "card padcard", "aria-label": "KOPad" },
-    act && h("div", { class: "tabs", role: "tablist", "aria-label": "Karta KOPada" },
+    act && h("div", { class: "tabs", role: "tablist", "aria-label": t("Karta KOPada") },
       PAD_VIEWS.map(([id, label], i) => h("button", {
         type: "button", role: "tab", id: "padview-" + id, "aria-selected": String(v === id), "aria-controls": "padviewpanel",
         tabindex: v === id ? "0" : "-1", class: "tab" + (v === id ? " selected" : ""),
@@ -3353,7 +3359,7 @@ function kopadCard() {
           ev.preventDefault();
           showPadView(PAD_VIEWS[ev.key === "Home" ? 0 : ev.key === "End" ? PAD_VIEWS.length - 1 : (i + d + PAD_VIEWS.length) % PAD_VIEWS.length][0]);
         },
-      }, label, dirty[id] && h("span", { class: "dirty", title: "niezapisane zmiany" }, "●", h("span", { class: "sr" }, " niezapisane zmiany"))))),
+      }, label, dirty[id] && h("span", { class: "dirty", title: t("niezapisane zmiany") }, "●", h("span", { class: "sr" }, t(" niezapisane zmiany")))))),
     h("div", { id: "padviewpanel", role: act ? "tabpanel" : null, "aria-labelledby": act ? "padview-" + v : null, class: v === "act" || v === "quick" ? "actcard" : "" },
       v === "act" ? act : v === "quick" ? quick : btn));
 }
@@ -3364,99 +3370,99 @@ function kopadCard() {
 // selektorze (wybor/jak). Przykład i tabela biorą nazwy z prawdziwego stanu panelu.
 function howNames() {
   const d = (S.state?.devices || []).map(x => x.name || x.model).filter(Boolean);
-  return [d[0] || "pierwszy czytnik", d[1] || "drugi czytnik"];
+  return [d[0] || t("pierwszy czytnik"), d[1] || t("drugi czytnik")];
 }
 function howServerName() {
-  return S.mode === "desktop" && S.local?.mode === "local" ? "Ten komputer" : "Twój serwer";
+  return S.mode === "desktop" && S.local?.mode === "local" ? t("Ten komputer") : t("Twój serwer");
 }
 function howTable() {
   const row = (...c) => h("tr", {}, h("th", { scope: "row" }, c[0]), c.slice(1).map(x => h("td", {}, x)));
   return h("table", { class: "how-table" },
-    h("thead", {}, h("tr", {}, h("th", {}, "Co"), h("th", {}, "Czytnik"), h("th", {}, howServerName()), h("th", {}, "Serwer autora"))),
+    h("thead", {}, h("tr", {}, h("th", {}, t("Co")), h("th", {}, t("Czytnik")), h("th", {}, howServerName()), h("th", {}, t("Serwer autora")))),
     h("tbody", {},
-      row("Ustawienia i adresy kont", h("b", {}, "tak"), h("b", {}, "tak"), "nie"),
-      row("Hasła Wallabag i kosync", h("b", {}, "tak"), h("b", {}, "tak, leżą tu"), "nie"),
-      row("Książki", h("b", {}, "tak"), "nie, koligilo ich nie rusza", "nie"),
-      row("Model czytnika, adres serwera, klucz", h("b", {}, "tak"), h("b", {}, "tak"),
-        h("b", {}, "do 10 min, w pamięci, tylko przy parowaniu kodem z innej sieci"))));
+      row(t("Ustawienia i adresy kont"), h("b", {}, t("tak")), h("b", {}, t("tak")), t("nie")),
+      row(t("Hasła Wallabag i kosync"), h("b", {}, t("tak")), h("b", {}, t("tak, leżą tu")), t("nie")),
+      row(t("Książki"), h("b", {}, t("tak")), t("nie, koligilo ich nie rusza"), t("nie")),
+      row(t("Model czytnika, adres serwera, klucz"), h("b", {}, t("tak")), h("b", {}, t("tak")),
+        h("b", {}, t("do 10 min, w pamięci, tylko przy parowaniu kodem z innej sieci")))));
 }
 const HOW_TOPICS = [
-  ["why", "Po co to jest", "Po co", () => [
-    h("p", {}, "KOReader każe wpisywać adresy i hasła na każdym urządzeniu osobno, a gesty, stopka i słowniki w ogóle się nie przenoszą. koligilo rozwozi je za Ciebie.")]],
-  ["pair", "Jak dodać czytnik", "Nowy czytnik", () => [
-    h("p", {}, "Plugin koligilo instalujesz na czytniku raz, a potem łączysz go z tym panelem kodem: ",
-      h("b", {}, "Menu → Narzędzia → koligilo → Połącz z komputerem…"), " Kroki krok po kroku są w ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => showTab("urzadzenia") }, "Urządzenia → Dodaj czytnik"), ".")]],
-  ["flow", "Jak przebiega synchronizacja", "Przebieg", () => {
+  ["why", t("Po co to jest"), t("Po co"), () => [
+    h("p", {}, t("KOReader każe wpisywać adresy i hasła na każdym urządzeniu osobno, a gesty, stopka i słowniki w ogóle się nie przenoszą. koligilo rozwozi je za Ciebie."))]],
+  ["pair", t("Jak dodać czytnik"), t("Nowy czytnik"), () => [
+    h("p", {}, t("Plugin koligilo instalujesz na czytniku raz, a potem łączysz go z tym panelem kodem: "),
+      h("b", {}, t("Menu → Narzędzia → koligilo → Połącz z komputerem…")), t(" Kroki krok po kroku są w "),
+      h("button", { type: "button", class: "linkbtn", onclick: () => showTab("urzadzenia") }, t("Urządzenia → Dodaj czytnik")), ".")]],
+  ["flow", t("Jak przebiega synchronizacja"), t("Przebieg"), () => {
     const [a, b] = howNames();
     return [
-      h("p", {}, "Przykład: zmieniasz ustawienie stopki na czytniku „", a, "”."),
+      h("p", {}, t("Przykład: zmieniasz ustawienie stopki na czytniku „%1”.", a)),
       h("ol", { class: "how-ex" },
-        h("li", {}, "„", a, "” po połączeniu z Wi-Fi (albo po „Synchronizuj teraz”) wysyła tę zmianę na ", S.mode === "desktop" && S.local?.mode === "local" ? "ten komputer" : "serwer", "."),
-        h("li", {}, "„", b, "” przy swojej synchronizacji ją pobiera. Nie musi być wtedy włączony ten sam czytnik."),
-        h("li", {}, "„", b, "” prosi o ponowne uruchomienie KOReadera i dopiero wtedy ma nową stopkę."))];
+        h("li", {}, t("„%1” po połączeniu z Wi-Fi (albo po „Synchronizuj teraz”) wysyła tę zmianę na %2.", a, S.mode === "desktop" && S.local?.mode === "local" ? t("ten komputer") : t("serwer"))),
+        h("li", {}, t("„%1” przy swojej synchronizacji ją pobiera. Nie musi być wtedy włączony ten sam czytnik.", b)),
+        h("li", {}, t("„%1” prosi o ponowne uruchomienie KOReadera i dopiero wtedy ma nową stopkę.", b)))];
   }],
-  ["conf", "Gdy dwa czytniki zmienią to samo", "Konflikty", () => [
-    h("p", {}, "Jeśli dwa czytniki zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer. Drugi czytnik przy następnej synchronizacji przyjmie wersję wspólną.")]],
-  ["books", "Co z postępem czytania i książkami?", "Książki", () => [
-    h("p", {}, "Postęp czytania i statystyki dalej synchronizuje sam KOReader. koligilo tylko ustawia mu adres serwera i login. Książek nie rusza: te przenosi Libraro albo Syncthing.")]],
-  ["plug", "Wtyczki", "Wtyczki", () => [
-    h("p", {}, "W panelu przypisujesz czytnikowi wtyczki, ale instaluje je dopiero sam czytnik. Najpierw włączasz na nim „Pozwól instalować wtyczki”, potem potwierdzasz każdą instalację i aktualizację. Wtyczka to program z pełnym dostępem do czytnika, więc koligilo nigdy nie instaluje jej bez Twojej zgody na czytniku.")]],
-  ["fonts", "Czcionki", "Czcionki", () => [
-    h("p", {}, "Czcionki to zwykłe pliki (TTF, OTF), więc koligilo rozsyła je jako dane, nie jako kod. Wgrywasz je w panelu albo dodajesz z katalogu polecanych: serwer pobiera je wtedy sam, z przypiętych adresów autorów, i odrzuca plik o innej sumie niż w katalogu."),
-    h("p", {}, "Czytnik dostaje czcionki dopiero wtedy, gdy sam na to pozwolisz: ", h("b", {}, "Menu → Narzędzia → koligilo → Zgody → Synchronizuj czcionki"), ". Zgodę da się włączyć tylko na czytniku, nigdy z panelu."),
+  ["conf", t("Gdy dwa czytniki zmienią to samo"), t("Konflikty"), () => [
+    h("p", {}, t("Jeśli dwa czytniki zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer. Drugi czytnik przy następnej synchronizacji przyjmie wersję wspólną."))]],
+  ["books", t("Co z postępem czytania i książkami?"), t("Książki"), () => [
+    h("p", {}, t("Postęp czytania i statystyki dalej synchronizuje sam KOReader. koligilo tylko ustawia mu adres serwera i login. Książek nie rusza: te przenosi Libraro albo Syncthing."))]],
+  ["plug", t("Wtyczki"), t("Wtyczki"), () => [
+    h("p", {}, t("W panelu przypisujesz czytnikowi wtyczki, ale instaluje je dopiero sam czytnik. Najpierw włączasz na nim „Pozwól instalować wtyczki”, potem potwierdzasz każdą instalację i aktualizację. Wtyczka to program z pełnym dostępem do czytnika, więc koligilo nigdy nie instaluje jej bez Twojej zgody na czytniku."))]],
+  ["fonts", t("Czcionki"), t("Czcionki"), () => [
+    h("p", {}, t("Czcionki to zwykłe pliki (TTF, OTF), więc koligilo rozsyła je jako dane, nie jako kod. Wgrywasz je w panelu albo dodajesz z katalogu polecanych: serwer pobiera je wtedy sam, z przypiętych adresów autorów, i odrzuca plik o innej sumie niż w katalogu.")),
+    h("p", {}, t("Czytnik dostaje czcionki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, t("Menu → Narzędzia → koligilo → Zgody → Synchronizuj czcionki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
     h("ul", {},
-      h("li", {}, "Pliki trafiają do katalogu fonts/koligilo i pojawiają się w KOReaderze po jego ponownym uruchomieniu. Czcionek dodanych ręcznie koligilo nie rusza."),
-      h("li", {}, "Nowy plik o tej samej nazwie zastępuje poprzedni na czytnikach. Limit to 40 MB na plik i 150 MB pobrań na jedną synchronizację."),
-      h("li", {}, "Czcionka wysłana z czytnika czeka na Twoją akceptację w panelu, zanim trafi na inne urządzenia."),
-      h("li", {}, "W zakładce „Czytniki” możesz wyłączyć rodzinę na wybranym czytniku. Dostaje ją wtedy tylko reszta, a ten czytnik usuwa jej pliki (tylko te od koligilo) przy następnej synchronizacji."))]],
-  ["dicts", "Słowniki", "Słowniki", () => [
-    h("p", {}, "Słowniki StarDict (te, których używa KOReader w oknie tłumaczenia) to zwykłe pliki, więc koligilo rozsyła je jako dane, nie jako kod. Możesz je wgrać (archiwum zip, tar.gz, tar.bz2, tar.zst albo luźne pliki .ifo, .idx i .dict.dz) albo pobrać z katalogu, który pochodzi z listy samego KOReadera."),
-    h("p", {}, "Pobiera Twój serwer, w chwili kliknięcia, i robi to w tle (duże słowniki mają dziesiątki MB). Adresy z katalogu często wskazują „najnowsze wydanie”, więc zawartość może się zmienić od ostatniego razu. Serwer sprawdza, że to naprawdę StarDict, a pliki spoza słownika wycina, w tym .lua: KOReader uruchamia je jako kod, a kod koligilo instaluje wyłącznie za potwierdzeniem na czytniku."),
-    h("p", {}, "Czytnik dostaje słowniki dopiero wtedy, gdy sam na to pozwolisz: ", h("b", {}, "Menu → Narzędzia → koligilo → Zgody → Synchronizuj słowniki"), ". Zgodę da się włączyć tylko na czytniku, nigdy z panelu."),
+      h("li", {}, t("Pliki trafiają do katalogu fonts/koligilo i pojawiają się w KOReaderze po jego ponownym uruchomieniu. Czcionek dodanych ręcznie koligilo nie rusza.")),
+      h("li", {}, t("Nowy plik o tej samej nazwie zastępuje poprzedni na czytnikach. Limit to 40 MB na plik i 150 MB pobrań na jedną synchronizację.")),
+      h("li", {}, t("Czcionka wysłana z czytnika czeka na Twoją akceptację w panelu, zanim trafi na inne urządzenia.")),
+      h("li", {}, t("W zakładce „Czytniki” możesz wyłączyć rodzinę na wybranym czytniku. Dostaje ją wtedy tylko reszta, a ten czytnik usuwa jej pliki (tylko te od koligilo) przy następnej synchronizacji.")))]],
+  ["dicts", t("Słowniki"), t("Słowniki"), () => [
+    h("p", {}, t("Słowniki StarDict (te, których używa KOReader w oknie tłumaczenia) to zwykłe pliki, więc koligilo rozsyła je jako dane, nie jako kod. Możesz je wgrać (archiwum zip, tar.gz, tar.bz2, tar.zst albo luźne pliki .ifo, .idx i .dict.dz) albo pobrać z katalogu, który pochodzi z listy samego KOReadera.")),
+    h("p", {}, t("Pobiera Twój serwer, w chwili kliknięcia, i robi to w tle (duże słowniki mają dziesiątki MB). Adresy z katalogu często wskazują „najnowsze wydanie”, więc zawartość może się zmienić od ostatniego razu. Serwer sprawdza, że to naprawdę StarDict, a pliki spoza słownika wycina, w tym .lua: KOReader uruchamia je jako kod, a kod koligilo instaluje wyłącznie za potwierdzeniem na czytniku.")),
+    h("p", {}, t("Czytnik dostaje słowniki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, t("Menu → Narzędzia → koligilo → Zgody → Synchronizuj słowniki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
     h("ul", {},
-      h("li", {}, "Słowniki trafiają do katalogu data/dict/koligilo i są widoczne w KOReaderze po jego ponownym uruchomieniu. Słowników dodanych ręcznie koligilo nie rusza."),
-      h("li", {}, "Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu. Limit to 300 MB na słownik i 150 MB pobrań na jedną synchronizację, więc duży zestaw dociąga się w kilku."),
-      h("li", {}, "Nowa wersja słownika o tej samej nazwie zastępuje starą na czytnikach. „Aktualizuj” w katalogu pobiera go ponownie."),
-      h("li", {}, "Kolejność słowników i wyłączone słowniki to osobna grupa „Słowniki” w „Co synchronizować”; ta zakładka dostarcza same pliki."))]],
-  ["kopad", "Gamepad (KOPad)", "KOPad", () => [
-    h("p", {}, "Zakładka „Przyciski”: wybierz układ pada, który Cię interesuje, i ustaw, jaką rolę pełni każda kontrolka. Role mają nazwy z Xboksa, tak jak w dokumentacji KOPada (np. „A” to dolny przycisk). Zapisujemy tylko różnice względem domyślnego mapowania układu."),
-    h("p", {}, "Który układ ma pad na danym urządzeniu, wybierasz na nim samym (menu KOPada → „Gamepad layout (this device)”); włączenie KOPada też zostaje lokalne. Krzyżak, drążki, Guide, L3 i R3 nie są przemapowywane."),
-    h("p", {}, "Zakładka „Akcje w czytaniu”: tu ustawiasz, co dana rola robi, gdy po prostu czytasz książkę, np. RB może otwierać menu górne (a w nim ustawienia) zamiast przewracać stronę. Akcja należy do roli, nie do konkretnego przycisku, więc zostaje, gdy zmienisz pad albo układ. Pod nazwą roli widać, który przycisk pełni ją na układzie wybranym w zakładce „Przyciski”."),
-    h("p", {}, "Zmiana działa tylko w czytaniu, bez otwartego zaznaczenia, słownika i menu. Tam rola robi to samo co zawsze (RB rozszerza zaznaczenie i przełącza kategorie menu, LT/RT zmieniają stronę menu), a kombinacje z X (X + krzyżak, X + LB/RB) zostają bez zmian. W przeglądarce plików przyciski działają jak dotąd."),
-    h("p", { class: "muted small" }, "Mapowanie dociera na czytnik tylko wtedy, gdy grupa „KOPad” jest włączona w „Co synchronizować”.")]],
-  ["sec", "Bezpieczeństwo", "Bezpieczeństwo", () => [
+      h("li", {}, t("Słowniki trafiają do katalogu data/dict/koligilo i są widoczne w KOReaderze po jego ponownym uruchomieniu. Słowników dodanych ręcznie koligilo nie rusza.")),
+      h("li", {}, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu. Limit to 300 MB na słownik i 150 MB pobrań na jedną synchronizację, więc duży zestaw dociąga się w kilku.")),
+      h("li", {}, t("Nowa wersja słownika o tej samej nazwie zastępuje starą na czytnikach. „Aktualizuj” w katalogu pobiera go ponownie.")),
+      h("li", {}, t("Kolejność słowników i wyłączone słowniki to osobna grupa „Słowniki” w „Co synchronizować”; ta zakładka dostarcza same pliki.")))]],
+  ["kopad", t("Gamepad (KOPad)"), t("KOPad"), () => [
+    h("p", {}, t("Zakładka „Przyciski”: wybierz układ pada, który Cię interesuje, i ustaw, jaką rolę pełni każda kontrolka. Role mają nazwy z Xboksa, tak jak w dokumentacji KOPada (np. „A” to dolny przycisk). Zapisujemy tylko różnice względem domyślnego mapowania układu.")),
+    h("p", {}, t("Który układ ma pad na danym urządzeniu, wybierasz na nim samym (menu KOPada → „Gamepad layout (this device)”); włączenie KOPada też zostaje lokalne. Krzyżak, drążki, Guide, L3 i R3 nie są przemapowywane.")),
+    h("p", {}, t("Zakładka „Akcje w czytaniu”: tu ustawiasz, co dana rola robi, gdy po prostu czytasz książkę, np. RB może otwierać menu górne (a w nim ustawienia) zamiast przewracać stronę. Akcja należy do roli, nie do konkretnego przycisku, więc zostaje, gdy zmienisz pad albo układ. Pod nazwą roli widać, który przycisk pełni ją na układzie wybranym w zakładce „Przyciski”.")),
+    h("p", {}, t("Zmiana działa tylko w czytaniu, bez otwartego zaznaczenia, słownika i menu. Tam rola robi to samo co zawsze (RB rozszerza zaznaczenie i przełącza kategorie menu, LT/RT zmieniają stronę menu), a kombinacje z X (X + krzyżak, X + LB/RB) zostają bez zmian. W przeglądarce plików przyciski działają jak dotąd.")),
+    h("p", { class: "muted small" }, t("Mapowanie dociera na czytnik tylko wtedy, gdy grupa „KOPad” jest włączona w „Co synchronizować”."))]],
+  ["sec", t("Bezpieczeństwo"), t("Bezpieczeństwo"), () => [
     h("div", { class: "how-tw" }, howTable()),
     h("ul", {},
-      h("li", {}, "Każdy czytnik ma własny klucz; „Zapomnij” unieważnia go od razu."),
-      h("li", {}, "Czytnik nie uruchamia niczego z serwera: ustawienia to same dane.")),
-    h("p", { class: "muted small" }, "Szyfrowanie haseł przed wysłaniem w trybie Dropbox/WebDAV: wkrótce. Własny punkt kontaktowy zamiast serwera autora: opis w README.")]],
-  ["fail", "Gdy coś pójdzie nie tak", "Awarie", () => [
-    h("p", {}, "Gdy naraz zniknie ponad połowa synchronizowanych ustawień (np. uszkodzony plik), czytnik wstrzymuje synchronizację i nic nie wysyła. Nieczytelnych plików nie traktuje jak pustych.")]],
+      h("li", {}, t("Każdy czytnik ma własny klucz; „Zapomnij” unieważnia go od razu.")),
+      h("li", {}, t("Czytnik nie uruchamia niczego z serwera: ustawienia to same dane."))),
+    h("p", { class: "muted small" }, t("Szyfrowanie haseł przed wysłaniem w trybie Dropbox/WebDAV: wkrótce. Własny punkt kontaktowy zamiast serwera autora: opis w README."))]],
+  ["fail", t("Gdy coś pójdzie nie tak"), t("Awarie"), () => [
+    h("p", {}, t("Gdy naraz zniknie ponad połowa synchronizowanych ustawień (np. uszkodzony plik), czytnik wstrzymuje synchronizację i nic nie wysyła. Nieczytelnych plików nie traktuje jak pustych."))]],
 ];
 // Pasek „Twoja konfiguracja”: odpowiedź na „czemu mój czytnik nie widzi zmian” zależy od trybu.
 // Dane już są w stanie panelu (to samo pokazuje stopka okna), nic nie dochodzi.
 function howFacts() {
   const st = S.state, local = S.mode === "desktop" && S.local?.mode === "local";
-  const head = local ? "Ten komputer jest serwerem"
-    : S.mode === "desktop" ? "Czytniki łączą się z własnym serwerem" : "Ten panel działa na serwerze";
-  const addr = local ? (S.local.public_url || "brak adresu w sieci") : S.mode === "desktop" ? S.local.server : location.origin;
+  const head = local ? t("Ten komputer jest serwerem")
+    : S.mode === "desktop" ? t("Czytniki łączą się z własnym serwerem") : t("Ten panel działa na serwerze");
+  const addr = local ? (S.local.public_url || t("brak adresu w sieci")) : S.mode === "desktop" ? S.local.server : location.origin;
   const last = (st.devices || []).filter(d => d.last_sync).sort((a, b) => new Date(b.last_sync.at) - new Date(a.last_sync.at))[0];
-  const rule = local ? "Czytniki synchronizują się tylko wtedy, gdy ten komputer jest włączony i widoczny w sieci."
-    : S.mode === "desktop" ? "Czytniki łączą się z serwerem bezpośrednio, a ten komputer jest tylko panelem."
-      : "Czytniki łączą się z tym serwerem bezpośrednio.";
+  const rule = local ? t("Czytniki synchronizują się tylko wtedy, gdy ten komputer jest włączony i widoczny w sieci.")
+    : S.mode === "desktop" ? t("Czytniki łączą się z serwerem bezpośrednio, a ten komputer jest tylko panelem.")
+      : t("Czytniki łączą się z tym serwerem bezpośrednio.");
   return h("div", { class: "how-facts" },
     h("p", {}, h("b", {}, head), " · ", addr, " · ", VIEW_SUB.urzadzenia(st),
-      last ? ` · ostatnia synchronizacja ${ago(last.last_sync.at)}` : ""),
+      last ? " · " + t("ostatnia synchronizacja %1", ago(last.last_sync.at)) : ""),
     h("p", { class: "muted small" }, rule));
 }
 // „?” przy nagłówku widoku (TASK-34) prowadzi do tematu w „Jak to działa”. Widoki bez wpisu go nie mają.
 const HOW_HELP = { urzadzenia: "pair", grupy: "conf", wspolne: "conf", konta: "books", wtyczki: "plug", czcionki: "fonts", slowniki: "dicts" };
 function helpMark(topic) {
-  const t = HOW_TOPICS.find(x => x[0] === topic)[1];
+  const tit = HOW_TOPICS.find(x => x[0] === topic)[1];
   return h("button", {
-    type: "button", class: "help-q", title: `Jak to działa: ${t}`,
-    "aria-label": `Jak to działa: ${t}`, onclick: () => showHow(topic),
+    type: "button", class: "help-q", title: t("Jak to działa: %1", tit),
+    "aria-label": t("Jak to działa: %1", tit), onclick: () => showHow(topic),
   }, "?");
 }
 // Przejście do tematu: ze spisu, a z „?” przy nagłówkach innych widoków (showHow) także z innej zakładki.
@@ -3469,7 +3475,7 @@ function howTab() {
     requestAnimationFrame(() => document.getElementById("how-" + id)?.scrollIntoView({ block: "start" }));
   }
   return h("div", { class: "how-wrap" },
-    h("nav", { class: "how-toc", "aria-label": "Tematy" },
+    h("nav", { class: "how-toc", "aria-label": t("Tematy") },
       HOW_TOPICS.map(([id, , nav]) => h("button", {
         type: "button", "aria-current": id === cur ? "true" : null, onclick: () => howGo(id),
       }, nav))),
@@ -3514,7 +3520,7 @@ const nameKey = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 // „kopad.koplugin”, ale „Simple UI” — „SimpleUI.koplugin” — już tak.
 function pluginLabel(dir, title = pluginTitle(dir)) {
   return [h("span", { class: "pname" }, title),
-    nameKey(title) !== nameKey(pluginBase(dir)) && h("small", { class: "pdir", title: "Nazwa katalogu wtyczki na czytniku" }, dir)];
+    nameKey(title) !== nameKey(pluginBase(dir)) && h("small", { class: "pdir", title: t("Nazwa katalogu wtyczki na czytniku") }, dir)];
 }
 // Repozytorium galerii: fullname, jeśli wtyczka jest już w magazynie; inaczej nazwa
 // repozytorium bez „koreader-”/„.koplugin” i bez myślników („koreader-kopad” → „Kopad”).
@@ -3531,7 +3537,7 @@ function galleryTitle(full) {
 // każda komórka dostaje etykietę z nagłówka swojej kolumny (data-label → ::before),
 // a sam nagłówek zostaje w DOM dla czytników ekranu.
 function labelCells(table) {
-  const heads = [...table.querySelectorAll("thead th")].map(t => t.textContent);
+  const heads = [...table.querySelectorAll("thead th")].map(th => th.textContent);
   for (const tr of table.querySelectorAll("tbody tr")) [...tr.children].forEach((td, i) => { if (!td.hasAttribute("data-label")) td.setAttribute("data-label", heads[i] || ""); }); // gotowa etykieta (np. sama nazwa czytnika) wygrywa z tekstem nagłówka
   return table;
 }
@@ -3555,32 +3561,32 @@ function setSteps(on) {
 
 function stepsCard() {
   return h("section", { class: "card steps3", "aria-labelledby": "steps3-title" },
-    h("h3", { id: "steps3-title" }, "Jak dodać wtyczki na czytnik — trzy kroki"),
+    h("h3", { id: "steps3-title" }, t("Jak dodać wtyczki na czytnik — trzy kroki")),
     h("ol", { class: "steps" },
-      h("li", {}, h("b", {}, "Na czytniku pozwól na wtyczki. "),
-        `${MENU_PATH} → Zgody → Pozwól instalować wtyczki. Raz na każdy czytnik — z panelu się tego nie da.`),
-      h("li", {}, h("b", {}, "W panelu wybierz wtyczki. "),
-        "„＋ Dodaj wtyczkę”: z galerii (możesz wybrać kilka naraz), z pliku .zip albo spośród tych, które panel już ma, a potem zaznacz czytniki. Panel tylko wskazuje, co ma być zainstalowane."),
-      h("li", {}, h("b", {}, "Na czytniku zatwierdź. "),
-        "Wybierz „Synchronizuj teraz” i potwierdź listę wtyczek — dopiero wtedy czytnik je instaluje.")),
-    h("p", { class: "muted small" }, "Wtyczka to kod Lua z pełnymi uprawnieniami na czytniku, dlatego koligilo nigdy nie instaluje jej samo."),
-    h("button", { type: "button", id: "b-steps-ok", onclick: () => setSteps(false) }, "Zrozumiano"));
+      h("li", {}, h("b", {}, t("Na czytniku pozwól na wtyczki. ")),
+        t("%1 → Zgody → Pozwól instalować wtyczki. Raz na każdy czytnik — z panelu się tego nie da.", MENU_PATH)),
+      h("li", {}, h("b", {}, t("W panelu wybierz wtyczki. ")),
+        t("„＋ Dodaj wtyczkę”: z galerii (możesz wybrać kilka naraz), z pliku .zip albo spośród tych, które panel już ma, a potem zaznacz czytniki. Panel tylko wskazuje, co ma być zainstalowane.")),
+      h("li", {}, h("b", {}, t("Na czytniku zatwierdź. ")),
+        t("Wybierz „Synchronizuj teraz” i potwierdź listę wtyczek — dopiero wtedy czytnik je instaluje."))),
+    h("p", { class: "muted small" }, t("Wtyczka to kod Lua z pełnymi uprawnieniami na czytniku, dlatego koligilo nigdy nie instaluje jej samo.")),
+    h("button", { type: "button", id: "b-steps-ok", onclick: () => setSteps(false) }, t("Zrozumiano")));
 }
 
 function pluginsTab() {
   if (S.plugView === PLUGSET) {
     return h("section", {},
       h("div", { class: "row plughead" },
-        h("button", { type: "button", id: "b-plugback", onclick: () => showPlugView("main") }, "← Wtyczki")),
+        h("button", { type: "button", id: "b-plugback", onclick: () => showPlugView("main") }, t("← Wtyczki"))),
       pluginSettingsPanel());
   }
   return h("section", {},
     h("div", { class: "row plughead" },
-      h("button", { type: "button", id: "b-add", class: "primary", onclick: () => openAddSheet("galeria") }, "＋ Dodaj wtyczkę"),
-      h("button", { type: "button", id: "b-plugset", onclick: () => showPlugView(PLUGSET) }, "Ustawienia wtyczek"),
-      !S.plugSteps && h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, "Jak to działa? Trzy kroki")),
+      h("button", { type: "button", id: "b-add", class: "primary", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
+      h("button", { type: "button", id: "b-plugset", onclick: () => showPlugView(PLUGSET) }, t("Ustawienia wtyczek")),
+      !S.plugSteps && h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
     S.plugSteps && stepsCard(),
-    !S.plugins ? h("p", { class: "loading" }, "Wczytuję wtyczki…") : installedPanel(),
+    !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel(),
     S.addSheet && addSheet(),
     S.plugToast && plugToastBox());
 }
@@ -3595,21 +3601,21 @@ function pluginsTab() {
 // (PC-004, AC TASK-11.2); ręczne i wbudowane są tylko pokazane. Instalację i tak
 // zawsze potwierdza czytnik, więc panel wyłącznie przypisuje.
 
-const MENU_PATH = "Menu → Narzędzia → koligilo — synchronizacja ustawień";
-const SYNC_HINT = `Na czytniku: ${MENU_PATH} → Synchronizuj teraz, potem zatwierdź listę wtyczek.`;
+const MENU_PATH = t("Menu → Narzędzia → koligilo — synchronizacja ustawień");
+const SYNC_HINT = t("Na czytniku: %1 → Synchronizuj teraz, potem zatwierdź listę wtyczek.", MENU_PATH);
 // stan komórki: znak (kształt niesie stan także bez koloru), zdanie, wskazówka co zrobić
 const PLUG_STATE = {
-  ok: { g: "✓", text: "zainstalowana" },
-  upd: { g: "↑", text: "nowsza wersja czeka na potwierdzenie na czytniku", hint: SYNC_HINT },
-  wait: { g: "…", text: "czeka na potwierdzenie na czytniku", hint: SYNC_HINT },
-  consent: { g: "!", text: "czytnik jeszcze nie pozwolił na wtyczki", hint: `Na czytniku: ${MENU_PATH} → Zgody → Pozwól instalować wtyczki.` },
-  rm: { g: "−", text: "usunięcie czeka na potwierdzenie na czytniku", hint: SYNC_HINT },
-  rejected: { g: "✕", text: "odrzucona na czytniku", hint: "Przypisz ją ponownie albo usuń z czytnika." },
-  err: { g: "✕", text: "błąd na czytniku" },
-  manual: { g: "▫", text: "ręczna lub wbudowana — koligilo jej nie rusza" }, // gdy czytnik zgłosił pochodzenie: plugStateText/ORIGIN_TEXT
-  none: { g: "＋", text: "nie ma na tym czytniku" },
+  ok: { g: "✓", text: t("zainstalowana") },
+  upd: { g: "↑", text: t("nowsza wersja czeka na potwierdzenie na czytniku"), hint: SYNC_HINT },
+  wait: { g: "…", text: t("czeka na potwierdzenie na czytniku"), hint: SYNC_HINT },
+  consent: { g: "!", text: t("czytnik jeszcze nie pozwolił na wtyczki"), hint: t("Na czytniku: %1 → Zgody → Pozwól instalować wtyczki.", MENU_PATH) },
+  rm: { g: "−", text: t("usunięcie czeka na potwierdzenie na czytniku"), hint: SYNC_HINT },
+  rejected: { g: "✕", text: t("odrzucona na czytniku"), hint: t("Przypisz ją ponownie albo usuń z czytnika.") },
+  err: { g: "✕", text: t("błąd na czytniku") },
+  manual: { g: "▫", text: t("ręczna lub wbudowana — koligilo jej nie rusza") }, // gdy czytnik zgłosił pochodzenie: plugStateText/ORIGIN_TEXT
+  none: { g: "＋", text: t("nie ma na tym czytniku") },
 };
-const CONSENT_SHORT = "czytnik jeszcze nie pozwolił na wtyczki";
+const CONSENT_SHORT = t("czytnik jeszcze nie pozwolił na wtyczki");
 
 function plugCell(d, dir) {
   const inv = (d.plugin_inventory || []).find(p => p.dir === dir);
@@ -3631,24 +3637,24 @@ function plugCell(d, dir) {
   return { k, inv, sha, tv, res, canRemove: !!sha && (!inv || inv.managed) };
 }
 function plugVer(c) {
-  const t = c.tv ? (c.tv.version || c.sha.slice(0, 12)) : "";
+  const tv = c.tv ? (c.tv.version || c.sha.slice(0, 12)) : "";
   const i = c.inv ? (c.inv.version || "?") : "";
-  if (c.k === "upd" || ((c.k === "consent" || c.k === "rejected") && i && t && i !== t)) return `${i} → ${t || "?"}`;
-  if (c.k === "wait" || c.k === "consent") return t ? "→ " + t : i;
-  return i || t;
+  if (c.k === "upd" || ((c.k === "consent" || c.k === "rejected") && i && tv && i !== tv)) return `${i} → ${tv || "?"}`;
+  if (c.k === "wait" || c.k === "consent") return tv ? "→ " + tv : i;
+  return i || tv;
 }
 // TASK-43: czytnik zgłasza pochodzenie wtyczki (origin) — "builtin" | "manual" | brak (nieustalone).
 const ORIGIN_TEXT = {
-  builtin: "wbudowana w KOReadera — koligilo jej nie rusza",
-  manual: "ręczna — koligilo jej nie rusza",
+  builtin: t("wbudowana w KOReadera — koligilo jej nie rusza"),
+  manual: t("ręczna — koligilo jej nie rusza"),
 };
 function plugStateText(c) {
-  if (c.k === "err") return "błąd na czytniku: " + ((c.res && c.res.error) || "?");
+  if (c.k === "err") return t("błąd na czytniku: %1", (c.res && c.res.error) || "?");
   if (c.k === "manual" && c.inv && ORIGIN_TEXT[c.inv.origin]) return ORIGIN_TEXT[c.inv.origin];
   return PLUG_STATE[c.k].text;
 }
 // Jak ręczną wtyczkę oddać pod zarządzanie koligilo (droga już istnieje, TASK-13; zgoda zawsze na czytniku, PC-004).
-const TAKEOVER_HINT = `Żeby zarządzać taką wtyczką razem z koligilo: na czytniku ${MENU_PATH} → Wyślij wtyczkę na serwer… → wybierz ją; potem zatwierdź ją tutaj w tabeli (znaczek „czeka na akceptację”). Wtyczki nie da się przejąć z panelu.`;
+const TAKEOVER_HINT = t("Żeby zarządzać taką wtyczką razem z koligilo: na czytniku %1 → Wyślij wtyczkę na serwer… → wybierz ją; potem zatwierdź ją tutaj w tabeli (znaczek „czeka na akceptację”). Wtyczki nie da się przejąć z panelu.", MENU_PATH);
 
 function latestApproved(dir) {
   return (S.plugins || []).filter(v => v.dir === dir && v.approved)
@@ -3691,7 +3697,7 @@ function pluginRows() {
 function plugGlyph(k) { return h("span", { class: "pg " + k, "aria-hidden": "true" }, PLUG_STATE[k].g); }
 
 // Skrócone nazwy znaków w legendzie; pełne zdania (PLUG_STATE.text) są w dymkach komórek i w szczegółach wtyczki.
-const PLUG_SHORT = { ok: "jest", upd: "nowsza", wait: "czeka", consent: "brak zgody", manual: "ręczna" };
+const PLUG_SHORT = { ok: t("jest"), upd: t("nowsza"), wait: t("czeka"), consent: t("brak zgody"), manual: t("ręczna") };
 const PLUG_ATTN = new Set(["upd", "wait", "consent", "rm", "rejected", "err"]);
 
 // Wiersz „wymaga uwagi”: coś czeka na czytniku albo błąd, jest aktualizacja z galerii
@@ -3705,14 +3711,14 @@ function plugSentence(rows, devs) {
   const cnt = {};
   for (const dir of rows) for (const d of devs) { const k = plugCell(d, dir).k; cnt[k] = (cnt[k] || 0) + 1; }
   const p = [], n = k => cnt[k] || 0;
-  if (n("wait")) p.push(`${n("wait")} ${plPl(n("wait"), "wtyczka czeka", "wtyczki czekają", "wtyczek czeka")} na potwierdzenie na czytniku`);
-  if (n("upd")) p.push(`${n("upd")} ${plPl(n("upd"), "aktualizacja czeka", "aktualizacje czekają", "aktualizacji czeka")} na potwierdzenie`);
-  if (n("rm")) p.push(`${n("rm")} ${plPl(n("rm"), "usunięcie czeka", "usunięcia czekają", "usunięć czeka")} na potwierdzenie`);
+  if (n("wait")) p.push(t("%1 %2 na potwierdzenie na czytniku", n("wait"), tp(n("wait"), "wtyczka czeka", "wtyczki czekają", "wtyczek czeka")));
+  if (n("upd")) p.push(t("%1 %2 na potwierdzenie", n("upd"), tp(n("upd"), "aktualizacja czeka", "aktualizacje czekają", "aktualizacji czeka")));
+  if (n("rm")) p.push(t("%1 %2 na potwierdzenie", n("rm"), tp(n("rm"), "usunięcie czeka", "usunięcia czekają", "usunięć czeka")));
   const bad = n("err") + n("rejected");
-  if (bad) p.push(`${bad} ${plPl(bad, "błąd lub odrzucenie", "błędy lub odrzucenia", "błędów lub odrzuceń")} na czytniku`);
+  if (bad) p.push(t("%1 %2 na czytniku", bad, tp(bad, "błąd lub odrzucenie", "błędy lub odrzucenia", "błędów lub odrzuceń")));
   const nc = devs.filter(d => !d.plugins_allowed).length;
-  if (nc) p.push(`${nc} ${plPl(nc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")} na wtyczki`);
-  return p.length ? p.join(" · ") + "." : "Wszystko zainstalowane na czytnikach ze zgodą.";
+  if (nc) p.push(t("%1 %2 na wtyczki", nc, tp(nc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")));
+  return p.length ? p.join(" · ") + "." : t("Wszystko zainstalowane na czytnikach ze zgodą.");
 }
 
 // Macierz wtyczka × czytnik: zwarta (znak i wersja w jednej linii), wiersze z uwagami na górze.
@@ -3723,15 +3729,15 @@ function pluginTable(rows, devs) {
     h("th", { scope: "colgroup", colspan: String(devs.length + 1) }, `${label} (${list.length})`));
   return [
     h("p", { class: "plugsent", id: "plug-sentence" }, plugSentence(rows, devs)),
-    h("div", { class: "matrix-wrap" }, h("table", { class: "matrix pmx dense", "aria-label": "Wtyczki na czytnikach" },
+    h("div", { class: "matrix-wrap" }, h("table", { class: "matrix pmx dense", "aria-label": t("Wtyczki na czytnikach") },
       h("thead", {}, h("tr", {},
-        h("th", { scope: "col" }, "Wtyczka"),
+        h("th", { scope: "col" }, t("Wtyczka")),
         devs.map(d => h("th", { scope: "col", class: "cell" }, d.name,
-          !d.plugins_allowed && h("span", { class: "badge warn", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, "bez zgody na wtyczki"),
+          !d.plugins_allowed && h("span", { class: "badge warn", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, t("bez zgody na wtyczki")),
           rootUnloadedBadge(d))))),
       h("tbody", {},
-        both && grp("Wymaga uwagi na czytniku", need), need.map(dir => pluginMatrixRow(dir, devs)),
-        both && grp("Bez zmian", rest), rest.map(dir => pluginMatrixRow(dir, devs)))))];
+        both && grp(t("Wymaga uwagi na czytniku"), need), need.map(dir => pluginMatrixRow(dir, devs)),
+        both && grp(t("Bez zmian"), rest), rest.map(dir => pluginMatrixRow(dir, devs)))))];
 }
 
 // Listy poza tabelą (koligilo ich nie rusza, lista tylko pokazuje, co zgłosiły czytniki), osobno (TASK-43):
@@ -3739,8 +3745,8 @@ function pluginTable(rows, devs) {
 //   "builtin" — wbudowane w KOReadera (kilkadziesiąt na czytnik), zwinięte.
 // Nazwy w kolumnach, przy każdej kropki ●/○ w kolejności czytników (kształt, nie kolor), szukanie i filtr „tylko na części”.
 const OTHER_KIND = {
-  manual: { pre: "manual", id: "f-manualq", cls: "otherplug manualplug", noun: "ręcznych", title: n => `Ręczne na czytnikach (${n})` },
-  builtin: { pre: "other", id: "f-otherq", cls: "otherplug", noun: "wbudowanych", title: n => `Wbudowane w KOReadera (${n})` },
+  manual: { pre: "manual", id: "f-manualq", cls: "otherplug manualplug", search: t("Szukaj wśród ręcznych"), title: n => t("Ręczne na czytnikach (%1)", n) },
+  builtin: { pre: "other", id: "f-otherq", cls: "otherplug", search: t("Szukaj wśród wbudowanych"), title: n => t("Wbudowane w KOReadera (%1)", n) },
 };
 function otherPluginsBlock(other, devs, kind) {
   const K = OTHER_KIND[kind], key = x => K.pre + x;
@@ -3751,15 +3757,15 @@ function otherPluginsBlock(other, devs, kind) {
   const q = S[key("Q")].trim().toLowerCase();
   const hits = all.filter(x => (!S[key("Part")] || partial(x)) && (!q || (x.label + " " + x.dir).toLowerCase().includes(q)));
   const nPart = all.filter(partial).length;
-  const dots = x => h("span", { class: "dots", "aria-label": devs.map(d => `${d.name}: ${x.ids.has(d.id) ? "jest" : "brak"}`).join(", "),
-    title: devs.map(d => `${d.name}: ${x.ids.has(d.id) ? "jest" : "brak"}`).join("\n") }, devs.map(d => x.ids.has(d.id) ? "●" : "○").join(""));
+  const dots = x => h("span", { class: "dots", "aria-label": devs.map(d => `${d.name}: ${x.ids.has(d.id) ? t("jest") : t("brak")}`).join(", "),
+    title: devs.map(d => `${d.name}: ${x.ids.has(d.id) ? t("jest") : t("brak")}`).join("\n") }, devs.map(d => x.ids.has(d.id) ? "●" : "○").join(""));
   return h("details", { class: K.cls, open: S[key("Open")], ontoggle: ev => { S[key("Open")] = ev.target.open; } },
     h("summary", {}, K.title(all.length)),
     kind === "manual"
-      ? h("p", { class: "muted small takeover" }, "koligilo ich nie aktualizuje ani nie usuwa, dopóki nie trafią na serwer. " + TAKEOVER_HINT)
-      : h("p", { class: "muted small" }, "Wbudowane w KOReadera — koligilo ich nie rusza i nie da się ich przejąć. Lista tylko pokazuje, co czytniki zgłosiły."),
+      ? h("p", { class: "muted small takeover" }, t("koligilo ich nie aktualizuje ani nie usuwa, dopóki nie trafią na serwer. ") + TAKEOVER_HINT)
+      : h("p", { class: "muted small" }, t("Wbudowane w KOReadera — koligilo ich nie rusza i nie da się ich przejąć. Lista tylko pokazuje, co czytniki zgłosiły.")),
     h("div", { class: "row otherbar" },
-      h("input", { type: "search", id: K.id, "aria-label": "Szukaj wśród " + K.noun, placeholder: `Szukaj wśród ${all.length}…`, value: S[key("Q")],
+      h("input", { type: "search", id: K.id, "aria-label": K.search, placeholder: t("Szukaj wśród %1…", all.length), value: S[key("Q")],
         oninput: ev => {
           const pos = ev.target.selectionStart;
           S[key("Q")] = ev.target.value; render();
@@ -3767,12 +3773,12 @@ function otherPluginsBlock(other, devs, kind) {
           if (el) { el.focus(); el.setSelectionRange(pos, pos); }
         } }),
       h("button", { type: "button", class: "chip" + (!S[key("Part")] ? " on" : ""), "aria-pressed": String(!S[key("Part")]),
-        onclick: () => { S[key("Part")] = false; render(); } }, `Wszystkie (${all.length})`),
+        onclick: () => { S[key("Part")] = false; render(); } }, t("Wszystkie (%1)", all.length)),
       h("button", { type: "button", class: "chip" + (S[key("Part")] ? " on" : ""), "aria-pressed": String(S[key("Part")]),
-        title: "Wtyczki, których nie ma na wszystkich czytnikach", onclick: () => { S[key("Part")] = true; render(); } }, `Tylko na części (${nPart})`)),
-    h("p", { class: "muted small" }, "● jest na czytniku, ○ nie ma. Kolejność: " + devs.map(d => d.name).join(", ") + "."),
-    kind === "manual" && h("p", { class: "muted small" }, "Czytnik, który nie rozróżnia katalogów (np. Kindle, Kobo) albo ma starszy plugin, nie zgłasza pochodzenia — wtedy wbudowana wtyczka spoza naszej listy też może trafić tutaj."),
-    hits.length === 0 ? h("p", { class: "muted" }, q ? `Nic nie pasuje do „${S[key("Q")].trim()}”.` : "Brak wtyczek do pokazania.")
+        title: t("Wtyczki, których nie ma na wszystkich czytnikach"), onclick: () => { S[key("Part")] = true; render(); } }, t("Tylko na części (%1)", nPart))),
+    h("p", { class: "muted small" }, t("● jest na czytniku, ○ nie ma. Kolejność: %1.", devs.map(d => d.name).join(", "))),
+    kind === "manual" && h("p", { class: "muted small" }, t("Czytnik, który nie rozróżnia katalogów (np. Kindle, Kobo) albo ma starszy plugin, nie zgłasza pochodzenia — wtedy wbudowana wtyczka spoza naszej listy też może trafić tutaj.")),
+    hits.length === 0 ? h("p", { class: "muted" }, q ? t("Nic nie pasuje do „%1”.", S[key("Q")].trim()) : t("Brak wtyczek do pokazania."))
       : h("div", { class: "othercols" }, hits.map(x => h("div", {}, x.label, " ", dots(x)))));
 }
 
@@ -3785,32 +3791,32 @@ function installedPanel() {
   return h("div", { class: "plugmatrix" },
     h("div", { class: "row plugbar" },
       h("button", { type: "button", class: "chip" + (S.favOnly ? " on" : ""), "aria-pressed": String(!!S.favOnly),
-        onclick: () => { S.favOnly = !S.favOnly; render(); } }, "★ Tylko ulubione"),
-      h("button", { type: "button", disabled: S.galUpdatesBusy, onclick: checkGalleryUpdates }, S.galUpdatesBusy ? "Sprawdzam…" : "Sprawdź aktualizacje"),
-      h("span", { class: "muted small" }, !g ? "Aktualizacji jeszcze nie sprawdzano w tej sesji."
-        : nUpd ? `${nUpd} ${plPl(nUpd, "wtyczka ma nowszą wersję", "wtyczki mają nowszą wersję", "wtyczek ma nowszą wersję")}.`
-        : "Wszystkie wtyczki z galerii są aktualne." + (g.updated_at && !g.updated_at.startsWith("0001") ? " Sprawdzono: " + ago(g.updated_at) + "." : ""))),
+        onclick: () => { S.favOnly = !S.favOnly; render(); } }, t("★ Tylko ulubione")),
+      h("button", { type: "button", disabled: S.galUpdatesBusy, onclick: checkGalleryUpdates }, S.galUpdatesBusy ? t("Sprawdzam…") : t("Sprawdź aktualizacje")),
+      h("span", { class: "muted small" }, !g ? t("Aktualizacji jeszcze nie sprawdzano w tej sesji.")
+        : nUpd ? t("%1 %2.", nUpd, tp(nUpd, "wtyczka ma nowszą wersję", "wtyczki mają nowszą wersję", "wtyczek ma nowszą wersję"))
+        : t("Wszystkie wtyczki z galerii są aktualne.") + (g.updated_at && !g.updated_at.startsWith("0001") ? " " + t("Sprawdzono: %1.", ago(g.updated_at)) : ""))),
     msg && h("p", { class: (msg.ok ? "ok" : "err") + " small", role: "status" }, msg.text),
     freshDevices().map(newDeviceCard),
     devs.length === 0
-      ? h("p", { class: "muted" }, "Brak połączonych urządzeń — dodaj czytnik w zakładce „Urządzenia”.")
+      ? h("p", { class: "muted" }, t("Brak połączonych urządzeń — dodaj czytnik w zakładce „Urządzenia”."))
       : rows.length === 0
-        ? h("p", { class: "muted" }, S.favOnly ? "Brak ulubionych wtyczek w magazynie."
-            : "Panel nie ma jeszcze żadnej wtyczki — zacznij od „＋ Dodaj wtyczkę”.")
+        ? h("p", { class: "muted" }, S.favOnly ? t("Brak ulubionych wtyczek w magazynie.")
+            : t("Panel nie ma jeszcze żadnej wtyczki — zacznij od „＋ Dodaj wtyczkę”."))
         : pluginTable(rows, devs),
     S.plugSel && plugDetail(),
-    h("div", { class: "legend small muted", "aria-label": "Znaczenie znaków" },
+    h("div", { class: "legend small muted", "aria-label": t("Znaczenie znaków") },
       ["ok", "upd", "wait", "consent", "manual"].map(k => h("span", { title: PLUG_STATE[k].text }, plugGlyph(k), PLUG_SHORT[k])),
-      h("span", { title: "Trafia do każdego nowego czytnika i do wszystkich obecnych" }, h("b", {}, "⇄"), " wspólna")),
+      h("span", { title: t("Trafia do każdego nowego czytnika i do wszystkich obecnych") }, h("b", {}, "⇄"), " ", t("wspólna"))),
     other.size > 0 && otherPluginsBlock(other, devs, "manual"),
     other.size > 0 && otherPluginsBlock(other, devs, "builtin"),
     !S.favOnly && extraFav.length > 0 && h("section", { class: "card", style: "margin-top:var(--card-gap)" },
-      h("h3", { style: "margin-top:0" }, "Ulubione z galerii (jeszcze niezainstalowane)"),
-      h("p", { class: "muted small", style: "margin-top:0" }, "Gwiazdka nie instaluje wtyczki — to tylko zakładka."),
+      h("h3", { style: "margin-top:0" }, t("Ulubione z galerii (jeszcze niezainstalowane)")),
+      h("p", { class: "muted small", style: "margin-top:0" }, t("Gwiazdka nie instaluje wtyczki — to tylko zakładka.")),
       extraFav.map(full => h("div", { class: "row", style: "justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line)" },
         h("div", { style: "display:flex;align-items:center;gap:8px" }, favStar("gh:" + full),
           h("span", {}, h("span", { class: "pname" }, galleryTitle(full)), h("small", { class: "pdir" }, full))),
-        h("button", { type: "button", onclick: () => openGalleryFor(full) }, "Znajdź w galerii")))));
+        h("button", { type: "button", onclick: () => openGalleryFor(full) }, t("Znajdź w galerii"))))));
 }
 
 // ------------------------------------------------ nowy czytnik: karta „3 kroki” (TASK-33)
@@ -3850,23 +3856,23 @@ function newDeviceCard(d) {
     .map(o => ({ o, set: plugSetFrom(o) })).filter(x => Object.keys(x.set).length > 0).slice(0, 2);
   const all = plugSetAll(), nAll = Object.keys(all).length;
   const busy = S.devPluginBusy === d.id;
-  return h("section", { class: "card newdev", "aria-label": `Nowy czytnik ${d.name}` },
-    h("h3", { style: "margin-top:0" }, `Czytnik „${d.name}” — trzy kroki do wtyczek`),
+  return h("section", { class: "card newdev", "aria-label": t("Nowy czytnik %1", d.name) },
+    h("h3", { style: "margin-top:0" }, t("Czytnik „%1” — trzy kroki do wtyczek", d.name)),
     h("ol", { class: "checklist" },
       h("li", {}, mark(d.plugins_allowed),
-        h("div", {}, h("b", {}, d.plugins_allowed ? "Czytnik pozwolił na wtyczki" : "Na czytniku pozwól na wtyczki"),
-          !d.plugins_allowed && h("div", { class: "muted small" }, `${MENU_PATH} → Zgody → Pozwól instalować wtyczki.`))),
+        h("div", {}, h("b", {}, d.plugins_allowed ? t("Czytnik pozwolił na wtyczki") : t("Na czytniku pozwól na wtyczki")),
+          !d.plugins_allowed && h("div", { class: "muted small" }, t("%1 → Zgody → Pozwól instalować wtyczki.", MENU_PATH)))),
       h("li", {}, mark(picked),
-        h("div", {}, h("b", {}, picked ? `Wybrane wtyczki: ${targets.map(pluginTitle).join(", ")}` : "W panelu wybierz wtyczki"),
+        h("div", {}, h("b", {}, picked ? t("Wybrane wtyczki: %1", targets.map(pluginTitle).join(", ")) : t("W panelu wybierz wtyczki")),
           !picked && h("div", { class: "row", style: "margin-top:6px" },
             others.map(x => h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, x.set) },
-              `Jak ${x.o.name} (${Object.keys(x.set).length})`)),
-            nAll > 0 && h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, all) }, `Wszystkie z magazynu (${nAll})`),
-            h("button", { type: "button", disabled: busy, onclick: () => openAddSheet(nAll > 0 ? "magazyn" : "galeria", null, [d.id]) }, "Wybiorę sam…")))),
+              t("Jak %1 (%2)", x.o.name, Object.keys(x.set).length))),
+            nAll > 0 && h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, all) }, t("Wszystkie z magazynu (%1)", nAll)),
+            h("button", { type: "button", disabled: busy, onclick: () => openAddSheet(nAll > 0 ? "magazyn" : "galeria", null, [d.id]) }, t("Wybiorę sam…"))))),
       h("li", {}, mark(done3),
-        h("div", {}, h("b", {}, done3 ? "Zatwierdzone na czytniku" : "Na czytniku zatwierdź"),
-          !done3 && h("div", { class: "muted small" }, picked ? SYNC_HINT : "Po wyborze wtyczek: Synchronizuj teraz i zatwierdź listę.")))),
-    h("button", { type: "button", class: "linkbtn small", onclick: () => noPlugSet(d.id) }, "Ten czytnik nie potrzebuje wtyczek"));
+        h("div", {}, h("b", {}, done3 ? t("Zatwierdzone na czytniku") : t("Na czytniku zatwierdź")),
+          !done3 && h("div", { class: "muted small" }, picked ? SYNC_HINT : t("Po wyborze wtyczek: Synchronizuj teraz i zatwierdź listę."))))),
+    h("button", { type: "button", class: "linkbtn small", onclick: () => noPlugSet(d.id) }, t("Ten czytnik nie potrzebuje wtyczek")));
 }
 
 function pluginMatrixRow(dir, devs) {
@@ -3880,21 +3886,21 @@ function pluginMatrixRow(dir, devs) {
         h("button", { type: "button", class: "linkbtn pmopen", "aria-expanded": String(!!(sel && !S.plugSel.dev)),
           onclick: () => plugSelect(dir, null) }, pluginLabel(dir)),
         h("button", { type: "button", class: "chip pin" + (shared ? " on" : ""), "aria-pressed": String(shared), disabled: S.sharedBusy,
-          title: shared ? "Wspólna: trafia do każdego nowego czytnika i do wszystkich obecnych. Kliknij, żeby przestać (czytniki zachowują ją)."
-            : "Dodaj do wtyczek wspólnych: trafi do wszystkich czytników i do każdego nowego.",
-          onclick: () => toggleShared(dir) }, "⇄ wspólna"),
-        upd && h("span", { class: "badge warn", title: "Nowsza wersja w galerii" }, "↑ " + (upd.latest_tag || upd.latest_sha.slice(0, 7))),
-        pend.length > 0 && h("span", { class: "badge warn", title: "Wtyczka wysłana z czytnika czeka na Twoją akceptację" }, "czeka na akceptację"))),
+          title: shared ? t("Wspólna: trafia do każdego nowego czytnika i do wszystkich obecnych. Kliknij, żeby przestać (czytniki zachowują ją).")
+            : t("Dodaj do wtyczek wspólnych: trafi do wszystkich czytników i do każdego nowego."),
+          onclick: () => toggleShared(dir) }, t("⇄ wspólna")),
+        upd && h("span", { class: "badge warn", title: t("Nowsza wersja w galerii") }, "↑ " + (upd.latest_tag || upd.latest_sha.slice(0, 7))),
+        pend.length > 0 && h("span", { class: "badge warn", title: t("Wtyczka wysłana z czytnika czeka na Twoją akceptację") }, t("czeka na akceptację")))),
     devs.map(d => {
       const c = plugCell(d, dir), on = S.plugSel && S.plugSel.dir === dir && S.plugSel.dev === d.id;
       const label = `${d.name}: ${pluginTitle(dir)} — ${plugStateText(c)}`;
       if (c.k === "none") {
         const v = latestApproved(dir);
         return h("td", { class: "cell" }, v
-          ? h("button", { type: "button", class: "pcell none", title: `Przypisz ${v.version || v.sha256.slice(0, 12)} do ${d.name}`,
-              "aria-label": `Przypisz ${pluginTitle(dir)} ${v.version || ""} do ${d.name}`, disabled: S.devPluginBusy === d.id,
+          ? h("button", { type: "button", class: "pcell none", title: t("Przypisz %1 do %2", v.version || v.sha256.slice(0, 12), d.name),
+              "aria-label": t("Przypisz %1 %2 do %3", pluginTitle(dir), v.version || "", d.name), disabled: S.devPluginBusy === d.id,
               onclick: () => saveDevicePlugins(d, { ...(d.plugins || {}), [dir]: v.sha256 }) }, plugGlyph("none"))
-          : h("span", { class: "muted", "aria-label": label, title: "Brak zaakceptowanej wersji" }, "–"));
+          : h("span", { class: "muted", "aria-label": label, title: t("Brak zaakceptowanej wersji") }, "–"));
       }
       return h("td", { class: "cell" }, h("button", { type: "button", class: "pcell " + c.k + (on ? " on" : ""), title: label, "aria-label": label,
         "aria-expanded": String(on), onclick: () => plugSelect(dir, d.id) },
@@ -3921,13 +3927,13 @@ function toggleShared(dir) {
   const shared = { ...(S.state.shared_plugins || {}) }, name = pluginTitle(dir);
   if (shared[dir]) {
     delete shared[dir];
-    return saveShared(shared, () => `„${name}” nie jest już wspólna: nowe czytniki jej nie dostaną, a czytniki, które ją mają, ją zachowują.`);
+    return saveShared(shared, () => t("„%1” nie jest już wspólna: nowe czytniki jej nie dostaną, a czytniki, które ją mają, ją zachowują.", name));
   }
   const v = latestApproved(dir);
-  if (!v) { S.plugMsg = { ok: false, text: `„${name}” nie ma zaakceptowanej wersji w panelu — zaakceptuj ją najpierw.` }; return render(); }
-  if (!confirm(`Dodać „${name}” do wtyczek wspólnych?\n\nTrafi do wszystkich czytników (${S.state.devices.length}) i do każdego nowego. Czytnik i tak poprosi o potwierdzenie instalacji.`)) return;
+  if (!v) { S.plugMsg = { ok: false, text: t("„%1” nie ma zaakceptowanej wersji w panelu — zaakceptuj ją najpierw.", name) }; return render(); }
+  if (!confirm(t("Dodać „%1” do wtyczek wspólnych?\n\nTrafi do wszystkich czytników (%2) i do każdego nowego. Czytnik i tak poprosi o potwierdzenie instalacji.", name, S.state.devices.length))) return;
   shared[dir] = v.sha256;
-  return saveShared(shared, ch => `„${name}” jest wspólna.` + (ch.length ? ` Dopisano ją czytnikom: ${ch.join(", ")}. ${SYNC_HINT}` : " Wszystkie czytniki już ją mają."));
+  return saveShared(shared, ch => t("„%1” jest wspólna.", name) + (ch.length ? " " + t("Dopisano ją czytnikom: %1.", ch.join(", ")) + " " + SYNC_HINT : " " + t("Wszystkie czytniki już ją mają.")));
 }
 
 function plugSelect(dir, dev) {
@@ -3946,32 +3952,32 @@ function plugDetail() {
   const versions = (S.plugins || []).filter(v => v.dir === dir)
     .sort((a, b) => String(b.added).localeCompare(String(a.added)));
   const c = d ? plugCell(d, dir) : null, upd = updateFor(dir);
-  return h("section", { class: "card plugdetail", "aria-label": "Szczegóły wtyczki" },
+  return h("section", { class: "card plugdetail", "aria-label": t("Szczegóły wtyczki") },
     h("div", { class: "row", style: "justify-content:space-between;align-items:flex-start" },
-      h("h3", { style: "margin:0" }, pluginLabel(dir), d && h("span", { class: "muted" }, " na " + d.name)),
-      h("button", { type: "button", onclick: () => { S.plugSel = null; render(); } }, "Zamknij")),
+      h("h3", { style: "margin:0" }, pluginLabel(dir), d && h("span", { class: "muted" }, " " + t("na %1", d.name))),
+      h("button", { type: "button", onclick: () => { S.plugSel = null; render(); } }, t("Zamknij"))),
     c && h("p", { class: "pdstate" }, plugGlyph(c.k), " ", h("b", {}, plugStateText(c)), plugVer(c) && h("span", { class: "vv" }, " · " + plugVer(c)),
       PLUG_STATE[c.k].hint && h("span", { class: "muted small", style: "display:block;margin-top:2px" }, PLUG_STATE[c.k].hint)),
     c && c.k === "manual" && h("p", { class: "muted small" },
-      (c.inv && c.inv.origin === "builtin" ? "Wbudowana w KOReadera." : c.inv && c.inv.origin === "manual" ? "Zainstalowana ręcznie." : "Zainstalowana ręcznie albo wbudowana w KOReadera.")
-      + " koligilo jej nie aktualizuje ani nie usuwa." + (!c.inv || c.inv.origin !== "builtin" ? " " + TAKEOVER_HINT : "")),
+      (c.inv && c.inv.origin === "builtin" ? t("Wbudowana w KOReadera.") : c.inv && c.inv.origin === "manual" ? t("Zainstalowana ręcznie.") : t("Zainstalowana ręcznie albo wbudowana w KOReadera."))
+      + " " + t("koligilo jej nie aktualizuje ani nie usuwa.") + (!c.inv || c.inv.origin !== "builtin" ? " " + TAKEOVER_HINT : "")),
     c && c.k !== "manual" && h("div", { class: "row" },
-      c.canRemove && h("button", { type: "button", class: "danger", disabled: S.devPluginBusy === d.id, onclick: () => removeDevicePlugin(d, dir) }, "Usuń z czytnika"),
-      !c.canRemove && c.sha && h("span", { class: "muted small" }, "Zainstalowana ręcznie — nie da się usunąć z panelu.")),
+      c.canRemove && h("button", { type: "button", class: "danger", disabled: S.devPluginBusy === d.id, onclick: () => removeDevicePlugin(d, dir) }, t("Usuń z czytnika")),
+      !c.canRemove && c.sha && h("span", { class: "muted small" }, t("Zainstalowana ręcznie — nie da się usunąć z panelu."))),
     upd && updateRow(upd),
     versions.length > 0 && h("div", { class: "matrix-wrap" }, h("table", { class: "matrix plugins" },
-      h("thead", {}, h("tr", {}, h("th", {}, "Wersja w panelu"), h("th", {}, "Źródło"), h("th", {}, "Pochodzenie"), h("th", {}, "Stan"), h("th", {}, "Akcje"))),
+      h("thead", {}, h("tr", {}, h("th", {}, t("Wersja w panelu")), h("th", {}, t("Źródło")), h("th", {}, t("Pochodzenie")), h("th", {}, t("Stan")), h("th", {}, t("Akcje")))),
       h("tbody", {}, versions.map(v => {
         const pending = v.source === "urządzenie" && !v.approved, isTarget = d && (d.plugins || {})[dir] === v.sha256;
         return h("tr", {},
           h("td", {}, v.version || v.sha256.slice(0, 12)),
-          h("td", {}, v.source),
+          h("td", {}, PLUG_SRC[v.source] || v.source),
           h("td", { class: "muted small" }, v.source_ref || "—"),
-          h("td", {}, pending ? h("span", { class: "badge warn" }, "czeka na akceptację") : isTarget ? h("span", { class: "ok" }, "przypisana") : h("span", { class: "ok" }, "zaakceptowana")),
+          h("td", {}, pending ? h("span", { class: "badge warn" }, t("czeka na akceptację")) : isTarget ? h("span", { class: "ok" }, t("przypisana")) : h("span", { class: "ok" }, t("zaakceptowana"))),
           h("td", {}, pending
-            ? h("button", { type: "button", class: "primary", disabled: S.approveBusy === v.sha256, onclick: () => approvePlugin(v) }, S.approveBusy === v.sha256 ? "Akceptuję…" : "Zaakceptuj")
+            ? h("button", { type: "button", class: "primary", disabled: S.approveBusy === v.sha256, onclick: () => approvePlugin(v) }, S.approveBusy === v.sha256 ? t("Akceptuję…") : t("Zaakceptuj"))
             : d && !isTarget && h("button", { type: "button", disabled: S.devPluginBusy === d.id,
-                onclick: () => saveDevicePlugins(d, { ...(d.plugins || {}), [dir]: v.sha256 }) }, "Przypisz do " + d.name)));
+                onclick: () => saveDevicePlugins(d, { ...(d.plugins || {}), [dir]: v.sha256 }) }, t("Przypisz do %1", d.name))));
       })))));
 }
 
@@ -3997,38 +4003,38 @@ function pluginSettingsPanel() {
 // to domyślne wtyczki (rosetta_config.lua). Klucze API i adres modelu to osobna grupa
 // (sekret) i żyją w „Konta” → Rosetta; formatting_mode, font_size i book__* zostają poza panelem.
 const ROSETTA_FILE = "settings/rosetta.lua";
-const ROSETTA_LANGS = [["auto", "wykryj automatycznie"], ["pl", "polski"], ["en", "angielski"], ["de", "niemiecki"], ["fr", "francuski"],
-  ["es", "hiszpański"], ["it", "włoski"], ["la", "łacina"], ["el", "grecki"], ["ru", "rosyjski"], ["ar", "arabski"], ["fa", "perski"], ["tr", "turecki"]];
+const ROSETTA_LANGS = [["auto", t("wykryj automatycznie")], ["pl", t("polski")], ["en", t("angielski")], ["de", t("niemiecki")], ["fr", t("francuski")],
+  ["es", t("hiszpański")], ["it", t("włoski")], ["la", t("łacina")], ["el", t("grecki")], ["ru", t("rosyjski")], ["ar", t("arabski")], ["fa", t("perski")], ["tr", t("turecki")]];
 const ROSETTA_OPTS = [
-  { key: "backend", kind: "choice", label: "Skąd bierze się tłumaczenie", default: "google",
-    values: ["google", "ai", "aligned"], labels: ["Google Translate", "Model AI", "Gotowy przekład"],
-    help: ["Google Translate działa od razu i nie wymaga klucza. Model AI tłumaczy z kontekstem (poprzednia i następna strona) i potrzebuje dostępu do modelu — wpisz go w „Konta” → Rosetta.",
-      "„Gotowy przekład” podaje ludzkie tłumaczenie z pliku parallel-aligned.json obok książki (paraligilo); akapity, których w nim brakuje, tłumaczy model AI, więc i tu przyda się klucz."] },
-  { key: "source_lang", kind: "text", label: "Język oryginału", default: "auto", suggest: ROSETTA_LANGS, placeholder: "auto",
-    help: ["Kod języka książki (np. la, el, ar) albo „auto”, żeby wtyczka sama go wykryła."] },
-  { key: "target_lang", kind: "text", label: "Język tłumaczenia", default: "en", suggest: ROSETTA_LANGS, placeholder: "pl",
-    help: ["Kod języka, na który tłumaczysz (np. pl). Wtyczka domyślnie tłumaczy na angielski."] },
-  { key: "auto_translate", kind: "switch", label: "Tłumacz od razu po otwarciu strony", default: true, on: true, off: false,
-    help: ["Wyłączone: panel tłumaczenia pokazuje tekst dopiero po ręcznym wywołaniu tłumaczenia."] },
-  { key: "panel_height_ratio", kind: "choice", label: "Wysokość panelu tłumaczenia", default: 0.5,
+  { key: "backend", kind: "choice", label: t("Skąd bierze się tłumaczenie"), default: "google",
+    values: ["google", "ai", "aligned"], labels: ["Google Translate", t("Model AI"), t("Gotowy przekład")],
+    help: [t("Google Translate działa od razu i nie wymaga klucza. Model AI tłumaczy z kontekstem (poprzednia i następna strona) i potrzebuje dostępu do modelu — wpisz go w „Konta” → Rosetta."),
+      t("„Gotowy przekład” podaje ludzkie tłumaczenie z pliku parallel-aligned.json obok książki (paraligilo); akapity, których w nim brakuje, tłumaczy model AI, więc i tu przyda się klucz.")] },
+  { key: "source_lang", kind: "text", label: t("Język oryginału"), default: "auto", suggest: ROSETTA_LANGS, placeholder: "auto",
+    help: [t("Kod języka książki (np. la, el, ar) albo „auto”, żeby wtyczka sama go wykryła.")] },
+  { key: "target_lang", kind: "text", label: t("Język tłumaczenia"), default: "en", suggest: ROSETTA_LANGS, placeholder: "pl",
+    help: [t("Kod języka, na który tłumaczysz (np. pl). Wtyczka domyślnie tłumaczy na angielski.")] },
+  { key: "auto_translate", kind: "switch", label: t("Tłumacz od razu po otwarciu strony"), default: true, on: true, off: false,
+    help: [t("Wyłączone: panel tłumaczenia pokazuje tekst dopiero po ręcznym wywołaniu tłumaczenia.")] },
+  { key: "panel_height_ratio", kind: "choice", label: t("Wysokość panelu tłumaczenia"), default: 0.5,
     values: [0.3, 0.4, 0.5, 0.6], labels: ["30%", "40%", "50%", "60%"], custom: { min: 0.2, max: 0.8, step: 0.05 },
-    help: ["Jaką część ekranu zajmuje panel z tłumaczeniem, jako ułamek: 0,5 to połowa ekranu."] },
-  { key: "font_size_percent", kind: "choice", label: "Rozmiar tekstu w panelu", default: 100, unit: "%",
+    help: [t("Jaką część ekranu zajmuje panel z tłumaczeniem, jako ułamek: 0,5 to połowa ekranu.")] },
+  { key: "font_size_percent", kind: "choice", label: t("Rozmiar tekstu w panelu"), default: 100, unit: "%",
     values: [70, 80, 90, 100, 110], labels: ["70", "80", "90", "100", "110"], custom: { min: 40, max: 200, step: 5 },
-    help: ["Rozmiar czcionki w panelu jako procent rozmiaru czcionki książki (100 = taki sam)."] },
-  { key: "line_spacing_override", kind: "choice", label: "Interlinia w panelu", default: 0, unit: "%",
-    values: [0, 100, 120, 130, 150], labels: ["jak w książce", "100", "120", "130", "150"], custom: { min: 50, max: 200, step: 5 },
-    help: ["„Jak w książce” zostawia interlinię książki; liczba to własna interlinia w procentach."] },
-  { key: "paragraph_indent_chars", kind: "choice", label: "Wcięcie akapitu w panelu", default: 0, unit: "znaki",
-    values: [0, 2, 4, 6], labels: ["brak", "2", "4", "6"], custom: { min: 0, max: 20, step: 1 },
-    help: ["Ile spacji dopisać na początku każdego akapitu tłumaczenia."] },
-  { key: "font_override", kind: "text", label: "Czcionka panelu", default: "", allowEmpty: true, placeholder: "jak w książce",
-    help: ["Nazwa czcionki dokładnie tak, jak w KOReaderze (np. Alegreya Sans). Puste pole: czcionka książki."] },
-  { key: "anchor_min_confidence", kind: "choice", label: "Próg pewności dopasowania", default: 0,
-    values: [0, 0.5, 0.8], labels: ["pokaż wszystko", "0,5", "0,8"], custom: { min: 0, max: 1, step: 0.05 },
-    help: ["Dotyczy tylko „Gotowego przekładu”: pary akapitów dopasowane z mniejszą pewnością są pomijane. 0 pokazuje każdą parę, także niepewną."] },
-  { key: "clear_cache_on_start", kind: "switch", label: "Czyść pamięć tłumaczeń przy starcie", default: false, on: true, off: false,
-    help: ["Opcja diagnostyczna: po każdym uruchomieniu KOReadera tłumaczenia zapisane na czytniku znikają i wtyczka tłumaczy strony od nowa."] },
+    help: [t("Rozmiar czcionki w panelu jako procent rozmiaru czcionki książki (100 = taki sam).")] },
+  { key: "line_spacing_override", kind: "choice", label: t("Interlinia w panelu"), default: 0, unit: "%",
+    values: [0, 100, 120, 130, 150], labels: [t("jak w książce"), "100", "120", "130", "150"], custom: { min: 50, max: 200, step: 5 },
+    help: [t("„Jak w książce” zostawia interlinię książki; liczba to własna interlinia w procentach.")] },
+  { key: "paragraph_indent_chars", kind: "choice", label: t("Wcięcie akapitu w panelu"), default: 0, unit: t("znaki"),
+    values: [0, 2, 4, 6], labels: [t("brak"), "2", "4", "6"], custom: { min: 0, max: 20, step: 1 },
+    help: [t("Ile spacji dopisać na początku każdego akapitu tłumaczenia.")] },
+  { key: "font_override", kind: "text", label: t("Czcionka panelu"), default: "", allowEmpty: true, placeholder: t("jak w książce"),
+    help: [t("Nazwa czcionki dokładnie tak, jak w KOReaderze (np. Alegreya Sans). Puste pole: czcionka książki.")] },
+  { key: "anchor_min_confidence", kind: "choice", label: t("Próg pewności dopasowania"), default: 0,
+    values: [0, 0.5, 0.8], labels: [t("pokaż wszystko"), "0,5", "0,8"], custom: { min: 0, max: 1, step: 0.05 },
+    help: [t("Dotyczy tylko „Gotowego przekładu”: pary akapitów dopasowane z mniejszą pewnością są pomijane. 0 pokazuje każdą parę, także niepewną.")] },
+  { key: "clear_cache_on_start", kind: "switch", label: t("Czyść pamięć tłumaczeń przy starcie"), default: false, on: true, off: false,
+    help: [t("Opcja diagnostyczna: po każdym uruchomieniu KOReadera tłumaczenia zapisane na czytniku znikają i wtyczka tłumaczy strony od nowa.")] },
 ];
 
 function rosettaSettingsSection() {
@@ -4048,15 +4054,15 @@ function rosettaSettingsSection() {
     h("h2", { id: "plugset-rosetta" }, "Rosetta"),
     h("div", { class: "card sgroup rosettaset" },
       noKey && h("div", { class: "padwarn", role: "alert" },
-        h("p", {}, h("strong", {}, "Brakuje klucza do modelu AI")),
-        h("p", { class: "small" }, backend === "ai" ? "Wybrano tłumaczenie modelem AI, a w „Konta” nie ma zapisanego klucza, więc Rosetta nie przetłumaczy żadnej strony. "
-          : "Akapity, których nie ma w gotowym przekładzie, tłumaczy model AI, a w „Konta” nie ma zapisanego klucza. ",
-          h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, "Dodaj klucz"))),
+        h("p", {}, h("strong", {}, t("Brakuje klucza do modelu AI"))),
+        h("p", { class: "small" }, backend === "ai" ? t("Wybrano tłumaczenie modelem AI, a w „Konta” nie ma zapisanego klucza, więc Rosetta nie przetłumaczy żadnej strony. ")
+          : t("Akapity, których nie ma w gotowym przekładzie, tłumaczy model AI, a w „Konta” nie ma zapisanego klucza. "),
+          h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("Dodaj klucz")))),
       h("p", { class: "muted small padintro" },
-        "Rosetta tłumaczy stronę na żywo i pokazuje przekład w panelu pod tekstem. Tu ustawiasz język, sposób tłumaczenia i wygląd panelu — wartości trafiają na czytniki, które mają włączoną grupę „Rosetta — ustawienia tłumaczenia”. ",
-        on.length ? `Teraz dostają ją: ${on.join(", ")}. ` : "Żaden czytnik jej jeszcze nie dostaje — włącz ją w „Co synchronizować”. ",
-        "Dostęp do modelu AI (adres, model, klucz) wpisujesz osobno, w „Konta” → Rosetta: ",
-        h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, "przejdź do kluczy"), "."),
+        t("Rosetta tłumaczy stronę na żywo i pokazuje przekład w panelu pod tekstem. Tu ustawiasz język, sposób tłumaczenia i wygląd panelu — wartości trafiają na czytniki, które mają włączoną grupę „Rosetta — ustawienia tłumaczenia”. "),
+        on.length ? t("Teraz dostają ją: %1. ", on.join(", ")) : t("Żaden czytnik jej jeszcze nie dostaje — włącz ją w „Co synchronizować”. "),
+        t("Dostęp do modelu AI (adres, model, klucz) wpisujesz osobno, w „Konta” → Rosetta: "),
+        h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("przejdź do kluczy")), "."),
       rows));
 }
 
@@ -4069,28 +4075,28 @@ function rosettaSettingsSection() {
 // koligilo, więc nigdy nie wędrują. previous_config_ai_provider to wewnętrzny znacznik wtyczki
 // (zostaje w „Zaawansowane”).
 const ASSISTANT_FILE = "settings/assistant.lua";
-const ASSISTANT_LANGS = [["Polish", "polski"], ["English", "angielski"], ["German", "niemiecki"], ["French", "francuski"],
-  ["Spanish", "hiszpański"], ["Italian", "włoski"], ["Latin", "łacina"], ["Greek", "grecki"], ["Russian", "rosyjski"], ["Arabic", "arabski"]];
+const ASSISTANT_LANGS = [["Polish", t("polski")], ["English", t("angielski")], ["German", t("niemiecki")], ["French", t("francuski")],
+  ["Spanish", t("hiszpański")], ["Italian", t("włoski")], ["Latin", t("łacina")], ["Greek", t("grecki")], ["Russian", t("rosyjski")], ["Arabic", t("arabski")]];
 const ASSISTANT_OPTS = [
-  { key: "provider", kind: "text", label: "Dostawca AI", placeholder: "np. openai",
-    help: ["Nazwa wpisu z listy dostawców w configuration.lua na czytniku (np. openai, anthropic). Jeśli czytnik nie ma dostawcy o takiej nazwie, wtyczka wybierze innego i nadpisze to ustawienie — dlatego włączaj to tylko, gdy czytniki mają te same nazwy dostawców.",
-      "Gdy zmienisz dostawcę domyślnego w configuration.lua, wtyczka przy następnym uruchomieniu przełączy się na niego niezależnie od tej wartości."] },
-  { key: "response_language", kind: "text", label: "Język odpowiedzi AI", suggest: ASSISTANT_LANGS, placeholder: "język interfejsu",
-    help: ["Język, w którym AI ma odpowiadać (nazwa po angielsku trafia do zapytania, np. Polish). Nie ustawiono: język interfejsu KOReadera. Żeby wrócić do tego stanu, użyj „usuń” pod kontrolką."] },
-  { key: "dict_language", kind: "text", label: "Język słownika", suggest: ASSISTANT_LANGS, placeholder: "język interfejsu",
-    help: ["Język objaśnień w oknie słownika AI. Nie ustawiono: język interfejsu KOReadera. Żeby wrócić do tego stanu, użyj „usuń” pod kontrolką."] },
-  { key: "dict_popup_show_dictionary", kind: "switch", label: "„Słownik (AI)” w oknie słownika", default: true, on: true, off: false,
-    help: ["Dodaje przycisk Słownik (AI) do okna, które otwiera się po dotknięciu słowa w słowniku KOReadera."] },
-  { key: "dict_popup_show_wikipedia", kind: "switch", label: "„Wikipedia (AI)” w oknie słownika", default: true, on: true, off: false,
-    help: ["Dodaje przycisk Wikipedia (AI) do tego samego okna."] },
-  { key: "use_stream_mode", kind: "switch", label: "Odpowiedź na żywo (strumień)", default: true, on: true, off: false,
-    help: ["Odpowiedź pojawia się słowo po słowie, w miarę jak AI ją pisze. Wyłączone: czytnik czeka na całość."] },
-  { key: "stream_mode_auto_scroll", kind: "switch", label: "Przewijaj odpowiedź w trakcie pisania", default: true, on: true, off: false,
-    help: ["Ma znaczenie tylko przy odpowiedzi na żywo: okno samo przewija się za nowym tekstem."] },
-  { key: "large_stream_dialog", kind: "switch", label: "Duże okno odpowiedzi na żywo", default: true, on: true, off: false,
-    help: ["Ma znaczenie tylko przy odpowiedzi na żywo: okno strumienia zajmuje większą część ekranu."] },
-  { key: "auto_copy_asked_question", kind: "switch", label: "Kopiuj zadane pytanie do schowka", default: true, on: true, off: false,
-    help: ["Po wysłaniu pytania jego treść trafia do schowka czytnika. Działa tylko na urządzeniach, które mają schowek."] },
+  { key: "provider", kind: "text", label: t("Dostawca AI"), placeholder: t("np. openai"),
+    help: [t("Nazwa wpisu z listy dostawców w configuration.lua na czytniku (np. openai, anthropic). Jeśli czytnik nie ma dostawcy o takiej nazwie, wtyczka wybierze innego i nadpisze to ustawienie — dlatego włączaj to tylko, gdy czytniki mają te same nazwy dostawców."),
+      t("Gdy zmienisz dostawcę domyślnego w configuration.lua, wtyczka przy następnym uruchomieniu przełączy się na niego niezależnie od tej wartości.")] },
+  { key: "response_language", kind: "text", label: t("Język odpowiedzi AI"), suggest: ASSISTANT_LANGS, placeholder: t("język interfejsu"),
+    help: [t("Język, w którym AI ma odpowiadać (nazwa po angielsku trafia do zapytania, np. Polish). Nie ustawiono: język interfejsu KOReadera. Żeby wrócić do tego stanu, użyj „usuń” pod kontrolką.")] },
+  { key: "dict_language", kind: "text", label: t("Język słownika"), suggest: ASSISTANT_LANGS, placeholder: t("język interfejsu"),
+    help: [t("Język objaśnień w oknie słownika AI. Nie ustawiono: język interfejsu KOReadera. Żeby wrócić do tego stanu, użyj „usuń” pod kontrolką.")] },
+  { key: "dict_popup_show_dictionary", kind: "switch", label: t("„Słownik (AI)” w oknie słownika"), default: true, on: true, off: false,
+    help: [t("Dodaje przycisk Słownik (AI) do okna, które otwiera się po dotknięciu słowa w słowniku KOReadera.")] },
+  { key: "dict_popup_show_wikipedia", kind: "switch", label: t("„Wikipedia (AI)” w oknie słownika"), default: true, on: true, off: false,
+    help: [t("Dodaje przycisk Wikipedia (AI) do tego samego okna.")] },
+  { key: "use_stream_mode", kind: "switch", label: t("Odpowiedź na żywo (strumień)"), default: true, on: true, off: false,
+    help: [t("Odpowiedź pojawia się słowo po słowie, w miarę jak AI ją pisze. Wyłączone: czytnik czeka na całość.")] },
+  { key: "stream_mode_auto_scroll", kind: "switch", label: t("Przewijaj odpowiedź w trakcie pisania"), default: true, on: true, off: false,
+    help: [t("Ma znaczenie tylko przy odpowiedzi na żywo: okno samo przewija się za nowym tekstem.")] },
+  { key: "large_stream_dialog", kind: "switch", label: t("Duże okno odpowiedzi na żywo"), default: true, on: true, off: false,
+    help: [t("Ma znaczenie tylko przy odpowiedzi na żywo: okno strumienia zajmuje większą część ekranu.")] },
+  { key: "auto_copy_asked_question", kind: "switch", label: t("Kopiuj zadane pytanie do schowka"), default: true, on: true, off: false,
+    help: [t("Po wysłaniu pytania jego treść trafia do schowka czytnika. Działa tylko na urządzeniach, które mają schowek.")] },
 ];
 
 function assistantSettingsSection() {
@@ -4103,13 +4109,13 @@ function assistantSettingsSection() {
     return id && settingRow(o, id, byId.get(id), "");
   }).filter(Boolean);
   return h("section", { "aria-labelledby": "plugset-assistant" },
-    h("h2", { id: "plugset-assistant" }, "Asystent AI"),
+    h("h2", { id: "plugset-assistant" }, t("Asystent AI")),
     h("div", { class: "card sgroup assistantset" },
       h("p", { class: "muted small padintro" },
-        "Asystent AI odpowiada na pytania o zaznaczony tekst. Tu ustawiasz język, okno odpowiedzi i słownik — wartości trafiają na czytniki, które mają włączoną grupę „Asystent AI (assistant)”. ",
-        on.length ? `Teraz dostają ją: ${on.join(", ")}. ` : "Żaden czytnik jej jeszcze nie dostaje — włącz ją w „Co synchronizować”. "),
+        t("Asystent AI odpowiada na pytania o zaznaczony tekst. Tu ustawiasz język, okno odpowiedzi i słownik — wartości trafiają na czytniki, które mają włączoną grupę „Asystent AI (assistant)”. "),
+        on.length ? t("Teraz dostają ją: %1. ", on.join(", ")) : t("Żaden czytnik jej jeszcze nie dostaje — włącz ją w „Co synchronizować”. ")),
       h("p", { class: "muted small padintro" },
-        "Klucze API i lista dostawców leżą w pliku configuration.lua w katalogu wtyczki na czytniku (assistant.koplugin) i NIE są synchronizowane — każdy czytnik wpisujesz osobno."),
+        t("Klucze API i lista dostawców leżą w pliku configuration.lua w katalogu wtyczki na czytniku (assistant.koplugin) i NIE są synchronizowane — każdy czytnik wpisujesz osobno.")),
       rows));
 }
 // --- ulubione (TASK-20) ---
@@ -4132,8 +4138,8 @@ function favStar(key) {
   const what = key.startsWith("gh:") ? galleryTitle(key.slice(3)) : key.startsWith("dir:") ? pluginTitle(key.slice(4)) : key;
   return h("button", {
     type: "button", class: "star" + (on ? " on" : ""), "aria-pressed": String(on), disabled: S.favBusy === key,
-    "aria-label": (on ? "Usuń z ulubionych: " : "Dodaj do ulubionych: ") + what,
-    title: on ? "Ulubione — kliknij, żeby usunąć" : "Dodaj do ulubionych",
+    "aria-label": on ? t("Usuń z ulubionych: %1", what) : t("Dodaj do ulubionych: %1", what),
+    title: on ? t("Ulubione — kliknij, żeby usunąć") : t("Dodaj do ulubionych"),
     onclick: ev => { ev.stopPropagation(); toggleFavorite(key, !on); },
   }, on ? "★" : "☆");
 }
@@ -4175,8 +4181,8 @@ function openGalleryFor(full) {
 }
 async function approvePlugin(v) {
   if (!confirm(
-    `Zaakceptować „${pluginVerName(v)}” (katalog ${v.dir}, wersja ${v.version || v.sha256.slice(0, 12)}) przysłaną z czytnika (${v.source_ref})?\n\n` +
-    "To kod z czytnika, nie z galerii ani z ręcznego uploadu — po akceptacji będzie można przypisać go INNYM urządzeniom. Sprawdź, czy to na pewno wtyczka, której się spodziewasz.")) return;
+    t("Zaakceptować „%1” (katalog %2, wersja %3) przysłaną z czytnika (%4)?", pluginVerName(v), v.dir, v.version || v.sha256.slice(0, 12), v.source_ref) + "\n\n" +
+    t("To kod z czytnika, nie z galerii ani z ręcznego uploadu — po akceptacji będzie można przypisać go INNYM urządzeniom. Sprawdź, czy to na pewno wtyczka, której się spodziewasz."))) return;
   S.approveBusy = v.sha256; render();
   try {
     await api("POST", `/api/admin/plugins/${v.sha256}/approve`);
@@ -4192,18 +4198,18 @@ function updateRow(u) {
   const msg = S.galUpdateMsg[key];
   return h("article", { class: "card", style: "margin-bottom:10px" },
     h("h4", { style: "margin:0 0 4px" }, u.dir ? pluginLabel(u.dir) : galleryTitle(u.repo), " ",
-      h("span", { class: "badge warn" }, "dostępna aktualizacja")),
+      h("span", { class: "badge warn" }, t("dostępna aktualizacja"))),
     h("p", { class: "muted small", style: "margin:0 0 6px" },
       `${u.current_version || u.current_sha.slice(0, 12)} → ${u.latest_tag || u.latest_sha.slice(0, 12)}` +
-      (u.published_at && !u.published_at.startsWith("0001") ? ` · opublikowano ${ago(u.published_at)}` : "")),
+      (u.published_at && !u.published_at.startsWith("0001") ? " · " + t("opublikowano %1", ago(u.published_at)) : "")),
     u.changelog && h("details", {},
       h("summary", {}, "Changelog"),
       h("pre", { class: "changelog" }, u.changelog)),
     h("p", { class: "muted small" },
-      h("a", { href: u.html_url, target: "_blank", rel: "noopener" }, "Repozytorium / release na GitHubie ↗")),
+      h("a", { href: u.html_url, target: "_blank", rel: "noopener" }, t("Repozytorium / release na GitHubie ↗"))),
     h("p", { class: "muted small", style: "margin:0 0 8px" },
-      "Aktualizacja instaluje nowy sha do magazynu i podmienia go w stanie docelowym urządzeń, które miały starą wersję. Czytnik i tak zapyta o osobną zgodę na instalację."),
-    h("button", { class: "primary", disabled: busy, onclick: () => applyGalleryUpdate(u) }, busy ? "Aktualizuję…" : "Aktualizuj"),
+      t("Aktualizacja instaluje nowy sha do magazynu i podmienia go w stanie docelowym urządzeń, które miały starą wersję. Czytnik i tak zapyta o osobną zgodę na instalację.")),
+    h("button", { class: "primary", disabled: busy, onclick: () => applyGalleryUpdate(u) }, busy ? t("Aktualizuję…") : t("Aktualizuj")),
     msg && h("p", { class: msg.ok ? "ok" : "err" }, msg.text));
 }
 
@@ -4222,8 +4228,8 @@ async function applyGalleryUpdate(u) {
   S.galUpdateBusy = u.repo; S.galUpdateMsg[u.repo] = null; render();
   try {
     const out = await api("POST", "/api/admin/gallery/update", { repo: u.repo });
-    const devs = out.devices && out.devices.length ? ` Zaktualizowano cel u: ${out.devices.join(", ")}.` : " Żadne urządzenie nie miało jeszcze przypisanej starej wersji.";
-    S.galUpdateMsg[u.repo] = { ok: true, text: `Zainstalowano ${out.plugin.version || out.plugin.sha256.slice(0, 12)}.` + devs };
+    const devs = out.devices && out.devices.length ? " " + t("Zaktualizowano cel u: %1.", out.devices.join(", ")) : " " + t("Żadne urządzenie nie miało jeszcze przypisanej starej wersji.");
+    S.galUpdateMsg[u.repo] = { ok: true, text: t("Zainstalowano %1.", out.plugin.version || out.plugin.sha256.slice(0, 12)) + devs };
   } catch (e) {
     S.galUpdateMsg[u.repo] = { ok: false, text: e.message };
   }
@@ -4237,8 +4243,8 @@ async function applyGalleryUpdate(u) {
 async function uploadPlugin(files) {
   files = [...(files || [])];
   const file = files[0];
-  if (!file) { S.uploadMsg = { ok: false, text: "Wybierz plik .zip." }; return render(); }
-  if (!/\.zip$/i.test(file.name)) { S.uploadMsg = { ok: false, text: `„${file.name}” to nie jest plik .zip.` }; return render(); }
+  if (!file) { S.uploadMsg = { ok: false, text: t("Wybierz plik .zip.") }; return render(); }
+  if (!/\.zip$/i.test(file.name)) { S.uploadMsg = { ok: false, text: t("„%1” to nie jest plik .zip.", file.name) }; return render(); }
   S.uploadBusy = true; S.uploadMsg = null; render();
   let out = null;
   try {
@@ -4252,13 +4258,13 @@ async function uploadPlugin(files) {
   const sh = S.addSheet;
   if (out && sh) {
     Object.assign(sh, newSheet("magazyn"), { devices: sh.devices, picks: sh.picks, shared: sh.shared, sha: out.plugin.sha256, step: 2 });
-    sh.msg = { ok: true, text: `Wgrano „${pluginVerName(out.plugin)}” (${out.plugin.version || out.plugin.sha256.slice(0, 12)}).` + (files.length > 1 ? " Wgrałem tylko pierwszy plik — pozostałe wgraj osobno." : "") };
+    sh.msg = { ok: true, text: t("Wgrano „%1” (%2).", pluginVerName(out.plugin), out.plugin.version || out.plugin.sha256.slice(0, 12)) + (files.length > 1 ? " " + t("Wgrałem tylko pierwszy plik — pozostałe wgraj osobno.") : "") };
   }
   await refresh();
   document.getElementById(out ? "sh-go" : "f-plugin-pick")?.focus();
 }
 async function removeDevicePlugin(d, dir) {
-  if (!confirm(`Usunąć wtyczkę „${pluginTitle(dir)}” z celu urządzenia „${d.name}”?\n\nPrzy najbliższej synchronizacji czytnik poprosi o potwierdzenie odinstalowania.`)) return;
+  if (!confirm(t("Usunąć wtyczkę „%1” z celu urządzenia „%2”?\n\nPrzy najbliższej synchronizacji czytnik poprosi o potwierdzenie odinstalowania.", pluginTitle(dir), d.name))) return;
   const next = { ...(d.plugins || {}) };
   delete next[dir];
   await saveDevicePlugins(d, next);
@@ -4268,7 +4274,7 @@ async function saveDevicePlugins(d, next) {
   S.devPluginBusy = d.id; S.plugMsg = null; render();
   try {
     await api("POST", `/api/admin/devices/${d.id}/plugins`, { plugins: next });
-    S.plugMsg = { ok: true, text: `Zapisane dla „${d.name}”. Czytnik poprosi o potwierdzenie przy najbliższej synchronizacji.` };
+    S.plugMsg = { ok: true, text: t("Zapisane dla „%1”. Czytnik poprosi o potwierdzenie przy najbliższej synchronizacji.", d.name) };
   } catch (e) {
     S.plugMsg = { ok: false, text: e.message };
   }
@@ -4369,11 +4375,11 @@ function sheetGoStep(n) {
   document.getElementById(n === 2 ? "sh-go" : "sh-next")?.focus();
 }
 
-const SHEET_SRCS = [["galeria", "Galeria", "Szukasz w katalogu na GitHubie."], ["zip", "Własny plik .zip", "Masz plik .zip z wtyczką."],
-  ["magazyn", "Już w panelu", "Wtyczka jest już w panelu."]];
+const SHEET_SRCS = [["galeria", t("Galeria"), t("Szukasz w katalogu na GitHubie.")], ["zip", t("Własny plik .zip"), t("Masz plik .zip z wtyczką.")],
+  ["magazyn", t("Już w panelu"), t("Wtyczka jest już w panelu.")]];
 
 function sheetTiles(sh) {
-  return h("div", { class: "shtiles", role: "group", "aria-label": "Skąd wziąć wtyczkę" },
+  return h("div", { class: "shtiles", role: "group", "aria-label": t("Skąd wziąć wtyczkę") },
     SHEET_SRCS.map(([id, label, hint]) => h("button", { type: "button", id: "sh-src-" + id, class: "shtile" + (sh.src === id ? " on" : ""),
       "aria-pressed": String(sh.src === id), disabled: sh.busy, onclick: () => sh.src !== id && sheetSrc(id) },
       h("b", {}, label), h("span", { class: "muted small" }, hint))));
@@ -4384,8 +4390,8 @@ function addSheet() {
   return h("div", { class: "sheet-back", onmousedown: ev => { if (ev.target === ev.currentTarget && !sh.busy) closeAddSheet(); } },
     h("div", { class: "sheet addsheet" + (sh.src !== "zip" ? " tall" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title" },
       h("header", { class: "sheet-head" },
-        h("h2", { id: "sheet-title" }, "Dodaj wtyczkę"),
-        h("button", { type: "button", id: "sh-close", "aria-label": "Zamknij", disabled: sh.busy, onclick: closeAddSheet }, "×")),
+        h("h2", { id: "sheet-title" }, t("Dodaj wtyczkę")),
+        h("button", { type: "button", id: "sh-close", "aria-label": t("Zamknij"), disabled: sh.busy, onclick: closeAddSheet }, "×")),
       !s2 && sheetTiles(sh),
       h("div", { class: "sheet-body" },
         s2 ? sheetCards(sh) : sh.src === "galeria" ? sheetGallery(sh) : sh.src === "zip" ? sheetZip(sh) : sheetStore(sh)),
@@ -4396,30 +4402,30 @@ function sheetGallery(sh) {
   const g = S.gallery;
   return h("div", {},
     h("form", { class: "row", onsubmit: ev => { ev.preventDefault(); S.galPage = 1; refresh().then(() => document.getElementById("f-galq")?.focus()); } },
-      h("input", { type: "search", id: "f-galq", "aria-label": "Szukaj wtyczek", "aria-keyshortcuts": "/", value: S.galQ,
-        placeholder: "szukaj po nazwie lub opisie  ( / )", style: "flex:1;min-width:180px",
+      h("input", { type: "search", id: "f-galq", "aria-label": t("Szukaj wtyczek"), "aria-keyshortcuts": "/", value: S.galQ,
+        placeholder: t("szukaj po nazwie lub opisie  ( / )"), style: "flex:1;min-width:180px",
         oninput: ev => { S.galQ = ev.target.value; } }),
-      h("select", { "aria-label": "Sortowanie", onchange: ev => { S.galSort = ev.target.value; S.galPage = 1; refresh(); } },
-        h("option", { value: "stars", selected: S.galSort === "stars" || undefined }, "gwiazdki"),
-        h("option", { value: "updated", selected: S.galSort === "updated" || undefined }, "ostatnia aktualizacja")),
-      h("button", { type: "submit" }, "Szukaj")),
+      h("select", { "aria-label": t("Sortowanie"), onchange: ev => { S.galSort = ev.target.value; S.galPage = 1; refresh(); } },
+        h("option", { value: "stars", selected: S.galSort === "stars" || undefined }, t("gwiazdki")),
+        h("option", { value: "updated", selected: S.galSort === "updated" || undefined }, t("ostatnia aktualizacja"))),
+      h("button", { type: "submit" }, t("Szukaj"))),
     h("p", { class: "muted small", style: "margin:8px 0 0" },
-      "Wtyczki spoza koligilo to cudzy kod. Ostrzeżenie pojawi się przed dodaniem. Możesz wybrać kilka wtyczek naraz — wybór zostaje przy szukaniu i zmianie strony."),
-    !g ? h("p", { class: "loading" }, "Wczytuję galerię…") : [
+      t("Wtyczki spoza koligilo to cudzy kod. Ostrzeżenie pojawi się przed dodaniem. Możesz wybrać kilka wtyczek naraz — wybór zostaje przy szukaniu i zmianie strony.")),
+    !g ? h("p", { class: "loading" }, t("Wczytuję galerię…")) : [
       g.note && h("p", { class: "muted small" }, g.note),
-      g.stale && h("p", { class: "muted small" }, "Dane mogą być nieaktualne (starsze niż 24 h). ",
-        h("button", { type: "button", class: "linkbtn", disabled: S.galBusy, onclick: refreshGallery }, S.galBusy ? "Odświeżam…" : "Odśwież z GitHuba")),
+      g.stale && h("p", { class: "muted small" }, t("Dane mogą być nieaktualne (starsze niż 24 h)."), " ",
+        h("button", { type: "button", class: "linkbtn", disabled: S.galBusy, onclick: refreshGallery }, S.galBusy ? t("Odświeżam…") : t("Odśwież z GitHuba"))),
       (g.promoted || []).length > 0 && g.page === 1 && h("section", {},
-        h("h3", { class: "shhead" }, "Od autora koligilo"),
+        h("h3", { class: "shhead" }, t("Od autora koligilo")),
         (g.promoted || []).map(r => sheetRepoRow(r, true))),
-      h("h3", { class: "shhead" }, (g.promoted || []).length > 0 && g.page === 1 ? "Społeczność" : "Wyniki"),
+      h("h3", { class: "shhead" }, (g.promoted || []).length > 0 && g.page === 1 ? t("Społeczność") : t("Wyniki")),
       (g.repos || []).length === 0
-        ? h("p", { class: "muted" }, (g.promoted || []).length > 0 ? "Nic więcej nie znaleziono." : "Nic nie znaleziono.")
+        ? h("p", { class: "muted" }, (g.promoted || []).length > 0 ? t("Nic więcej nie znaleziono.") : t("Nic nie znaleziono."))
         : (g.repos || []).map(r => sheetRepoRow(r, false)),
       h("div", { class: "row", style: "margin-top:10px" },
-        h("span", { class: "muted small" }, `Repozytoria: ${g.total}, strona ${g.page}` + (g.updated_at && !g.updated_at.startsWith("0001") ? ` · odświeżono ${ago(g.updated_at)}` : "")),
-        S.galPage > 1 && h("button", { type: "button", onclick: () => { S.galPage--; refresh(); } }, "← Wstecz"),
-        g.total > g.page * 30 && h("button", { type: "button", onclick: () => { S.galPage++; refresh(); } }, "Więcej wyników →"))]);
+        h("span", { class: "muted small" }, t("Repozytoria: %1, strona %2", g.total, g.page) + (g.updated_at && !g.updated_at.startsWith("0001") ? " · " + t("odświeżono %1", ago(g.updated_at)) : "")),
+        S.galPage > 1 && h("button", { type: "button", onclick: () => { S.galPage--; refresh(); } }, t("← Wstecz")),
+        g.total > g.page * 30 && h("button", { type: "button", onclick: () => { S.galPage++; refresh(); } }, t("Więcej wyników →")))]);
 }
 
 function sheetRepoRow(repo, promoted) {
@@ -4430,16 +4436,16 @@ function sheetRepoRow(repo, promoted) {
     favStar("gh:" + repo.full_name),
     h("div", { class: "grow" },
       h("div", {}, h("b", {}, galleryTitle(repo.full_name)),
-        versions.length > 0 && h("span", { class: "badge" }, "w panelu"),
-        update && h("span", { class: "badge warn" }, "nowsza wersja")),
+        versions.length > 0 && h("span", { class: "badge" }, t("w panelu")),
+        update && h("span", { class: "badge warn" }, t("nowsza wersja"))),
       h("div", { class: "muted small" },
-        `${repo.full_name} · ★ ${repo.stars} · aktualizacja ${ago(repo.pushed_at)}` + (repo.latest_release ? ` · release ${repo.latest_release}` : "")),
-      h("div", { class: "small shdesc" }, repo.description || h("span", { class: "muted" }, "(brak opisu)"))),
+        t("%1 · ★ %2 · aktualizacja %3", repo.full_name, repo.stars, ago(repo.pushed_at)) + (repo.latest_release ? ` · release ${repo.latest_release}` : "")),
+      h("div", { class: "small shdesc" }, repo.description || h("span", { class: "muted" }, t("(brak opisu)")))),
     h("div", { class: "shact" },
       h("a", { href: repo.html_url || `https://github.com/${repo.full_name}`, target: "_blank", rel: "noopener",
-        "aria-label": `Repozytorium ${repo.full_name} na GitHubie` }, "GitHub ↗"),
+        "aria-label": t("Repozytorium %1 na GitHubie", repo.full_name) }, "GitHub ↗"),
       h("button", { type: "button", id, class: on ? "primary" : "", "aria-pressed": String(on), disabled: sh.busy,
-        onclick: () => sheetTogglePick(repo, promoted) }, on ? "✓ Wybrano" : "Wybierz")));
+        onclick: () => sheetTogglePick(repo, promoted) }, on ? t("✓ Wybrano") : t("Wybierz"))));
 }
 
 function sheetTogglePick(repo, promoted) {
@@ -4454,20 +4460,23 @@ function sheetZip(sh) {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("div", {},
     h("p", { class: "muted small", style: "margin-top:0" },
-      "Wgraj plik .zip z jednym katalogiem *.koplugin (do 20 MB). Potem wybierzesz czytniki."),
+      t("Wgraj plik .zip z jednym katalogiem *.koplugin (do 20 MB). Potem wybierzesz czytniki.")),
     h("div", { class: "dropzone", id: "f-plugin-drop",
       ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
       ondrop: ev => { over(ev, false); uploadPlugin(ev.dataTransfer.files); } },
-      h("p", {}, h("b", {}, S.uploadBusy ? "Wgrywam…" : "Przeciągnij plik .zip tutaj")),
-      h("p", { class: "muted small" }, "albo wybierz plik — wgra się od razu"),
-      h("button", { type: "button", id: "f-plugin-pick", class: "primary", disabled: S.uploadBusy, onclick: () => document.getElementById("f-plugin-zip").click() }, "Wybierz plik…"),
-      h("input", { type: "file", id: "f-plugin-zip", accept: ".zip", hidden: true, "aria-label": "Plik .zip wtyczki",
+      h("p", {}, h("b", {}, S.uploadBusy ? t("Wgrywam…") : t("Przeciągnij plik .zip tutaj"))),
+      h("p", { class: "muted small" }, t("albo wybierz plik — wgra się od razu")),
+      h("button", { type: "button", id: "f-plugin-pick", class: "primary", disabled: S.uploadBusy, onclick: () => document.getElementById("f-plugin-zip").click() }, t("Wybierz plik…")),
+      h("input", { type: "file", id: "f-plugin-zip", accept: ".zip", hidden: true, "aria-label": t("Plik .zip wtyczki"),
         onchange: ev => uploadPlugin(ev.target.files) })),
     S.uploadMsg && h("p", { class: S.uploadMsg.ok ? "ok" : "err", role: "status" }, S.uploadMsg.text));
 }
 
 // wtyczki, które panel już ma i może przypisać (tylko zaakceptowane wersje)
-const SRC_LABEL = { upload: "wgrany plik .zip", galeria: "z galerii", "urządzenie": "z czytnika" };
+const SRC_LABEL = { upload: t("wgrany plik .zip"), galeria: t("z galerii"), "urządzenie": t("z czytnika") };
+// Kolumna „Źródło” w szczegółach wtyczki: po polsku dalej surowa wartość protokołu (plugins.go: Src*),
+// ale przez t(), żeby nie została po polsku w angielskim panelu. Wartości w danych bez zmian.
+const PLUG_SRC = { upload: t("upload"), galeria: t("galeria"), "urządzenie": t("urządzenie") };
 function sheetStoreDirs() {
   const by = new Map();
   for (const v of (S.plugins || []).filter(x => x.approved)) {
@@ -4480,22 +4489,22 @@ function sheetStoreDirs() {
 
 function sheetStore(sh) {
   const dirs = sheetStoreDirs();
-  if (!S.plugins) return h("p", { class: "loading" }, "Wczytuję wtyczki z panelu…");
-  if (dirs.length === 0) return h("p", { class: "muted" }, "Panel nie ma jeszcze żadnych wtyczek — dodaj wtyczkę z galerii albo wgraj plik .zip.");
+  if (!S.plugins) return h("p", { class: "loading" }, t("Wczytuję wtyczki z panelu…"));
+  if (dirs.length === 0) return h("p", { class: "muted" }, t("Panel nie ma jeszcze żadnych wtyczek — dodaj wtyczkę z galerii albo wgraj plik .zip."));
   return h("div", {},
-    h("p", { class: "muted small", style: "margin-top:0" }, "To wtyczki, które już są w panelu. Wybierz jedną."),
+    h("p", { class: "muted small", style: "margin-top:0" }, t("To wtyczki, które już są w panelu. Wybierz jedną.")),
     dirs.map(([dir, vs]) => {
       const cur = vs.find(v => v.sha256 === sh.sha), on = !!cur, id = "sh-s-" + dir.replace(/\W/g, "_");
       return h("div", { class: "shrow" + (on ? " on" : "") },
         h("div", { class: "grow" },
           h("b", {}, pluginLabel(dir)),
-          h("div", { class: "muted small" }, `${vs[0].version || vs[0].sha256.slice(0, 12)} · ${SRC_LABEL[vs[0].source] || vs[0].source}` + (vs.length > 1 ? ` · ${vs.length} wersje` : "")),
-          on && vs.length > 1 && h("select", { "aria-label": "Wersja", onchange: ev => { sh.sha = ev.target.value; render(); } },
+          h("div", { class: "muted small" }, `${vs[0].version || vs[0].sha256.slice(0, 12)} · ${SRC_LABEL[vs[0].source] || vs[0].source}` + (vs.length > 1 ? " · " + t("%1 wersje", vs.length) : "")),
+          on && vs.length > 1 && h("select", { "aria-label": t("Wersja"), onchange: ev => { sh.sha = ev.target.value; render(); } },
             vs.map(v => h("option", { value: v.sha256, selected: v.sha256 === sh.sha || undefined },
               `${v.version || v.sha256.slice(0, 12)} · ${SRC_LABEL[v.source] || v.source}${v.source_ref ? " · " + v.source_ref : ""}`)))),
         h("div", { class: "shact" },
           h("button", { type: "button", id, class: on ? "primary" : "", "aria-pressed": String(on), disabled: sh.busy,
-            onclick: () => { sh.sha = on ? null : vs[0].sha256; sh.msg = null; render(); } }, on ? "✓ Wybrano" : "Wybierz")));
+            onclick: () => { sh.sha = on ? null : vs[0].sha256; sh.msg = null; render(); } }, on ? t("✓ Wybrano") : t("Wybierz"))));
     }));
 }
 
@@ -4511,13 +4520,13 @@ function sheetCards(sh) {
     return h("div", { class: "shcard" + (pk.err ? " bad" : "") },
       h("div", { class: "row", style: "flex-wrap:nowrap;align-items:flex-start" },
         h("div", { class: "grow" },
-          h("div", {}, h("b", {}, name), pk.promoted && h("span", { class: "badge soft" }, "od autora koligilo")),
+          h("div", {}, h("b", {}, name), pk.promoted && h("span", { class: "badge soft" }, t("od autora koligilo"))),
           h("div", { class: "muted small" }, `${r.full_name} · ★ ${r.stars}` + (r.latest_release ? ` · release ${r.latest_release}` : "")),
-          h("div", { class: "small shdesc" }, r.description || h("span", { class: "muted" }, "(brak opisu)"))),
-        h("button", { type: "button", class: "shx", "aria-label": `Usuń „${name}” z wyboru`, disabled: sh.busy,
+          h("div", { class: "small shdesc" }, r.description || h("span", { class: "muted" }, t("(brak opisu)")))),
+        h("button", { type: "button", class: "shx", "aria-label": t("Usuń „%1” z wyboru", name), disabled: sh.busy,
           onclick: () => sheetTogglePick(r, pk.promoted) }, "×")),
       pk.candidates && h("label", { class: "field" },
-        h("span", {}, "Wiele katalogów *.koplugin w repozytorium — wybierz jeden:"),
+        h("span", {}, t("Wiele katalogów *.koplugin w repozytorium — wybierz jeden:")),
         h("select", { disabled: sh.busy, onchange: ev => { pk.path = ev.target.value; } },
           pk.candidates.map(c => h("option", { value: c === "." ? "" : c, selected: (pk.path === (c === "." ? "" : c)) || undefined }, c)))),
       pk.err && h("p", { class: "err small", role: "alert", style: "margin:6px 0 0" }, pk.err));
@@ -4525,29 +4534,29 @@ function sheetCards(sh) {
 }
 
 function sheetBtnLabel(sh, nPlug, nDev) {
-  const w = nPlug > 1 ? `${nPlug} ${plPl(nPlug, "wtyczkę", "wtyczki", "wtyczek")}` : "";
-  if (sh.shared) return w ? `Dodaj ${w} dla wszystkich` : "Dodaj dla wszystkich";
-  if (nDev > 0) return `Dodaj ${w ? w + " " : ""}na ${nDev} ${plPl(nDev, "czytnik", "czytniki", "czytników")}`;
-  return w ? `Dodaj ${w} do panelu` : "Dodaj do panelu";
+  const w = nPlug > 1 ? `${nPlug} ${tp(nPlug, "wtyczkę", "wtyczki", "wtyczek")}` : "";
+  if (sh.shared) return w ? t("Dodaj %1 dla wszystkich", w) : t("Dodaj dla wszystkich");
+  if (nDev > 0) return w ? t("Dodaj %1 na %2 %3", w, nDev, tp(nDev, "czytnik", "czytniki", "czytników")) : t("Dodaj na %1 %2", nDev, tp(nDev, "czytnik", "czytniki", "czytników"));
+  return w ? t("Dodaj %1 do panelu", w) : t("Dodaj do panelu");
 }
 
 function sheetDevChips(sh) {
   const devs = S.state.devices, chosen = sheetDevices(sh);
-  if (devs.length === 0) return h("p", { class: "muted small", style: "margin:0" }, "Brak połączonych czytników — wtyczka trafi tylko do panelu.");
+  if (devs.length === 0) return h("p", { class: "muted small", style: "margin:0" }, t("Brak połączonych czytników — wtyczka trafi tylko do panelu."));
   const toggle = id => { if (chosen.has(id)) chosen.delete(id); else chosen.add(id); render(); };
   return h("div", {},
-    h("div", { class: "devchips", role: "group", "aria-label": "Dla których czytników" },
-      h("span", { class: "muted" }, "Dla których czytników:"),
+    h("div", { class: "devchips", role: "group", "aria-label": t("Dla których czytników") },
+      h("span", { class: "muted" }, t("Dla których czytników:")),
       devs.map(d => {
         const on = sh.shared || chosen.has(d.id);
         return h("button", { type: "button", class: "devchip" + (on ? " on" : "") + (d.plugins_allowed ? "" : " wait"), "aria-pressed": String(on),
           disabled: sh.busy || sh.shared, title: d.plugins_allowed ? d.name : CONSENT_SHORT + ". " + PLUG_STATE.consent.hint,
-          onclick: () => toggle(d.id) }, (on ? "✓ " : "") + d.name + (d.plugins_allowed ? "" : " · bez zgody"));
+          onclick: () => toggle(d.id) }, (on ? "✓ " : "") + d.name + (d.plugins_allowed ? "" : " · " + t("bez zgody")));
       }),
       h("button", { type: "button", id: "sh-shared", class: "devchip shared" + (sh.shared ? " on" : ""), "aria-pressed": String(sh.shared), disabled: sh.busy,
-        title: "Dla wszystkich czytników, także przyszłych", onclick: () => { sh.shared = !sh.shared; render(); } }, (sh.shared ? "✓ " : "") + "★ wspólna")),
+        title: t("Dla wszystkich czytników, także przyszłych"), onclick: () => { sh.shared = !sh.shared; render(); } }, (sh.shared ? "✓ " : "") + t("★ wspólna"))),
     devs.some(d => !d.plugins_allowed) && h("p", { class: "muted small", style: "margin:6px 0 0" },
-      "Czytnik bez zgody dostanie wtyczkę dopiero po tym, jak sam pozwoli na wtyczki."));
+      t("Czytnik bez zgody dostanie wtyczkę dopiero po tym, jak sam pozwoli na wtyczki.")));
 }
 
 function sheetWarn(sh) {
@@ -4555,10 +4564,10 @@ function sheetWarn(sh) {
   if (comm.length === 0) return null;
   const one = comm.length === 1;
   return h("div", { class: "plugin-warn", role: "note", style: "padding:10px 12px;border-radius:8px" },
-    h("b", {}, "⚠ To cudzy kod" + (one ? ". " : ` (${comm.length} z wybranych wtyczek: ${comm.map(p => galleryTitle(p.repo.full_name)).join(", ")}). `)),
-    (one ? "Napisał go ktoś spoza koligilo i KOReadera. Na czytniku ma" : "Napisali go ludzie spoza koligilo i KOReadera. Na czytniku mają") +
-    " pełny dostęp do plików, sieci i ustawień. " +
-    (one ? "Zajrzyj do repozytorium" : "Zajrzyj do repozytoriów") + ", zanim klikniesz „Dodaj”. Czytnik i tak zapyta o zgodę przed instalacją.");
+    h("b", {}, (one ? t("⚠ To cudzy kod.") : t("⚠ To cudzy kod (%1 z wybranych wtyczek: %2).", comm.length, comm.map(p => galleryTitle(p.repo.full_name)).join(", "))) + " "),
+    one
+      ? t("Napisał go ktoś spoza koligilo i KOReadera. Na czytniku ma pełny dostęp do plików, sieci i ustawień. Zajrzyj do repozytorium, zanim klikniesz „Dodaj”. Czytnik i tak zapyta o zgodę przed instalacją.")
+      : t("Napisali go ludzie spoza koligilo i KOReadera. Na czytniku mają pełny dostęp do plików, sieci i ustawień. Zajrzyj do repozytoriów, zanim klikniesz „Dodaj”. Czytnik i tak zapyta o zgodę przed instalacją."));
 }
 
 function sheetFoot(sh) {
@@ -4566,23 +4575,23 @@ function sheetFoot(sh) {
   const picked = sheetPicked(sh), n = picked.length;
   const msg = sh.msg && h("p", { class: sh.msg.ok ? "ok" : "err", role: "status" }, sh.msg.text);
   if (n === 0) return h("footer", { class: "sheet-foot" },
-    h("p", { class: "muted small" }, sh.src === "galeria" ? "Kliknij „Wybierz” przy jednej lub kilku wtyczkach." : "Kliknij „Wybierz” przy wtyczce."), msg);
+    h("p", { class: "muted small" }, sh.src === "galeria" ? t("Kliknij „Wybierz” przy jednej lub kilku wtyczkach.") : t("Kliknij „Wybierz” przy wtyczce.")), msg);
   if (!sheetStep2(sh)) return h("footer", { class: "sheet-foot" },
     h("div", { class: "row" },
-      h("span", { class: "grow shsum" }, `Wybrano ${n > 1 ? n + ": " : ""}`, h("b", {}, picked.map(x => x.name).join(", "))),
-      n > 1 && h("button", { type: "button", class: "linkbtn", disabled: sh.busy, onclick: () => { sh.picks = []; render(); } }, "Wyczyść"),
-      h("button", { type: "button", id: "sh-next", class: "primary", onclick: () => sheetGoStep(2) }, "Dalej →"),
-      h("button", { type: "button", disabled: sh.busy, onclick: closeAddSheet }, "Anuluj")),
+      h("span", { class: "grow shsum" }, (n > 1 ? t("Wybrano %1:", n) : t("Wybrano")) + " ", h("b", {}, picked.map(x => x.name).join(", "))),
+      n > 1 && h("button", { type: "button", class: "linkbtn", disabled: sh.busy, onclick: () => { sh.picks = []; render(); } }, t("Wyczyść")),
+      h("button", { type: "button", id: "sh-next", class: "primary", onclick: () => sheetGoStep(2) }, t("Dalej →")),
+      h("button", { type: "button", disabled: sh.busy, onclick: closeAddSheet }, t("Anuluj"))),
     msg);
   const nDev = S.state.devices.filter(d => sheetDevices(sh).has(d.id)).length;
   return h("footer", { class: "sheet-foot" },
     sheetWarn(sh),
     sheetDevChips(sh),
     h("div", { class: "row" },
-      h("button", { type: "button", disabled: sh.busy, onclick: () => sheetGoStep(1) }, "← Wstecz"),
+      h("button", { type: "button", disabled: sh.busy, onclick: () => sheetGoStep(1) }, t("← Wstecz")),
       h("button", { type: "button", id: "sh-go", class: "primary", disabled: sh.busy || (sh.src !== "galeria" && nDev === 0 && !sh.shared), onclick: sheetSubmit },
-        sh.busy ? (sh.prog || "Pracuję…") : sheetBtnLabel(sh, sh.src === "galeria" ? n : 1, nDev)),
-      h("button", { type: "button", disabled: sh.busy, onclick: closeAddSheet }, "Anuluj")),
+        sh.busy ? (sh.prog || t("Pracuję…")) : sheetBtnLabel(sh, sh.src === "galeria" ? n : 1, nDev)),
+      h("button", { type: "button", disabled: sh.busy, onclick: closeAddSheet }, t("Anuluj"))),
     msg);
 }
 
@@ -4601,7 +4610,7 @@ function plugFlash(dirs) {
 function plugToastBox() {
   return h("div", { class: "toast", role: "status" },
     h("span", { class: "grow" }, S.plugToast),
-    h("button", { type: "button", "aria-label": "Zamknij komunikat", onclick: () => { S.plugToast = null; render(); } }, "×"));
+    h("button", { type: "button", "aria-label": t("Zamknij komunikat"), onclick: () => { S.plugToast = null; render(); } }, "×"));
 }
 
 async function sheetSubmit() {
@@ -4612,7 +4621,7 @@ async function sheetSubmit() {
     const todo = [...sh.picks];
     for (const [i, pk] of todo.entries()) {
       pk.err = null;
-      if (todo.length > 1) { sh.prog = `Pobieram ${i + 1} z ${todo.length}…`; render(); }
+      if (todo.length > 1) { sh.prog = t("Pobieram %1 z %2…", i + 1, todo.length); render(); }
       const body = { repo: pk.repo.full_name };
       if (pk.repo.latest_release) body.ref = pk.repo.latest_release;
       if (pk.path) body.path = pk.path;
@@ -4636,7 +4645,7 @@ async function sheetSubmit() {
   const add = Object.fromEntries(added.map(x => [x.plugin.dir, x.plugin.sha256]));
   if (added.length && sh.shared) {
     const r = await apiRaw("POST", "/api/admin/shared-plugins", { plugins: { ...(S.state.shared_plugins || {}), ...add } });
-    if (r.ok) names.push(...((r.data && r.data.changed) || [])); else errs.push(`wtyczki wspólne: ${(r.data && r.data.error) || r.status}`);
+    if (r.ok) names.push(...((r.data && r.data.changed) || [])); else errs.push(t("wtyczki wspólne: %1", (r.data && r.data.error) || r.status));
   } else if (added.length) {
     for (const devId of sheetDevices(sh)) {
       const d = S.state.devices.find(x => x.id === devId);
@@ -4647,13 +4656,14 @@ async function sheetSubmit() {
   }
   sh.busy = false; sh.prog = null;
   const one = added.length === 1 ? added[0].plugin : null;
-  const what = one ? `„${pluginVerName(one)}” (${one.version || one.sha256.slice(0, 12)})`
-    : `${added.length} ${plPl(added.length, "wtyczkę", "wtyczki", "wtyczek")}: ${added.map(x => pluginVerName(x.plugin)).join(", ")}`;
+  const what = one ? t("„%1” (%2)", pluginVerName(one), one.version || one.sha256.slice(0, 12))
+    : `${added.length} ${tp(added.length, "wtyczkę", "wtyczki", "wtyczek")}: ${added.map(x => pluginVerName(x.plugin)).join(", ")}`;
   if (sh.src === "galeria") { const ok = new Set(added.map(x => x.pk)); sh.picks = sh.picks.filter(p => !ok.has(p)); }
   if (failed.length || errs.length) {
     const parts = [];
-    if (added.length) parts.push(`Dodano ${what}${errs.length ? ", ale nie udało się przypisać do: " + errs.join("; ") : names.length ? " i przypisano do: " + names.join(", ") : " do panelu"}.`);
-    if (failed.length) parts.push(`Nie udało się dodać: ${failed.map(pk => galleryTitle(pk.repo.full_name)).join(", ")} — szczegóły na kartach powyżej.`);
+    if (added.length) parts.push(errs.length ? t("Dodano %1, ale nie udało się przypisać do: %2.", what, errs.join("; "))
+      : names.length ? t("Dodano %1 i przypisano do: %2.", what, names.join(", ")) : t("Dodano %1 do panelu.", what));
+    if (failed.length) parts.push(t("Nie udało się dodać: %1 — szczegóły na kartach powyżej.", failed.map(pk => galleryTitle(pk.repo.full_name)).join(", ")));
     sh.msg = { ok: false, text: parts.join(" ") };
     render();
     refresh();
@@ -4664,9 +4674,10 @@ async function sheetSubmit() {
   S.plugMsg = null;
   plugFlash(added.map(x => x.plugin.dir));
   plugToast(names.length
-    ? `Dodano ${what}${sh.shared ? " jako wspólne" : ""} i przypisano do: ${names.join(", ")}. ${SYNC_HINT}`
-    : sh.shared ? `Dodano ${what} jako wspólne — wszystkie czytniki już je mają.`
-    : `Dodano ${what} do panelu. Przypisz ${added.length > 1 ? "je" : "ją"} czytnikom w tabeli (znak ＋).`);
+    ? (sh.shared ? t("Dodano %1 jako wspólne i przypisano do: %2.", what, names.join(", ")) : t("Dodano %1 i przypisano do: %2.", what, names.join(", "))) + " " + SYNC_HINT
+    : sh.shared ? t("Dodano %1 jako wspólne — wszystkie czytniki już je mają.", what)
+    : added.length > 1 ? t("Dodano %1 do panelu. Przypisz je czytnikom w tabeli (znak ＋).", what)
+    : t("Dodano %1 do panelu. Przypisz ją czytnikom w tabeli (znak ＋).", what));
   await refresh();
   document.querySelector("tr.flash")?.scrollIntoView({ block: "center" }); // środek, żeby komunikat u dołu nie zasłonił wiersza
   document.getElementById("b-add")?.focus();
@@ -4682,11 +4693,11 @@ async function sheetSubmit() {
 // „Wybór czcionek” w „Co synchronizować”; ta zakładka dostarcza same pliki.
 
 function fmtSize(n) {
-  if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1).replace(".", ",") + " MB";
+  if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1).replace(".", I18n.lang() === "en" ? "." : ",") + " MB";
   return Math.max(1, Math.round(n / 1024)) + " KB";
 }
-const FONT_SRC = { upload: "wgrana z panelu", "urządzenie": "z czytnika", "katalog": "z katalogu polecanych" };
-const FONT_SCRIPTS = [["all", "Wszystkie"], ["lat", "Łacina"], ["cyr", "Cyrylica"], ["grc", "Greka"], ["ara", "Arabski"], ["ipa", "IPA"], ["acc", "Dostępność"]];
+const FONT_SRC = { upload: t("wgrana z panelu"), "urządzenie": t("z czytnika"), "katalog": t("z katalogu polecanych") };
+const FONT_SCRIPTS = [["all", t("Wszystkie")], ["lat", t("Łacina")], ["cyr", t("Cyrylica")], ["grc", t("Greka")], ["ara", t("Arabski")], ["ipa", "IPA"], ["acc", t("Dostępność")]];
 
 // TASK-38: zakładka „Czcionki” w trzech widokach wewnętrznych (Biblioteka · Katalog · Czytniki), z banerem
 // „czeka na akceptację” nad nimi. Kolejność i warianty zatwierdzone w selektorze (wybor/czcionki-panel).
@@ -4718,7 +4729,7 @@ function fontGroups(fonts) {
 
 async function uploadFonts(files) {
   files = [...(files || [])];
-  if (!files.length) { S.fontMsg = { ok: false, text: "Wybierz plik czcionki (.ttf, .otf, .ttc, .otc)." }; return render(); }
+  if (!files.length) { S.fontMsg = { ok: false, text: t("Wybierz plik czcionki (.ttf, .otf, .ttc, .otc).") }; return render(); }
   S.fontBusy = true; S.fontMsg = null; render();
   const done = [], bad = [];
   for (const f of files) {
@@ -4731,8 +4742,8 @@ async function uploadFonts(files) {
   }
   S.fontBusy = false;
   S.fontMsg = bad.length
-    ? { ok: false, text: (done.length ? `Wgrano ${done.length}. ` : "") + "Nie udało się: " + bad.join("; ") }
-    : { ok: true, text: `Wgrano: ${done.join(", ")}. Trafią na czytniki przy ich następnej synchronizacji.` };
+    ? { ok: false, text: (done.length ? t("Wgrano %1.", done.length) + " " : "") + t("Nie udało się: %1", bad.join("; ")) }
+    : { ok: true, text: t("Wgrano: %1. Trafią na czytniki przy ich następnej synchronizacji.", done.join(", ")) };
   await refresh();
 }
 
@@ -4748,8 +4759,8 @@ async function addCatalogFamilies(fams) {
   S.fontCatBusy = null;
   const names = fams.map(f => f.name).join(", ");
   S.fontMsg = bad.length
-    ? { ok: false, text: "Nie udało się pobrać: " + bad.join("; ") }
-    : { ok: true, text: `Dodano: ${names} (${added} ${plPl(added, "plik", "pliki", "plików")}). Trafią na czytniki przy ich następnej synchronizacji.` };
+    ? { ok: false, text: t("Nie udało się pobrać: %1", bad.join("; ")) }
+    : { ok: true, text: t("Dodano: %1 (%2 %3). Trafią na czytniki przy ich następnej synchronizacji.", names, added, tp(added, "plik", "pliki", "plików")) };
   await refresh();
 }
 
@@ -4758,33 +4769,35 @@ async function approveFonts(list) {
   for (const f of list) {
     try { await api("POST", `/api/admin/fonts/${f.sha256}/approve`); } catch (e) { bad.push(`${f.file}: ${e.message}`); }
   }
-  S.fontMsg = bad.length ? { ok: false, text: "Nie udało się zaakceptować: " + bad.join("; ") }
-    : { ok: true, text: list.length === 1 ? `Zaakceptowano „${list[0].file}”.` : `Zaakceptowano ${list.length} ${plPl(list.length, "plik", "pliki", "plików")}.` };
+  S.fontMsg = bad.length ? { ok: false, text: t("Nie udało się zaakceptować: %1", bad.join("; ")) }
+    : { ok: true, text: list.length === 1 ? t("Zaakceptowano „%1”.", list[0].file) : t("Zaakceptowano %1 %2.", list.length, tp(list.length, "plik", "pliki", "plików")) };
   return refresh();
 }
 
 async function deleteFonts(list, what) {
   const n = list.length;
-  if (!confirm(`Usunąć ${n === 1 ? `czcionkę „${list[0].file}”` : `„${what}” (${n} ${plPl(n, "plik", "pliki", "plików")})`} z panelu?\n\nCzytniki, które ${n === 1 ? "ją mają" : "je mają"}, usuną ${n === 1 ? "ten plik" : "te pliki"} przy najbliższej synchronizacji (czcionek dodanych ręcznie to nie dotyczy).`)) return;
+  if (!confirm(n === 1
+    ? t("Usunąć czcionkę „%1” z panelu?\n\nCzytniki, które ją mają, usuną ten plik przy najbliższej synchronizacji (czcionek dodanych ręcznie to nie dotyczy).", list[0].file)
+    : t("Usunąć „%1” (%2 %3) z panelu?\n\nCzytniki, które je mają, usuną te pliki przy najbliższej synchronizacji (czcionek dodanych ręcznie to nie dotyczy).", what, n, tp(n, "plik", "pliki", "plików")))) return;
   const bad = [];
   for (const f of list) {
     try { await api("DELETE", `/api/admin/fonts/${f.sha256}`); } catch (e) { bad.push(`${f.file}: ${e.message}`); }
   }
-  S.fontMsg = bad.length ? { ok: false, text: "Nie udało się usunąć: " + bad.join("; ") }
-    : { ok: true, text: n === 1 ? `Usunięto „${list[0].file}”.` : `Usunięto „${what}” (${n} ${plPl(n, "plik", "pliki", "plików")}).` };
+  S.fontMsg = bad.length ? { ok: false, text: t("Nie udało się usunąć: %1", bad.join("; ")) }
+    : { ok: true, text: n === 1 ? t("Usunięto „%1”.", list[0].file) : t("Usunięto „%1” (%2 %3).", what, n, tp(n, "plik", "pliki", "plików")) };
   return refresh();
 }
 
 function fontBanner(pending) {
   if (!pending.length) return null;
   const n = pending.length, first = pending[0];
-  const who = (first.source_ref || "czytnik").replace(/ \(.*\)$/, "");
-  const text = n === 1 ? `1 czcionka od czytnika czeka na akceptację: ${first.file} (${who})`
-    : `${n} ${plPl(n, "czcionka", "czcionki", "czcionek")} od czytników czeka na akceptację: ${first.file} i ${n - 1} ${plPl(n - 1, "inna", "inne", "innych")}`;
+  const who = (first.source_ref || tp(1, "czytnik", "czytniki", "czytników")).replace(/ \(.*\)$/, "");
+  const text = n === 1 ? t("1 czcionka od czytnika czeka na akceptację: %1 (%2)", first.file, who)
+    : t("%1 %2 od czytników czeka na akceptację: %3 i %4 %5", n, tp(n, "czcionka", "czcionki", "czcionek"), first.file, n - 1, tp(n - 1, "inna", "inne", "innych"));
   return h("div", { class: "font-banner", role: "status" },
     h("span", { class: "grow" }, h("b", {}, text)),
-    h("button", { type: "button", id: "b-font-approve", onclick: () => approveFonts(pending) }, n === 1 ? "Zaakceptuj" : "Zaakceptuj wszystkie"),
-    h("button", { type: "button", class: "ghost", onclick: () => deleteFonts(pending, "czcionki od czytników") }, "Usuń"));
+    h("button", { type: "button", id: "b-font-approve", onclick: () => approveFonts(pending) }, n === 1 ? t("Zaakceptuj") : t("Zaakceptuj wszystkie")),
+    h("button", { type: "button", class: "ghost", onclick: () => deleteFonts(pending, t("czcionki od czytników")) }, t("Usuń")));
 }
 
 // Jedno zdanie stanu pod tytułem: ile plików, kto czeka, co wymaga uwagi.
@@ -4793,19 +4806,19 @@ function fontSentence(fonts, active, pending) {
   const reported = d => d.font_report_at && !d.font_report_at.startsWith("0001");
   const p = [];
   const fams = new Set(fonts.filter(f => f.approved).map(fontFamily)).size;
-  p.push(active.length ? `${active.length} ${plPl(active.length, "plik", "pliki", "plików")} z ${fams} ${plPl(fams, "rodziny", "rodzin", "rodzin")}` : "brak czcionek w panelu");
+  p.push(active.length ? t("%1 %2 z %3 %4", active.length, tp(active.length, "plik", "pliki", "plików"), fams, tp(fams, "rodziny", "rodzin", "rodzin")) : t("brak czcionek w panelu"));
   const wait = devs.filter(d => d.fonts_allowed && active.length && !reported(d)).length;
-  if (wait) p.push(`${wait} ${plPl(wait, "czytnik czeka", "czytniki czekają", "czytników czeka")} na pierwszą synchronizację`);
+  if (wait) p.push(t("%1 %2 na pierwszą synchronizację", wait, tp(wait, "czytnik czeka", "czytniki czekają", "czytników czeka")));
   const noc = devs.filter(d => !d.fonts_allowed).length;
-  if (noc) p.push(`${noc} ${plPl(noc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")}`);
-  if (pending.length) p.push(`${pending.length} ${plPl(pending.length, "czcionka czeka", "czcionki czekają", "czcionek czeka")} na akceptację`);
+  if (noc) p.push(`${noc} ${tp(noc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")}`);
+  if (pending.length) p.push(t("%1 %2 na akceptację", pending.length, tp(pending.length, "czcionka czeka", "czcionki czekają", "czcionek czeka")));
   return h("p", { class: "muted", id: "font-sentence" }, p.join(" · "));
 }
 
-const FONT_VIEWS = [["lib", "Biblioteka"], ["cat", "Katalog"], ["dev", "Czytniki"]];
+const FONT_VIEWS = [["lib", t("Biblioteka")], ["cat", t("Katalog")], ["dev", t("Czytniki")]];
 function showFontView(id) { S.fontView = id; render(); document.getElementById("fonttab-" + id)?.focus(); }
 function fontTablist(cur, counts) {
-  return h("div", { class: "tabs", role: "tablist", "aria-label": "Czcionki" },
+  return h("div", { class: "tabs", role: "tablist", "aria-label": t("Czcionki") },
     FONT_VIEWS.map(([id, label], i) => h("button", {
       type: "button", role: "tab", id: "fonttab-" + id, "aria-selected": String(cur === id),
       "aria-controls": "fontpanel", tabindex: cur === id ? "0" : "-1", class: "tab" + (cur === id ? " selected" : ""),
@@ -4822,17 +4835,17 @@ function fontTablist(cur, counts) {
 function fontDropzone() {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("section", { class: "card" },
-    h("h3", { style: "margin-top:0" }, "Wgraj czcionkę"),
+    h("h3", { style: "margin-top:0" }, t("Wgraj czcionkę")),
     h("div", { class: "dropzone", id: "f-drop",
       ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
       ondrop: ev => { over(ev, false); uploadFonts(ev.dataTransfer.files); } },
-      h("p", {}, h("b", {}, S.fontBusy ? "Wgrywam…" : "Przeciągnij tu pliki czcionek")),
-      h("p", { class: "muted small" }, "albo"),
-      h("button", { type: "button", class: "primary", disabled: S.fontBusy, onclick: () => document.getElementById("f-font-files").click() }, "Wybierz pliki…"),
-      h("input", { type: "file", id: "f-font-files", accept: ".ttf,.otf,.ttc,.otc", multiple: true, hidden: true, "aria-label": "Pliki czcionek",
+      h("p", {}, h("b", {}, S.fontBusy ? t("Wgrywam…") : t("Przeciągnij tu pliki czcionek"))),
+      h("p", { class: "muted small" }, t("albo")),
+      h("button", { type: "button", class: "primary", disabled: S.fontBusy, onclick: () => document.getElementById("f-font-files").click() }, t("Wybierz pliki…")),
+      h("input", { type: "file", id: "f-font-files", accept: ".ttf,.otf,.ttc,.otc", multiple: true, hidden: true, "aria-label": t("Pliki czcionek"),
         onchange: ev => uploadFonts(ev.target.files) })),
-    h("p", { class: "muted small", style: "margin-bottom:0" }, "TTF, OTF, TTC, OTC, do 40 MB każdy. Nowy plik o tej samej nazwie zastępuje poprzedni. ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, "Jak to działa ›")));
+    h("p", { class: "muted small", style: "margin-bottom:0" }, t("TTF, OTF, TTC, OTC, do 40 MB każdy. Nowy plik o tej samej nazwie zastępuje poprzedni."), " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, t("Jak to działa ›"))));
 }
 
 // Próbka kroju (TASK-38): bajty idą z GET /api/admin/fonts/{sha}/file przez
@@ -4847,7 +4860,7 @@ function sampleFile(g) {
 }
 function loadFontFace(f) {
   if (fontFaces.has(f.sha256)) return Promise.resolve(fontFaces.get(f.sha256));
-  const headers = { [HDR]: "1" };
+  const headers = { [HDR]: "1", ...LANGH() };
   if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
   const name = "kg-" + f.sha256.slice(0, 12);
   const p = fetch(`/api/admin/fonts/${f.sha256}/file`, { headers })
@@ -4873,22 +4886,22 @@ function fontSample(g) {
 // Otwarty kafelek zajmuje obie kolumny, bo w środku jest lista plików.
 function fontFamilyTile(g) {
   const open = !!S.fontOpen[g.name], n = g.files.length;
-  const badge = g.pending.length ? h("span", { class: "badge warn" }, "czeka na akceptację")
-    : g.active.length ? h("span", { class: "badge" }, "na czytnikach")
-      : h("span", { class: "badge soon", title: "Jest nowsza wersja pliku o tej samej nazwie" }, "zastąpiona");
+  const badge = g.pending.length ? h("span", { class: "badge warn" }, t("czeka na akceptację"))
+    : g.active.length ? h("span", { class: "badge" }, t("na czytnikach"))
+      : h("span", { class: "badge soon", title: t("Jest nowsza wersja pliku o tej samej nazwie") }, t("zastąpiona"));
   return h("div", { class: "ftile" + (open ? " open" : "") },
     h("div", { class: "row" }, h("b", { class: "grow" }, g.name), badge),
     fontSample(g),
-    h("div", { class: "muted small" }, `${n} ${plPl(n, "plik", "pliki", "plików")} · ${fmtSize(g.size)} · ${g.src}`),
+    h("div", { class: "muted small" }, `${n} ${tp(n, "plik", "pliki", "plików")} · ${fmtSize(g.size)} · ${g.src}`),
     h("div", { class: "row" },
       h("button", { type: "button", class: "linkbtn", "aria-expanded": String(open),
-        onclick: () => { S.fontOpen[g.name] = !open; render(); } }, open ? "Pliki ▾" : "Pliki ▸"),
+        onclick: () => { S.fontOpen[g.name] = !open; render(); } }, open ? t("Pliki ▾") : t("Pliki ▸")),
       h("span", { class: "grow" }),
-      h("button", { type: "button", class: "linkbtn danger", onclick: () => deleteFonts(g.files, g.name) }, n > 1 ? "Usuń rodzinę" : "Usuń")),
+      h("button", { type: "button", class: "linkbtn danger", onclick: () => deleteFonts(g.files, g.name) }, n > 1 ? t("Usuń rodzinę") : t("Usuń"))),
     open && h("ul", { class: "plain fam-files" }, g.files.map(f => h("li", { class: "row" },
       h("span", { class: "grow" }, h("b", {}, f.file)),
       h("span", { class: "muted small" }, fmtSize(f.size)),
-      h("button", { type: "button", class: "danger", onclick: () => deleteFonts([f], f.file) }, "Usuń")))));
+      h("button", { type: "button", class: "danger", onclick: () => deleteFonts([f], f.file) }, t("Usuń"))))));
 }
 
 function fontLibraryPane(fonts) {
@@ -4896,9 +4909,9 @@ function fontLibraryPane(fonts) {
   return [
     fontDropzone(),
     h("section", { class: "card" },
-      h("h3", { style: "margin-top:0" }, "Czcionki w panelu"),
+      h("h3", { style: "margin-top:0" }, t("Czcionki w panelu")),
       groups.length === 0
-        ? h("p", { class: "muted" }, "Nic tu jeszcze nie ma. Wgraj plik, dodaj kroje z katalogu albo wyślij czcionkę z czytnika (menu koligilo → Wyślij czcionkę na serwer).")
+        ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. Wgraj plik, dodaj kroje z katalogu albo wyślij czcionkę z czytnika (menu koligilo → Wyślij czcionkę na serwer)."))
         : h("div", { class: "ftiles" }, groups.map(fontFamilyTile)))];
 }
 
@@ -4911,34 +4924,34 @@ function fontCatalogRow(f, busy, name) {
       h("a", { href: f.source, target: "_blank", rel: "noopener noreferrer", class: "small" }, f.license),
       !name && h("div", { class: "muted small" }, f.description)),
     h("button", { type: "button", disabled: done || busy.length > 0, onclick: () => addCatalogFamilies([f]) },
-      done ? "Dodana" : working ? "Pobieram…" : f.have > 0 ? "Dopełnij" : "Dodaj"));
+      done ? t("Dodana") : working ? t("Pobieram…") : f.have > 0 ? t("Dopełnij") : t("Dodaj")));
 }
 
 function fontCatalogPane() {
   const cat = S.fontCat, busy = S.fontCatBusy || [];
-  if (!cat) return h("p", { class: "loading" }, "Wczytuję katalog…");
+  if (!cat) return h("p", { class: "loading" }, t("Wczytuję katalog…"));
   const done = f => f.have === f.files, sc = S.fontScript || "all";
   const hasTag = (f, id) => id === "all" || (f.tags || []).includes(id);
   const starterTodo = cat.filter(f => f.starter && !done(f));
   const added = cat.filter(done), todo = cat.filter(f => !done(f) && hasTag(f, sc));
   return h("section", { class: "card" },
-    h("h3", { style: "margin-top:0" }, "Polecane do czytania"),
-    h("p", { class: "muted small", style: "margin-top:0" }, "Kroje o otwartej licencji (SIL OFL), po cztery style. Serwer pobiera je sam z przypiętych adresów. ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, "Jak to działa ›")),
-    h("div", { class: "fchips", role: "group", "aria-label": "Filtr pisma" }, FONT_SCRIPTS.map(([id, label]) => {
+    h("h3", { style: "margin-top:0" }, t("Polecane do czytania")),
+    h("p", { class: "muted small", style: "margin-top:0" }, t("Kroje o otwartej licencji (SIL OFL), po cztery style. Serwer pobiera je sam z przypiętych adresów."), " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, t("Jak to działa ›"))),
+    h("div", { class: "fchips", role: "group", "aria-label": t("Filtr pisma") }, FONT_SCRIPTS.map(([id, label]) => {
       const n = cat.filter(f => !done(f) && hasTag(f, id)).length;
       if (!n && sc !== id) return null; // pusty filtr nic nie daje
       return h("button", { type: "button", "aria-pressed": String(sc === id), onclick: () => { S.fontScript = id; render(); } }, `${label} (${n})`);
     })),
     cat.some(f => f.starter) && h("div", { class: "row", style: "margin-bottom:8px" },
       h("button", { type: "button", class: "primary", disabled: busy.length > 0 || starterTodo.length === 0, onclick: () => addCatalogFamilies(starterTodo) },
-        starterTodo.length === 0 ? "Zestaw startowy jest dodany"
-          : busy.length ? "Pobieram…" : `Dodaj zestaw startowy (${starterTodo.map(f => f.name).join(", ")} · ${fmtSize(starterTodo.reduce((n, f) => n + f.size, 0))})`)),
+        starterTodo.length === 0 ? t("Zestaw startowy jest dodany")
+          : busy.length ? t("Pobieram…") : t("Dodaj zestaw startowy (%1 · %2)", starterTodo.map(f => f.name).join(", "), fmtSize(starterTodo.reduce((n, f) => n + f.size, 0))))),
     added.length > 0 && h("div", {},
       h("button", { type: "button", class: "linkbtn", "aria-expanded": String(!!S.fontAddedOpen), onclick: () => { S.fontAddedOpen = !S.fontAddedOpen; render(); } },
-        `${S.fontAddedOpen ? "▾" : "▸"} Dodane (${added.length}): ${added.map(f => f.name).join(", ")}`),
+        (S.fontAddedOpen ? "▾" : "▸") + " " + t("Dodane (%1): %2", added.length, added.map(f => f.name).join(", "))),
       S.fontAddedOpen && h("ul", { class: "plain" }, added.map(f => fontCatalogRow(f, busy, true)))),
-    todo.length === 0 ? h("p", { class: "muted" }, sc === "all" ? "Wszystko z katalogu jest już dodane." : "Wszystko z tego filtra jest już dodane.")
+    todo.length === 0 ? h("p", { class: "muted" }, sc === "all" ? t("Wszystko z katalogu jest już dodane.") : t("Wszystko z tego filtra jest już dodane."))
       : h("ul", { class: "plain" }, todo.map(f => fontCatalogRow(f, busy, false))));
 }
 
@@ -4947,11 +4960,11 @@ function fontDeviceRow(d, active) {
   const have = active.filter(f => inv.get(f.file) === f.sha256).length;
   const reported = d.font_report_at && !d.font_report_at.startsWith("0001");
   let state, cls = "muted small";
-  if (!d.fonts_allowed) state = `bez zgody — na czytniku: ${MENU_PATH} → Zgody → Synchronizuj czcionki`;
-  else if (!active.length) state = "zgoda jest, w panelu nie ma jeszcze czcionek";
-  else if (!reported) state = "zgoda jest, czeka na pierwszą synchronizację";
-  else if (have === active.length) { state = `wszystkie (${have}) zainstalowane`; cls = "ok small"; }
-  else state = `zainstalowane ${have} z ${active.length} — reszta przy następnej synchronizacji`;
+  if (!d.fonts_allowed) state = t("bez zgody — na czytniku: %1 → Zgody → Synchronizuj czcionki", MENU_PATH);
+  else if (!active.length) state = t("zgoda jest, w panelu nie ma jeszcze czcionek");
+  else if (!reported) state = t("zgoda jest, czeka na pierwszą synchronizację");
+  else if (have === active.length) { state = t("wszystkie (%1) zainstalowane", have); cls = "ok small"; }
+  else state = t("zainstalowane %1 z %2 — reszta przy następnej synchronizacji", have, active.length);
   return h("li", {}, h("b", {}, d.name), " — ", h("span", { class: cls }, state));
 }
 
@@ -4962,7 +4975,7 @@ async function assignFont(dev, family, on, text) {
   try {
     await api("POST", "/api/admin/fonts/assign", { device: dev, family, on });
     S.fontMsg = { ok: true, text };
-  } catch (e) { S.fontMsg = { ok: false, text: `Nie udało się: ${e.message}` }; }
+  } catch (e) { S.fontMsg = { ok: false, text: t("Nie udało się: %1", e.message) }; }
   return refresh();
 }
 
@@ -4970,44 +4983,44 @@ function fontMatrix(groups, devs) {
   const on = (d, name) => !(d.fonts_off || []).includes(name);
   const ready = devs.filter(d => d.fonts_allowed);
   const head = h("thead", {}, h("tr", {},
-    h("th", { scope: "col" }, "Rodzina"),
+    h("th", { scope: "col" }, t("Rodzina")),
     devs.map(d => h("th", { scope: "col" }, d.name)),
-    ready.length > 1 && h("th", { scope: "col" }, "Wszystkie")));
+    ready.length > 1 && h("th", { scope: "col" }, t("Wszystkie"))));
   const rows = groups.map(g => {
     const n = ready.filter(d => on(d, g.name)).length;
     const all = h("input", { type: "checkbox", checked: n === ready.length,
-      "aria-label": `${g.name} na wszystkich czytnikach`,
+      "aria-label": t("%1 na wszystkich czytnikach", g.name),
       onchange: ev => assignFont("*", g.name, ev.target.checked,
-        `${ev.target.checked ? "Włączono" : "Wyłączono"} „${g.name}” na wszystkich czytnikach.`) });
+        ev.target.checked ? t("Włączono „%1” na wszystkich czytnikach.", g.name) : t("Wyłączono „%1” na wszystkich czytnikach.", g.name)) });
     all.indeterminate = n > 0 && n < ready.length;
     return h("tr", {},
       h("th", { scope: "row", class: "gname" }, g.name),
       devs.map(d => h("td", { class: "cell" }, !d.fonts_allowed
-        ? h("span", { class: "muted", title: "Czytnik nie dał zgody na czcionki" }, "—")
+        ? h("span", { class: "muted", title: t("Czytnik nie dał zgody na czcionki") }, "—")
         : h("label", { class: "switch", title: `${g.name} — ${d.name}` },
-          h("input", { type: "checkbox", checked: on(d, g.name), "aria-label": `${g.name} na ${d.name}`,
+          h("input", { type: "checkbox", checked: on(d, g.name), "aria-label": t("%1 na %2", g.name, d.name),
             onchange: ev => assignFont(d.id, g.name, ev.target.checked, ev.target.checked
-              ? `Włączono „${g.name}” na ${d.name}. Pliki trafią na czytnik przy następnej synchronizacji.`
-              : `Wyłączono „${g.name}” na ${d.name}. Czytnik usunie jej pliki przy następnej synchronizacji.`) }),
+              ? t("Włączono „%1” na %2. Pliki trafią na czytnik przy następnej synchronizacji.", g.name, d.name)
+              : t("Wyłączono „%1” na %2. Czytnik usunie jej pliki przy następnej synchronizacji.", g.name, d.name)) }),
           h("span", {}))),
       ),
       ready.length > 1 && h("td", { class: "cell" },
-        h("label", { class: "switch" + (all.indeterminate ? " part" : ""), title: "Wszystkie czytniki" }, all, h("span", {}))));
+        h("label", { class: "switch" + (all.indeterminate ? " part" : ""), title: t("Wszystkie czytniki") }, all, h("span", {}))));
   });
   return h("div", { class: "matrix-wrap" },
-    h("table", { class: "matrix", "aria-label": "Rodziny czcionek na czytnikach" }, head, h("tbody", {}, rows)));
+    h("table", { class: "matrix", "aria-label": t("Rodziny czcionek na czytnikach") }, head, h("tbody", {}, rows)));
 }
 
 function fontDevicesPane(active, fonts) {
   const devs = S.state.devices, groups = fontGroups(fonts).filter(g => g.active.length);
   return [
     h("section", { class: "card" },
-      h("h3", { style: "margin-top:0" }, "Czytniki"),
-      devs.length === 0 ? h("p", { class: "muted" }, "Nie połączono jeszcze żadnego czytnika.")
+      h("h3", { style: "margin-top:0" }, t("Czytniki")),
+      devs.length === 0 ? h("p", { class: "muted" }, t("Nie połączono jeszcze żadnego czytnika."))
         : h("ul", { class: "plain" }, devs.map(d => fontDeviceRow(d, active)))),
     devs.length > 0 && groups.length > 0 && h("section", { class: "card" },
-      h("h3", { style: "margin-top:0" }, "Co gdzie"),
-      h("p", { class: "muted small", style: "margin-top:0" }, "Domyślnie każdy czytnik ze zgodą dostaje wszystkie rodziny. Wyłącz rodzinę tam, gdzie jej nie chcesz."),
+      h("h3", { style: "margin-top:0" }, t("Co gdzie")),
+      h("p", { class: "muted small", style: "margin-top:0" }, t("Domyślnie każdy czytnik ze zgodą dostaje wszystkie rodziny. Wyłącz rodzinę tam, gdzie jej nie chcesz.")),
       fontMatrix(groups, devs))];
 }
 
@@ -5033,19 +5046,19 @@ function fontsTab() {
 // więc POST tylko startuje zadanie, a panel odpytuje /api/admin/dicts co 2 s, dopóki któreś trwa).
 // Logika bez DOM (filtry, stan czytnika, postęp) jest w web/dicts.js.
 
-const DICT_SRC = { upload: "wgrany z panelu", "katalog": "z katalogu KOReadera" };
+const DICT_SRC = { upload: t("wgrany z panelu"), "katalog": t("z katalogu KOReadera") };
 const DICT_PAGE = 50;
 const DICT_ARCHIVE = /\.(zip|tar|tgz|tar\.gz|tar\.bz2|tar\.zst)$/i;
 
 let langNames = null;
-try { langNames = new Intl.DisplayNames(["pl"], { type: "language" }); } catch { /* stare przeglądarki: zostają kody */ }
+try { langNames = new Intl.DisplayNames([I18n.lang() === "en" ? "en" : "pl"], { type: "language" }); } catch { /* stare przeglądarki: zostają kody */ }
 function langName(code) {
   if (!code) return "";
   // Nieznany kod przeglądarka oddaje w postaci kodu (czasem skróconego do 2 liter) — wtedy zostaje nasz.
   try { const n = langNames && langNames.of(code); return n && !/^[a-z]{2,3}$/i.test(n) ? n : code; } catch { return code; }
 }
-const fmtCount = n => Number(n).toLocaleString("pl");
-const hasWords = n => `${fmtCount(n)} ${plPl(n, "hasło", "hasła", "haseł")}`;
+const fmtCount = n => Number(n).toLocaleString(I18n.lang() === "en" ? "en" : "pl");
+const hasWords = n => `${fmtCount(n)} ${tp(n, "hasło", "hasła", "haseł")}`;
 
 async function dictsLoad() {
   try {
@@ -5054,7 +5067,7 @@ async function dictsLoad() {
     S.dicts = r.dicts || [];
     S.dictJobs = r.jobs || {};
     const got = done.map(id => S.dicts.find(d => d.source === "katalog" && d.source_ref === id)).filter(Boolean);
-    if (got.length) S.dictMsg = { ok: true, text: `Pobrano: ${got.map(d => d.title || d.name).join(", ")}. Trafi na czytniki przy ich następnej synchronizacji.` };
+    if (got.length) S.dictMsg = { ok: true, text: t("Pobrano: %1. Trafi na czytniki przy ich następnej synchronizacji.", got.map(d => d.title || d.name).join(", ")) };
   } catch (e) {
     if (S.tab === "slowniki") S.error = e.message; // starszy serwer bez słowników nie psuje innych zakładek
   }
@@ -5091,9 +5104,9 @@ async function startDictJobs(cs) {
       const r = await api("POST", `/api/admin/dict-catalog/${c.id}`);
       S.dictJobs = { ...S.dictJobs, [c.id]: r.job };
       S.dictPick.delete(c.id);
-    } catch (e) { bad.push(`„${c.name}”: ${e.message}`); }
+    } catch (e) { bad.push(t("„%1”: %2", c.name, e.message)); }
   }
-  if (bad.length) S.dictMsg = { ok: false, text: `Nie udało się zacząć pobierania: ${bad.join("; ")}` };
+  if (bad.length) S.dictMsg = { ok: false, text: t("Nie udało się zacząć pobierania: %1", bad.join("; ")) };
   dictPollSync();
   render();
 }
@@ -5102,17 +5115,17 @@ async function startDictJobs(cs) {
 // kilka archiwów naraz idzie osobnymi żądaniami.
 async function uploadDicts(files) {
   files = [...(files || [])];
-  if (!files.length) { S.dictMsg = { ok: false, text: "Wybierz archiwum słownika albo pliki .ifo, .idx i .dict.dz." }; return render(); }
+  if (!files.length) { S.dictMsg = { ok: false, text: t("Wybierz archiwum słownika albo pliki .ifo, .idx i .dict.dz.") }; return render(); }
   const archives = files.filter(f => DICT_ARCHIVE.test(f.name));
   if (files.length > 1 && archives.length && archives.length < files.length) {
-    S.dictMsg = { ok: false, text: "Wybierz albo archiwa (po jednym na słownik), albo luźne pliki jednego słownika — nie oba naraz." };
+    S.dictMsg = { ok: false, text: t("Wybierz albo archiwa (po jednym na słownik), albo luźne pliki jednego słownika — nie oba naraz.") };
     return render();
   }
   // Luźne pliki muszą tworzyć komplet — inaczej serwer zgłosiłby tylko „nierozpoznany format”.
   if (!archives.length) {
     const has = re => files.some(f => re.test(f.name));
     if (!has(/\.ifo$/i) || !has(/\.idx(\.gz)?$/i) || !has(/\.dict(\.dz)?$/i)) {
-      S.dictMsg = { ok: false, text: "Luźne pliki słownika muszą być razem: .ifo, .idx i .dict.dz (albo .dict). Wybierz je wszystkie naraz albo wgraj archiwum." };
+      S.dictMsg = { ok: false, text: t("Luźne pliki słownika muszą być razem: .ifo, .idx i .dict.dz (albo .dict). Wybierz je wszystkie naraz albo wgraj archiwum.") };
       return render();
     }
   }
@@ -5127,12 +5140,12 @@ async function uploadDicts(files) {
       if (name && batches.length === 1) fd.append("name", name);
       const r = await apiUpload("/api/admin/dicts", fd);
       done.push(r.dict.title || r.dict.name);
-    } catch (e) { bad.push(`${b.length === 1 ? b[0].name : "pliki słownika"}: ${e.message}`); }
+    } catch (e) { bad.push(`${b.length === 1 ? b[0].name : t("pliki słownika")}: ${e.message}`); }
   }
   S.dictBusy = false;
   S.dictMsg = bad.length
-    ? { ok: false, text: (done.length ? `Wgrano ${done.length}. ` : "") + "Nie udało się: " + bad.join("; ") }
-    : { ok: true, text: `Wgrano: ${done.join(", ")}. Trafi na czytniki przy ich następnej synchronizacji.` };
+    ? { ok: false, text: (done.length ? t("Wgrano %1.", done.length) + " " : "") + t("Nie udało się: %1", bad.join("; ")) }
+    : { ok: true, text: t("Wgrano: %1. Trafi na czytniki przy ich następnej synchronizacji.", done.join(", ")) };
   await refresh();
 }
 
@@ -5141,16 +5154,17 @@ async function uploadDicts(files) {
 async function deleteDicts(list) {
   if (!list.length) return;
   const names = list.map(d => d.title || d.name);
-  const shown = names.slice(0, 8).map(n => `• ${n}`).join("\n") + (names.length > 8 ? `\n… i ${names.length - 8} ${plPl(names.length - 8, "inny", "inne", "innych")}` : "");
-  if (!confirm(`Usunąć z panelu ${list.length === 1 ? "słownik" : `${list.length} ${plPl(list.length, "słownik", "słowniki", "słowników")}`}?\n\n${shown}\n\nCzytniki, które je mają, usuną ich pliki (tylko te od koligilo) przy najbliższej synchronizacji. Słowników dodanych ręcznie to nie dotyczy.`)) return;
+  const shown = names.slice(0, 8).map(n => `• ${n}`).join("\n") + (names.length > 8 ? "\n" + t("… i %1 %2", names.length - 8, tp(names.length - 8, "inny", "inne", "innych")) : "");
+  const what = list.length === 1 ? tp(1, "słownik", "słowniki", "słowników") : `${list.length} ${tp(list.length, "słownik", "słowniki", "słowników")}`;
+  if (!confirm(t("Usunąć z panelu %1?\n\n%2\n\nCzytniki, które je mają, usuną ich pliki (tylko te od koligilo) przy najbliższej synchronizacji. Słowników dodanych ręcznie to nie dotyczy.", what, shown))) return;
   const bad = [];
   for (const d of list) {
     try { await api("DELETE", `/api/admin/dicts/${d.sha256}`); S.dictSel.delete(d.sha256); }
     catch (e) { bad.push(`${d.title || d.name} (${e.message})`); }
   }
   S.dictMsg = bad.length
-    ? { ok: false, text: `Nie udało się usunąć: ${bad.join("; ")}.` + (bad.length < list.length ? ` Reszta usunięta (${list.length - bad.length}).` : "") }
-    : { ok: true, text: list.length === 1 ? `Usunięto „${names[0]}”.` : `Usunięto ${list.length} ${plPl(list.length, "słownik", "słowniki", "słowników")}.` };
+    ? { ok: false, text: t("Nie udało się usunąć: %1.", bad.join("; ")) + (bad.length < list.length ? " " + t("Reszta usunięta (%1).", list.length - bad.length) : "") }
+    : { ok: true, text: list.length === 1 ? t("Usunięto „%1”.", names[0]) : t("Usunięto %1 %2.", list.length, tp(list.length, "słownik", "słowniki", "słowników")) };
   return refresh();
 }
 
@@ -5164,15 +5178,15 @@ function dictJobBar(inSheet) {
   const run = jobs.filter(([, j]) => j.state !== "błąd"), bad = jobs.filter(([, j]) => j.state === "błąd");
   if (!run.length && !bad.length && !S.dictMsg) return null;
   return h("div", { class: "djobs", id: inSheet ? "dict-jobs-sheet" : "dict-jobs", role: "status" },
-    run.length > 0 && h("div", {}, h("b", {}, "⬇ Pobieranie"), ` — ${run.length} ${plPl(run.length, "słownik", "słowniki", "słowników")}`),
+    run.length > 0 && h("div", {}, h("b", {}, t("⬇ Pobieranie")), ` — ${run.length} ${tp(run.length, "słownik", "słowniki", "słowników")}`),
     run.slice(0, 3).map(([id, j]) => h("div", { class: "small djob" },
-      j.state === "pobieranie" && j.total > 0 && h("progress", { max: j.total, value: j.done, "aria-label": `Pobieranie: ${nameOf(id)}` }),
+      j.state === "pobieranie" && j.total > 0 && h("progress", { max: j.total, value: j.done, "aria-label": t("Pobieranie: %1", nameOf(id)) }),
       `${nameOf(id)} · ${Dicts.jobText(j, fmtSize)}`)),
-    run.length > 3 && h("div", { class: "muted small" }, `i ${run.length - 3} ${plPl(run.length - 3, "inny", "inne", "innych")}`),
-    bad.map(([id, j]) => h("div", { class: "err small", role: "alert" }, `Nie udało się: ${nameOf(id)} — ${j.error}`)),
+    run.length > 3 && h("div", { class: "muted small" }, t("i %1 %2", run.length - 3, tp(run.length - 3, "inny", "inne", "innych"))),
+    bad.map(([id, j]) => h("div", { class: "err small", role: "alert" }, t("Nie udało się: %1 — %2", nameOf(id), j.error))),
     S.dictMsg && h("div", { class: "row" },
       h("span", { class: S.dictMsg.ok ? "ok" : "err" }, (S.dictMsg.ok ? "✓ " : "") + S.dictMsg.text),
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictMsg = null; render(); } }, "Ukryj")));
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictMsg = null; render(); } }, t("Ukryj"))));
 }
 
 // Kafle na górze (TASK-58): słowniki · MB w panelu · czytniki ze zgodą. Trwające pobieranie ma własny pasek (dictJobBar).
@@ -5181,10 +5195,10 @@ function dictTiles(dicts, active) {
   const zip = active.reduce((n, d) => n + d.size, 0);
   const ok = devs.filter(d => d.dicts_allowed).length;
   const tile = (big, label) => h("div", { class: "dtile" }, h("b", {}, big), h("span", { class: "muted small" }, label));
-  return h("div", { class: "dtiles", id: "dict-tiles", role: "group", "aria-label": "Podsumowanie słowników" },
-    tile(String(active.length), plPl(active.length, "słownik", "słowniki", "słowników")),
-    tile(fmtSize(zip), "w panelu"),
-    tile(devs.length ? `${ok} z ${devs.length}` : "0", devs.length ? plPl(devs.length, "czytnik ze zgodą", "czytniki ze zgodą", "czytników ze zgodą") : "czytników"));
+  return h("div", { class: "dtiles", id: "dict-tiles", role: "group", "aria-label": t("Podsumowanie słowników") },
+    tile(String(active.length), tp(active.length, "słownik", "słowniki", "słowników")),
+    tile(fmtSize(zip), t("w panelu")),
+    tile(devs.length ? t("%1 z %2", ok, devs.length) : "0", devs.length ? tp(devs.length, "czytnik ze zgodą", "czytniki ze zgodą", "czytników ze zgodą") : t("czytników")));
 }
 
 // Wgrywanie własnego słownika (TASK-58): druga zakładka arkusza „Dodaj słownik” („Z katalogu” · „Własny plik”).
@@ -5195,17 +5209,17 @@ function dictOwnTab() {
     h("div", { class: "dropzone", id: "f-dict-drop",
       ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
       ondrop: ev => { over(ev, false); uploadDicts(ev.dataTransfer.files); } },
-      h("p", {}, h("b", {}, S.dictBusy ? "Wgrywam…" : "Upuść tu archiwum słownika albo jego pliki")),
-      h("p", { class: "muted small" }, "albo"),
-      h("button", { type: "button", class: "primary", id: "b-dict-pick", disabled: S.dictBusy, onclick: () => document.getElementById("f-dict-files").click() }, "Wybierz pliki…"),
-      h("input", { type: "file", id: "f-dict-files", multiple: true, hidden: true, "aria-label": "Pliki słownika",
+      h("p", {}, h("b", {}, S.dictBusy ? t("Wgrywam…") : t("Upuść tu archiwum słownika albo jego pliki"))),
+      h("p", { class: "muted small" }, t("albo")),
+      h("button", { type: "button", class: "primary", id: "b-dict-pick", disabled: S.dictBusy, onclick: () => document.getElementById("f-dict-files").click() }, t("Wybierz pliki…")),
+      h("input", { type: "file", id: "f-dict-files", multiple: true, hidden: true, "aria-label": t("Pliki słownika"),
         accept: ".zip,.tar,.tgz,.gz,.bz2,.zst,.ifo,.idx,.dict,.dz,.syn,.css",
         onchange: ev => uploadDicts(ev.target.files) })),
     h("label", { class: "field", style: "margin:12px 0 0" },
-      h("span", {}, "Nazwa katalogu na czytniku (opcjonalnie)"),
-      h("input", { type: "text", id: "f-dict-name", maxlength: 96, placeholder: "domyślnie z nazwy pliku", style: "max-width:26em" })),
-    h("p", { class: "muted small" }, "Archiwum zip, tar.gz, tar.bz2 albo tar.zst jednego słownika (do 300 MB) albo luźne pliki StarDict: .ifo, .idx, .dict.dz (i .syn). Pliki spoza słownika, w tym .lua, są pomijane. ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("dicts") }, "Jak to działa ›")));
+      h("span", {}, t("Nazwa katalogu na czytniku (opcjonalnie)")),
+      h("input", { type: "text", id: "f-dict-name", maxlength: 96, placeholder: t("domyślnie z nazwy pliku"), style: "max-width:26em" })),
+    h("p", { class: "muted small" }, t("Archiwum zip, tar.gz, tar.bz2 albo tar.zst jednego słownika (do 300 MB) albo luźne pliki StarDict: .ifo, .idx, .dict.dz (i .syn). Pliki spoza słownika, w tym .lua, są pomijane."), " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("dicts") }, t("Jak to działa ›"))));
 }
 
 // Biblioteka jako tabela (TASK-60, wybory wybor/slowniki3 i slowniki4): ☐ · Słownik · Język (dwa wiersze „z”/„na”) ·
@@ -5213,8 +5227,8 @@ function dictOwnTab() {
 // („Usuń zaznaczone”), nie przyciskiem w wierszu. Język serwer zapisuje tylko w katalogu, więc słownik z katalogu
 // bierze go przez source_ref, a wgrany pokazuje „—”.
 const DICT_ICON = {
-  katalog: ["M5 12.5h6a3 3 0 0 0 .4-5.97A4 4 0 0 0 3.7 7.2 2.7 2.7 0 0 0 5 12.5zM8 6.8v4.2M6.4 9.5 8 11l1.6-1.5", "z katalogu"],
-  upload: ["M4 1.8h5l3 3v9.4H4zM8 12V7.6M6.4 9.2 8 7.6l1.6 1.6", "wgrany z panelu"],
+  katalog: ["M5 12.5h6a3 3 0 0 0 .4-5.97A4 4 0 0 0 3.7 7.2 2.7 2.7 0 0 0 5 12.5zM8 6.8v4.2M6.4 9.5 8 11l1.6-1.5", t("z katalogu")],
+  upload: ["M4 1.8h5l3 3v9.4H4zM8 12V7.6M6.4 9.2 8 7.6l1.6 1.6", t("wgrany z panelu")],
 };
 function dictSrcIcon(src) {
   const [path, text] = DICT_ICON[src] || DICT_ICON.upload;
@@ -5232,15 +5246,15 @@ function dictCatById() {
 // Strzałka mówi, że słownik tłumaczy na ten język; jednojęzyczny i wgrany (serwer nie zna jego języka) są opisani słowami.
 function dictOtherCell(d) {
   const l = Dicts.dictLangs(d, dictCatById());
-  if (!l) return h("span", { class: "upl", title: d.source === "katalog" && !S.dictCat ? "katalog się wczytuje" : "język znamy tylko dla słowników z katalogu" }, "brak danych");
-  if (l.a === l.b) return h("span", { class: "lo" }, "jednojęzyczny");
+  if (!l) return h("span", { class: "upl", title: d.source === "katalog" && !S.dictCat ? t("katalog się wczytuje") : t("język znamy tylko dla słowników z katalogu") }, t("brak danych"));
+  if (l.a === l.b) return h("span", { class: "lo" }, t("jednojęzyczny"));
   return h("span", { class: "l1" }, "→ " + langName(l.b));
 }
 function dictSizeCell(d, maxWords) {
-  const full = [d.words > 0 ? hasWords(d.words) : null, `${fmtSize(d.size)} (${fmtSize(d.unpacked)} po rozpakowaniu)`].filter(Boolean).join(" · ");
+  const full = [d.words > 0 ? hasWords(d.words) : null, t("%1 (%2 po rozpakowaniu)", fmtSize(d.size), fmtSize(d.unpacked))].filter(Boolean).join(" · ");
   return h("div", { class: "dnum", title: full },
-    d.words > 0 ? [h("span", { class: "dn1" }, `${Dicts.shortCount(d.words)} ${d.words < 1000 ? plPl(d.words, "hasło", "hasła", "haseł") : "haseł"}`),
-      h("i", { class: "dbar", style: `width:${Dicts.logBar(d.words, maxWords)}%` })] : h("span", { class: "dn1 muted" }, "— haseł"),
+    d.words > 0 ? [h("span", { class: "dn1" }, `${Dicts.shortCount(d.words)} ${d.words < 1000 ? tp(d.words, "hasło", "hasła", "haseł") : t("haseł")}`),
+      h("i", { class: "dbar", style: `width:${Dicts.logBar(d.words, maxWords)}%` })] : h("span", { class: "dn1 muted" }, t("— haseł")),
     h("span", { class: "dn2" }, fmtSize(d.size)));
 }
 
@@ -5251,29 +5265,29 @@ function dictLibrary(dicts, active) {
   const maxWords = Math.max(0, ...list.map(d => d.words || 0));
   const allOn = list.length > 0 && sel.length === list.length;
   const rerender = id => { render(); document.getElementById(id)?.focus(); };
-  const allBox = h("input", { type: "checkbox", id: "dl-all", checked: allOn, "aria-label": "Zaznacz wszystkie słowniki",
+  const allBox = h("input", { type: "checkbox", id: "dl-all", checked: allOn, "aria-label": t("Zaznacz wszystkie słowniki"),
     onchange: ev => { if (ev.target.checked) list.forEach(d => S.dictSel.add(d.sha256)); else S.dictSel.clear(); rerender("dl-all"); } });
   allBox.indeterminate = sel.length > 0 && !allOn; // tylko właściwość, nie atrybut
   const head = h("thead", {}, h("tr", {},
     h("th", { scope: "col", class: "ctr" }, allBox),
-    h("th", { scope: "col", class: "dname" }, "Słownik"),
-    h("th", { scope: "col" }, "Drugi język"),
-    h("th", { scope: "col", class: "num" }, "Hasła / rozmiar"),
-    h("th", { scope: "col", class: "ctr", title: "Skąd słownik jest w panelu" }, "Źr."),
+    h("th", { scope: "col", class: "dname" }, t("Słownik")),
+    h("th", { scope: "col" }, t("Drugi język")),
+    h("th", { scope: "col", class: "num" }, t("Hasła / rozmiar")),
+    h("th", { scope: "col", class: "ctr", title: t("Skąd słownik jest w panelu") }, t("Źr.")),
     devs.map(dev => {
       const st = Dicts.deviceState(dev, active);
-      const sub = st.kind === "no-consent" ? "bez zgody" : st.kind === "waiting" ? "czeka na synchronizację" : `${st.have} z ${st.total}`;
+      const sub = st.kind === "no-consent" ? t("bez zgody") : st.kind === "waiting" ? t("czeka na synchronizację") : t("%1 z %2", st.have, st.total);
       return h("th", { scope: "col", class: "ctr dev" }, dev.name, h("div", { class: "muted small", style: "font-weight:400" }, sub));
     })));
   const row = d => {
     const id = "dl-" + d.sha256.slice(0, 12), isActive = d.active && d.approved;
     return h("tr", { class: S.dictSel.has(d.sha256) ? "sel" : "", "data-sha": d.sha256 },
-      h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictSel.has(d.sha256), "aria-label": `Zaznacz: ${d.title || d.name}`,
+      h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictSel.has(d.sha256), "aria-label": t("Zaznacz: %1", d.title || d.name),
         onchange: ev => { if (ev.target.checked) S.dictSel.add(d.sha256); else S.dictSel.delete(d.sha256); rerender(id); } })),
-      h("td", { class: "dname", title: [d.added && "Dodano " + new Date(d.added).toLocaleDateString("pl"), d.name].filter(Boolean).join(" · ") },
+      h("td", { class: "dname", title: [d.added && t("Dodano %1", new Date(d.added).toLocaleDateString(I18n.lang() === "en" ? "en-GB" : "pl")), d.name].filter(Boolean).join(" · ") },
         h("b", {}, d.title || d.name),
         d.title && d.title !== d.name && h("div", { class: "muted small" }, d.name),
-        d.dropped > 0 && h("div", { class: "dwarn small" }, `⚠ Pominięto ${d.dropped} ${plPl(d.dropped, "plik", "pliki", "plików")} spoza słownika (m.in. .lua — KOReader wykonuje je jako kod).`)),
+        d.dropped > 0 && h("div", { class: "dwarn small" }, t("⚠ Pominięto %1 %2 spoza słownika (m.in. .lua — KOReader wykonuje je jako kod).", d.dropped, tp(d.dropped, "plik", "pliki", "plików")))),
       h("td", { class: "dlang" }, dictOtherCell(d)),
       h("td", { class: "num" }, dictSizeCell(d, maxWords)),
       h("td", { class: "ctr" }, dictSrcIcon(d.source)),
@@ -5289,28 +5303,28 @@ function dictLibrary(dicts, active) {
   const cols = 4 + devs.length + 1;
   const body = known
     ? Dicts.groupByLang(list, dictCatById(), langName).flatMap(g => [
-        h("tr", { class: "grp" }, h("th", { colspan: cols, scope: "colgroup" }, g.name || "Bez języka",
-          h("span", {}, `${g.items.length} ${plPl(g.items.length, "słownik", "słowniki", "słowników")}`))),
+        h("tr", { class: "grp" }, h("th", { colspan: cols, scope: "colgroup" }, g.name || t("Bez języka"),
+          h("span", {}, `${g.items.length} ${tp(g.items.length, "słownik", "słowniki", "słowników")}`))),
         ...g.items.map(row)])
     : list.map(row);
   const noc = devs.filter(d => !d.dicts_allowed);
   return h("section", { class: "card", id: "dict-library" },
-    h("h3", { style: "margin-top:0" }, "Słowniki w panelu"),
+    h("h3", { style: "margin-top:0" }, t("Słowniki w panelu")),
     list.length === 0
-      ? h("p", { class: "muted" }, "Nic tu jeszcze nie ma. „＋ Dodaj słownik” pobierze go z katalogu albo wgra Twój plik.")
-      : [sel.length > 0 && h("div", { class: "dbulk", id: "dict-bulk", role: "region", "aria-label": "Zaznaczone słowniki" },
-          h("b", {}, `Zaznaczono ${sel.length}`),
-          h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictSel.clear(); render(); } }, "Wyczyść"),
-          h("button", { type: "button", class: "danger", id: "b-dict-del", onclick: () => deleteDicts(sel) }, "Usuń zaznaczone")),
+      ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. „＋ Dodaj słownik” pobierze go z katalogu albo wgra Twój plik."))
+      : [sel.length > 0 && h("div", { class: "dbulk", id: "dict-bulk", role: "region", "aria-label": t("Zaznaczone słowniki") },
+          h("b", {}, t("Zaznaczono %1", sel.length)),
+          h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictSel.clear(); render(); } }, t("Wyczyść")),
+          h("button", { type: "button", class: "danger", id: "b-dict-del", onclick: () => deleteDicts(sel) }, t("Usuń zaznaczone"))),
         h("div", { class: "matrix-wrap" },
-          labelCells(h("table", { class: "matrix pmx dense dtable dictmx", "aria-label": "Słowniki w panelu" }, head, h("tbody", {}, body)))),
+          labelCells(h("table", { class: "matrix pmx dense dtable dictmx", "aria-label": t("Słowniki w panelu") }, head, h("tbody", {}, body)))),
         h("p", { class: "muted small dlegend" },
-          h("span", {}, dictSrcIcon("katalog"), " z katalogu"), h("span", {}, dictSrcIcon("upload"), " wgrany z panelu"),
-          devs.length > 0 && active.length > 0 && h("span", {}, "● jest na czytniku · ○ czeka na synchronizację · ↻ starsza wersja · ⊘ czytnik bez zgody")),
-        devs.length === 0 && h("p", { class: "muted small" }, "Nie połączono jeszcze żadnego czytnika — po połączeniu dostanie wszystkie słowniki z panelu (do 150 MB na jedną synchronizację)."),
-        devs.length > 0 && h("p", { class: "muted small" }, "Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu (do 150 MB na jedną synchronizację). Niczego tu nie zmieniasz — zgodę daje czytnik."),
+          h("span", {}, dictSrcIcon("katalog"), " " + t("z katalogu")), h("span", {}, dictSrcIcon("upload"), " " + t("wgrany z panelu")),
+          devs.length > 0 && active.length > 0 && h("span", {}, t("● jest na czytniku · ○ czeka na synchronizację · ↻ starsza wersja · ⊘ czytnik bez zgody"))),
+        devs.length === 0 && h("p", { class: "muted small" }, t("Nie połączono jeszcze żadnego czytnika — po połączeniu dostanie wszystkie słowniki z panelu (do 150 MB na jedną synchronizację).")),
+        devs.length > 0 && h("p", { class: "muted small" }, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu (do 150 MB na jedną synchronizację). Niczego tu nie zmieniasz — zgodę daje czytnik.")),
         noc.length > 0 && h("p", { class: "muted small", style: "margin-bottom:0" },
-          `Bez zgody: ${noc.map(d => d.name).join(", ")}. Zgodę daje się na czytniku: ${MENU_PATH} → Zgody → Synchronizuj słowniki.`)]);
+          t("Bez zgody: %1. Zgodę daje się na czytniku: %2 → Zgody → Synchronizuj słowniki.", noc.map(d => d.name).join(", "), MENU_PATH))]);
 }
 
 // Katalog jako tabela (TASK-60, TASK-61): ☐ · Język (główny pogrubiony, → drugi) · Słownik · Hasła · Źr. (monogram pochodzenia: K = KOReader, W = WikDict,
@@ -5321,17 +5335,17 @@ function dictCatalogRow(c, have, job, maxEntries) {
   const origin = (Dicts.ORIGINS.find(o => o[0] === c.origin) || [0, c.origin])[1];
   const id = "dp-" + c.id;
   return h("tr", { class: "dcat" + (S.dictPick.has(c.id) && !busy ? " sel" : ""), "data-dict": c.id },
-    h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictPick.has(c.id) && !busy, disabled: busy, "aria-label": `Zaznacz: ${c.name}`,
+    h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictPick.has(c.id) && !busy, disabled: busy, "aria-label": t("Zaznacz: %1", c.name),
       onchange: ev => { if (ev.target.checked) S.dictPick.add(c.id); else S.dictPick.delete(c.id); render(); document.getElementById(id)?.focus(); } })),
     h("td", { class: "dlang" }, h("span", { class: "l1" }, h("b", {}, langName(c.lang_in)),
       c.lang_in !== c.lang_out && h("span", { class: "in" }, "→ " + langName(c.lang_out)))),
-    h("td", { class: "dname", title: c.license ? "Licencja: " + c.license : null },
-      h("b", {}, c.name), have && h("span", { class: "badge" }, " pobrany"),
+    h("td", { class: "dname", title: c.license ? t("Licencja: %1", c.license) : null },
+      h("b", {}, c.name), have && h("span", { class: "badge" }, " " + t("pobrany")),
       busy && h("div", { class: "small", role: "status" },
-        job.state === "pobieranie" && job.total > 0 && h("progress", { max: job.total, value: job.done, "aria-label": `Pobieranie: ${c.name}`, style: "width:10em;margin-right:8px" }),
+        job.state === "pobieranie" && job.total > 0 && h("progress", { max: job.total, value: job.done, "aria-label": t("Pobieranie: %1", c.name), style: "width:10em;margin-right:8px" }),
         Dicts.jobText(job, fmtSize)),
-      failed && h("div", { class: "err small", role: "alert" }, `Nie udało się: ${job.error} `,
-        h("button", { type: "button", class: "linkbtn", onclick: () => startDictJobs([c]) }, "Spróbuj ponownie"))),
+      failed && h("div", { class: "err small", role: "alert" }, t("Nie udało się: %1", job.error) + " ",
+        h("button", { type: "button", class: "linkbtn", onclick: () => startDictJobs([c]) }, t("Spróbuj ponownie")))),
     h("td", { class: "num" }, c.entries > 0
       ? h("div", { class: "dnum", title: hasWords(c.entries) }, h("span", { class: "dn1" }, Dicts.shortCount(c.entries)), h("i", { class: "dbar", style: `width:${Dicts.logBar(c.entries, maxEntries)}%` }))
       : h("span", { class: "muted" }, "—")),
@@ -5364,7 +5378,7 @@ function dictLangApply(cat, which, codes) {
   S.dictShown = DICT_PAGE;
 }
 function dictLangField(cat, which) {
-  const label = which === "in" ? "Z języka" : "Na język", id = "f-dict-" + which;
+  const label = which === "in" ? t("Z języka") : t("Na język"), id = "f-dict-" + which;
   const mine = dictLangSet(which), open = S.dictLangOpen === which;
   const sug = open ? dictLangSuggest(cat, which) : [];
   const hi = Math.min(S.dictLangHi, Math.max(0, sug.length - 1));
@@ -5374,10 +5388,10 @@ function dictLangField(cat, which) {
     h("label", { class: "lab2", for: id }, label),
     h("div", { class: "tagbox" + (open ? " focus" : "") },
       mine.map(code => h("span", { class: "lchip" }, langName(code),
-        h("button", { type: "button", "aria-label": `Usuń język: ${langName(code)}`, onclick: () => drop(code) }, "×"))),
+        h("button", { type: "button", "aria-label": t("Usuń język: %1", langName(code)), onclick: () => drop(code) }, "×"))),
       h("input", { type: "text", id, class: "langin", autocomplete: "off", role: "combobox", "aria-expanded": String(open && sug.length > 0),
         "aria-controls": "dict-sug-" + which, "aria-activedescendant": open && sug.length ? `dsug-${which}-${sug[hi][0]}` : null,
-        placeholder: which === "in" || mine.length ? "dodaj język…" : "dowolny — wpisz, żeby zawęzić", value: S.dictLangQ[which],
+        placeholder: which === "in" || mine.length ? t("dodaj język…") : t("dowolny — wpisz, żeby zawęzić"), value: S.dictLangQ[which],
         onclick: () => { if (S.dictLangOpen !== which) { S.dictLangOpen = which; S.dictLangHi = 0; render(); dictLangRefocus(which); } },
         oninput: ev => { S.dictLangQ[which] = ev.target.value; S.dictLangOpen = which; S.dictLangHi = 0; render(); dictLangRefocus(which); },
         onkeydown: ev => {
@@ -5393,8 +5407,8 @@ function dictLangField(cat, which) {
             drop(mine[mine.length - 1]);
           } else if (ev.key === "Tab") { S.dictLangOpen = null; }
         } })),
-    open && h("div", { class: "sugg", id: "dict-sug-" + which, role: "listbox", "aria-label": `${label}: podpowiedzi` },
-      sug.length === 0 ? h("div", { class: "muted small" }, S.dictLangQ[which] ? "Nic nie pasuje do wpisanego tekstu." : "Brak więcej języków do wyboru.")
+    open && h("div", { class: "sugg", id: "dict-sug-" + which, role: "listbox", "aria-label": t("%1: podpowiedzi", label) },
+      sug.length === 0 ? h("div", { class: "muted small" }, S.dictLangQ[which] ? t("Nic nie pasuje do wpisanego tekstu.") : t("Brak więcej języków do wyboru."))
         : sug.map(([code, n], i) => h("div", { class: "opt" + (i === hi ? " on" : ""), role: "option", id: `dsug-${which}-${code}`, "aria-selected": String(i === hi),
           onmousedown: ev => { ev.preventDefault(); add(code); } },
           h("span", {}, langName(code)), h("span", { class: "muted" }, String(n))))));
@@ -5403,25 +5417,25 @@ function dictLangField(cat, which) {
 function dictFilterBar(cat) {
   return h("div", {},
     h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin:6px 0 10px" },
-      h("input", { type: "search", id: "f-dictq", "aria-label": "Szukaj słownika", placeholder: "Szukaj słownika, języka…", value: S.dictQ, style: "flex:1 1 14em",
+      h("input", { type: "search", id: "f-dictq", "aria-label": t("Szukaj słownika"), placeholder: t("Szukaj słownika, języka…"), value: S.dictQ, style: "flex:1 1 14em",
         oninput: ev => {
           const pos = ev.target.selectionStart;
           S.dictQ = ev.target.value; S.dictShown = DICT_PAGE; render();
           const el = document.getElementById("f-dictq");
           if (el) { el.focus(); el.setSelectionRange(pos, pos); }
         } }),
-      h("select", { id: "f-dict-origin", "aria-label": "Pochodzenie", onchange: ev => { S.dictOrigin = ev.target.value; S.dictShown = DICT_PAGE; render(); document.getElementById("f-dict-origin")?.focus(); } },
-        h("option", { value: "" }, "Każde pochodzenie"),
+      h("select", { id: "f-dict-origin", "aria-label": t("Pochodzenie"), onchange: ev => { S.dictOrigin = ev.target.value; S.dictShown = DICT_PAGE; render(); document.getElementById("f-dict-origin")?.focus(); } },
+        h("option", { value: "" }, t("Każde pochodzenie")),
         Dicts.ORIGINS.map(([id, label]) => h("option", { value: id, selected: id === S.dictOrigin }, label))),
       h("label", { class: "row", style: "font-weight:400;gap:4px" },
         h("input", { type: "checkbox", id: "f-dict-only", checked: S.dictOnly, onchange: ev => { S.dictOnly = ev.target.checked; S.dictShown = DICT_PAGE; render(); document.getElementById("f-dict-only")?.focus(); } }),
-        "tylko pobrane")),
+        t("tylko pobrane"))),
     h("div", { class: "row langrow" }, dictLangField(cat, "in"), dictLangField(cat, "out")));
 }
 
 function dictCatalogPane(inSheet) {
   const cat = S.dictCat;
-  if (!cat) return h("p", { class: "loading" }, "Wczytuję katalog…");
+  if (!cat) return h("p", { class: "loading" }, t("Wczytuję katalog…"));
   const haveIds = new Set((S.dicts || []).filter(d => d.source === "katalog").map(d => d.source_ref));
   const filtered = !!(S.dictQ || S.dictIn.length || S.dictOut.length || S.dictOrigin || S.dictOnly);
   // Bez filtra nie rysujemy 1,7 tys. pozycji w kolejności kodów języków (pierwsze byłyby afarski i abchaski):
@@ -5432,48 +5446,48 @@ function dictCatalogPane(inSheet) {
   const picks = cat.filter(c => S.dictPick.has(c.id) && !(S.dictJobs[c.id] && S.dictJobs[c.id].state !== "błąd"));
   const langs = new Set(); for (const c of cat) { langs.add(c.lang_in); langs.add(c.lang_out); }
   return h(inSheet ? "div" : "section", { class: inSheet ? "" : "card" },
-    !inSheet && h("h3", { style: "margin-top:0" }, "Katalog słowników"),
-    h("p", { class: "muted small", style: "margin-top:0" }, "Lista pochodzi z KOReadera; pliki pobiera Twój serwer w chwili kliknięcia — wersje „latest” mogą się zmienić; serwer sprawdza format i nie instaluje plików .lua ani innych spoza słownika. ",
-      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("dicts") }, "Jak to działa ›")),
+    !inSheet && h("h3", { style: "margin-top:0" }, t("Katalog słowników")),
+    h("p", { class: "muted small", style: "margin-top:0" }, t("Lista pochodzi z KOReadera; pliki pobiera Twój serwer w chwili kliknięcia — wersje „latest” mogą się zmienić; serwer sprawdza format i nie instaluje plików .lua ani innych spoza słownika."), " ",
+      h("button", { type: "button", class: "linkbtn", onclick: () => showHow("dicts") }, t("Jak to działa ›"))),
     dictFilterBar(cat),
     h("p", { class: "muted small", id: "dict-count", role: "status" },
-      filtered ? `Pasuje ${fmtCount(hits.length)} z ${fmtCount(cat.length)}` : `${fmtCount(cat.length)} słowników w ${fmtCount(langs.size)} językach`,
+      filtered ? t("Pasuje %1 z %2", fmtCount(hits.length), fmtCount(cat.length)) : t("%1 słowników w %2 językach", fmtCount(cat.length), fmtCount(langs.size)),
       filtered && h("button", { type: "button", class: "linkbtn", style: "margin-left:8px",
-        onclick: () => { S.dictQ = ""; S.dictIn = []; S.dictOut = []; S.dictLangOpen = null; S.dictLangQ = { in: "", out: "" }; S.dictOrigin = ""; S.dictOnly = false; S.dictShown = DICT_PAGE; render(); } }, "Wyczyść filtry")),
-    filtered && hits.length > 1 && h("div", { class: "dseg", role: "group", "aria-label": "Kolejność" },
-      [["size", "Największe"], ["name", "A–Z"]].map(([k, label]) => h("button", { type: "button", id: "b-dsort-" + k, "aria-pressed": String(S.dictSort === k),
+        onclick: () => { S.dictQ = ""; S.dictIn = []; S.dictOut = []; S.dictLangOpen = null; S.dictLangQ = { in: "", out: "" }; S.dictOrigin = ""; S.dictOnly = false; S.dictShown = DICT_PAGE; render(); } }, t("Wyczyść filtry"))),
+    filtered && hits.length > 1 && h("div", { class: "dseg", role: "group", "aria-label": t("Kolejność") },
+      [["size", t("Największe")], ["name", "A–Z"]].map(([k, label]) => h("button", { type: "button", id: "b-dsort-" + k, "aria-pressed": String(S.dictSort === k),
         onclick: () => { S.dictSort = k; S.dictShown = DICT_PAGE; render(); document.getElementById("b-dsort-" + k)?.focus(); } }, label))),
-    !filtered ? h("p", { class: "muted", id: "dict-prompt" }, "Wybierz języki „z” albo „na” (możesz kilka) albo wpisz nazwę — pokażę pasujące słowniki, największe pierwsze.")
-      : hits.length === 0 ? h("p", { class: "muted" }, "Nic nie pasuje do filtrów.")
-      : [h("div", { class: "matrix-wrap" }, labelCells(h("table", { class: "matrix pmx dense dtable dcattable", "aria-label": "Katalog słowników" },
-          h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "ctr" }, h("span", { class: "sr" }, "Zaznacz")), h("th", { scope: "col" }, "Język"), h("th", { scope: "col", class: "dname" }, "Słownik"),
-            h("th", { scope: "col", class: "num" }, "Hasła"), h("th", { scope: "col", class: "ctr", title: "Skąd pochodzi pozycja katalogu" }, "Źr."))),
+    !filtered ? h("p", { class: "muted", id: "dict-prompt" }, t("Wybierz języki „z” albo „na” (możesz kilka) albo wpisz nazwę — pokażę pasujące słowniki, największe pierwsze."))
+      : hits.length === 0 ? h("p", { class: "muted" }, t("Nic nie pasuje do filtrów."))
+      : [h("div", { class: "matrix-wrap" }, labelCells(h("table", { class: "matrix pmx dense dtable dcattable", "aria-label": t("Katalog słowników") },
+          h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "ctr" }, h("span", { class: "sr" }, t("Zaznacz"))), h("th", { scope: "col" }, t("Język")), h("th", { scope: "col", class: "dname" }, t("Słownik")),
+            h("th", { scope: "col", class: "num" }, t("Hasła")), h("th", { scope: "col", class: "ctr", title: t("Skąd pochodzi pozycja katalogu") }, t("Źr.")))),
           h("tbody", {}, shown.map(c => dictCatalogRow(c, haveIds.has(c.id), S.dictJobs[c.id], maxEntries)))))),
         h("p", { class: "muted small dlegend" }, Dicts.ORIGINS.map(([id, label]) => h("span", {}, h("span", { class: "mg" }, ORIGIN_MONO[id]), " " + label)))],
     hits.length > shown.length && h("p", {},
       h("button", { type: "button", id: "b-dict-more", onclick: () => { S.dictShown += DICT_PAGE; render(); } },
-        `Pokaż więcej (${fmtCount(hits.length - shown.length)} ${plPl(hits.length - shown.length, "została", "zostały", "zostało")})`)),
-    picks.length > 0 && h("div", { class: "dmulti", id: "dict-multi", role: "region", "aria-label": "Zaznaczone słowniki" },
-      h("b", {}, `Zaznaczono ${picks.length}`),
-      h("span", { class: "small" }, "rozmiar poznasz po pobraniu; serwer pobiera po dwa naraz"),
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictPick.clear(); render(); } }, "Wyczyść"),
-      h("button", { type: "button", class: "primary", id: "b-dict-pick-go", onclick: () => startDictJobs(picks) }, "Pobierz zaznaczone")));
+        t("Pokaż więcej (%1 %2)", fmtCount(hits.length - shown.length), tp(hits.length - shown.length, "została", "zostały", "zostało")))),
+    picks.length > 0 && h("div", { class: "dmulti", id: "dict-multi", role: "region", "aria-label": t("Zaznaczone słowniki") },
+      h("b", {}, t("Zaznaczono %1", picks.length)),
+      h("span", { class: "small" }, t("rozmiar poznasz po pobraniu; serwer pobiera po dwa naraz")),
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictPick.clear(); render(); } }, t("Wyczyść")),
+      h("button", { type: "button", class: "primary", id: "b-dict-pick-go", onclick: () => startDictJobs(picks) }, t("Pobierz zaznaczone"))));
 }
 
 // Macierz słownik × czytnik (TASK-58): ● jest · ○ czeka na synchronizację · ↻ inna wersja · ⊘ czytnik bez zgody.
 // Niczego tu nie zmieniasz — zgodę na słowniki daje wyłącznie czytnik (menu koligilo → Zgody).
 const DICT_CELL = {
-  ok: ["●", "jest na czytniku"], missing: ["○", "czeka na synchronizację"],
-  stale: ["↻", "czytnik ma starszą wersję"], "no-consent": ["⊘", "czytnik bez zgody na słowniki"],
+  ok: ["●", t("jest na czytniku")], missing: ["○", t("czeka na synchronizację")],
+  stale: ["↻", t("czytnik ma starszą wersję")], "no-consent": ["⊘", t("czytnik bez zgody na słowniki")],
 };
 // Arkusz „Dodaj słownik” (TASK-58): katalog z filtrami i wyborem wielu słowników; pasek zadań widać też w nim,
 // bo arkusz zasłania stronę, a pobieranie startuje właśnie stąd. Zostaje otwarty po „Pobierz zaznaczone”.
 function openDictSheet() { S.dictSheet = true; S.dictTab = "cat"; render(); document.getElementById("f-dictq")?.focus(); }
 function closeDictSheet() { S.dictSheet = false; S.dictLangOpen = null; S.dictTab = "cat"; render(); document.getElementById("b-dict-add")?.focus(); }
-const DICT_TABS = [["cat", "Z katalogu", "dtab-cat"], ["wlasny", "Własny plik", "dtab-wlasny"]];
+const DICT_TABS = [["cat", t("Z katalogu"), "dtab-cat"], ["wlasny", t("Własny plik"), "dtab-wlasny"]];
 function dictTablist() {
-  const go = (id, focus) => { S.dictTab = id; S.dictLangOpen = null; render(); if (focus) document.getElementById(DICT_TABS.find(t => t[0] === id)[2])?.focus(); };
-  return h("div", { class: "tabs dsheet-tabs", role: "tablist", "aria-label": "Skąd wziąć słownik" },
+  const go = (id, focus) => { S.dictTab = id; S.dictLangOpen = null; render(); if (focus) document.getElementById(DICT_TABS.find(tb => tb[0] === id)[2])?.focus(); };
+  return h("div", { class: "tabs dsheet-tabs", role: "tablist", "aria-label": t("Skąd wziąć słownik") },
     DICT_TABS.map(([id, label, tid], i) => h("button", {
       type: "button", role: "tab", id: tid, "aria-selected": String(S.dictTab === id), tabindex: S.dictTab === id ? "0" : "-1",
       class: "tab" + (S.dictTab === id ? " selected" : ""), onclick: () => go(id, false),
@@ -5489,8 +5503,8 @@ function dictSheet() {
   return h("div", { class: "sheet-back", onmousedown: ev => { if (ev.target === ev.currentTarget) closeDictSheet(); } },
     h("div", { class: "sheet addsheet tall", role: "dialog", "aria-modal": "true", "aria-labelledby": "dsheet-title" },
       h("header", { class: "sheet-head" },
-        h("h2", { id: "dsheet-title" }, "Dodaj słownik"),
-        h("button", { type: "button", id: "dsh-close", "aria-label": "Zamknij", onclick: closeDictSheet }, "×")),
+        h("h2", { id: "dsheet-title" }, t("Dodaj słownik")),
+        h("button", { type: "button", id: "dsh-close", "aria-label": t("Zamknij"), onclick: closeDictSheet }, "×")),
       bar && h("div", { class: "sheet-src" }, bar),
       dictTablist(),
       h("div", { class: "sheet-body" }, S.dictTab === "wlasny" ? dictOwnTab() : dictCatalogPane(true))));
@@ -5503,7 +5517,7 @@ function dictsTab() {
     dictTiles(dicts, active),
     dictJobBar(false),
     h("div", { class: "row", style: "margin:0 0 14px" },
-      h("button", { type: "button", class: "primary", id: "b-dict-add", onclick: openDictSheet }, "＋ Dodaj słownik")),
+      h("button", { type: "button", class: "primary", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik"))),
     dictLibrary(dicts, active),
     S.dictSheet && dictSheet());
 }
@@ -5559,7 +5573,7 @@ document.addEventListener("keydown", ev => {
       return;
     }
   }
-  const t = ev.target, editing = t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+  const tg = ev.target, editing = tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName);
   if (navReady && ev.key === "?" && !editing && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
     ev.preventDefault();
     openKeys();

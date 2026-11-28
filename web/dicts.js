@@ -5,6 +5,9 @@
 // więc filtrowanie i liczniki filtrów liczy się tu, a widok rysuje tylko jedną stronę.
 "use strict";
 
+// W node (testy) i18n.js nie jest ładowany przez stronę — bez katalogu t() zwraca polski klucz.
+if (typeof t === "undefined" && typeof require !== "undefined") require("./i18n.js");
+
 const Dicts = (() => {
   const ORIGINS = [["koreader", "KOReader"], ["wikdict", "WikDict"], ["koreader-dicts", "koreader-dicts"]];
 
@@ -71,9 +74,11 @@ const Dicts = (() => {
   function shortCount(n) {
     n = Number(n) || 0;
     if (n < 1000) return String(n);
-    if (n < 100000) return (n / 1000).toFixed(1).replace(".", ",").replace(/,0$/, "") + " tys.";
-    if (n < 1000000) return Math.round(n / 1000) + " tys.";
-    return (n / 1000000).toFixed(2).replace(".", ",").replace(/0$/, "").replace(/,0$/, "") + " mln";
+    // Znak dziesiętny to część tłumaczenia: t(",") → "," (pl) albo "." (en).
+    const dec = x => x.replace(".", t(","));
+    if (n < 100000) return t("%1 tys.", dec((n / 1000).toFixed(1).replace(/\.0$/, "")));
+    if (n < 1000000) return t("%1 tys.", Math.round(n / 1000));
+    return t("%1 mln", dec((n / 1000000).toFixed(2).replace(/0$/, "").replace(/\.0$/, "")));
   }
 
   // Szerokość paska liczby haseł w % (TASK-60): skala logarytmiczna, bo największy słownik bywa 100× większy
@@ -123,10 +128,10 @@ const Dicts = (() => {
   // Zadanie pobierania z serwera: tekst postępu („pobieranie 12,3 z 45,6 MB (27%)”).
   function jobText(job, fmtSize) {
     if (!job) return "";
-    if (job.state === "przetwarzanie") return "przetwarzanie…";
-    if (job.state === "błąd") return job.error || "błąd";
-    if (job.total > 0) return `pobieranie ${fmtSize(job.done)} z ${fmtSize(job.total)} (${Math.min(100, Math.floor(100 * job.done / job.total))}%)`;
-    return job.done > 0 ? `pobieranie ${fmtSize(job.done)}` : "pobieranie…";
+    if (job.state === "przetwarzanie") return t("przetwarzanie…");
+    if (job.state === "błąd") return job.error || t("błąd");
+    if (job.total > 0) return t("pobieranie %1 z %2 (%3%)", fmtSize(job.done), fmtSize(job.total), Math.min(100, Math.floor(100 * job.done / job.total)));
+    return job.done > 0 ? t("pobieranie %1", fmtSize(job.done)) : t("pobieranie…");
   }
 
   // Zadanie jeszcze trwa (błąd to stan końcowy — nie trzeba go odpytywać).

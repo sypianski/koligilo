@@ -68,7 +68,41 @@ z kodu KOReadera przez `make koreader-opts`.
 - Zdania dokumentacji wolno rozbijać na krótsze, jeśli polskie jest długie i z wtrąceniami (jak w opisie grupy KOPad).
 - Zgody na czytniku są opt-in i dawane tylko tam; tłumaczenie nie może tego złagodzić („can only be granted on the reader”).
 
-## Do rozstrzygnięcia po wdrożeniu
+## Rozstrzygnięte (2026-11-28, przegląd spójności panelu)
 
-- „Target plugin versions” kontra „Target plugin state” w panelu — sprawdzić na gotowym ekranie, które jest czytelniejsze.
-- „Move server” kontra „Server migration” na przycisku, gdy w oknie jest dużo tekstu.
+| Sprawa | Decyzja | Uzasadnienie |
+|---|---|---|
+| „Target plugin versions” / „Target plugin state” | **Target plugin versions** w panelu i wtyczce („target version” w pojedynczym zdaniu); „target state” tylko w dokumentacji technicznej | użytkownik widzi wersje wtyczek, nie abstrakcyjny stan; tak już mówi wtyczka („at their target versions”) |
+| „Move server” / „Server migration” | przyciski i potwierdzenia: czasowniki „Move …” („Move to my server”, „Move data”, „Move to this computer”); nagłówki i dokumentacja: **Server migration** | przycisk ma mówić, co zrobi; rzeczownik pasuje do tytułu sekcji |
+| „Usuń”: Delete / Remove | **Remove** = zdjęcie z czytników albo z panelu (konto, katalog OPDS, klucze Rosetty, wspólna wartość ustawienia, czcionka, słownik, wtyczka z czytnika, filtr); **Delete** = kasowanie danych na stałe (artykuły Wallabag na czytniku, pliki) | jeden polski klucz „Usuń” stoi na sześciu przyciskach i pięć z nich zdejmuje coś z czytników; wspólna wartość po „usunięciu” znika z czytników i wracają one do domyślnej KOReadera, więc to też „remove” |
+| „brak” | **none** dla pustej wartości/listy (wcięcie akapitu: none; lista wtyczek: none); **missing** dla braku wymaganego pola (padmap: „version (missing)”); w zdaniach „no …” („No connected readers”) | — |
+| statusy wtyczek (legenda macierzy) | ✓ **installed** · ↑ **newer** · … **waiting** · ! **no permission** · ▫ **manual**; pełne zdania w dymkach („a newer version is waiting for confirmation on the reader”) | legenda ma te same słowa co pełny opis stanu („installed”), a nie „present” |
+| podświetlenie | **Frontlight** (dispatcher KOReadera: „Toggle frontlight”, „Increase/Decrease frontlight brightness”); nie „backlight” | nazwa z KOReadera |
+| Wybierz / Zaznacz | **Select / Selected** dla zaznaczania pozycji na liście (przycisk „Select” w galerii, zaznaczanie słowników); **Choose** dla wyboru jednej opcji, pliku, czytnika, układu („Choose file…”, „Choose a gamepad layout”); „pick” tylko w luźnym opisie | dwa różne gesty interfejsu |
+| Ustawienia czytników | zakładka **Reader settings**; zakładka „Urządzenia” = **Devices**; w treści zawsze „reader” | zgodnie z hasłem „czytnik” wyżej |
+| czasowniki-przyciski | Save, Set, Set up ▾, Change, Close, Cancel, Rename, Forget, Approve, Add, **Add missing** (Dopełnij), Remove, Remove from reader, Undo, Restore defaults, Start over, Got it, **Copy from…** (Ustaw jak…) | krótko, w trybie rozkazującym |
+| zaakceptować (wtyczka/czcionka z czytnika) | **approve / approval** | tak mówią wtyczka i serwer |
+| zgoda na instalację (jednorazowa, w oknie na czytniku) | **confirmation** („the reader will still ask for confirmation”) — w odróżnieniu od **Permission** (opt-in w menu „Zgody”), która „can only be granted on the reader” | nie mieszać jednorazowego potwierdzenia z trwałą zgodą |
+| Rosetta | Gotowy przekład = **Ready-made translation**; Język tłumaczenia = **Target language**; Język oryginału = **Source language**; Czyść pamięć tłumaczeń przy starcie = **Clear translation cache on start** | — |
+| Hasła (słownik) | **entries** (nie „passwords”) | — |
+| pierwsza osoba w komunikatach panelu | bezosobowo („No connected reader running KOReader was found”, „this computer's network address is unknown”); głos użytkownika na przycisku wolno („I'll choose…”) | panel nie jest postacią |
+| ścieżki menu KOReadera | zweryfikowane w v2026.07.2: Tools → Progress sync → Register / Login; Tools → Reading statistics → Sync now; okno Vocabulary builder → Cloud sync → Sync now; gest „Reading statistics: synchronize”; przeglądarka plików: Tools → Cloud storage, Search → OPDS catalog | z kodu KOReadera (`plugins/*.koplugin/main.lua`, `frontend/ui/elements/*_menu_order.lua`) |
+
+## Dopisane hasła (2026-11-28)
+
+| PL | EN | Uwagi |
+|---|---|---|
+| Przeglądanie (akcja pada) | Skim document | dispatcher KOReadera |
+| Szukaj w tekście | Fulltext search | dispatcher KOReadera |
+| Tryb paska stopki (akcja pada) | Toggle status bar | dispatcher (`ToggleFooterMode`); w ogólnych opisach zostaje „footer”, jak w wtyczce i serwerze |
+| Wróć do poprzedniego / Naprzód do następnego miejsca | Back to previous location / Forward to next location | dispatcher |
+| Początek / Koniec książki | First page / Last page | dispatcher |
+| Poprzednia książka | Open previous document | dispatcher |
+| Większa / Mniejsza czcionka | Increase / Decrease font size | dispatcher |
+| Tryb nocny (akcja) | Toggle night mode | dispatcher |
+| Odśwież ekran | Full screen refresh | dispatcher |
+| Postęp czytania (statystyki) | Reading statistics: show progress | dispatcher wtyczki statistics |
+| kosync: automatyczna synchronizacja / nowsza / starsza pozycja / metoda sumy | Automatically keep documents in sync / Sync to a newer state / Sync to an older state / Document matching method (Binary, Filename) | menu Progress sync |
+| Wallabag: tag filtrujący / ignorowane / automatyczne tagi / artykułów na synchronizację | Only download articles with tag / Do not download articles with tags / Tags to add to new articles / Number of articles to keep locally | menu Wallabag |
+| Biblioteka | Library | i zakładka Czcionek, i grupa akcji pada (historia, przeglądarka plików, ulubione, kolekcje) — pasuje do obu |
+| źródło wersji wtyczki: galeria / urządzenie / upload | gallery / reader / .zip upload | wartości protokołu zostają w danych, w UI przechodzą przez t() |

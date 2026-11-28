@@ -21,6 +21,9 @@
 // w bajt taki jak Sync.serialize na czytniku (klucze tekstowe, posortowane).
 "use strict";
 
+// W node (testy) i18n.js nie jest ładowany przez stronę — bez katalogu t() zwraca polski klucz.
+if (typeof t === "undefined" && typeof require !== "undefined") require("./i18n.js");
+
 const Padmap = (() => {
   const LUA = typeof luaSerialize !== "undefined" ? { luaSerialize, luaParse }
     : (typeof require !== "undefined" ? require("./lua.js") : null);
@@ -40,13 +43,13 @@ const Padmap = (() => {
   // prezentacja — <optgroup> w panelu; słownikiem jest spłaszczona lista ACTION_IDS).
   // Znaczenie każdej opisuje padmap.lua (ACTION_ORDER) po stronie wtyczki.
   const ACTION_GROUPS = [
-    { label: "Strony", ids: ["next_page", "prev_page", "pages_forward_10", "pages_back_10", "next_chapter", "prev_chapter", "first_page", "last_page", "back_location", "forward_location", "goto_page", "skim"] },
-    { label: "Menu", ids: ["top_menu", "footer_menu", "config_menu"] },
-    { label: "Książka", ids: ["toc", "bookmarks", "toggle_bookmark", "next_bookmark", "prev_bookmark", "book_map", "page_browser", "fulltext_search", "book_status", "book_info", "reading_progress"] },
-    { label: "Biblioteka", ids: ["history", "file_browser", "last_book", "favorites", "collections"] },
-    { label: "Zaznaczanie i słownik", ids: ["sentence_select", "highlights", "word_walk", "crosshair", "dict_lookup"] },
-    { label: "Wygląd i ekran", ids: ["font_bigger", "font_smaller", "zoom_in", "zoom_out", "zoom_fit_width", "zoom_fit_page", "night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up", "frontlight_down"] },
-    { label: "Inne", ids: ["screenshot", "cheat_sheet", "x_modifier", "none"] },
+    { label: t("Strony"), ids: ["next_page", "prev_page", "pages_forward_10", "pages_back_10", "next_chapter", "prev_chapter", "first_page", "last_page", "back_location", "forward_location", "goto_page", "skim"] },
+    { label: t("Menu"), ids: ["top_menu", "footer_menu", "config_menu"] },
+    { label: t("Książka"), ids: ["toc", "bookmarks", "toggle_bookmark", "next_bookmark", "prev_bookmark", "book_map", "page_browser", "fulltext_search", "book_status", "book_info", "reading_progress"] },
+    { label: t("Biblioteka"), ids: ["history", "file_browser", "last_book", "favorites", "collections"] },
+    { label: t("Zaznaczanie i słownik"), ids: ["sentence_select", "highlights", "word_walk", "crosshair", "dict_lookup"] },
+    { label: t("Wygląd i ekran"), ids: ["font_bigger", "font_smaller", "zoom_in", "zoom_out", "zoom_fit_width", "zoom_fit_page", "night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up", "frontlight_down"] },
+    { label: t("Inne"), ids: ["screenshot", "cheat_sheet", "x_modifier", "none"] },
   ];
   const ACTION_IDS = ACTION_GROUPS.flatMap(g => g.ids);
 
@@ -60,68 +63,68 @@ const Padmap = (() => {
   };
 
   const ACTION_LABELS = {
-    next_page: "Następna strona",
-    prev_page: "Poprzednia strona",
-    pages_forward_10: "10 stron do przodu",
-    pages_back_10: "10 stron do tyłu",
-    next_chapter: "Następny rozdział",
-    prev_chapter: "Poprzedni rozdział",
-    first_page: "Początek książki",
-    last_page: "Koniec książki",
-    back_location: "Wróć do poprzedniego miejsca",
-    forward_location: "Naprzód do następnego miejsca",
-    goto_page: "Idź do strony…",
-    skim: "Przeglądanie (skok po książce)",
-    top_menu: "Menu górne (ustawienia)",
-    footer_menu: "Tryb paska stopki (przełącz)",
-    config_menu: "Menu dolne (czcionka, marginesy)",
-    toc: "Spis treści",
-    bookmarks: "Zakładki",
-    toggle_bookmark: "Dodaj / usuń zakładkę na stronie",
-    next_bookmark: "Następna zakładka",
-    prev_bookmark: "Poprzednia zakładka",
-    book_map: "Mapa książki",
-    page_browser: "Przeglądarka stron",
-    fulltext_search: "Szukaj w tekście",
-    book_status: "Status książki",
-    book_info: "Informacje o książce",
-    reading_progress: "Postęp czytania (statystyki)",
-    history: "Historia",
-    file_browser: "Przeglądarka plików",
-    last_book: "Poprzednia książka",
-    favorites: "Ulubione",
-    collections: "Kolekcje",
-    sentence_select: "Wybór zdania",
-    highlights: "Podświetlenia",
-    word_walk: "Chodzenie po słowach",
-    crosshair: "Celownik",
-    dict_lookup: "Szukaj w słowniku…",
-    font_bigger: "Większa czcionka",
-    font_smaller: "Mniejsza czcionka",
-    zoom_in: "Powiększ (PDF)",
-    zoom_out: "Pomniejsz (PDF)",
-    zoom_fit_width: "Dopasuj do szerokości tekstu (PDF)",
-    zoom_fit_page: "Dopasuj całą stronę (PDF)",
-    night_mode: "Tryb nocny",
-    rotate: "Obróć ekran",
-    full_refresh: "Odśwież ekran",
-    frontlight_toggle: "Podświetlenie ekranu: włącz / wyłącz",
-    frontlight_up: "Podświetlenie ekranu: jaśniej",
-    frontlight_down: "Podświetlenie ekranu: ciemniej",
-    screenshot: "Zrzut ekranu",
-    cheat_sheet: "Ściągawka przycisków",
-    x_modifier: "Modyfikator X (kombinacje)",
-    none: "Nic (przycisk nie działa)",
+    next_page: t("Następna strona"),
+    prev_page: t("Poprzednia strona"),
+    pages_forward_10: t("10 stron do przodu"),
+    pages_back_10: t("10 stron do tyłu"),
+    next_chapter: t("Następny rozdział"),
+    prev_chapter: t("Poprzedni rozdział"),
+    first_page: t("Początek książki"),
+    last_page: t("Koniec książki"),
+    back_location: t("Wróć do poprzedniego miejsca"),
+    forward_location: t("Naprzód do następnego miejsca"),
+    goto_page: t("Idź do strony…"),
+    skim: t("Przeglądanie (skok po książce)"),
+    top_menu: t("Menu górne (ustawienia)"),
+    footer_menu: t("Tryb paska stopki (przełącz)"),
+    config_menu: t("Menu dolne (czcionka, marginesy)"),
+    toc: t("Spis treści"),
+    bookmarks: t("Zakładki"),
+    toggle_bookmark: t("Dodaj / usuń zakładkę na stronie"),
+    next_bookmark: t("Następna zakładka"),
+    prev_bookmark: t("Poprzednia zakładka"),
+    book_map: t("Mapa książki"),
+    page_browser: t("Przeglądarka stron"),
+    fulltext_search: t("Szukaj w tekście"),
+    book_status: t("Status książki"),
+    book_info: t("Informacje o książce"),
+    reading_progress: t("Postęp czytania (statystyki)"),
+    history: t("Historia"),
+    file_browser: t("Przeglądarka plików"),
+    last_book: t("Poprzednia książka"),
+    favorites: t("Ulubione"),
+    collections: t("Kolekcje"),
+    sentence_select: t("Wybór zdania"),
+    highlights: t("Podświetlenia"),
+    word_walk: t("Chodzenie po słowach"),
+    crosshair: t("Celownik"),
+    dict_lookup: t("Szukaj w słowniku…"),
+    font_bigger: t("Większa czcionka"),
+    font_smaller: t("Mniejsza czcionka"),
+    zoom_in: t("Powiększ (PDF)"),
+    zoom_out: t("Pomniejsz (PDF)"),
+    zoom_fit_width: t("Dopasuj do szerokości tekstu (PDF)"),
+    zoom_fit_page: t("Dopasuj całą stronę (PDF)"),
+    night_mode: t("Tryb nocny"),
+    rotate: t("Obróć ekran"),
+    full_refresh: t("Odśwież ekran"),
+    frontlight_toggle: t("Podświetlenie ekranu: włącz / wyłącz"),
+    frontlight_up: t("Podświetlenie ekranu: jaśniej"),
+    frontlight_down: t("Podświetlenie ekranu: ciemniej"),
+    screenshot: t("Zrzut ekranu"),
+    cheat_sheet: t("Ściągawka przycisków"),
+    x_modifier: t("Modyfikator X (kombinacje)"),
+    none: t("Nic (przycisk nie działa)"),
   };
   // Koło szybkich akcji (PC-021): kierunki zgodnie z ruchem wskazówek zegara od góry
   // (kolejność wycinków koła), zestawy i to, co jest w nich wbudowane (padmap.lua).
   const QUICK_DIRS = ["up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"];
   const QUICK_DIR_LABELS = {
-    up: "↑ w górę", up_right: "↗ w górę w prawo", right: "→ w prawo", down_right: "↘ w dół w prawo",
-    down: "↓ w dół", down_left: "↙ w dół w lewo", left: "← w lewo", up_left: "↖ w górę w lewo",
+    up: t("↑ w górę"), up_right: t("↗ w górę w prawo"), right: t("→ w prawo"), down_right: t("↘ w dół w prawo"),
+    down: t("↓ w dół"), down_left: t("↙ w dół w lewo"), left: t("← w lewo"), up_left: t("↖ w górę w lewo"),
   };
   const QUICK_SETS = ["reading", "files"];
-  const QUICK_SET_LABELS = { reading: "Czytanie (EPUB i PDF)", files: "Przeglądarka plików" };
+  const QUICK_SET_LABELS = { reading: t("Czytanie (EPUB i PDF)"), files: t("Przeglądarka plików") };
   // W przeglądarce plików nie ma otwartej książki: tylko biblioteka, menu i ekran.
   const QUICK_FILES_ACTIONS = ["history", "favorites", "collections", "last_book", "top_menu", "file_browser",
     "night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up", "frontlight_down",
@@ -139,7 +142,7 @@ const Padmap = (() => {
   }
 
   // Opis domyślnego zachowania roli, której domyślnie nie przypisuje żadna akcja.
-  const NO_ACTION_LABEL = "Bez akcji KOPada";
+  const NO_ACTION_LABEL = t("Bez akcji KOPada");
 
   const IDENTITY = {
     south: "a", east: "b", west: "x", north: "y", back: "select", start: "start",
@@ -157,34 +160,34 @@ const Padmap = (() => {
   };
 
   const LAYOUT_LABELS = {
-    xbox: "Xbox / ogólny",
-    playstation: "PlayStation (DualShock / DualSense)",
-    nintendo: "Nintendo (A/B i X/Y zamienione)",
-    valve: "Valve (Steam Deck / Steam Controller)",
+    xbox: t("Xbox / ogólny"),
+    playstation: t("PlayStation (DualShock / DualSense)"),
+    nintendo: t("Nintendo (A/B i X/Y zamienione)"),
+    valve: t("Valve (Steam Deck / Steam Controller)"),
   };
   const LAYOUT_SHORT = { xbox: "Xbox", playstation: "PlayStation", nintendo: "Nintendo", valve: "Valve" };
 
   // Etykiety DRUKOWANE na danym padzie — dla pozycji (south = dolny przycisk itd.).
   const PRINTED = {
-    xbox: { south: "A", east: "B", west: "X", north: "Y", back: "Wstecz", start: "Start",
+    xbox: { south: "A", east: "B", west: "X", north: "Y", back: t("Wstecz"), start: "Start",
       lshoulder: "LB", rshoulder: "RB", ltrigger: "LT", rtrigger: "RT" },
     playstation: { south: "✕", east: "○", west: "□", north: "△", back: "Create/Share", start: "Options",
       lshoulder: "L1", rshoulder: "R1", ltrigger: "L2", rtrigger: "R2" },
     nintendo: { south: "B", east: "A", west: "Y", north: "X", back: "−", start: "+",
       lshoulder: "L", rshoulder: "R", ltrigger: "ZL", rtrigger: "ZR" },
-    valve: { south: "A", east: "B", west: "X", north: "Y", back: "Widok", start: "Menu",
+    valve: { south: "A", east: "B", west: "X", north: "Y", back: t("Widok"), start: "Menu",
       lshoulder: "L1", rshoulder: "R1", ltrigger: "L2", rtrigger: "R2" },
   };
   // Zapis czytany przez czytnik ekranu (symbole nie zawsze są wymawiane).
   const PRINTED_SPOKEN = {
-    playstation: { south: "krzyżyk", east: "kółko", west: "kwadrat", north: "trójkąt" },
-    nintendo: { back: "minus", start: "plus" },
+    playstation: { south: t("krzyżyk"), east: t("kółko"), west: t("kwadrat"), north: t("trójkąt") },
+    nintendo: { back: t("minus"), start: t("plus") },
   };
 
   const POSITIONS = {
-    south: "dolny przycisk", east: "prawy przycisk", west: "lewy przycisk", north: "górny przycisk",
-    back: "środkowy lewy", start: "środkowy prawy",
-    lshoulder: "lewy bumper", rshoulder: "prawy bumper", ltrigger: "lewy spust", rtrigger: "prawy spust",
+    south: t("dolny przycisk"), east: t("prawy przycisk"), west: t("lewy przycisk"), north: t("górny przycisk"),
+    back: t("środkowy lewy"), start: t("środkowy prawy"),
+    lshoulder: t("lewy bumper"), rshoulder: t("prawy bumper"), ltrigger: t("lewy spust"), rtrigger: t("prawy spust"),
   };
 
   // Role: nazwy Xbox jak w dokumentacji kopad.
@@ -194,58 +197,58 @@ const Padmap = (() => {
   };
   // Krótki opis akcji do etykiety roli („RB (następna strona)”).
   const ACTION_SHORT = {
-    next_page: "następna strona",
-    prev_page: "poprzednia strona",
-    pages_forward_10: "10 stron dalej",
-    pages_back_10: "10 stron wstecz",
-    next_chapter: "następny rozdział",
-    prev_chapter: "poprzedni rozdział",
-    first_page: "początek książki",
-    last_page: "koniec książki",
-    back_location: "poprzednie miejsce",
-    forward_location: "następne miejsce",
-    goto_page: "idź do strony",
-    skim: "przeglądanie",
-    top_menu: "menu górne",
-    footer_menu: "tryb stopki",
-    config_menu: "menu dolne",
-    toc: "spis treści",
-    bookmarks: "zakładki",
-    toggle_bookmark: "zakładka na stronie",
-    next_bookmark: "następna zakładka",
-    prev_bookmark: "poprzednia zakładka",
-    book_map: "mapa książki",
-    page_browser: "przeglądarka stron",
-    fulltext_search: "szukanie w tekście",
-    book_status: "status książki",
-    book_info: "informacje o książce",
-    reading_progress: "postęp czytania",
-    history: "historia",
-    file_browser: "pliki",
-    last_book: "poprzednia książka",
-    favorites: "ulubione",
-    collections: "kolekcje",
-    sentence_select: "wybór zdania",
-    highlights: "podświetlenia",
-    word_walk: "chodzenie po słowach",
-    crosshair: "celownik",
-    dict_lookup: "słownik",
-    font_bigger: "większa czcionka",
-    font_smaller: "mniejsza czcionka",
-    zoom_in: "powiększenie",
-    zoom_out: "pomniejszenie",
-    zoom_fit_width: "szerokość tekstu",
-    zoom_fit_page: "cała strona",
-    night_mode: "tryb nocny",
-    rotate: "obrót ekranu",
-    full_refresh: "odświeżenie ekranu",
-    frontlight_toggle: "podświetlenie ekranu",
-    frontlight_up: "jaśniejszy ekran",
-    frontlight_down: "ciemniejszy ekran",
-    screenshot: "zrzut ekranu",
-    cheat_sheet: "ściągawka",
-    x_modifier: "modyfikator",
-    none: "nic",
+    next_page: t("następna strona"),
+    prev_page: t("poprzednia strona"),
+    pages_forward_10: t("10 stron dalej"),
+    pages_back_10: t("10 stron wstecz"),
+    next_chapter: t("następny rozdział"),
+    prev_chapter: t("poprzedni rozdział"),
+    first_page: t("początek książki"),
+    last_page: t("koniec książki"),
+    back_location: t("poprzednie miejsce"),
+    forward_location: t("następne miejsce"),
+    goto_page: t("idź do strony"),
+    skim: t("przeglądanie"),
+    top_menu: t("menu górne"),
+    footer_menu: t("tryb stopki"),
+    config_menu: t("menu dolne"),
+    toc: t("spis treści"),
+    bookmarks: t("zakładki"),
+    toggle_bookmark: t("zakładka na stronie"),
+    next_bookmark: t("następna zakładka"),
+    prev_bookmark: t("poprzednia zakładka"),
+    book_map: t("mapa książki"),
+    page_browser: t("przeglądarka stron"),
+    fulltext_search: t("szukanie w tekście"),
+    book_status: t("status książki"),
+    book_info: t("informacje o książce"),
+    reading_progress: t("postęp czytania"),
+    history: t("historia"),
+    file_browser: t("pliki"),
+    last_book: t("poprzednia książka"),
+    favorites: t("ulubione"),
+    collections: t("kolekcje"),
+    sentence_select: t("wybór zdania"),
+    highlights: t("podświetlenia"),
+    word_walk: t("chodzenie po słowach"),
+    crosshair: t("celownik"),
+    dict_lookup: t("słownik"),
+    font_bigger: t("większa czcionka"),
+    font_smaller: t("mniejsza czcionka"),
+    zoom_in: t("powiększenie"),
+    zoom_out: t("pomniejszenie"),
+    zoom_fit_width: t("szerokość tekstu"),
+    zoom_fit_page: t("cała strona"),
+    night_mode: t("tryb nocny"),
+    rotate: t("obrót ekranu"),
+    full_refresh: t("odświeżenie ekranu"),
+    frontlight_toggle: t("podświetlenie ekranu"),
+    frontlight_up: t("jaśniejszy ekran"),
+    frontlight_down: t("ciemniejszy ekran"),
+    screenshot: t("zrzut ekranu"),
+    cheat_sheet: t("ściągawka"),
+    x_modifier: t("modyfikator"),
+    none: t("nic"),
   };
 
   const isLayout = id => LAYOUT_IDS.includes(id);
@@ -267,7 +270,7 @@ const Padmap = (() => {
 
   // Domyślne mapowanie układu: tożsamość + wbudowane nadpisania.
   function defaultMap(layout) {
-    if (!isLayout(layout)) throw new Error("nieznany układ " + layout);
+    if (!isLayout(layout)) throw new Error(t("nieznany układ %1", layout));
     return { ...IDENTITY, ...DEFAULTS[layout] };
   }
 
@@ -426,25 +429,25 @@ const Padmap = (() => {
   // jest tu „bad”, więc panel nie nadpisze po cichu niezrozumiałych danych.
   function fromValue(v) {
     const top = tbl(v);
-    if (!top) return { state: "bad", reason: "wartość nie jest tabelą" };
+    if (!top) return { state: "bad", reason: t("wartość nie jest tabelą") };
     for (const k of top.keys()) {
-      if (k !== "version" && k !== "layouts" && k !== "actions" && k !== "quick") return { state: "bad", reason: `nieznany klucz ${q(k)} w padmap` };
+      if (k !== "version" && k !== "layouts" && k !== "actions" && k !== "quick") return { state: "bad", reason: t("nieznany klucz %1 w padmap", q(k)) };
     }
     if (top.get("version") !== VERSION) {
-      return { state: "bad", reason: `wersja ${top.has("version") ? q(top.get("version")) : "(brak)"} zamiast ${VERSION} — KOPad zignoruje całość` };
+      return { state: "bad", reason: t("wersja %1 zamiast %2 — KOPad zignoruje całość", top.has("version") ? q(top.get("version")) : t("(brak)"), VERSION) };
     }
     const layouts = {};
     if (top.has("layouts")) {
       const L = tbl(top.get("layouts"));
-      if (!L) return { state: "bad", reason: "layouts nie jest tabelą" };
+      if (!L) return { state: "bad", reason: t("layouts nie jest tabelą") };
       for (const [name, ov] of L) {
-        if (typeof name !== "string" || !isLayout(name)) return { state: "bad", reason: `nieznany układ ${q(name)}` };
+        if (typeof name !== "string" || !isLayout(name)) return { state: "bad", reason: t("nieznany układ %1", q(name)) };
         const O = tbl(ov);
-        if (!O) return { state: "bad", reason: `układ ${q(name)} nie jest tabelą` };
+        if (!O) return { state: "bad", reason: t("układ %1 nie jest tabelą", q(name)) };
         const map = {};
         for (const [ctl, role] of O) {
-          if (typeof ctl !== "string" || !CONTROL_IDS.includes(ctl)) return { state: "bad", reason: `nieznana kontrolka ${q(ctl)} w układzie ${q(name)}` };
-          if (typeof role !== "string" || !ROLE_IDS.includes(role)) return { state: "bad", reason: `nieznana rola ${q(role)} dla ${q(ctl)} w układzie ${q(name)}` };
+          if (typeof ctl !== "string" || !CONTROL_IDS.includes(ctl)) return { state: "bad", reason: t("nieznana kontrolka %1 w układzie %2", q(ctl), q(name)) };
+          if (typeof role !== "string" || !ROLE_IDS.includes(role)) return { state: "bad", reason: t("nieznana rola %1 dla %2 w układzie %3", q(role), q(ctl), q(name)) };
           map[ctl] = role;
         }
         if (Object.keys(map).length) layouts[name] = map;
@@ -453,25 +456,25 @@ const Padmap = (() => {
     const actions = {};
     if (top.has("actions")) {
       const A = tbl(top.get("actions"));
-      if (!A) return { state: "bad", reason: "actions nie jest tabelą" };
+      if (!A) return { state: "bad", reason: t("actions nie jest tabelą") };
       for (const [role, act] of A) {
-        if (typeof role !== "string" || !ROLE_IDS.includes(role)) return { state: "bad", reason: `nieznana rola ${q(role)} w actions` };
-        if (typeof act !== "string" || !ACTION_IDS.includes(act)) return { state: "bad", reason: `nieznana akcja ${q(act)} dla roli ${q(role)}` };
+        if (typeof role !== "string" || !ROLE_IDS.includes(role)) return { state: "bad", reason: t("nieznana rola %1 w actions", q(role)) };
+        if (typeof act !== "string" || !ACTION_IDS.includes(act)) return { state: "bad", reason: t("nieznana akcja %1 dla roli %2", q(act), q(role)) };
         actions[role] = act;
       }
     }
     const quick = {};
     if (top.has("quick")) {
       const Q = tbl(top.get("quick"));
-      if (!Q) return { state: "bad", reason: "quick nie jest tabelą" };
+      if (!Q) return { state: "bad", reason: t("quick nie jest tabelą") };
       for (const [set, dirs] of Q) {
-        if (typeof set !== "string" || !QUICK_SETS.includes(set)) return { state: "bad", reason: `nieznany zestaw ${q(set)} w quick` };
+        if (typeof set !== "string" || !QUICK_SETS.includes(set)) return { state: "bad", reason: t("nieznany zestaw %1 w quick", q(set)) };
         const D = tbl(dirs);
-        if (!D) return { state: "bad", reason: `zestaw ${q(set)} w quick nie jest tabelą` };
+        if (!D) return { state: "bad", reason: t("zestaw %1 w quick nie jest tabelą", q(set)) };
         quick[set] = {};
         for (const [d, act] of D) {
-          if (typeof d !== "string" || !QUICK_DIRS.includes(d)) return { state: "bad", reason: `nieznany kierunek ${q(d)} w quick.${set}` };
-          if (typeof act !== "string" || !quickAllowed(set, act)) return { state: "bad", reason: `akcja ${q(act)} niedozwolona w quick.${set}` };
+          if (typeof d !== "string" || !QUICK_DIRS.includes(d)) return { state: "bad", reason: t("nieznany kierunek %1 w quick.%2", q(d), set) };
+          if (typeof act !== "string" || !quickAllowed(set, act)) return { state: "bad", reason: t("akcja %1 niedozwolona w quick.%2", q(act), set) };
           if (act !== "none") quick[set][d] = act;
         }
       }
@@ -483,14 +486,14 @@ const Padmap = (() => {
   function parse(lit) {
     if (lit === undefined || lit === null) return { state: "absent", layouts: {}, actions: {}, quick: {} };
     let v;
-    try { v = LUA.luaParse(lit); } catch (e) { return { state: "bad", reason: "to nie jest poprawny literał Lua: " + e.message }; }
+    try { v = LUA.luaParse(lit); } catch (e) { return { state: "bad", reason: t("to nie jest poprawny literał Lua: %1", e.message) }; }
     return fromValue(v);
   }
 
   // Opis mapowania dla czytnika ekranu (aria-label sylwetki).
   function describe(layout, map, actions) {
-    const parts = CONTROL_IDS.map(c => `${printedSpoken(layout, c)} (${POSITIONS[c]}) działa jak ${roleLabel(map[c], actions)}`);
-    return `Sylwetka pada, układ ${LAYOUT_SHORT[layout]}. ${parts.join("; ")}.`;
+    const parts = CONTROL_IDS.map(c => t("%1 (%2) działa jak %3", printedSpoken(layout, c), POSITIONS[c], roleLabel(map[c], actions)));
+    return t("Sylwetka pada, układ %1. %2.", LAYOUT_SHORT[layout], parts.join("; "));
   }
 
   return {

@@ -4,19 +4,22 @@
 // Czyste funkcje (skala, CSS, dokument) są testowane w node: tests/preview_test.js.
 "use strict";
 
+// W node (testy) i18n.js nie jest ładowany przez stronę — bez katalogu t() zwraca polski klucz.
+if (typeof t === "undefined" && typeof require !== "undefined") require("./i18n.js");
+
 const Preview = (() => {
   const KOD = typeof KO !== "undefined" ? KO : (typeof require !== "undefined" ? require("./koreader_opts.js") : null);
   const LUA = typeof luaList !== "undefined" ? { luaList, luaSerialize } : require("./lua.js");
 
   // Rozdzielczość = okno KOReadera w pionie (piksele ekranu). ppi tylko do opisu.
   const PROFILES = [
-    { id: "bigme-hibreak", label: "BigMe HiBreak 6,13″", w: 824, h: 1648, ppi: 300, gray: true, re: /hibreak|bigme/i },
-    { id: "onyx-noteair3c", label: "Onyx Note Air3 C 10,3″", w: 1860, h: 2480, ppi: 300, gray: false, re: /note ?air|onyx|boox/i },
-    { id: "steamdeck", label: "Steam Deck 7″ (poziomo)", w: 1280, h: 800, ppi: 216, gray: false, re: /steam ?deck/i },
-    { id: "kindle-pw", label: "Kindle Paperwhite 6,8″", w: 1236, h: 1648, ppi: 300, gray: true, re: /kindle|paperwhite/i },
+    { id: "bigme-hibreak", label: t("BigMe HiBreak 6,13″"), w: 824, h: 1648, ppi: 300, gray: true, re: /hibreak|bigme/i },
+    { id: "onyx-noteair3c", label: t("Onyx Note Air3 C 10,3″"), w: 1860, h: 2480, ppi: 300, gray: false, re: /note ?air|onyx|boox/i },
+    { id: "steamdeck", label: t("Steam Deck 7″ (poziomo)"), w: 1280, h: 800, ppi: 216, gray: false, re: /steam ?deck/i },
+    { id: "kindle-pw", label: t("Kindle Paperwhite 6,8″"), w: 1236, h: 1648, ppi: 300, gray: true, re: /kindle|paperwhite/i },
     { id: "kobo-libra", label: "Kobo Libra 2 7″", w: 1264, h: 1680, ppi: 300, gray: true, re: /libra/i },
     { id: "kobo-clara", label: "Kobo Clara 6″", w: 1072, h: 1448, ppi: 300, gray: true, re: /clara/i },
-    { id: "phone", label: "Telefon (Pixel 7) 6,3″", w: 1080, h: 2400, ppi: 416, gray: false, re: /pixel|phone|android/i },
+    { id: "phone", label: t("Telefon (Pixel 7) 6,3″"), w: 1080, h: 2400, ppi: 416, gray: false, re: /pixel|phone|android/i },
   ];
 
   // Screen:scaleBySize z koreader-base (ffi/framebuffer.lua), bez nadpisanego DPI:
@@ -33,13 +36,15 @@ const Preview = (() => {
   // leżał obrócony przy ostatniej synchronizacji; komputer (Steam Deck, Linux, Mac)
   // zostaje w orientacji, w jakiej zgłosił ekran.
   const inches = p => Math.hypot(p.w, p.h) / p.ppi;
-  const fmtIn = p => inches(p).toFixed(1).replace(".", ",") + "″";
+  // Znak dziesiętny to część tłumaczenia: t(",") → "," (pl) albo "." (en).
+  const DEC = t(",");
+  const fmtIn = p => inches(p).toFixed(1).replace(".", DEC) + "″";
   function deviceProfile(d) {
     const sc = d && d.screen;
     if (!sc || !(sc.w >= 200 && sc.h >= 200 && sc.dpi >= 50)) return null;
     const portrait = d.platform !== "Desktop";
     const w = portrait ? Math.min(sc.w, sc.h) : sc.w, h = portrait ? Math.max(sc.w, sc.h) : sc.h;
-    const p = { id: "dev-" + d.id, w, h, ppi: sc.dpi, gray: !sc.color, dev: d.name || d.model || "czytnik" };
+    const p = { id: "dev-" + d.id, w, h, ppi: sc.dpi, gray: !sc.color, dev: d.name || d.model || t("czytnik") };
     p.label = `${p.dev} ${fmtIn(p)}`;
     return p;
   }
@@ -52,7 +57,7 @@ const Preview = (() => {
     const w = Math.round(Number(c.w)), h = Math.round(Number(c.h)), ppi = Math.round(Number(c.ppi));
     if (!(w >= 200 && w <= 10000 && h >= 200 && h <= 10000 && ppi >= 50 && ppi <= 1000)) return null;
     const p = { id: "custom", w, h, ppi, gray: !c.color };
-    p.label = `Inny ekran ${fmtIn(p)}`;
+    p.label = t("Inny ekran %1", fmtIn(p));
     return p;
   }
 
@@ -366,10 +371,10 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   // czy krój jest w tej przeglądarce (porównanie szerokości z krojem zastępczym)
   function hasFont(name) {
     const c = document.createElement("canvas").getContext("2d");
-    const t = "Zażółć gęślą jaźń 0123";
+    const probe = "Zażółć gęślą jaźń 0123";
     return ["monospace", "serif"].some(g => {
-      c.font = `40px ${g}`; const a = c.measureText(t).width;
-      c.font = `40px "${name}", ${g}`; return c.measureText(t).width !== a;
+      c.font = `40px ${g}`; const a = c.measureText(probe).width;
+      c.font = `40px "${name}", ${g}`; return c.measureText(probe).width !== a;
     });
   }
 
@@ -386,29 +391,29 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       // TASK-32: panel stoi na stałe po prawej w widoku „Ustawienia czytników” — bez przycisku zamykania i Esc
       h("div", { class: "pv-head" },
         h("div", {},
-          h("h2", { id: "pv-title" }, "Podgląd strony"),
+          h("h2", { id: "pv-title" }, t("Podgląd strony")),
           h("p", { id: "pv-sub", class: "pv-sub" }))),
       h("div", { class: "pv-bar" },
-        h("label", { class: "pv-prof" }, h("span", {}, "Ekran"),
+        h("label", { class: "pv-prof" }, h("span", {}, t("Ekran")),
           h("select", { id: "pv-prof", onchange: ev => { st.prof = ev.target.value; try { localStorage.setItem(PROF_KEY, st.prof); } catch {} st.page = 0; draw(); } })),
-        h("div", { id: "pv-mode", class: "seg", role: "radiogroup", "aria-label": "Porównanie" },
-          [["przed", "Przed"], ["po", "Po"], ["obok", "Obok siebie"]].map(([v, l]) => h("button", {
+        h("div", { id: "pv-mode", class: "seg", role: "radiogroup", "aria-label": t("Porównanie") },
+          [["przed", t("Przed")], ["po", t("Po")], ["obok", t("Obok siebie")]].map(([v, l]) => h("button", {
             type: "button", role: "radio", "data-v": v,
             onclick: () => { st.mode = v; try { localStorage.setItem(MODE_KEY, v); } catch {} draw(); } }, l)))),
       h("div", { id: "pv-custom", class: "pv-custom", hidden: true },
-        [["w", "Szerokość (px)"], ["h", "Wysokość (px)"], ["ppi", "ppi"]].map(([k, l]) => h("label", {}, h("span", {}, l),
+        [["w", t("Szerokość (px)")], ["h", t("Wysokość (px)")], ["ppi", "ppi"]].map(([k, l]) => h("label", {}, h("span", {}, l),
           h("input", { type: "number", inputmode: "numeric", "data-k": k, min: 50, step: 1, oninput: customInput }))),
-        h("label", { class: "pv-custom-color" }, h("input", { type: "checkbox", "data-k": "color", onchange: customInput }), h("span", {}, "kolorowy")),
+        h("label", { class: "pv-custom-color" }, h("input", { type: "checkbox", "data-k": "color", onchange: customInput }), h("span", {}, t("kolorowy"))),
         h("p", { id: "pv-custom-err", class: "pv-custom-err", role: "alert" })),
       h("div", { id: "pv-stage", class: "pv-stage" }),
       h("div", { class: "pv-nav" },
-        h("button", { type: "button", id: "pv-prev", "aria-label": "Poprzednia strona", onclick: () => flip(-1) }, "‹"),
+        h("button", { type: "button", id: "pv-prev", "aria-label": t("Poprzednia strona"), onclick: () => flip(-1) }, "‹"),
         h("span", { id: "pv-pg", "aria-live": "polite" }),
-        h("button", { type: "button", id: "pv-next", "aria-label": "Następna strona", onclick: () => flip(1) }, "›")),
+        h("button", { type: "button", id: "pv-next", "aria-label": t("Następna strona"), onclick: () => flip(1) }, "›")),
       h("p", { id: "pv-metrics", class: "pv-metrics" }),
       h("p", { class: "pv-note" },
-        "Przybliżenie w przeglądarce (CSS), nie render crengine — łamanie wierszy i stron może się różnić o kilka wierszy. ",
-        h("button", { type: "button", class: "linkish", disabled: true, title: "Wierny podgląd prawdziwym crengine — w przygotowaniu (TASK-24)" }, "Wierny podgląd (crengine)")));
+        t("Przybliżenie w przeglądarce (CSS), nie render crengine — łamanie wierszy i stron może się różnić o kilka wierszy.") + " ",
+        h("button", { type: "button", class: "linkish", disabled: true, title: t("Wierny podgląd prawdziwym crengine — w przygotowaniu (TASK-24)") }, t("Wierny podgląd (crengine)"))));
     shell.append(aside);
     new ResizeObserver(() => st.open && fit()).observe(aside);
   }
@@ -420,7 +425,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     const v = {};
     for (const i of document.querySelectorAll("#pv-custom input")) v[i.dataset.k] = i.type === "checkbox" ? i.checked : i.value;
     const good = customProfile(v);
-    $("pv-custom-err").textContent = good ? "" : "Podaj szerokość i wysokość 200–10000 px oraz ppi 50–1000.";
+    $("pv-custom-err").textContent = good ? "" : t("Podaj szerokość i wysokość 200–10000 px oraz ppi 50–1000.");
     for (const i of document.querySelectorAll("#pv-custom input[type=number]")) i.setAttribute("aria-invalid", String(!good));
     if (!good) return;
     st.custom = { w: good.w, h: good.h, ppi: good.ppi, color: !good.gray };
@@ -442,7 +447,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   function frameBox(which) {
     const box = h("figure", { class: "pv-frame", "data-w": which },
       h("figcaption", {}),
-      h("div", { class: "pv-screen" }, h("iframe", { title: `Podgląd strony — ${which === "przed" ? "przed zmianą" : "po zmianie"}`,
+      h("div", { class: "pv-screen" }, h("iframe", { title: which === "przed" ? t("Podgląd strony — przed zmianą") : t("Podgląd strony — po zmianie"),
         sandbox: "allow-same-origin", tabindex: "-1", onload: ev => layoutFrame(ev.target, which) })));
     return box;
   }
@@ -451,10 +456,10 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     const o = OPT.get(st.key);
     const v = settingsFor(which)[st.key];
     let txt = "";
-    if (o && typeof fmtValue === "function" && o.values) txt = v === undefined ? `${fmtValue(o, o.default)} (domyślne)` : fmtValue(o, v);
-    else if (o?.kind === "font") txt = v ? String(v) : `${KOD.preview.default_font} (domyślna)`;
+    if (o && typeof fmtValue === "function" && o.values) txt = v === undefined ? t("%1 (domyślne)", fmtValue(o, o.default)) : fmtValue(o, v);
+    else if (o?.kind === "font") txt = v ? String(v) : t("%1 (domyślna)", KOD.preview.default_font);
     const same = which === "po" && LUA.luaSerialize(settingsFor("po")[st.key] ?? null) === LUA.luaSerialize(settingsFor("przed")[st.key] ?? null);
-    return (which === "przed" ? "Przed" : "Po") + (txt ? ": " + txt : "") + (same ? " (bez zmian)" : "");
+    return (which === "przed" ? t("Przed") : t("Po")) + (txt ? ": " + txt : "") + (same ? " " + t("(bez zmian)") : "");
   }
 
   function draw() {
@@ -463,7 +468,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     const sel = $("pv-prof");
     sel.replaceChildren(...allProfiles().map(x => {
       const dev = x.dev || x.id === "custom" ? "" : st.devices.filter(d => x.re.test(devText(d))).map(d => d.name).join(", ");
-      return h("option", { value: x.id, selected: x.id === p.id || null }, x.label + ` · ${x.w}×${x.h}` + (dev ? ` · jak ${dev}` : ""));
+      return h("option", { value: x.id, selected: x.id === p.id || null }, x.label + ` · ${x.w}×${x.h}` + (dev ? " · " + t("jak %1", dev) : ""));
     }));
     drawCustom(p);
     for (const b of $("pv-mode").children) b.setAttribute("aria-checked", String(b.dataset.v === st.mode));
@@ -478,7 +483,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       if (w === "przed" && stage.firstChild !== f) stage.prepend(f);
       const cap = f.querySelector("figcaption");
       cap.textContent = caption(w);
-      cap.title = w === "po" ? "Najedź na inną wartość albo wpisz własną, żeby zobaczyć ją przed zapisaniem" : "";
+      cap.title = w === "po" ? t("Najedź na inną wartość albo wpisz własną, żeby zobaczyć ją przed zapisaniem") : "";
       const s = settingsFor(w);
       const doc = buildDoc(s, p, { normalLH: normalLH(fontStack(s)) });
       const fr = f.querySelector("iframe");
@@ -490,11 +495,12 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     const m = metrics(s, p);
     const font = fontName(val(s, "cre_font")) || KOD.preview.default_font;
     $("pv-metrics").textContent =
-      `${p.label}, ${p.w}×${p.h} px, ${p.ppi} ppi. Czcionka ${String(num(s, "copt_font_size")).replace(".", ",")} → ${m.fs} px ekranu` +
-      ` (KOReader: rozmiar × krótszy bok / 600). Marginesy: L ${m.left}, P ${m.right}, G ${m.top}, D ${m.bottom} px` +
-      (m.footerOn && !m.footer.reclaim_height ? ` (w tym pasek stanu ${m.footerH} px)` : "") + `. Interlinia ${m.lineSpacing} %.` +
-      (hasFont(font) ? "" : ` Kroju „${font}” nie ma w tej przeglądarce — podgląd użył zastępczego.`) +
-      (num(s, "copt_visible_pages") === 2 ? (p.w > p.h ? " Dwie kolumny KOReader pokazuje w poziomie, ale podgląd rysuje jedną." : " Dwie kolumny KOReader pokazuje tylko w poziomie — podgląd jest pionowy.") : "");
+      t("%1, %2×%3 px, %4 ppi. Czcionka %5 → %6 px ekranu (KOReader: rozmiar × krótszy bok / 600).", p.label, p.w, p.h, p.ppi, String(num(s, "copt_font_size")).replace(".", DEC), m.fs) +
+      " " + t("Marginesy: L %1, P %2, G %3, D %4 px", m.left, m.right, m.top, m.bottom) +
+      (m.footerOn && !m.footer.reclaim_height ? " " + t("(w tym pasek stanu %1 px)", m.footerH) : "") + "." +
+      " " + t("Interlinia %1 %.", m.lineSpacing) +
+      (hasFont(font) ? "" : " " + t("Kroju „%1” nie ma w tej przeglądarce — podgląd użył zastępczego.", font)) +
+      (num(s, "copt_visible_pages") === 2 ? " " + (p.w > p.h ? t("Dwie kolumny KOReader pokazuje w poziomie, ale podgląd rysuje jedną.") : t("Dwie kolumny KOReader pokazuje tylko w poziomie — podgląd jest pionowy.")) : "");
     fit();
   }
 
@@ -526,7 +532,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     if (ftr) ftr.innerHTML = footerHTML(doc.m.footer, BOOK.page + pg);
     const hdr = d.querySelector(".hdr span:last-child");
     if (hdr) hdr.textContent = `${BOOK.page + pg} / ${BOOK.total}`;
-    $("pv-pg").textContent = `strona ${Math.min(st.page, st.pages - 1) + 1} z ${st.pages}`;
+    $("pv-pg").textContent = t("strona %1 z %2", Math.min(st.page, st.pages - 1) + 1, st.pages);
     $("pv-prev").disabled = st.page <= 0;
     $("pv-next").disabled = st.page >= st.pages - 1;
   }

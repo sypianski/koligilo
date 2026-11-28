@@ -15,24 +15,29 @@
       <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="5.2"/><circle cx="15" cy="12" r="5.2"/><path class="gap" d="M13.26 14.98A5.2 5.2 0 0 1 9.9 17.12"/><path d="M13.5 14.6A5.2 5.2 0 0 1 9.45 17.18"/></svg>
       <span>koligilo</span>
     </div>
-    <nav id="nav" class="nav" aria-label="Widoki panelu"></nav>
+    <nav id="nav" class="nav" aria-label="Widoki panelu" data-i18n-aria-label="Widoki panelu"></nav>
   </aside>
 
   <main id="app" class="content" tabindex="-1">
-    <p class="loading">Ładowanie…</p>
+    <p class="loading" data-i18n="Ładowanie…">Ładowanie…</p>
   </main>
 
   <footer class="status" role="status" aria-live="polite">
     <div id="conn" class="conn" hidden></div>
     <span id="sync" class="sync"></span>
     <span class="spacer"></span>
-    <button type="button" id="keys-btn" class="keys keys-btn" aria-haspopup="dialog" title="Skróty klawiszowe"><kbd>?</kbd> skróty</button>
+    <span class="lang" role="group" aria-label="Język" data-i18n-aria-label="Język">
+      <button type="button" class="lang-btn" data-lang="pl" lang="pl" title="Polski" aria-pressed="true">PL</button><span class="lang-sep" aria-hidden="true">|</span><button type="button" class="lang-btn" data-lang="en" lang="en" title="English" aria-pressed="false">EN</button>
+    </span>
+    <button type="button" id="keys-btn" class="keys keys-btn" aria-haspopup="dialog" title="Skróty klawiszowe" data-i18n-title="Skróty klawiszowe"><kbd>?</kbd> <span data-i18n="skróty">skróty</span></button>
     <span id="ver"></span>
   </footer>
 </div>
 
 <dialog id="keys-dialog" class="keys-dialog" aria-labelledby="keys-title"></dialog>
 
+<script src="i18n.js"></script>
+<script src="i18n_en.js"></script>
 <script src="lua.js"></script>
 <script src="koreader_opts.js"></script>
 <script src="preview.js"></script>

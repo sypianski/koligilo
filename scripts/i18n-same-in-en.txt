@@ -1,0 +1,17 @@
+# Klucze, których angielskie tłumaczenie jest celowo identyczne z polskim kluczem
+# (nazwy własne, skróty, jednostki) albo które nie wymagają wpisu w katalogu.
+# Po jednym kluczu na linię jako literał JSON, np. "OK". Linie z # to komentarze.
+# Używa tego scripts/i18n-web-keys.js (--check, --missing).
+"Panel"
+"Login"
+" · folder %1"
+"Model"
+"%1: %2"
+"Gamepad (KOPad)"
+"KOPad"
+"%1 %2."
+"Menu"
+"PlayStation (DualShock / DualSense)"
+"Valve (Steam Deck / Steam Controller)"
+"minus"
+"plus"
