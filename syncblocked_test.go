@@ -40,6 +40,15 @@ func TestSyncBlockedReported(t *testing.T) {
 	if b := blocked(); b == nil || b["count"] != float64(7) {
 		t.Fatalf("zgłoszenie w pełnym GET: %v", dev())
 	}
+	// TASK-70: rodzaj wstrzymania (nagrobki z serwera) dociera do panelu; inna wartość = brak rodzaju
+	get("?plugin_version=0.8.1&sync_blocked=7&sync_blocked_kind=remote")
+	if b := blocked(); b == nil || b["count"] != float64(7) || b["kind"] != "remote" {
+		t.Fatalf("rodzaj remote: %v", blocked())
+	}
+	get("?plugin_version=0.8.1&sync_blocked=7&sync_blocked_kind=cokolwiek")
+	if b := blocked(); b == nil || b["kind"] != nil {
+		t.Errorf("obcy rodzaj nie powinien się zapisać: %v", blocked())
+	}
 	// brak parametru = czyszczenie
 	get("?plugin_version=0.8.1")
 	if blocked() != nil {

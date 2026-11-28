@@ -2009,8 +2009,12 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     end)
     if ok_screen and screen then query[#query + 1] = "screen=" .. screen end
     -- wcześniejsze wstrzymanie, którego nie udało się zgłosić osobnym żądaniem (TASK-50)
-    local blocked = Sync.blockedCount(self.settings:readSetting("sync_blocked"))
-    if blocked then query[#query + 1] = "sync_blocked=" .. blocked end
+    local blocked_rec = self.settings:readSetting("sync_blocked")
+    local blocked = Sync.blockedCount(blocked_rec)
+    if blocked then
+        query[#query + 1] = "sync_blocked=" .. blocked
+        if Sync.blockedKind(blocked_rec) then query[#query + 1] = "sync_blocked_kind=" .. Sync.blockedKind(blocked_rec) end
+    end
     local code, remote, neterr, redirected = request("GET", server .. "/api/v1/sync"
         .. (#query > 0 and ("?" .. table.concat(query, "&")) or ""), token)
     -- TASK-15: dane przeniesiono na inny serwer — ten sam token, nowy adres.
@@ -2051,7 +2055,7 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     local susp, n_del, kind = Sync.suspicious(plan, base, allow_remote_deletes)
     if susp then
         -- panel ma wiedzieć, dlaczego ten czytnik milczy (TASK-50)
-        self:reportBlocked(server, token, n_del)
+        self:reportBlocked(server, token, n_del, kind)
         -- pokazujemy zawsze, także w trybie cichym: to coś podejrzanego
         if kind == "remote" then
             -- nagrobki z serwera (TASK-68.1): usunięcie zrobione celowo na innym czytniku
@@ -2243,12 +2247,13 @@ end
 -- zgłoszenie się nie udało, pójdzie z najbliższą synchronizacją, która dojdzie do serwera),
 -- potem zgłaszamy lekkim żądaniem `report_only` — bez wartości i bez ruszania reszty stanu.
 -- Zwraca true, gdy serwer przyjął zgłoszenie. Błąd sieci nie może zepsuć niczego innego.
-function Koligilo:reportBlocked(server, token, count)
-    local rec = Sync.blockedRecord(count, os.time())
+function Koligilo:reportBlocked(server, token, count, kind)
+    local rec = Sync.blockedRecord(count, os.time(), kind)
     if not rec then return false end
     self.settings:saveSetting("sync_blocked", rec)
     self.settings:flush()
-    local ok, code = pcall(request, "GET", server .. "/api/v1/sync?report_only=1&sync_blocked=" .. rec.deleted, token)
+    local ok, code = pcall(request, "GET", server .. "/api/v1/sync?report_only=1&sync_blocked=" .. rec.deleted
+        .. (rec.kind and ("&sync_blocked_kind=" .. rec.kind) or ""), token)
     if not ok or code ~= 200 then
         logger.warn("koligilo: zgłoszenie wstrzymanej synchronizacji", ok and code or "wyjątek")
         return false

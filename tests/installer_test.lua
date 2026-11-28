@@ -1050,6 +1050,8 @@ do
     check("68.1 sync: nic nie usunięte ani nie wysłane", gdata.copt_k1 == 1 and gdata.copt_k6 == 1 and not saw("POST http://srv/api/v1/sync"))
     check("68.1 sync: wstrzymanie zgłoszone serwerowi", saw("GET http://srv/api/v1/sync?report_only=1&sync_blocked=6")
         and settings_data.sync_blocked and settings_data.sync_blocked.deleted == 6)
+    check("70: zgłoszenie niesie rodzaj remote (nagrobki z serwera)", saw("GET http://srv/api/v1/sync?report_only=1&sync_blocked=6&sync_blocked_kind=remote")
+        and settings_data.sync_blocked.kind == "remote")
     requested = {}
     cb.ok_callback()
     check("68.1 sync: po zgodzie nagrobki przyjęte", gdata.copt_k1 == nil and gdata.copt_k6 == nil and gdata.copt_k7 == 1

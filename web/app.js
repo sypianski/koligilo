@@ -1128,6 +1128,12 @@ function syncHealth(d) {
   const sb = d.sync_blocked;
   if (sb && sb.count > 0) {
     const n = sb.count, w = tp(n, "ustawienie", "ustawienia", "ustawień");
+    // TASK-70: „remote” = nagrobki z serwera (usunięto je celowo na innym czytniku albo serwer się myli);
+    // bez rodzaju = ustawienia zniknęły z samego czytnika
+    if (sb.kind === "remote") {
+      return { k: "stop", text: t("wstrzymana: serwer chce usunąć %1 %2", n, w), what: t("serwer chce usunąć %1 %2", n, w),
+        title: t("Wtyczka wstrzymała synchronizację %1: serwer chciał usunąć naraz %2 %3 z tego czytnika. Nic nie zostało wysłane ani zmienione. Usunięcie trzeba potwierdzić na czytniku — sprawdź tutaj, czy to celowe.", ago(sb.at), n, w) };
+    }
     return { k: "stop", text: t("wstrzymana: zniknęło %1 %2", n, w), what: t("zniknęło %1 %2", n, w),
       title: t("Wtyczka wstrzymała synchronizację %1: %2 %3 zniknęło naraz z tego czytnika. Nic nie zostało wysłane ani zmienione. Zmień ustawienia pojedynczo albo wyłącz ich grupy.", ago(sb.at), n, w) };
   }

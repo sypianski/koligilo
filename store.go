@@ -77,6 +77,9 @@ type Device struct {
 type SyncBlocked struct {
 	At    time.Time `json:"at"`
 	Count int       `json:"count"`
+	// Kind (TASK-70): "remote" = serwer chciał usunąć ustawienia (nagrobki), puste = ustawienia
+	// zniknęły z samego czytnika. Panel opisuje te dwa przypadki inaczej.
+	Kind string `json:"kind,omitempty"`
 }
 
 // Screen to ekran czytnika widziany przez KOReadera (piksele i ppi). Panel buduje
@@ -165,9 +168,17 @@ func ParseSyncBlocked(raw string) int {
 	return n
 }
 
+// ParseSyncBlockedKind: rodzaj wstrzymania z zapytania `sync_blocked_kind`; tylko „remote”, reszta to puste.
+func ParseSyncBlockedKind(raw string) string {
+	if raw == "remote" {
+		return "remote"
+	}
+	return ""
+}
+
 // SetSyncBlocked zapisuje (count > 0) albo czyści (count == 0) zgłoszenie wstrzymanej synchronizacji.
 // Powtórne zgłoszenie tej samej liczby nie odświeża czasu: „od kiedy” ma zostać pierwszym zgłoszeniem.
-func (st *Store) SetSyncBlocked(d *Device, count int) error {
+func (st *Store) SetSyncBlocked(d *Device, count int, kind string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if count <= 0 {
@@ -177,10 +188,10 @@ func (st *Store) SetSyncBlocked(d *Device, count int) error {
 		d.SyncBlocked = nil
 		return st.saveLocked()
 	}
-	if d.SyncBlocked != nil && d.SyncBlocked.Count == count {
+	if d.SyncBlocked != nil && d.SyncBlocked.Count == count && d.SyncBlocked.Kind == kind {
 		return nil
 	}
-	d.SyncBlocked = &SyncBlocked{At: time.Now(), Count: count}
+	d.SyncBlocked = &SyncBlocked{At: time.Now(), Count: count, Kind: kind}
 	return st.saveLocked()
 }
 

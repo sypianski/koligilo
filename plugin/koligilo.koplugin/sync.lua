@@ -1350,10 +1350,18 @@ function Sync.blockedCount(rec)
 end
 
 --- Wpis do zapamiętania, gdy bezpiecznik wstrzyma synchronizację (`deleted` = ile ustawień zniknęło).
-function Sync.blockedRecord(deleted, now)
+function Sync.blockedRecord(deleted, now, kind)
     local rec = { at = now, deleted = deleted }
     if not Sync.blockedCount(rec) then return nil end
+    -- TASK-70: skąd wzięły się usunięcia — „remote” = nagrobki z serwera (inaczej: zniknęły z czytnika)
+    if kind == "remote" then rec.kind = "remote" end
     return rec
+end
+
+--- Rodzaj wstrzymania zapisany w rekordzie: "remote" albo nil (zniknęło lokalnie).
+function Sync.blockedKind(rec)
+    if type(rec) == "table" and rec.kind == "remote" then return "remote" end
+    return nil
 end
 
 --- Czy pokazać jednorazową informację o zgodach (TASK-46): raz, i nigdy w cichej synchronizacji

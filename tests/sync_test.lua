@@ -696,6 +696,12 @@ do
         {}, { values = { [ID] = evil } })
     check("70: plan: ta sama akcja ustawiona lokalnie nie blokuje synchronizacji", ploc.skipped[ID] == nil)
 
+    -- rodzaj wstrzymania (nagrobki z serwera vs zniknięcie lokalne) dla panelu
+    check("70: blockedRecord: remote", Sync.blockedKind(Sync.blockedRecord(6, 100, "remote")) == "remote")
+    check("70: blockedRecord: bez rodzaju / obcy rodzaj = lokalne", Sync.blockedKind(Sync.blockedRecord(6, 100)) == nil
+        and Sync.blockedKind(Sync.blockedRecord(6, 100, "local")) == nil and Sync.blockedKind(nil) == nil)
+    check("70: blockedRecord: zła liczba", Sync.blockedRecord(0, 100, "remote") == nil)
+
     -- odpowiedź serwera: typy
     check("70: remoteOK: poprawna", Sync.remoteOK({ entries = {}, values = { a = "1" }, deleted = { "a" } }))
     check("70: remoteOK: minimalna", Sync.remoteOK({ entries = {} }))

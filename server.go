@@ -160,7 +160,7 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 	// Lekkie zgłoszenie wstrzymanej synchronizacji (TASK-50): tylko zapis liczby, bez wartości,
 	// i bez dotykania reszty stanu (brak plugin_version itd. nie może zerować danych o wtyczce).
 	if r.URL.Query().Get("report_only") == "1" {
-		if err := s.st.SetSyncBlocked(d, ParseSyncBlocked(r.URL.Query().Get("sync_blocked"))); err != nil {
+		if err := s.st.SetSyncBlocked(d, ParseSyncBlocked(r.URL.Query().Get("sync_blocked")), ParseSyncBlockedKind(r.URL.Query().Get("sync_blocked_kind"))); err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
@@ -179,7 +179,7 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 	}
 	// Bez `sync_blocked` zgłoszenie jest czyszczone: ta synchronizacja idzie dalej (a jeśli bezpiecznik
 	// znów ją wstrzyma, wtyczka od razu zgłosi to osobnym żądaniem report_only).
-	if err := s.st.SetSyncBlocked(d, ParseSyncBlocked(q.Get("sync_blocked"))); err != nil {
+	if err := s.st.SetSyncBlocked(d, ParseSyncBlocked(q.Get("sync_blocked")), ParseSyncBlockedKind(q.Get("sync_blocked_kind"))); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
