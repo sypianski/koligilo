@@ -1111,6 +1111,7 @@ li.row progress { vertical-align: middle; }
 .ftile ul.plain.fam-files { margin: 2px 0 0; }
 ul.plain.fam-files { margin: 6px 0 0 18px; }
 .fsample { font-size: 1.25rem; line-height: 1.35; margin: 4px 0 2px 18px; overflow-wrap: anywhere; }
+.plain .fsample { margin-left: 0; } /* próbka w katalogu czcionek równo z opisem (TASK-73) */
 /* TASK-58: kafle podsumowania i macierz „słownik × czytnik” */
 .dictmx td.cell { width: auto; min-width: 7em; font-size: 16px; position: relative; } /* position: ukryty .sr nie ucieka z przewijanego kontenera */
 .dmulti { position: sticky; bottom: 0; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px; padding: 8px 12px;
@@ -1226,3 +1227,7 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 
 /* Wtyczki bez żadnej wtyczki w panelu (TASK-73): jedno zdanie na górze zamiast paska filtrów */
 .plug-empty { margin: 0 0 var(--card-gap); font-size: 15px; max-width: 70ch; }
+
+/* kod parowania (TASK-73): wpisany kod duży i monospace, podpowiedź zwykłym tekstem, żeby nie udawała wartości */
+input.rvcode { max-width: 240px; font: 600 22px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+input.rvcode::placeholder { font: 400 15px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }

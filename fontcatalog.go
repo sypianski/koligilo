@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 )
 
@@ -157,7 +158,7 @@ func (s *Server) adminFontCatalog(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{
 			"id": f.ID, "name": f.Name, "description": tr(lang, f.Description), "scripts": trScripts(lang, f.Scripts),
 			"license": f.License, "source": f.Source, "starter": f.Starter, "tags": f.Tags,
-			"files": len(f.Fonts), "have": n, "size": f.totalSize(),
+			"files": len(f.Fonts), "have": n, "size": f.totalSize(), "sample": f.sampleFont(),
 		})
 	}
 	writeJSON(w, 200, map[string]any{"families": out})
@@ -178,3 +179,25 @@ func (s *Server) adminFontCatalogAdd(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"added": added, "had": had})
 	}
 }
+
+// sampleFont: plik stylu podstawowego do próbki w panelu (TASK-73). Panel pobiera go
+// dopiero po kliknięciu „Pokaż próbkę” (z biblioteki, jeśli rodzina już jest dodana,
+// inaczej z przypiętego adresu) i sprawdza sumę; serwer niczego tu nie pobiera.
+func (f FontFamily) sampleFont() map[string]any {
+	if len(f.Fonts) == 0 {
+		return nil
+	}
+	pick := f.Fonts[0]
+	for _, c := range f.Fonts {
+		if fontSampleRe.MatchString(c.File) && !fontStyleRe.MatchString(c.File) {
+			pick = c
+			break
+		}
+	}
+	return map[string]any{"file": pick.File, "url": pick.URL, "sha256": pick.SHA256}
+}
+
+var (
+	fontSampleRe = regexp.MustCompile(`(?i)regular|roman|book`)
+	fontStyleRe  = regexp.MustCompile(`(?i)bold|italic|oblique|black|light|thin|medium|semibold|heavy`)
+)

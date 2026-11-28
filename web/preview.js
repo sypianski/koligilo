@@ -460,14 +460,23 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   function caption(which) {
     const o = OPT.get(st.key);
     const v = settingsFor(which)[st.key];
+    // dopiski w jednym nawiasie (TASK-73): „Po: 22 (domyślne, bez zmian)” zamiast dwóch nawiasów z rzędu
     let txt = "";
-    if (o && typeof fmtValue === "function" && o.values) txt = v === undefined ? t("%1 (domyślne)", fmtValue(o, o.default)) : fmtValue(o, v);
-    else if (o?.kind === "font") txt = v ? String(v) : t("%1 (domyślna)", KOD.preview.default_font);
+    const notes = [];
+    if (o && typeof fmtValue === "function" && o.values) {
+      txt = fmtValue(o, v === undefined ? o.default : v);
+      if (v === undefined) notes.push(t("domyślne"));
+    } else if (o?.kind === "font") {
+      txt = v ? String(v) : KOD.preview.default_font;
+      if (!v) notes.push(t("domyślna"));
+    }
     // brak wartości po obu stronach = „bez zmian”; luaSerialize(null) rzuca, więc nie podajemy mu nil (TASK-69)
     const ser = v => { if (v == null) return ""; try { return LUA.luaSerialize(v); } catch { return null; } };
     const a = ser(settingsFor("po")[st.key]), b = ser(settingsFor("przed")[st.key]);
     const same = which === "po" && a !== null && a === b;
-    return (which === "przed" ? t("Przed") : t("Po")) + (txt ? ": " + txt : "") + (same ? " " + t("(bez zmian)") : "");
+    if (same) notes.push(t("bez zmian"));
+    const extra = notes.length ? (txt ? " " : ": ") + "(" + notes.join(", ") + ")" : "";
+    return (which === "przed" ? t("Przed") : t("Po")) + (txt ? ": " + txt : "") + extra;
   }
 
   // Błąd rysowania nie może zostawić pustej kartki bez słowa (TASK-69): komunikat zamiast podglądu.

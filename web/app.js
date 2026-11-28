@@ -686,10 +686,31 @@ function ustawieniaTab() {
       h("section", { class: "card" }, h("h2", { style: "margin-top:0" }, list.find(([id]) => id === cur)[1]), body())));
 }
 
+// Wygląd i język w jednym miejscu (TASK-73): język był tylko w stopce, motyw tylko tutaj.
+// Stopka zostaje skrótem do języka.
 function panelPane() {
   return h("div", {},
-    h("p", { class: "muted small", style: "margin-top:0" }, t("Motyw panelu — zapamiętywany w tej przeglądarce.")),
-    themeControl());
+    h("section", { class: "appsec" },
+      h("h3", {}, t("Motyw")),
+      themeControl(),
+      h("p", { class: "muted small" }, t("Zapamiętywany w tej przeglądarce."))),
+    h("section", { class: "appsec" },
+      h("h3", {}, t("Język")),
+      langControl(),
+      h("p", { class: "muted small" }, t("Zmiana przeładowuje panel. Ten sam przełącznik jest w stopce (PL | EN)."))));
+}
+const LANG_OPTS = [["pl", "Polski"], ["en", "English"]]; // nazwy języków zawsze w ich własnym języku
+function langControl() {
+  const cur = I18n.lang();
+  return h("div", { class: "theme", role: "radiogroup", "aria-label": t("Język") },
+    LANG_OPTS.map(([l, label], i) => h("button", {
+      type: "button", role: "radio", "aria-checked": String(cur === l), lang: l, "data-t": l,
+      tabindex: cur === l ? "0" : "-1", onclick: () => { if (l !== cur) I18n.setLang(l); },
+      onkeydown: ev => {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+        if (d) { ev.preventDefault(); I18n.setLang(LANG_OPTS[(i + d + LANG_OPTS.length) % LANG_OPTS.length][0]); }
+      },
+    }, h("span", {}, label))));
 }
 
 // Tryb serwera (VPS, koligilo serve): panel zarządza serwerem, na którym sam działa —
@@ -1147,7 +1168,8 @@ function codeForm() {
     h("form", { class: "row", onsubmit: ev => { ev.preventDefault(); rvLookup(); } },
       h("input", { type: "text", id: "f-rvcode", inputmode: "text", autocomplete: "off", "aria-label": t("Kod z czytnika"),
         autocapitalize: "characters", spellcheck: "false", maxlength: "12",
-        placeholder: "ABCD 2345", style: "max-width:220px;font:600 22px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase",
+        // podpowiedź zwykłym, mniejszym krojem (TASK-73): „ABCD 2345” tym samym krojem co kod wyglądało jak wpisany kod
+        placeholder: t("8 znaków z ekranu czytnika"), class: "rvcode",
         value: S.rvCode, oninput: ev => { S.rvCode = ev.target.value; } }),
       h("button", { type: "submit", disabled: S.rvBusy }, t("Sprawdź kod"))),
     S.rvFound && h("div", { class: "row", style: "margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)" },
@@ -1699,17 +1721,24 @@ function groupCards(devices, sections, nGroups) {
 
 // Etykiety stanu i grupy katalogu, z których wiersze liczą „kto dostaje” (devices[].groups).
 const ACCOUNTS = [
+  // why: jedno zdanie „po co” w zwiniętym wierszu, gdy konta jeszcze nie ma (TASK-73; wcześniej każdy pusty
+  // wiersz powtarzał „nie skonfigurowane”, które podpis widoku i tak mówi raz)
   { id: "kosync", name: t("Postęp czytania (kosync)"), short: "kosync", group: "konto_kosync",
+    why: t("Każdy czytnik otworzy książkę w miejscu, w którym przerwano lekturę na innym."),
     desc: t("Dzięki temu każdy czytnik otworzy książkę na stronie, na której skończyłeś na innym. Konto zakładasz raz — np. w KOReaderze: Narzędzia → Synchronizacja postępu → Zarejestruj.") },
   { id: "wallabag", name: "Wallabag", short: "Wallabag", group: "konto_wallabag",
+    why: t("Artykuły odłożone do przeczytania później, na każdym czytniku."),
     desc: t("Client ID i secret założysz w Wallabagu: Zarządzanie klientami API → Utwórz nowego klienta. Folder pobierania artykułów zostaje osobny na każdym czytniku.") },
   { id: "cloud", name: t("Konta w chmurze"), short: t("konta w chmurze"), plural: true, group: "konta_chmura",
+    why: t("Dropbox, WebDAV albo FTP, z których czytniki pobierają książki."),
     desc: t("To samo co Menu → Chmura w KOReaderze: miejsca, z których czytnik pobiera książki i w których statystyki oraz słowniczek trzymają wspólną bazę. Na czytnikach pojawią się pod tymi samymi nazwami.") },
   { id: "opds", name: t("Katalogi OPDS"), short: t("katalogi OPDS"), plural: true, group: "konto_opds",
+    why: t("Biblioteki książek (np. Calibre, Project Gutenberg) dostępne z każdego czytnika."),
     desc: t("To ten sam spis co Menu → OPDS w KOReaderze: katalogi książek (np. Calibre, Project Gutenberg), z których czytnik pobiera pliki. Czytniki dostaną ich nazwy, adresy i loginy z hasłami. Pobrane pliki, kolejka synchronizacji i lokalne foldery zostają na każdym urządzeniu osobno.") },
   { id: "targets", name: t("Statystyki i słowniczek"), short: t("statystyki i słowniczek"), plural: true, group: "konto_statystyki",
     desc: t("Statystyki czytania i słowniczek (w KOReaderze: Kreator słownictwa) mogą być wspólne dla wszystkich czytników. Tu wybierasz, na którym koncie w chmurze leży ich wspólna baza; scalanie robi KOReader, kiedy każesz mu to zrobić na czytniku.") },
   { id: "rosetta", name: t("Klucze API do tłumaczenia (Rosetta)"), short: "Rosetta", group: "rosetta_klucze",
+    why: t("Potrzebne tylko do tłumaczenia modelem AI; Google Translate działa bez klucza."),
     desc: t("Rosetta tłumaczy strony na żywo. Google Translate działa bez żadnych kluczy; dostęp do modelu AI jest potrzebny tylko wtedy, gdy wybierzesz w ustawieniach wtyczki tłumaczenie „Model AI” (albo „Gotowy przekład” z modelem na brakujące akapity). Klucz to sekret — włączaj tę grupę tylko między urządzeniami, którym ufasz.") },
 ];
 
@@ -1719,20 +1748,20 @@ function hostOf(url) {
 
 // Stan usługi z S.acc: {conf, sum, warn}. „warn” to stan wymagający uwagi (krótkotrwały token Dropboxa).
 function accInfo(id) {
-  const a = S.acc || {};
+  const a = S.acc || {}, why = (ACCOUNTS.find(x => x.id === id) || {}).why;
   const cloud = a.cloud || [];
   if (id === "kosync") {
     const k = a.kosync;
     return k ? { conf: true, sum: [k.username, k.server ? hostOf(k.server) : t("serwer KOReadera")].filter(Boolean).join(" · ") }
-      : { conf: false, sum: t("nie skonfigurowane") };
+      : { conf: false, sum: why };
   }
   if (id === "wallabag") {
     const w = a.wallabag;
     return w ? { conf: true, sum: [w.username, hostOf(w.server_url)].filter(Boolean).join(" · ") }
-      : { conf: false, sum: t("nie skonfigurowane") };
+      : { conf: false, sum: why };
   }
   if (id === "cloud") {
-    if (!cloud.length) return { conf: false, sum: a.cloud_error || t("nie skonfigurowane") };
+    if (!cloud.length) return { conf: false, sum: a.cloud_error || why };
     const broken = cloud.some(c => c.broken);
     return { conf: true, warn: broken,
       sum: cloud.map(c => { const ct = CLOUD_TYPES[c.type] || c.type; return ct === c.name ? c.name : `${c.name} (${ct})`; }).join(" · ")
@@ -1741,14 +1770,14 @@ function accInfo(id) {
   if (id === "opds") {
     const l = a.opds || [];
     return l.length ? { conf: true, sum: l.map(o => o.title).join(" · ") }
-      : { conf: false, sum: a.opds_error || t("nie skonfigurowane") };
+      : { conf: false, sum: a.opds_error || why };
   }
   if (id === "targets") {
     const tg = a.targets || {};
     const parts = TARGETS.map(([which]) => tg[which]
       ? `${TARGET_SHORT[which]} → ${tg[which].name}, ${tg[which].folder || "/"}` : null);
     const on = parts.filter(Boolean);
-    if (!on.length) return { conf: false, sum: cloud.length ? t("wyłączone") : t("najpierw dodaj konto w chmurze") };
+    if (!on.length) return { conf: false, sum: cloud.length ? t("Wspólne statystyki czytania i słowniczek dla wszystkich czytników. Wybierz konto, na którym leży ich baza.") : t("Wspólne statystyki czytania i słowniczek. Najpierw dodaj konto w chmurze.") };
     const off = TARGETS.filter(([which]) => !tg[which]).map(([which]) => TARGET_SHORT[which] + " " + (which === "statystyki" ? t("wyłączone") : t("wyłączony")));
     const broken = TARGETS.some(([which]) => tg[which]?.broken);
     return { conf: true, warn: broken,
@@ -1756,7 +1785,7 @@ function accInfo(id) {
   }
   const r = a.rosetta;
   return r ? { conf: true, sum: [r.ai_base_url && hostOf(r.ai_base_url), r.ai_model].filter(Boolean).join(" · ") || t("klucz zapisany") }
-    : { conf: false, sum: t("nie skonfigurowane") };
+    : { conf: false, sum: why };
 }
 
 // Ile czytników dostaje grupę: {n, total, on:[nazwy], off:[nazwy]} albo null bez czytników.
@@ -3667,7 +3696,14 @@ function howTab() {
   const cur = S.howTopic || HOW_TOPICS[0][0];
   if (S.howScroll) {
     const id = S.howScroll; S.howScroll = null;
-    requestAnimationFrame(() => document.getElementById("how-" + id)?.scrollIntoView({ block: "start" }));
+    // temat nie może wjechać pod przyklejony nagłówek widoku (TASK-73); jego wysokość zależy od szerokości okna
+    requestAnimationFrame(() => {
+      const el = document.getElementById("how-" + id);
+      if (!el) return;
+      const pad = parseFloat(getComputedStyle(app).scrollPaddingTop) || 0; // dolicza się do scroll-margin
+      el.style.scrollMarginTop = Math.max(0, (document.querySelector(".view-head")?.offsetHeight || 0) + 12 - pad) + "px";
+      el.scrollIntoView({ block: "start" });
+    });
   }
   return h("div", { class: "how-wrap" },
     h("nav", { class: "how-toc", "aria-label": t("Tematy") },
@@ -3737,7 +3773,7 @@ function labelCells(table) {
   return table;
 }
 // TASK-33: „Wtyczki” to jedna strona — macierz „Zainstalowane”, kartka „Trzy kroki”
-// i przycisk „＋ Dodaj wtyczkę” (arkusz, patrz addSheet()). „Ustawienia wtyczek”
+// i przycisk „Dodaj wtyczkę” (arkusz, patrz addSheet()). „Ustawienia wtyczek”
 // (TASK-26) to osobny ekran z przyciskiem powrotu. Panel tylko przypisuje stan
 // docelowy — instalację i tak zawsze potwierdza czytnik (PC-004).
 
@@ -3761,7 +3797,7 @@ function stepsCard() {
       h("li", {}, h("b", {}, t("Na czytniku pozwól na wtyczki. ")),
         t("%1 → Zgody → Pozwól instalować wtyczki. Raz na każdy czytnik — z panelu się tego nie da.", MENU_PATH)),
       h("li", {}, h("b", {}, t("W panelu wybierz wtyczki. ")),
-        t("„＋ Dodaj wtyczkę”: z galerii (możesz wybrać kilka naraz), z pliku .zip albo spośród tych, które panel już ma, a potem zaznacz czytniki. Panel tylko wskazuje, co ma być zainstalowane.")),
+        t("„Dodaj wtyczkę”: z galerii (możesz wybrać kilka naraz), z pliku .zip albo spośród tych, które panel już ma, a potem zaznacz czytniki. Panel tylko wskazuje, co ma być zainstalowane.")),
       h("li", {}, h("b", {}, t("Na czytniku zatwierdź. ")),
         t("Wybierz „Synchronizuj teraz” i potwierdź listę wtyczek — dopiero wtedy czytnik je instaluje."))),
     h("p", { class: "muted small" }, t("Wtyczka to kod Lua z pełnymi uprawnieniami na czytniku, dlatego koligilo nigdy nie instaluje jej samo.")),
@@ -3986,7 +4022,7 @@ function installedPanel() {
   // które przy zerze wtyczek nic nie robią
   const empty = versions.length === 0 && rows.length === 0 && devs.length > 0;
   return h("div", { class: "plugmatrix" },
-    empty && h("p", { class: "plug-empty" }, t("Panel nie ma jeszcze żadnej wtyczki. Zacznij od „＋ Dodaj wtyczkę”: galeria podpowiada wtyczki do KOReadera, a wtyczkę możesz też wysłać z czytnika.")),
+    empty && h("p", { class: "plug-empty" }, t("Panel nie ma jeszcze żadnej wtyczki. Zacznij od „Dodaj wtyczkę”: galeria podpowiada wtyczki do KOReadera, a wtyczkę możesz też wysłać z czytnika.")),
     !empty && h("div", { class: "row plugbar" },
       h("button", { type: "button", class: "chip" + (S.favOnly ? " on" : ""), "aria-pressed": String(!!S.favOnly),
         onclick: () => { S.favOnly = !S.favOnly; render(); } }, t("★ Tylko ulubione")),
@@ -4535,7 +4571,7 @@ function newSheet(src) {
 
 function openAddSheet(src, q, devIds) {
   S.addSheet = newSheet(src || "galeria");
-  if (devIds) S.addSheet.devices = new Set(devIds);
+  if (devIds) { S.addSheet.devices = new Set(devIds); S.addSheet.forDev = devIds.length === 1 ? devIds[0] : null; }
   if (q != null) { S.galQ = q; S.galPage = 1; }
   render(); // arkusz od razu; galeria (GitHub) dociąga się w tle
   return refresh().then(() => document.getElementById(S.addSheet && S.addSheet.src === "galeria" ? "f-galq" : "sh-close")?.focus());
@@ -4593,12 +4629,19 @@ function addSheet() {
   return h("div", { class: "sheet-back", onmousedown: ev => { if (ev.target === ev.currentTarget && !sh.busy) closeAddSheet(); } },
     h("div", { class: "sheet addsheet" + (sh.src !== "zip" ? " tall" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title" },
       h("header", { class: "sheet-head" },
-        h("h2", { id: "sheet-title" }, t("Dodaj wtyczkę")),
+        // otwarty z wiersza czytnika („Wybierz…”, TASK-73): nagłówek mówi, dla którego czytnika
+        h("h2", { id: "sheet-title" }, sheetForName(sh) ? t("Dodaj wtyczkę: %1", sheetForName(sh)) : t("Dodaj wtyczkę")),
         h("button", { type: "button", id: "sh-close", "aria-label": t("Zamknij"), disabled: sh.busy, onclick: closeAddSheet }, "×")),
       !s2 && sheetTiles(sh),
       h("div", { class: "sheet-body" },
         s2 ? sheetCards(sh) : sh.src === "galeria" ? sheetGallery(sh) : sh.src === "zip" ? sheetZip(sh) : sheetStore(sh)),
       sheetFoot(sh)));
+}
+
+function sheetForName(sh) {
+  const d = sh.forDev && S.state.devices.find(x => x.id === sh.forDev);
+  // tylko dopóki wybór czytników to nadal ten jeden (krok 2 pozwala go zmienić)
+  return d && (!sh.devices || (sh.devices.size === 1 && sh.devices.has(d.id))) ? (d.name || d.model) : null;
 }
 
 function sheetGallery(sh) {
@@ -5124,6 +5167,43 @@ function fontLibraryPane(fonts) {
         : h("div", { class: "ftiles" }, groups.map(fontFamilyTile)))];
 }
 
+// Próbka kroju z katalogu (TASK-73): dopiero na kliknięcie. Plik stylu podstawowego bierzemy
+// z biblioteki, gdy rodzina już jest w panelu, a inaczej z przypiętego adresu z katalogu
+// (to jedyne żądanie panelu poza własny serwer, więc mówi o tym dymek przycisku) i sprawdzamy
+// sumę sha256 z katalogu. Bajty trafiają tylko do FontFace w tej przeglądarce.
+const catSamples = {}; // id rodziny → "busy" | nazwa FontFace | "err"
+async function loadCatalogSample(f) {
+  const sm = f.sample;
+  if (!sm) return;
+  catSamples[f.id] = "busy"; render();
+  try {
+    let name = null;
+    if ((S.state.fonts || []).some(x => x.sha256 === sm.sha256 && x.approved !== false)) name = await loadFontFace({ sha256: sm.sha256 });
+    if (!name) {
+      const r = await fetch(sm.url, { credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const buf = await r.arrayBuffer();
+      if (crypto.subtle) {
+        const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(b => b.toString(16).padStart(2, "0")).join("");
+        if (hex !== sm.sha256) throw new Error("sha256");
+      }
+      name = "kgc-" + sm.sha256.slice(0, 12);
+      document.fonts.add(await new FontFace(name, buf).load());
+    }
+    catSamples[f.id] = name || "err";
+  } catch { catSamples[f.id] = "err"; }
+  render();
+}
+function catalogSample(f) {
+  if (!f.sample) return null;
+  const st = catSamples[f.id];
+  if (st === "err") return h("div", { class: "muted small" }, t("Próbki nie udało się wczytać (brak internetu albo plik się zmienił)."));
+  if (st && st !== "busy") return h("div", { class: "fsample", style: `font-family:"${st}", serif`, "aria-hidden": "true" }, FONT_SAMPLE);
+  return h("button", { type: "button", class: "linkbtn small", disabled: st === "busy",
+    title: t("Wczytuje jeden plik (%1) do tej przeglądarki: z panelu, jeśli krój już tu jest, inaczej z GitHuba.", f.sample.file),
+    onclick: () => loadCatalogSample(f) }, st === "busy" ? t("Wczytuję próbkę…") : t("Pokaż próbkę"));
+}
+
 function fontCatalogRow(f, busy, name) {
   const done = f.have === f.files, working = busy.includes(f.id);
   return h("li", { class: "row" },
@@ -5131,7 +5211,8 @@ function fontCatalogRow(f, busy, name) {
       h("b", {}, f.name),
       h("span", { class: "muted small" }, ` · ${f.scripts} · ${fmtSize(f.size)} · `),
       h("a", { href: f.source, target: "_blank", rel: "noopener noreferrer", class: "small" }, f.license),
-      !name && h("div", { class: "muted small" }, f.description)),
+      !name && h("div", { class: "muted small" }, f.description),
+      catalogSample(f)),
     h("button", { type: "button", disabled: done || busy.length > 0, onclick: () => addCatalogFamilies([f]) },
       done ? t("Dodana") : working ? t("Pobieram…") : f.have > 0 ? t("Dopełnij") : t("Dodaj")));
 }
@@ -5409,7 +5490,7 @@ function dictSentence(active) {
 }
 
 // Wgrywanie własnego słownika (TASK-58): druga zakładka arkusza „Dodaj słownik” („Z katalogu” · „Własny plik”).
-// Na stronie jest jedno wejście („＋ Dodaj słownik”); wcześniej osobny kafelek na końcu listy dublował przycisk.
+// Na stronie jest jedno wejście („Dodaj słownik”); wcześniej osobny kafelek na końcu listy dublował przycisk.
 function dictOwnTab() {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("div", { id: "addpanel-wlasny", role: "tabpanel", "aria-labelledby": "dtab-wlasny" },
@@ -5518,7 +5599,7 @@ function dictLibrary(dicts, active) {
   return h("section", { class: "card", id: "dict-library" },
     h("h2", { style: "margin-top:0" }, t("Słowniki w panelu")),
     list.length === 0
-      ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. „＋ Dodaj słownik” pobierze go z katalogu albo wgra Twój plik."))
+      ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. „Dodaj słownik” pobierze go z katalogu albo wgra Twój plik."))
       : [sel.length > 0 && h("div", { class: "dbulk", id: "dict-bulk", role: "region", "aria-label": t("Zaznaczone słowniki") },
           h("b", {}, t("Zaznaczono %1", sel.length)),
           h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictSel.clear(); render(); } }, t("Wyczyść")),
