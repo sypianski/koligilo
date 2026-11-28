@@ -170,11 +170,14 @@ func provision(c LocalConfig, r Reader) (id, token string, err error) {
 	req, _ := http.NewRequest("POST", c.Server+"/api/admin/devices", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+c.AdminToken)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	resp, err := adminHTTPClient(10 * time.Second).Do(req) // bez przekierowań: niesie token admina
 	if err != nil {
 		return "", "", fmt.Errorf("serwer nie odpowiada: %w", err)
 	}
 	defer resp.Body.Close()
+	if redirectStatus(resp.StatusCode) {
+		return "", "", redirectError(resp, "/api/admin/devices")
+	}
 	var out struct {
 		Device struct{ ID string } `json:"device"`
 		Token  string              `json:"token"`
@@ -190,7 +193,7 @@ func provision(c LocalConfig, r Reader) (id, token string, err error) {
 func forget(c LocalConfig, id string) {
 	req, _ := http.NewRequest("DELETE", c.Server+"/api/admin/devices/"+id, nil)
 	req.Header.Set("Authorization", "Bearer "+c.AdminToken)
-	if resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req); err == nil {
+	if resp, err := adminHTTPClient(10 * time.Second).Do(req); err == nil {
 		resp.Body.Close()
 	}
 }

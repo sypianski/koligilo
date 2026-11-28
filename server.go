@@ -196,8 +196,11 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 			vals[id] = *v
 		}
 	}
+	s.st.mu.Lock()
+	name := d.Name // Rename zmienia nazwę pod zamkiem
+	s.st.mu.Unlock()
 	out := map[string]any{
-		"device":  map[string]string{"id": d.ID, "name": d.Name},
+		"device":  map[string]string{"id": d.ID, "name": name},
 		"groups":  groups,
 		"entries": entries,
 		"values":  vals,
@@ -278,8 +281,30 @@ type valueView struct {
 }
 
 func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
+	devs, vals := s.adminSnapshot()
+	writeJSON(w, 200, map[string]any{
+		"version":               Version,
+		"server_plugin_version": embeddedPluginVersion(),
+		"public_url":            s.public(),
+		"moved_to":              s.st.MovedTo(),
+		"devices":               devs,
+		"pending":               s.st.Pending(),
+		"catalog":               localizedCatalog(langOf(r)),
+		"categories":            localizedCategories(langOf(r)),
+		"never":                 NeverSynced,
+		"values":                vals,
+		"favorites":             s.st.Favorites(),
+		"shared_plugins":        s.st.SharedPluginList(),
+		"fonts":                 s.st.ListFonts(),
+	})
+}
+
+// adminSnapshot: kopie urządzeń i wartości zrobione pod zamkiem (defer — panika
+// w środku nie zostawi zamka zajętego); serializujemy je już po jego zwolnieniu.
+func (s *Server) adminSnapshot() ([]Device, []valueView) {
 	s.st.mu.Lock()
-	devs := []Device{} // kopie — serializujemy już po zwolnieniu zamka
+	defer s.st.mu.Unlock()
+	devs := []Device{}
 	for _, d := range s.st.S.Devices {
 		c := *d
 		c.Groups = map[string]bool{}
@@ -310,23 +335,8 @@ func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 		}
 		vals = append(vals, vv)
 	}
-	s.st.mu.Unlock()
 	sort.Slice(vals, func(i, j int) bool { return vals[i].ID < vals[j].ID })
-	writeJSON(w, 200, map[string]any{
-		"version":               Version,
-		"server_plugin_version": embeddedPluginVersion(),
-		"public_url":            s.public(),
-		"moved_to":              s.st.MovedTo(),
-		"devices":               devs,
-		"pending":               s.st.Pending(),
-		"catalog":               localizedCatalog(langOf(r)),
-		"categories":            localizedCategories(langOf(r)),
-		"never":                 NeverSynced,
-		"values":                vals,
-		"favorites":             s.st.Favorites(),
-		"shared_plugins":        s.st.SharedPluginList(),
-		"fonts":                 s.st.ListFonts(),
-	})
+	return devs, vals
 }
 
 // adminSetValues: panel zapisuje/usuwa wartości wspólne wprost (edytor w

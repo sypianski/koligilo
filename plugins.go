@@ -57,6 +57,7 @@ type PluginVersion struct {
 	Path        string    `json:"path,omitempty"`       // TASK-12: ścieżka *.koplugin względem korzenia repo (galeria, monorepo); "" = korzeń
 	Approved    bool      `json:"approved"`             // wersja z urządzenia czeka na akceptację admina
 	Added       time.Time `json:"added"`
+	Dev         string    `json:"dev,omitempty"` // TASK-68.4: ID czytnika, który wysłał wersję (limity czekających)
 }
 
 // InstalledPlugin — wpis inwentarza zgłoszony przez czytnik.
@@ -137,6 +138,20 @@ var builtinPlugins = map[string]bool{
 
 var pluginDirRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}\.koplugin$`)
 var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// inventoryDirRe (TASK-68.4): nazwa katalogu wtyczki w raporcie czytnika. Luźniejsza
+// niż pluginDirRe, bo ręcznie wgrane wtyczki bywają nazwane dowolnie (np. ze spacją),
+// ale bez ścieżek, znaków sterujących i kropki na początku (katalogi robocze
+// instalatora). Wpisy z inną nazwą odrzucamy, a nie przycinamy.
+var inventoryDirRe = regexp.MustCompile(`^[^./\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]{0,70}\.koplugin$`)
+
+// reportedSHA: suma z raportu czytnika — tylko poprawny sha256, inaczej pusta.
+func reportedSHA(s string) string {
+	if shaRe.MatchString(s) {
+		return s
+	}
+	return ""
+}
 
 // checkPluginDir: czy wolno przyjąć/przypisać wtyczkę o tej nazwie katalogu.
 func checkPluginDir(dir string) error {
@@ -523,31 +538,107 @@ func (st *Store) pluginPath(sha string) string {
 	return filepath.Join(st.pluginDir(), sha+".zip")
 }
 
+// Limity wersji wysłanych z czytników i czekających na akceptację (TASK-68.4).
+// Sparowany czytnik mógłby w pętli wysyłać ZIP-y po 20 MB i zapchać dysk.
+// Ręcznie zainstalowanych wtyczek na jednym czytniku jest zwykle kilka, a ZIP
+// typowej wtyczki to setki kB — 10 wersji / 100 MB na czytnik mieści każdą
+// rozsądną przeprowadzkę (także 5 wtyczek z limitem 20 MB). Limit globalny
+// (30 / 300 MB) ogranicza szkodę przy wielu czytnikach. Zaakceptowane wersje
+// i wersje z panelu/galerii się nie liczą, więc śmieci z czytnika nigdy nie
+// blokują administratora.
+const (
+	devPendingPluginsMax     = 10
+	devPendingPluginBytesMax = 100 << 20
+	pendingPluginsMax        = 30
+	pendingPluginBytesMax    = 300 << 20
+)
+
+// errUploadLimit: przekroczony limit czekających na akceptację → HTTP 429.
+type errUploadLimit struct{ error }
+
+// fromDevice: czy wpis pochodzi z czytnika devID. Starsze wpisy (sprzed pola
+// Dev) rozpoznajemy po końcówce „(ID)” w SourceRef.
+func fromDevice(dev, ref, devID string) bool {
+	if devID == "" {
+		return false
+	}
+	return dev == devID || (dev == "" && strings.HasSuffix(ref, "("+devID+")"))
+}
+
+// checkPendingPluginsLocked: czy wolno dodać czekającą wersję o rozmiarze size
+// od czytnika devID ("" = bez limitu per czytnik). Wołać pod st.mu.
+func (st *Store) checkPendingPluginsLocked(devID string, size int64) error {
+	var n, dn int
+	var total, dtotal int64
+	for _, v := range st.S.Plugins {
+		if v.Approved {
+			continue
+		}
+		n, total = n+1, total+v.Size
+		if fromDevice(v.Dev, v.SourceRef, devID) {
+			dn, dtotal = dn+1, dtotal+v.Size
+		}
+	}
+	if devID != "" && (dn+1 > devPendingPluginsMax || dtotal+size > devPendingPluginBytesMax) {
+		return &errUploadLimit{fmt.Errorf("z tego czytnika czeka już na akceptację %d wtyczek (limit: %d wersji, %d MB) — zaakceptuj albo usuń je w panelu",
+			dn, devPendingPluginsMax, devPendingPluginBytesMax>>20)}
+	}
+	if n+1 > pendingPluginsMax || total+size > pendingPluginBytesMax {
+		return &errUploadLimit{fmt.Errorf("na akceptację czeka już %d wtyczek z czytników (limit: %d wersji, %d MB) — zaakceptuj albo usuń je w panelu",
+			n, pendingPluginsMax, pendingPluginBytesMax>>20)}
+	}
+	return nil
+}
+
 // AddPlugin waliduje, normalizuje i zapisuje ZIP. Ten sam sha → istniejąca wersja.
 // path (TASK-12) to ścieżka *.koplugin względem korzenia repo — tylko dla
 // source == SrcGallery, zapamiętywana, żeby POST /api/admin/gallery/update
 // wiedziała, którego kandydata z monorepo wybrać ponownie bez pytania admina.
 func (st *Store) AddPlugin(raw []byte, source, ref, path string) (*PluginVersion, error) {
+	return st.addPlugin(raw, source, ref, path, "")
+}
+
+// AddDevicePlugin (TASK-13): wersja wysłana przez czytnik d — czeka na
+// akceptację w panelu i podlega limitom czekających (TASK-68.4).
+func (st *Store) AddDevicePlugin(raw []byte, d *Device) (*PluginVersion, error) {
+	st.mu.Lock()
+	ref, id := fmt.Sprintf("%s (%s)", d.Name, d.ID), d.ID // d.Name zmienia Rename pod zamkiem
+	st.mu.Unlock()
+	return st.addPlugin(raw, SrcDevice, ref, "", id)
+}
+
+func (st *Store) addPlugin(raw []byte, source, ref, path, devID string) (*PluginVersion, error) {
 	norm, dir, meta, err := NormalizePluginZip(raw)
 	if err != nil {
 		return nil, &badZip{err}
 	}
 	sum := sha256.Sum256(norm)
 	sha := hex.EncodeToString(sum[:])
+	pending := source == SrcDevice
+	size := int64(len(norm))
+	// Limit sprawdzamy, zanim plik trafi na dysk (ten sam sha = nic nowego).
+	if pending {
+		st.mu.Lock()
+		var err error
+		if st.S.Plugins[sha] == nil {
+			err = st.checkPendingPluginsLocked(devID, size)
+		}
+		st.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+	}
 	// Plik adresowany treścią — zapis poza zamkiem jest bezpieczny.
 	if err := os.MkdirAll(st.pluginDir(), 0o700); err != nil {
 		return nil, err
 	}
 	p := st.pluginPath(sha)
+	created := false
 	if _, err := os.Stat(p); err != nil {
-		tmp := p + ".tmp" + randHex(4)
-		if err := os.WriteFile(tmp, norm, 0o600); err != nil {
+		if err := writeAtomic(p, norm); err != nil {
 			return nil, err
 		}
-		if err := os.Rename(tmp, p); err != nil {
-			os.Remove(tmp)
-			return nil, err
-		}
+		created = true
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -555,11 +646,26 @@ func (st *Store) AddPlugin(raw []byte, source, ref, path string) (*PluginVersion
 		c := *v
 		return &c, nil
 	}
+	if pending {
+		// równoległe wysyłki mogły dojść do limitu, kiedy zapisywaliśmy plik
+		if err := st.checkPendingPluginsLocked(devID, size); err != nil {
+			if created {
+				os.Remove(p)
+			}
+			return nil, err
+		}
+	}
+	// Plik mógł zniknąć, jeśli równoległa wysyłka tej samej treści odbiła się od limitu.
+	if _, err := os.Stat(p); err != nil {
+		if err := writeAtomic(p, norm); err != nil {
+			return nil, err
+		}
+	}
 	v := &PluginVersion{
 		SHA256: sha, Dir: dir, Name: meta.Name, Fullname: meta.Fullname,
-		Description: meta.Description, Version: meta.Version, Size: int64(len(norm)),
+		Description: meta.Description, Version: meta.Version, Size: size,
 		Source: source, SourceRef: clip(ref, 200), Path: clip(path, 300),
-		Approved: source != SrcDevice, Added: time.Now(),
+		Approved: !pending, Added: time.Now(), Dev: devID,
 	}
 	st.S.Plugins[sha] = v
 	c := *v
@@ -671,7 +777,12 @@ func (st *Store) UpdateGalleryPluginSHA(dir, repoFullName, newSHA string) ([]str
 		if !ok || !old[cur] {
 			continue
 		}
-		d.Plugins[dir] = newSHA
+		plugins := make(map[string]string, len(d.Plugins))
+		for k, v := range d.Plugins {
+			plugins[k] = v
+		}
+		plugins[dir] = newSHA
+		d.Plugins = plugins // nowa mapa: adminState kopiuje Device płytko i serializuje bez zamka
 		changed = append(changed, d.Name)
 	}
 	if len(changed) > 0 {
@@ -816,10 +927,13 @@ func (st *Store) ReportPlugins(d *Device, rep *PluginReport) error {
 		if len(inv) >= 300 {
 			break
 		}
+		if !inventoryDirRe.MatchString(p.Dir) {
+			continue
+		}
 		inv = append(inv, InstalledPlugin{
-			Dir: clip(p.Dir, 80), Name: clip(p.Name, 100), Fullname: clip(strings.TrimSpace(p.Fullname), 100), Version: clip(p.Version, 60),
-			Managed: p.Managed, SHA256: clip(p.SHA256, 64),
-			Origin: normalizePluginOrigin(clip(p.Dir, 80), clip(strings.TrimSpace(p.Origin), 20), p.Managed),
+			Dir: p.Dir, Name: clip(p.Name, 100), Fullname: clip(strings.TrimSpace(p.Fullname), 100), Version: clip(p.Version, 60),
+			Managed: p.Managed, SHA256: reportedSHA(p.SHA256),
+			Origin: normalizePluginOrigin(p.Dir, clip(strings.TrimSpace(p.Origin), 20), p.Managed),
 		})
 	}
 	sort.Slice(inv, func(i, j int) bool { return inv[i].Dir < inv[j].Dir })
@@ -858,14 +972,18 @@ func mergePluginResults(prev []PluginResult, in []PluginResult, now time.Time) [
 		if i >= maxPluginResults {
 			break
 		}
+		// "*" = błąd całego planu wtyczek (main.lua), poza tym tylko nazwy katalogów
+		if r.Dir != "*" && !inventoryDirRe.MatchString(r.Dir) {
+			continue
+		}
 		switch r.Status {
 		case "ok", "rejected", "error":
 		default:
 			r.Status = "error"
 		}
-		dir := clip(r.Dir, 80)
+		dir := r.Dir
 		byDir[dir] = PluginResult{
-			Dir: dir, SHA256: clip(r.SHA256, 64), Action: clip(r.Action, 20),
+			Dir: dir, SHA256: reportedSHA(r.SHA256), Action: clip(r.Action, 20),
 			Status: r.Status, Error: clip(r.Error, 300), At: now,
 		}
 	}
@@ -1050,11 +1168,14 @@ func (s *Server) devicePluginUpload(w http.ResponseWriter, r *http.Request, d *D
 		writeJSON(w, 400, map[string]string{"error": "wyślij ZIP jako ciało żądania (application/zip, do 20 MB)"})
 		return
 	}
-	ref := fmt.Sprintf("%s (%s)", d.Name, d.ID)
-	v, err := s.st.AddPlugin(raw, SrcDevice, ref, "")
+	v, err := s.st.AddDevicePlugin(raw, d)
 	var bz *badZip
+	var lim *errUploadLimit
 	if errors.As(err, &bz) {
 		writeJSON(w, 400, map[string]string{"error": bz.Error()})
+		return
+	} else if errors.As(err, &lim) {
+		writeJSON(w, 429, map[string]string{"error": lim.Error()})
 		return
 	} else if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})

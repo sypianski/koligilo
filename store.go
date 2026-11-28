@@ -258,21 +258,7 @@ func OpenStore(dir string) (*Store, string, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, "", err
 	}
-	if st.S.Devices == nil {
-		st.S.Devices = map[string]*Device{}
-	}
-	if st.S.Values == nil {
-		st.S.Values = map[string]*Value{}
-	}
-	if st.S.Plugins == nil {
-		st.S.Plugins = map[string]*PluginVersion{}
-	}
-	if st.S.Fonts == nil {
-		st.S.Fonts = map[string]*FontFile{}
-	}
-	if st.S.Dicts == nil {
-		st.S.Dicts = map[string]*DictFile{}
-	}
+	fillStateMaps(&st.S)
 	st.S.pending = map[string]*PairRequest{}
 	// Pierwsze uruchomienie: generujemy token administratora i zwracamy go
 	// JEDEN raz, do wypisania na konsolę. Na dysku leży tylko hash.
@@ -285,6 +271,55 @@ func OpenStore(dir string) (*Store, string, error) {
 		}
 	}
 	return st, newAdmin, nil
+}
+
+// fillStateMaps (TASK-68.4): brakujące mapy z state.json albo z archiwum
+// przenosin zamienia na puste, a wpisy `null` usuwa. Bez tego np. SetGroup
+// (d.Groups[g] = …) panikuje na urządzeniu z `"groups": null`, a adminState —
+// na wartości `null`.
+func fillStateMaps(s *State) {
+	if s.Devices == nil {
+		s.Devices = map[string]*Device{}
+	}
+	for id, d := range s.Devices {
+		if d == nil {
+			delete(s.Devices, id)
+		} else if d.Groups == nil {
+			d.Groups = map[string]bool{}
+		}
+	}
+	if s.Values == nil {
+		s.Values = map[string]*Value{}
+	}
+	for id, v := range s.Values {
+		if v == nil {
+			delete(s.Values, id)
+		}
+	}
+	if s.Plugins == nil {
+		s.Plugins = map[string]*PluginVersion{}
+	}
+	for sha, v := range s.Plugins {
+		if v == nil {
+			delete(s.Plugins, sha)
+		}
+	}
+	if s.Fonts == nil {
+		s.Fonts = map[string]*FontFile{}
+	}
+	for sha, v := range s.Fonts {
+		if v == nil {
+			delete(s.Fonts, sha)
+		}
+	}
+	if s.Dicts == nil {
+		s.Dicts = map[string]*DictFile{}
+	}
+	for sha, v := range s.Dicts {
+		if v == nil {
+			delete(s.Dicts, sha)
+		}
+	}
 }
 
 // Dir: katalog danych (state.json, plugins/, gallery*.json).
@@ -502,6 +537,9 @@ func (st *Store) SetGroup(devID, group string, on bool) error {
 	d := st.S.Devices[devID]
 	if d == nil || groupByID(group) == nil {
 		return errors.New("nieznane urządzenie albo grupa")
+	}
+	if d.Groups == nil {
+		d.Groups = map[string]bool{}
 	}
 	d.Groups[group] = on
 	return st.saveLocked()

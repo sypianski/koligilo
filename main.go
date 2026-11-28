@@ -164,7 +164,38 @@ func main() {
 // ReadTimeout/WriteTimeout, bo pobieranie zipów wtyczek i czcionek oraz import
 // kopii mogą trwać długo — chroni nagłówek i bezczynne połączenia.
 func newHTTPServer(h http.Handler) *http.Server {
-	return &http.Server{Handler: withLang(h), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	return &http.Server{Handler: withSecurityHeaders(withLang(h)), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+}
+
+// securityHeaders (TASK-68.4) idą na KAŻDĄ odpowiedź: panel, statyki, /api/*
+// w trybie komputera (127.0.0.1 za guard() i nasłuch czytników) oraz w `serve`.
+//   - X-Frame-Options + CSP frame-ancestors 'none': panelu nie da się osadzić
+//     w ramce obcej strony (clickjacking). Panel sam ma tylko ramki podglądu
+//     strony z `srcdoc` (web/preview.js) — dokument srcdoc nie ma własnej
+//     odpowiedzi HTTP, więc te nagłówki go nie dotyczą; nic nie ładuje ramki
+//     z adresu panelu, stąd DENY/'none', a nie SAMEORIGIN/'self'.
+//   - Pełnego CSP (default-src/script-src/style-src) celowo NIE ma: ramki
+//     srcdoc dziedziczą politykę strony, a podgląd to HTML ze stylami inline
+//     i obrazami data:, panel też ustawia style inline i używa blob:
+//     (pobieranie kopii, FontFace z bufora) — style-src 'self' by to zepsuło.
+//   - nosniff: statyki mają typy z rozszerzeń; ZIP-y, czcionki i JSON nie mogą
+//     być zinterpretowane jako skrypt/HTML.
+//   - no-referrer: odnośniki z panelu (GitHub, Dropbox) nie zdradzają adresu
+//     panelu ani ścieżki.
+var securityHeaders = map[string]string{
+	"X-Frame-Options":         "DENY",
+	"Content-Security-Policy": "frame-ancestors 'none'",
+	"X-Content-Type-Options":  "nosniff",
+	"Referrer-Policy":         "no-referrer",
+}
+
+func withSecurityHeaders(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for k, v := range securityHeaders {
+			w.Header().Set(k, v)
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // startGalleryTicker: okresowe odświeżanie katalogu galerii (gdy przeterminowany)

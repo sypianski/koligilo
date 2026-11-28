@@ -212,17 +212,48 @@ func (p *luaParser) value(depth int) any {
 		p.pos += 5
 		return false
 	default:
-		j := p.pos
-		for j < len(p.s) && strings.IndexByte("-+.0123456789eE", p.s[j]) >= 0 {
+		return p.number()
+	}
+}
+
+// number czyta liczbę DOKŁADNIE jak Sync.deserialize: wzorzec Lua
+// `^-?%d+%.?%d*[eE]?[-+]?%d*` (zachłannie, każdy człon opcjonalny poza
+// cyframi po minusie), potem tonumber. Bez `+1`, `.5`, `-.5` — wtyczka ich nie
+// przyjmie (TASK-68.4). Nieskończoność i NaN (np. `1e999`) odrzucamy: num() w
+// Sync.serialize ich nie zapisze, więc taki literał nie pochodzi z czytnika.
+func (p *luaParser) number() float64 {
+	s, j := p.s, p.pos
+	digits := func() int {
+		k := j
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
 			j++
 		}
-		n, err := strconv.ParseFloat(p.s[p.pos:j], 64)
-		if err != nil || j == p.pos {
-			panic(fmt.Sprintf("nieoczekiwany znak na %d", p.pos+1))
-		}
-		p.pos = j
-		return n
+		return j - k
 	}
+	if j < len(s) && s[j] == '-' {
+		j++
+	}
+	if digits() == 0 {
+		panic(fmt.Sprintf("nieoczekiwany znak na %d", p.pos+1))
+	}
+	if j < len(s) && s[j] == '.' {
+		j++
+	}
+	digits()
+	if j < len(s) && (s[j] == 'e' || s[j] == 'E') {
+		j++
+	}
+	if j < len(s) && (s[j] == '-' || s[j] == '+') {
+		j++
+	}
+	digits()
+	lit := s[p.pos:j]
+	n, err := strconv.ParseFloat(lit, 64)
+	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
+		panic("zła liczba " + lit)
+	}
+	p.pos = j
+	return n
 }
 
 func (p *luaParser) table(depth int) any {

@@ -271,14 +271,50 @@ func normalizeServer(s string) (string, error) {
 	return s, nil
 }
 
+// adminHTTPClient (TASK-68.4): klient do zapytań, które niosą token
+// administratora. Nie idzie za przekierowaniami: Go zdejmuje Authorization
+// tylko przy zmianie hosta, więc przekierowanie https→http na ten sam host
+// wysłałoby token jawnym tekstem. Odpowiedź 3xx wraca do wołającego, który
+// zamienia ją na komunikat (redirectError).
+func adminHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+}
+
+func redirectStatus(code int) bool { return code >= 300 && code <= 399 }
+
+// redirectError: serwer odpowiedział przekierowaniem (np. nginx http→https) —
+// mówimy, dokąd, i prosimy o wpisanie tego adresu zamiast śledzić je po cichu.
+// path to ścieżka żądania; odcinamy ją z adresu docelowego, żeby podpowiedzieć
+// sam adres serwera.
+func redirectError(resp *http.Response, path string) error {
+	loc := resp.Header.Get("Location")
+	if loc == "" {
+		return fmt.Errorf("serwer odpowiada przekierowaniem (HTTP %d) bez adresu — sprawdź adres serwera", resp.StatusCode)
+	}
+	target := loc
+	if resp.Request != nil && resp.Request.URL != nil {
+		if u, err := resp.Request.URL.Parse(loc); err == nil {
+			u.User, u.RawQuery, u.ForceQuery, u.Fragment = nil, "", false, ""
+			p, _, _ := strings.Cut(path, "?")
+			target = strings.TrimRight(strings.TrimSuffix(u.String(), p), "/")
+		}
+	}
+	return fmt.Errorf("serwer przekierowuje na %s — wpisz w panelu ten adres serwera", clip(target, 200))
+}
+
 // checkServer sprawdza adres i token, zwracając czytelny komunikat dla człowieka.
 func checkServer(server, token string) error {
-	c := &http.Client{Timeout: 8 * time.Second}
+	c := adminHTTPClient(8 * time.Second)
 	resp, err := c.Get(server + "/api/v1/ping")
 	if err != nil {
 		return fmt.Errorf("nie mogę połączyć się z %s — sprawdź adres i internet (%v)", server, err)
 	}
 	resp.Body.Close()
+	if redirectStatus(resp.StatusCode) {
+		return redirectError(resp, "/api/v1/ping")
+	}
 	if resp.StatusCode != 200 {
 		return fmt.Errorf("pod %s odpowiada coś, co nie jest serwerem koligilo (HTTP %d)", server, resp.StatusCode)
 	}
@@ -289,6 +325,9 @@ func checkServer(server, token string) error {
 		return err
 	}
 	resp.Body.Close()
+	if redirectStatus(resp.StatusCode) {
+		return redirectError(resp, "/api/admin/state")
+	}
 	if resp.StatusCode == 401 {
 		return errors.New("serwer działa, ale token administratora jest niepoprawny")
 	}
@@ -296,6 +335,7 @@ func checkServer(server, token string) error {
 }
 
 // remoteDo: żądanie do zewnętrznego serwera z tokenem administratora.
+// Przekierowanie nie jest śledzone (adminHTTPClient) — wraca jako błąd.
 func remoteDo(method, server, token, path, ctype string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequest(method, server+path, body)
 	if err != nil {
@@ -305,9 +345,13 @@ func remoteDo(method, server, token, path, ctype string, body io.Reader) (*http.
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}
-	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Do(req)
+	resp, err := adminHTTPClient(5 * time.Minute).Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("serwer nie odpowiada: %w", err)
+	}
+	if redirectStatus(resp.StatusCode) {
+		resp.Body.Close()
+		return nil, redirectError(resp, path)
 	}
 	return resp, nil
 }
@@ -442,6 +486,14 @@ func (dk *Desktop) Routes() *http.ServeMux {
 			// wyłącznie tej strony proxy — serwer ich nie potrzebuje.
 			req.Header.Del(guardHeader)
 			req.Header.Del("Cookie")
+		}
+		// Nagłówki bezpieczeństwa ustawia ten proces (withSecurityHeaders) —
+		// te same z serwera dublowałyby się w odpowiedzi.
+		p.ModifyResponse = func(res *http.Response) error {
+			for k := range securityHeaders {
+				res.Header.Del(k)
+			}
+			return nil
 		}
 		p.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
 			writeJSON(w, 502, map[string]string{"error": "serwer nie odpowiada: " + err.Error()})
@@ -713,6 +765,15 @@ func guard(port int, h http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") && r.Header.Get(guardHeader) == "" {
 			forbid(w)
 			return
+		}
+		// TASK-68.4: panel nigdy nie ładuje /api/* w ramce ani jako osadzonego
+		// obiektu (ramki podglądu to srcdoc), więc taka nawigacja to cudza strona.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			switch r.Header.Get("Sec-Fetch-Dest") {
+			case "iframe", "frame", "embed", "object":
+				forbid(w)
+				return
+			}
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if origin := r.Header.Get("Origin"); origin == "" || !origins[origin] {

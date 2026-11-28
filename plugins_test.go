@@ -577,17 +577,18 @@ func TestReportPluginsMergesResults(t *testing.T) {
 	}
 	d := &Device{}
 	inst := []InstalledPlugin{{Dir: "calibre.koplugin"}}
+	shaKopad, shaVortpaf := strings.Repeat("e97e", 16), strings.Repeat("fedc", 16)
 	// raport 1 (23:20:01 na Decku): błąd kopada z wcześniejszego przebiegu + vortpaf ok
 	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
-		{Dir: "kopad.koplugin", SHA256: "e97e", Action: "install", Status: "error", Error: "ręcznie"},
-		{Dir: "vortpaf.koplugin", SHA256: "fedc", Action: "update", Status: "ok"},
+		{Dir: "kopad.koplugin", SHA256: shaKopad, Action: "install", Status: "error", Error: "ręcznie"},
+		{Dir: "vortpaf.koplugin", SHA256: shaVortpaf, Action: "update", Status: "ok"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	first := d.PluginResults
 	// raport 2: następny przebieg zainstalował kopada; o vortpaf nic nowego
 	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
-		{Dir: "kopad.koplugin", SHA256: "e97e", Action: "install", Status: "ok"},
+		{Dir: "kopad.koplugin", SHA256: shaKopad, Action: "install", Status: "ok"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -598,7 +599,7 @@ func TestReportPluginsMergesResults(t *testing.T) {
 	if len(d.PluginResults) != 2 || got["kopad.koplugin"].Status != "ok" || got["kopad.koplugin"].Error != "" {
 		t.Fatalf("kopad: nowszy wynik ma wygrać: %+v", d.PluginResults)
 	}
-	if got["vortpaf.koplugin"].Status != "ok" || got["vortpaf.koplugin"].SHA256 != "fedc" {
+	if got["vortpaf.koplugin"].Status != "ok" || got["vortpaf.koplugin"].SHA256 != shaVortpaf {
 		t.Fatalf("vortpaf: starszy wynik innego katalogu ma zostać: %+v", d.PluginResults)
 	}
 	if first[0].Status != "error" {

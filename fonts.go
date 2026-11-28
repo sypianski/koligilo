@@ -27,7 +27,18 @@ import (
 
 const (
 	fontMaxSize  = 40 << 20 // jeden plik (duże CJK mają 15–25 MB)
-	fontMaxCount = 300      // wersji w magazynie
+	fontMaxCount = 300      // zaakceptowanych wersji w magazynie (czekające z czytników mają własne limity)
+)
+
+// Limity czcionek z czytników czekających na akceptację (TASK-68.4). Rodzina to
+// zwykle 4 pliki po 0,1–1 MB, więc 20 plików / 200 MB na czytnik mieści kilka
+// rodzin albo parę dużych krojów CJK; globalnie 60 / 400 MB. Czekające nie
+// zabierają miejsca w fontMaxCount, więc nie blokują dodawania z panelu i katalogu.
+const (
+	devPendingFontsMax     = 20
+	devPendingFontBytesMax = 200 << 20
+	pendingFontsMax        = 60
+	pendingFontBytesMax    = 400 << 20
 )
 
 type FontFile struct {
@@ -38,6 +49,7 @@ type FontFile struct {
 	SourceRef string    `json:"source_ref,omitempty"` // nazwa (ID) urządzenia
 	Approved  bool      `json:"approved"`             // czcionka z urządzenia czeka na admina
 	Added     time.Time `json:"added"`
+	Dev       string    `json:"dev,omitempty"`    // TASK-68.4: ID czytnika, który wysłał plik (limity czekających)
 	Active    bool      `json:"active,omitempty"` // tylko w odpowiedzi: ta wersja trafia na czytniki
 	Family    string    `json:"family,omitempty"` // tylko w odpowiedzi: rodzina (fontFamilyName)
 }
@@ -97,6 +109,51 @@ type badFont struct{ error }
 
 // AddFont waliduje i zapisuje plik. Ten sam sha → istniejąca wersja (bez zmiany nazwy).
 func (st *Store) AddFont(raw []byte, file, source, ref string) (*FontFile, error) {
+	return st.addFont(raw, file, source, ref, "")
+}
+
+// AddDeviceFont: czcionka wysłana przez czytnik d — czeka na akceptację w panelu
+// i podlega limitom czekających (TASK-68.4).
+func (st *Store) AddDeviceFont(raw []byte, file string, d *Device) (*FontFile, error) {
+	st.mu.Lock()
+	ref, id := fmt.Sprintf("%s (%s)", d.Name, d.ID), d.ID // d.Name zmienia Rename pod zamkiem
+	st.mu.Unlock()
+	return st.addFont(raw, file, SrcDevice, ref, id)
+}
+
+// checkFontRoomLocked: czy jest miejsce na nową wersję. Czekające z czytnika
+// liczą się osobno (per czytnik i globalnie), pozostałe do fontMaxCount. Pod st.mu.
+func (st *Store) checkFontRoomLocked(pending bool, devID string, size int64) error {
+	var approved, n, dn int
+	var total, dtotal int64
+	for _, v := range st.S.Fonts {
+		if v.Approved {
+			approved++
+			continue
+		}
+		n, total = n+1, total+v.Size
+		if fromDevice(v.Dev, v.SourceRef, devID) {
+			dn, dtotal = dn+1, dtotal+v.Size
+		}
+	}
+	if !pending {
+		if approved >= fontMaxCount {
+			return &badFont{fmt.Errorf("w magazynie jest już %d czcionek — usuń niepotrzebne", fontMaxCount)}
+		}
+		return nil
+	}
+	if devID != "" && (dn+1 > devPendingFontsMax || dtotal+size > devPendingFontBytesMax) {
+		return &errUploadLimit{fmt.Errorf("z tego czytnika czeka już na akceptację %d czcionek (limit: %d plików, %d MB) — zaakceptuj albo usuń je w panelu",
+			dn, devPendingFontsMax, devPendingFontBytesMax>>20)}
+	}
+	if n+1 > pendingFontsMax || total+size > pendingFontBytesMax {
+		return &errUploadLimit{fmt.Errorf("na akceptację czeka już %d czcionek z czytników (limit: %d plików, %d MB) — zaakceptuj albo usuń je w panelu",
+			n, pendingFontsMax, pendingFontBytesMax>>20)}
+	}
+	return nil
+}
+
+func (st *Store) addFont(raw []byte, file, source, ref, devID string) (*FontFile, error) {
 	if err := checkFontName(file); err != nil {
 		return nil, &badFont{err}
 	}
@@ -105,25 +162,30 @@ func (st *Store) AddFont(raw []byte, file, source, ref string) (*FontFile, error
 	}
 	sum := sha256.Sum256(raw)
 	sha := hex.EncodeToString(sum[:])
+	pending := source == SrcDevice
+	size := int64(len(raw))
 	st.mu.Lock()
 	if v := st.S.Fonts[sha]; v != nil {
 		c := *v
 		st.mu.Unlock()
 		return &c, nil
 	}
-	if len(st.S.Fonts) >= fontMaxCount {
+	if err := st.checkFontRoomLocked(pending, devID, size); err != nil {
 		st.mu.Unlock()
-		return nil, &badFont{fmt.Errorf("w magazynie jest już %d czcionek — usuń niepotrzebne", fontMaxCount)}
+		return nil, err
 	}
 	st.mu.Unlock()
 	// Plik adresowany treścią — zapis poza zamkiem jest bezpieczny.
 	if err := os.MkdirAll(st.fontDir(), 0o700); err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat(st.fontPath(sha)); err != nil {
-		if err := writeAtomic(st.fontPath(sha), raw); err != nil {
+	p := st.fontPath(sha)
+	created := false
+	if _, err := os.Stat(p); err != nil {
+		if err := writeAtomic(p, raw); err != nil {
 			return nil, err
 		}
+		created = true
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -134,9 +196,22 @@ func (st *Store) AddFont(raw []byte, file, source, ref string) (*FontFile, error
 		c := *v
 		return &c, nil
 	}
+	// równoległe wysyłki mogły zająć miejsce, kiedy zapisywaliśmy plik
+	if err := st.checkFontRoomLocked(pending, devID, size); err != nil {
+		if created {
+			os.Remove(p)
+		}
+		return nil, err
+	}
+	// Plik mógł zniknąć, jeśli równoległa wysyłka tej samej treści odbiła się od limitu.
+	if _, err := os.Stat(p); err != nil {
+		if err := writeAtomic(p, raw); err != nil {
+			return nil, err
+		}
+	}
 	v := &FontFile{
-		SHA256: sha, File: file, Size: int64(len(raw)), Source: source,
-		SourceRef: clip(ref, 200), Approved: source != SrcDevice, Added: time.Now(),
+		SHA256: sha, File: file, Size: size, Source: source,
+		SourceRef: clip(ref, 200), Approved: !pending, Added: time.Now(), Dev: devID,
 	}
 	st.S.Fonts[sha] = v
 	c := *v
@@ -458,11 +533,14 @@ func (s *Server) adminFontAssign(w http.ResponseWriter, r *http.Request) {
 
 func fontError(w http.ResponseWriter, err error) bool {
 	var bf *badFont
+	var lim *errUploadLimit
 	switch {
 	case err == nil:
 		return false
 	case errors.As(err, &bf):
 		writeJSON(w, 400, map[string]string{"error": bf.Error()})
+	case errors.As(err, &lim):
+		writeJSON(w, 429, map[string]string{"error": lim.Error()})
 	default:
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 	}
@@ -479,8 +557,7 @@ func (s *Server) deviceFontUpload(w http.ResponseWriter, r *http.Request, d *Dev
 		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("wyślij plik czcionki jako ciało żądania (do %d MB)", fontMaxSize>>20)})
 		return
 	}
-	ref := fmt.Sprintf("%s (%s)", d.Name, d.ID)
-	v, err := s.st.AddFont(raw, r.URL.Query().Get("file"), SrcDevice, ref)
+	v, err := s.st.AddDeviceFont(raw, r.URL.Query().Get("file"), d)
 	if fontError(w, err) {
 		return
 	}

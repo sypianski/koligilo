@@ -396,4 +396,7 @@ var enCatalog = map[string]string{
 
 	// TASK-68.2
 	"punkt kontaktowy chwilowo wstrzymał sprawdzanie kodów (za dużo błędnych prób) — spróbuj za kilka minut": "The contact point has paused code checks for a moment (too many wrong attempts) — try again in a few minutes",
+	// TASK-68.4
+	"serwer przekierowuje na %s — wpisz w panelu ten adres serwera":                 "The server redirects to %s — enter that server address in the panel",
+	"serwer odpowiada przekierowaniem (HTTP %d) bez adresu — sprawdź adres serwera": "The server responds with a redirect (HTTP %d) without an address — check the server address",
 }

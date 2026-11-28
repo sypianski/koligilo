@@ -172,15 +172,7 @@ func readArchive(r io.Reader) (*State, map[string][]byte, map[string][]byte, map
 	if err := json.Unmarshal(files["state.json"], &s); err != nil {
 		return nil, nil, nil, nil, errors.New("state.json w archiwum uszkodzony")
 	}
-	if s.Devices == nil {
-		s.Devices = map[string]*Device{}
-	}
-	if s.Values == nil {
-		s.Values = map[string]*Value{}
-	}
-	if s.Plugins == nil {
-		s.Plugins = map[string]*PluginVersion{}
-	}
+	fillStateMaps(&s) // TASK-68.4: archiwum z `"groups": null` itp. nie może potem wywrócić serwera
 	plugins := map[string][]byte{}
 	for name, b := range files {
 		if !strings.HasPrefix(name, "plugins/") {
@@ -197,9 +189,6 @@ func readArchive(r io.Reader) (*State, map[string][]byte, map[string][]byte, map
 		if plugins[sha] == nil {
 			return nil, nil, nil, nil, fmt.Errorf("w archiwum brak pliku wtyczki %s", sha)
 		}
-	}
-	if s.Fonts == nil {
-		s.Fonts = map[string]*FontFile{}
 	}
 	fonts := map[string][]byte{}
 	for name, b := range files {
@@ -242,7 +231,8 @@ func writeAtomic(p string, b []byte) error {
 	return nil
 }
 
-// ImportArchive zastępuje urządzenia, wartości i wtyczki stanem z archiwum.
+// ImportArchive zastępuje urządzenia, wartości, wtyczki (z listą wtyczek
+// wspólnych), czcionki i ulubione stanem z archiwum.
 // Bez replace odmawia, gdy cel ma już dane (chyba że cel sam jest
 // „przeniesiony” — wtedy jego dane są nieaktualne z definicji). Przed
 // zapisem robi kopię <dane>/.pre-import-<czas>/. Hash tokenu administratora
@@ -301,6 +291,7 @@ func ImportArchive(st *Store, gal *Gallery, r io.Reader, replace bool) (ImportSu
 	st.S.Devices, st.S.Values, st.S.Plugins = s.Devices, s.Values, s.Plugins
 	st.S.Fonts = s.Fonts
 	st.S.Favorites = s.Favorites
+	st.S.SharedPlugins = importedSharedPlugins(s)
 	st.S.MovedTo = ""
 	st.S.pending = map[string]*PairRequest{}
 	err = st.saveLocked()
@@ -310,6 +301,22 @@ func ImportArchive(st *Store, gal *Gallery, r io.Reader, replace bool) (ImportSu
 		gal.reload()
 	}
 	return sum, err
+}
+
+// importedSharedPlugins (TASK-68.4, PC-017): wtyczki wspólne z archiwum — tylko
+// pozycje wskazujące zaakceptowaną wersję tego samego katalogu, która przyjechała
+// w archiwum (readArchive pilnuje, że każda wersja z state.json ma swój ZIP).
+func importedSharedPlugins(s *State) map[string]string {
+	out := map[string]string{}
+	for dir, sha := range s.SharedPlugins {
+		if v := s.Plugins[sha]; v != nil && v.Approved && v.Dir == dir && checkPluginDir(dir) == nil {
+			out[dir] = sha
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // reload wczytuje cache galerii z dysku od nowa (po imporcie).
