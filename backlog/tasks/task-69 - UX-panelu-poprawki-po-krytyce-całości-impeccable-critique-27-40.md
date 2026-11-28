@@ -4,7 +4,7 @@ title: 'UX panelu: poprawki po krytyce całości (impeccable /critique, 27/40)'
 status: In Progress
 assignee: []
 created_date: '2026-11-28 18:34'
-updated_date: '2026-11-28 18:55'
+updated_date: '2026-11-28 19:02'
 labels:
   - ux
   - panel
@@ -27,7 +27,7 @@ Krytyka całego panelu 2026-11-28 (recenzent + detektor impeccable; kontekst w .
 - [x] #5 harden: podgląd bez wyjątku przy pustej wartości; aria zakładek; skip link; Alt+1…9; kontrast --hair w ciemnym
 - [x] #6 harden: potwierdzenia w miejscu zamiast confirm(); kopia przed przenosinami
 - [x] #7 clarify: żargon i myślniki (PL + enCatalog)
-- [ ] #8 quieter: martwa warstwa SaaS, poświata, cień menu, zielone przełączniki
+- [x] #8 quieter: martwa warstwa SaaS, poświata, cień menu, zielone przełączniki
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -42,4 +42,6 @@ Krok 3 /harden, dostępność (2026-11-28): preview.js caption() nie podaje nil 
 Krok 4 /harden, potwierdzenia (2026-11-28): wszystkie 16 confirm() → askConfirm(text, ok, danger) na natywnym <dialog id=confirm-dialog> poza #app (pierwszy akapit = pytanie, reszta po \n\n = treść; napisy bez zmian, nowe tylko nazwy przycisków). Odstępstwo od planu „pasek w miejscu jak Zapomnij”: #app przerysowuje się co 3 s, więc pasek w miejscu wymagałby osobnego stanu w S dla 16 miejsc; okno poza #app to przeżywa. Fokus startuje na Anuluj, Esc/klik w tło = nie, fokus wraca (po id, gdy węzeł podmieniony). Dane: kopia przed przenosinami. W aplikacji na Macu potwierdzenia nie idą już przez NSAlert (WKUIDelegate), tylko przez to okno.
 
 Krok 5 /clarify (2026-11-28): bez „literał Lua” i „md5” w widocznych napisach (Zaawansowane: wszystkie wartości w surowej postaci; tabela (składnia Lua); zapisu nie da się odczytać; skrót hasła bez nazwy algorytmu); myślniki zdjęte z przycisków i nagłówków (Kody się zgadzają, połącz; Jak dodać wtyczki na czytnik: trzy kroki; Podgląd strony: przed/po zmianie); Konta: „Klucze API do tłumaczenia (Rosetta)” jak „Postęp czytania (kosync)” (nazwy grup katalogu bez zmian). EN: 38 zdań bez myślnika (kropka, dwukropek, przecinek), fragmenty doklejane i ścieżka menu zostają.
+
+Krok 6 /quieter (2026-11-28): z style.css usunięte 143 deklaracje przykryte później tym samym selektorem w tym samym @media (skrypt porównujący selektory; 36 zrzutów 9 widoków × jasny/ciemny × 1280/390 px identycznych co do piksela przed i po, poza znanym szumem czasu względnego) oraz martwa szyna akcentu ::before przy aktywnej pozycji nawigacji (content: none niżej). Widoczne: bez poświaty kropki .statline i cienia menu ⋯; przełączniki w Co synchronizować tuszem jak reszta panelu (stan = położenie gałki + wypełnienie); .explain w .card to zwykły akapit (Aplikacja → Serwer, logowanie do panelu serwera).
 <!-- SECTION:NOTES:END -->
