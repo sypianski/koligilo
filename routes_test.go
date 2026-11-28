@@ -131,6 +131,12 @@ var deviceKeys = map[string]map[string]bool{
 		"auto_restore_wifi": true, "auto_disable_wifi": true,
 		"kindle_hall_effect_sensor_enabled": true, "system_fonts": true,
 		"screensaver_cycle_index": true, "httpinspector": true, "SSH_port": true,
+		// TASK-68.1
+		"SSH_autostart": true, "SSH_allow_no_password": true, "SSH_key_only_auth": true,
+		"SSH_force_kill_clients": true, "ota_server": true, "ota_channel": true,
+		"http_proxy": true, "http_proxy_enabled": true, "terminal_shell": true,
+		"calibre_wireless": true, "calibre_wireless_url": true,
+		"plugins_disabled": true, "plugins_disable_external": true,
 	},
 	"settings/wallabag.lua": {"wallabag.directory": true, "wallabag.access_token": true, "wallabag.token_expiry": true},
 }
