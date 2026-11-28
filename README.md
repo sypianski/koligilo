@@ -47,7 +47,7 @@ Before the first sync, back up `settings.reader.lua` and the `settings/` folder 
 
 ### Set up once, in the panel
 
-The “Ustawienia czytników” (reader settings) tab shows 30 KOReader options in seven sections (font, page layout, document settings, style tweaks, status bar, file browser, reading statistics) with KOReader's own names, descriptions, presets and ranges. A change made there reaches every reader at its next sync. Everything the map does not know is still editable as raw values under “Zaawansowane” (advanced).
+The “Reader settings” tab shows 30 KOReader options in seven sections (font, page layout, document settings, style tweaks, status bar, file browser, reading statistics) with KOReader's own names, descriptions, presets and ranges. A change made there reaches every reader at its next sync. Everything the map does not know is still editable as raw values under “Advanced”.
 
 Accounts are entered once in the panel: kosync, Wallabag, Dropbox (sign-in with a code), WebDAV and FTP for statistics and vocabulary sync. A new reader gets them with its first sync.
 
@@ -55,19 +55,19 @@ Accounts are entered once in the panel: kosync, Wallabag, Dropbox (sign-in with 
 
 You pick setting groups per device: appearance, font size and margins, style tweaks, fonts, footer and progress bar, dictionaries, gestures, keyboard shortcuts, profiles, file browser, statistics options, accounts, KOPad, on-screen keyboard, AI assistant, Rosetta. Your Kindle can share dictionaries and gestures but keep its own font size.
 
-The KOPad group shares one thing: the gamepad button mapping — which control of each known pad layout (Xbox, PlayStation, Nintendo, Valve) plays which role, what each role does while you read (for example RB opening the top menu instead of turning the page), and the quick-action wheel under the right stick (one set for reading, one for the file browser) — which you edit in the panel under Wtyczki → “Ustawienia wtyczek”. Whether KOPad is switched on, and which layout a pad uses, stay on each device.
+The KOPad group shares one thing: the gamepad button mapping — which control of each known pad layout (Xbox, PlayStation, Nintendo, Valve) plays which role, what each role does while you read (for example RB opening the top menu instead of turning the page), and the quick-action wheel under the right stick (one set for reading, one for the file browser) — which you edit in the panel under Plugins → “Plugin settings”. Whether KOPad is switched on, and which layout a pad uses, stay on each device.
 
 Settings are merged key by key. Settings that belong to one device (screen DPI, frontlight, paths, Wi-Fi, rotation, night mode) are never synced. If more than half of the synced settings disappear at once, for example because of a damaged file, the reader stops and sends nothing.
 
 ### Pairing a reader
 
-On the reader: **Menu → Tools → koligilo → Połącz z komputerem**.
+On the reader: **Menu → Tools → koligilo → Connect to computer**.
 
 - **Same Wi-Fi:** the reader finds the computer by itself; you compare a 4-digit code and confirm in the panel.
 - **Cable:** the panel installs the plugin and pairs the reader.
 - **Any other network** (university, hotel, VPN): the reader shows a 6-digit code that you type into the panel.
 
-After pairing, the reader syncs whenever it connects to Wi-Fi, or when you tap “Synchronizuj teraz”. The computer has to be on and reachable (same network or Tailscale); until then changes wait on the reader.
+After pairing, the reader syncs whenever it connects to Wi-Fi, or when you tap “Sync now”. The computer has to be on and reachable (same network or Tailscale); until then changes wait on the reader.
 
 #### What passes through the author's server
 
@@ -77,14 +77,32 @@ Only pairing with a 6-digit code from another network uses a rendezvous point at
 
 - **Your own server.** Instead of the computer, a VPS can be the server (`koligilo serve`). Data moves between the two without pairing the readers again. Details: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) (Polish).
 - **Plugins.** A gallery of KOReader plugins from GitHub, pinned to a commit. Installing, updating or removing a plugin happens only after you confirm it on the reader (KOReader 2025.08 or newer).
-- **Updating koligilo.** A reader can offer a newer koligilo version itself, but only if you turn that on in the reader's menu ("Pozwól aktualizować koligilo"). You confirm every update in a dialog showing both version numbers, the file is checked against a sha256 sum, and KOReader has to be restarted afterwards. The previous version stays in `.koligilo-old-koligilo` until the next start.
+- **Updating koligilo.** A reader can offer a newer koligilo version itself, but only if you turn that on in the reader's menu (“Allow koligilo updates”). You confirm every update in a dialog showing both version numbers, the file is checked against a sha256 sum, and KOReader has to be restarted afterwards. The previous version stays in `.koligilo-old-koligilo` until the next start.
 - **What koligilo does not do.** It does not move books or reading progress. How you sync those is up to you (for example KOReader's built-in progress sync, or Syncthing); koligilo only handles settings.
 
 ## Technical notes
 
 **Architecture.** One Go binary (`koligilo`) is both the server and the panel, which is a web interface embedded in the binary and opened in the browser. On the computer it keeps its data locally and talks to the readers on port 7210 (the panel itself listens only on 127.0.0.1); `koligilo serve` runs the same server on a VPS. On the e-reader there is a Lua plugin, `koligilo.koplugin`, that does the syncing. Values travel as Lua literals, and the catalog in `catalog.go` is the single source of truth for what may be synchronised. More in [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) (Polish).
 
-**Data and network.** Settings and accounts stay on your computer (or your own server) and on your readers. The only exception is the optional 6-digit-code pairing described above, which uses the rendezvous point at `koligilo.sypian.ski`.
+**Data and network.** Settings and accounts stay on your computer (or your own server) and on your readers; koligilo has no cloud of its own. The computer or server connects to other hosts only when you use a feature that needs them:
+
+- `koligilo.sypian.ski`: the rendezvous point, only for 6-digit-code pairing (above);
+- `api.github.com`, `codeload.github.com`, `raw.githubusercontent.com`: the plugin gallery, plugin updates and the font catalog;
+- the hosts listed in the dictionary catalog (GitHub releases and the sites KOReader itself links to), when you add a dictionary;
+- `api.dropboxapi.com`: signing in to Dropbox and refreshing its token;
+- your own kosync, Wallabag, WebDAV, FTP or AI-provider addresses, when you press “Check connection” in the Accounts tab.
+
+### Security model
+
+Who trusts whom, in plain terms:
+
+- **The panel's admin token is the key to everything.** Whoever has it can change the settings of every paired reader, including the addresses of your kosync and Wallabag accounts. On the computer the panel listens only on 127.0.0.1 and checks the Host, Origin and a custom header of every request; on a VPS keep it behind HTTPS.
+- **Readers and the computer talk plain HTTP** on port 7210 in your local network (or over Tailscale). Each reader has its own token, but on an untrusted network anyone listening can read that token and the account passwords that sync to the reader. On a VPS, put `koligilo serve` behind HTTPS (the readers then use `https://`).
+- **Account passwords are stored unencrypted**, in `state.json` on the computer or server (readable only by your user) and in each reader's KOReader settings, as KOReader itself keeps them.
+- **Code reaches a reader only with the reader's consent.** Installing, updating or removing a plugin, and updating koligilo itself, are switched on in the reader's own menu and confirmed on the reader every time; the panel and the server cannot do it on their own. Downloads are checked against sha256 sums. Synced values are plain Lua literals that the plugin parses without ever running them, and settings that belong to the device (Wi-Fi, SSH, OTA updates, proxy, paths) are never synced, whatever the server says.
+- **Pairing needs you on both sides.** On the same Wi-Fi you compare a 4-digit code on the reader and in the panel; with the 6-digit code you type it into the panel yourself.
+
+If you find a security problem, please report it privately by e-mail (below) rather than in a public issue.
 
 ### Building from source
 

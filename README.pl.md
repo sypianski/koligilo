@@ -66,6 +66,19 @@ Po sparowaniu czytnik synchronizuje się przy każdym połączeniu z Wi-Fi albo 
 
 Tylko parowanie sześciocyfrowym kodem z innej sieci korzysta z punktu kontaktowego `koligilo.sypian.ski`, serwera prowadzonego przez autora. Przez najwyżej 10 minut, tylko w pamięci, trzyma on model czytnika, adres Twojego serwera i klucz dla tego czytnika; kasuje je, gdy tylko czytnik je odbierze. Twoich ustawień, kont ani książek nie widzi. Parowanie w tej samej sieci Wi-Fi albo kablem go nie używa. Możesz postawić własny: `koligilo --rendezvous ADRES` na komputerze i klucz `rendezvous` w `settings/koligilo.lua` na czytniku.
 
+### Z czym jeszcze łączy się komputer
+
+Tylko wtedy, gdy używasz funkcji, która tego wymaga: galeria i aktualizacje wtyczek oraz katalog czcionek (`api.github.com`, `codeload.github.com`, `raw.githubusercontent.com`), dodawanie słownika (hosty z katalogu słowników), logowanie do Dropboxa (`api.dropboxapi.com`) i przycisk „Sprawdź połączenie” w zakładce Konta (adresy Twoich kont).
+
+### Kto komu ufa
+
+- **Token admina panelu to klucz do wszystkiego.** Kto go ma, zmienia ustawienia wszystkich sparowanych czytników, także adresy kont kosync i Wallabag. Na komputerze panel słucha tylko na 127.0.0.1; na VPS trzymaj go za HTTPS.
+- **Czytnik i komputer rozmawiają zwykłym HTTP** (port 7210) w sieci lokalnej albo przez Tailscale. W niezaufanej sieci podsłuchujący zobaczy token czytnika i hasła kont, które do niego trafiają. Serwer na VPS stawiaj za HTTPS.
+- **Hasła kont nie są szyfrowane**: leżą w `state.json` (dostęp tylko dla Twojego użytkownika) i w ustawieniach KOReadera na czytnikach, tak jak trzyma je sam KOReader.
+- **Kod trafia na czytnik tylko za jego zgodą.** Instalację wtyczek i aktualizację koligilo włącza się w menu czytnika i potwierdza na czytniku za każdym razem; panel ani serwer nie zrobią tego same. Pobrania są sprawdzane sumą sha256, wartości ustawień to literały Lua, których plugin nigdy nie wykonuje, a ustawień urządzenia (Wi-Fi, SSH, aktualizacje OTA, proxy, ścieżki) koligilo nie synchronizuje, cokolwiek przyśle serwer.
+
+Problem z bezpieczeństwem zgłoś proszę mailem, nie w publicznym zgłoszeniu.
+
 ## Poza tym
 
 - **Własny serwer.** Zamiast komputera serwerem może być VPS (`koligilo serve`). Dane przenoszą się między nimi bez ponownego parowania czytników. Szczegóły: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md).

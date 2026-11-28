@@ -66,6 +66,19 @@ Post la parigo la legilo sinkroniĝas ĉiufoje, kiam ĝi konektiĝas al Wi-Fi, a
 
 Nur parigo per sescifera kodo el alia reto uzas la renkontejon `koligilo.sypian.ski`, servilon de la aŭtoro. Dum maksimume 10 minutoj, nur en la memoro, ĝi tenas la modelon de la legilo, la adreson de via servilo kaj la ŝlosilon por tiu legilo; ĝi forigas ilin, tuj kiam la legilo ricevas ilin. Viajn agordojn, kontojn aŭ librojn ĝi neniam vidas. Parigo en la sama Wi-Fi-reto aŭ per kablo ne uzas ĝin. Vi povas funkciigi vian propran: `koligilo --rendezvous ADRESO` en la komputilo kaj la ŝlosilo `rendezvous` en `settings/koligilo.lua` en la legilo.
 
+### Kun kio alia la komputilo konektiĝas
+
+Nur kiam vi uzas funkcion, kiu bezonas tion: la galerio kaj ĝisdatigoj de kromprogramoj kaj la katalogo de tiparoj (`api.github.com`, `codeload.github.com`, `raw.githubusercontent.com`), aldono de vortaro (la retejoj el la katalogo de vortaroj), ensaluto al Dropbox (`api.dropboxapi.com`) kaj la butono "Sprawdź połączenie" (Check connection) en la langeto "Konta" (Accounts) (la adresoj de viaj kontoj).
+
+### Kiu fidas kiun
+
+- **La administra ĵetono de la panelo estas la ŝlosilo al ĉio.** Kiu havas ĝin, tiu ŝanĝas la agordojn de ĉiuj parigitaj legiloj, ankaŭ la adresojn de la kontoj kosync kaj Wallabag. En la komputilo la panelo aŭskultas nur ĉe 127.0.0.1; en VPS tenu ĝin malantaŭ HTTPS.
+- **La legilo kaj la komputilo interparolas per simpla HTTP** (pordo 7210) en la loka reto aŭ per Tailscale. En nefidinda reto subaŭskultanto vidas la ĵetonon de la legilo kaj la pasvortojn de la kontoj, kiuj iras al ĝi. Servilon en VPS metu malantaŭ HTTPS.
+- **La pasvortoj de la kontoj ne estas ĉifritaj**: ili estas en `state.json` (legebla nur de via uzanto) kaj en la agordoj de KOReader en la legiloj, same kiel KOReader mem tenas ilin.
+- **Kodo atingas la legilon nur kun ĝia konsento.** Instalon de kromprogramoj kaj ĝisdatigon de koligilo oni ŝaltas en la menuo de la legilo kaj konfirmas en la legilo ĉiufoje; nek la panelo nek la servilo povas fari tion memstare. Elŝutoj estas kontrolataj per sumo sha256, la valoroj de agordoj estas Lua-literaloj, kiujn la kromprogramo neniam plenumas, kaj agordojn de la aparato (Wi-Fi, SSH, OTA-ĝisdatigoj, prokurilo, vojoj) koligilo ne sinkronigas, kion ajn la servilo sendas.
+
+Sekurecan problemon bonvolu raporti retpoŝte, ne en publika raporto.
+
 ## Krome
 
 - **Via propra servilo.** Anstataŭ la komputilo, VPS povas esti la servilo (`koligilo serve`). La datumoj transiras inter ili sen nova parigo de la legiloj. Detaloj: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md) (pole).

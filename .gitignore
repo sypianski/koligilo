@@ -3,3 +3,14 @@ dist/
 koligilo-data/
 koligilo.bak-*
 koligilo.prev-*
+koligilo.exe
+.DS_Store
+
+# lokalne: wdrożenie, sesje agentów, sekrety i dane robocze
+/deploy/
+.claude/
+/AGENTS.md
+.env
+.env.*
+state.json
+*.pre-import-*
