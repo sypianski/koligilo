@@ -1,10 +1,10 @@
 ---
 id: TASK-69
 title: 'UX panelu: poprawki po krytyce całości (impeccable /critique, 27/40)'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 18:34'
-updated_date: '2026-11-28 19:07'
+updated_date: '2026-11-28 19:13'
 labels:
   - ux
   - panel
@@ -49,4 +49,6 @@ Krok 6 /quieter (2026-11-28): z style.css usunięte 143 deklaracje przykryte pó
 Krok 7 /polish (2026-11-28): stopka na ≤560 px bez adresu serwera (był ucięty wielokropkiem; adres jest w Aplikacja → Serwer); Jak to działa na telefonie wystawało 10–15 px (grid 1fr → minmax(0, 1fr)). Pasek zakładek zostaje: bieżąca na środku, cieniowanie przy krawędzi zapowiada przewijanie. Kontrola 9 widoków × PL/EN × 390/1280: bez błędów w konsoli i bez przewijania w poziomie. Zostaje przed zamknięciem: testy Go (zmiana nazwy grupy w catalog.go/i18n_en.go), przebudowa binarki i ponowna krytyka.
 
 Testy Go (2026-11-28) zielone, razem z niezacommitowanymi zmianami Go z równoległej sesji audytu. Zostaje: przebudowa binarki/wdrożenie (z podbiciem wersji) i ponowna krytyka.
+
+2026-11-28: wdrożone jako 0.11.1 (razem z TASK-70): serwer na VPS (binarka linux/arm64 z <maszyna-build>, kopia koligilo.bak-0.11.0, pliki panelu na 127.0.0.1:7210 i publicznie = HEAD, Cloudflare MISS), aplikacja na Macu (kopia /Applications/koligilo.app.bak-0.11.0), wtyczka 0.11.1 do samoaktualizacji. Bez wydania na GitHubie (README dalej o 0.11.0). Zostaje: ponowna krytyka.
 <!-- SECTION:NOTES:END -->
