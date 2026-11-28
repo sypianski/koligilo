@@ -111,7 +111,7 @@ koligilo estas senpaga. Se ĝi utilas al vi, vi povas [regali min per kafo ĉe K
 
 ## Dankoj
 
-[KOReader](https://github.com/koreader/koreader) (AGPL-3.0): la nomoj, priskriboj kaj antaŭagordoj de la opcioj en la panelo estas generitaj el ĝia fontkodo kaj tradukoj. La panelo uzas la tiparon [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) (SIL OFL 1.1). koligilo estas sub la permesilo GNU Affero General Public License v3.0, vidu [LICENSE](LICENSE).
+[KOReader](https://github.com/koreader/koreader) (AGPL-3.0): la nomoj, priskriboj kaj antaŭagordoj de la opcioj en la panelo estas generitaj el ĝia fontkodo kaj tradukoj. La panelo uzas la tiparon [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) (SIL OFL 1.1). La sola ekstera Go-modulo estas [klauspost/compress](https://github.com/klauspost/compress) (BSD-3-Clause kaj aliaj, por zstd-vortaroj); kompletaj permesiltekstoj: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). koligilo estas sub la permesilo GNU Affero General Public License v3.0, vidu [LICENSE](LICENSE).
 
 ---
 

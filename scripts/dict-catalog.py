@@ -13,6 +13,7 @@ i PC-020). Pozycje spoza listy dozwolonych hostów (dictAllowedHosts) są pomija
 """
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -44,9 +45,38 @@ def fetch(ref, path):
         return r.read().decode("utf-8")
 
 
+def entry_blocks(text):
+    """Treść każdego `{ … }` leżącego bezpośrednio w tabeli głównej pliku Lua.
+
+    Skaner liczy nawiasy klamrowe i pomija napisy ("…", '…') oraz komentarze (-- …), więc nie
+    zależy od wcięć ani od tego, czy wpis ma pola w osobnych liniach (TASK-70).
+    """
+    depth, start, i, n = 0, None, 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "-" and text.startswith("--", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif c in "\"'":
+            j = i + 1
+            while j < n and text[j] != c:
+                j += 2 if text[j] == "\\" else 1
+            i = j
+        elif c == "{":
+            depth += 1
+            if depth == 2:
+                start = i + 1
+        elif c == "}":
+            if depth == 2 and start is not None:
+                yield text[start:i]
+                start = None
+            depth -= 1
+        i += 1
+
+
 def entries(text):
     # Każdy wpis to blok `{ name = …, lang_in = …, … url = … }` na poziomie 1 tabeli.
-    for blk in re.findall(r"^    \{\n(.*?)^    \},?$", text, re.S | re.M):
+    for blk in entry_blocks(text):
         def f(key, num=False):
             if num:
                 m = re.search(rf"^\s*{key}\s*=\s*(\d+)", blk, re.M)
@@ -67,6 +97,9 @@ def sanitize(s):
 
 
 def main():
+    # zawsze względem katalogu repo (jak scripts/font-catalog.py): dictcatalog.json ma trafić tu,
+    # a nie do bieżącego katalogu roboczego
+    os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     ref = sys.argv[1] if len(sys.argv) > 1 else "master"
     if not re.fullmatch(r"[0-9a-f]{40}", ref):
         ref = subprocess.check_output(

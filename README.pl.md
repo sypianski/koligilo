@@ -111,7 +111,7 @@ koligilo jest darmowe. Jeśli Ci się przydaje, możesz [postawić mi kawę na K
 
 ## Podziękowania
 
-[KOReader](https://github.com/koreader/koreader) (AGPL-3.0): nazwy, opisy i presety opcji w panelu są generowane z jego kodu i tłumaczeń. Panel używa kroju [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) (SIL OFL 1.1). koligilo jest na licencji GNU Affero General Public License v3.0, zob. [LICENSE](LICENSE).
+[KOReader](https://github.com/koreader/koreader) (AGPL-3.0): nazwy, opisy i presety opcji w panelu są generowane z jego kodu i tłumaczeń. Panel używa kroju [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) (SIL OFL 1.1). Jedyny zewnętrzny moduł Go to [klauspost/compress](https://github.com/klauspost/compress) (BSD-3-Clause i inne, do słowników zstd); pełne teksty licencji: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). koligilo jest na licencji GNU Affero General Public License v3.0, zob. [LICENSE](LICENSE).
 
 ---
 

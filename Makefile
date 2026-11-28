@@ -53,9 +53,19 @@ dist: plugin
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "-s -w" -o $$out . && echo "  $$out"; \
 	done
 
+# ZIP pluginu odtwarzalny (TASK-70): ta sama treść = ten sam plik bajt w bajt, na dowolnej
+# maszynie. Pliki z kopii roboczej (bez .DS_Store i śmieci edytorów), stała data modyfikacji,
+# stały porządek, strefa UTC, `zip -X` (bez atrybutów dodatkowych: uid/gid, czasów rozszerzonych).
+PLUGIN_ZIP_DATE := 202601010000.00
 plugin:
 	@mkdir -p $(DIST)
-	cd plugin && zip -qr ../$(DIST)/koligilo.koplugin-$(VERSION).zip koligilo.koplugin
+	@rm -rf $(DIST)/.plugin-stage $(DIST)/koligilo.koplugin-$(VERSION).zip
+	@mkdir -p $(DIST)/.plugin-stage
+	@cp -R plugin/koligilo.koplugin $(DIST)/.plugin-stage/
+	@find $(DIST)/.plugin-stage \( -name '.DS_Store' -o -name '*~' -o -name '*.swp' -o -name '*.orig' \) -delete
+	@find $(DIST)/.plugin-stage -exec env TZ=UTC touch -t $(PLUGIN_ZIP_DATE) {} +
+	@cd $(DIST)/.plugin-stage && find koligilo.koplugin -type f | LC_ALL=C sort | TZ=UTC zip -qX ../koligilo.koplugin-$(VERSION).zip -@
+	@rm -rf $(DIST)/.plugin-stage
 	@echo "  $(DIST)/koligilo.koplugin-$(VERSION).zip"
 
 # pliki do GitHub Releases pod stałymi nazwami (linki releases/latest/download/…
