@@ -30,13 +30,32 @@ Sync.DEVICE_KEYS = {
         auto_restore_wifi = true, auto_disable_wifi = true,
         kindle_hall_effect_sensor_enabled = true, system_fonts = true,
         screensaver_cycle_index = true, httpinspector = true, SSH_port = true,
+        -- TASK-68.1: klucze, którymi wrogi serwer otworzyłby czytnik na sieć albo podmienił
+        -- źródło kodu (nazwy z KOReadera v2026.07.2):
+        -- SSH.koplugin: autostart serwera SSH, logowanie bez hasła, wyłączenie „tylko klucze”
+        SSH_autostart = true, SSH_allow_no_password = true, SSH_key_only_auth = true,
+        SSH_force_kill_clients = true,
+        -- otamanager.lua: skąd pobierać aktualizacje KOReadera (paczka OTA to kod)
+        ota_server = true, ota_channel = true,
+        -- network/manager.lua: pośrednik HTTP dla całego ruchu (podsłuch, podmiana pobrań)
+        http_proxy = true, http_proxy_enabled = true,
+        -- terminal.koplugin: program uruchamiany jako powłoka terminala
+        terminal_shell = true,
+        -- calibre.koplugin: połączenie bezprzewodowe (serwer, który wgrywa pliki na czytnik)
+        calibre_wireless = true, calibre_wireless_url = true,
+        -- pluginloader.lua: które wtyczki się wczytują (włączenie wyłączonej = ładowanie kodu)
+        plugins_disabled = true, plugins_disable_external = true,
     },
     ["settings/wallabag.lua"] = { ["wallabag.directory"] = true, ["wallabag.access_token"] = true,
         ["wallabag.token_expiry"] = true },
     ["settings/koligilo.lua"] = { ["*"] = true },
+    -- network/manager.lua: zapisane sieci Wi-Fi z hasłami (dopisana sieć = automatyczne
+    -- łączenie z cudzym punktem dostępu)
+    ["settings/network.lua"] = { ["*"] = true },
 }
--- prefiksy kluczy top-level zależnych od platformy
-Sync.DEVICE_PREFIXES = { "android_", "autowarmth_", "external_keyboard_" }
+-- prefiksy kluczy top-level zależnych od platformy (i, od TASK-68.1, przyszłych kluczy
+-- SSH i OTA — te same powody co wyżej)
+Sync.DEVICE_PREFIXES = { "android_", "autowarmth_", "external_keyboard_", "SSH_", "ota_" }
 
 ---------------------------------------------------------------- serializacja
 
@@ -162,6 +181,9 @@ function Sync.deserialize(s)
             pos = pos + #n
             local v = tonumber(n)
             if not v then error("zła liczba " .. n) end
+            -- 1e999 → inf, a dump KOReadera zapisałby „inf”/„-inf”, czyli nieczytelny plik
+            -- ustawień (TASK-68.1). serialize i tak takich liczb nie produkuje.
+            if v ~= v or v == math.huge or v == -math.huge then error("liczba nieskończona " .. n) end
             return v
         end
     end
@@ -183,26 +205,68 @@ local function split(path)
     return out
 end
 
---- Rozbija ID na (plik, ścieżka-segmenty) — nil dla śmieci.
+--- Rozbija ID na (plik, ścieżka-segmenty, surowy klucz, true dla wpisu Prefix) — nil dla śmieci.
 function Sync.parseID(id)
+    if type(id) ~= "string" then return nil end
     local f, k = id:match("^(.-)|(.+)$")
-    if f then return f, split(k), k end
+    if f then return f, split(k), k, false end
     f, k = id:match("^(.-)#(.+)$")
-    if f then return f, { k }, k end
+    if f then return f, { k }, k, true end
+end
+
+--- Biała lista plików ustawień (TASK-68.1). Nazwa pliku ląduje w KOReaderze w nagłówku
+-- „-- <ścieżka>\n” (util.writeToFile przy LuaSettings:flush), a plik jest potem czytany
+-- przez dofile — znak nowej linii w nazwie zrobiłby z reszty nazwy kod. Dlatego tylko
+-- settings.reader.lua i settings/<małe litery, cyfry, _ ->.lua: bez kropek (żadnych ./ i ../),
+-- bez podkatalogów i bez wielkich liter (na FAT „settings/Koligilo.lua” to settings/koligilo.lua,
+-- co ominęłoby DEVICE_KEYS). Mieszczą się w tym wszystkie pliki z catalog.go, stary kosync
+-- (settings.reader.lua) i settings/kopad_device.lua.
+function Sync.fileOK(f)
+    if type(f) ~= "string" then return false end
+    return f == "settings.reader.lua" or f:match("^settings/[a-z0-9_%-]+%.lua$") ~= nil
+end
+
+--- Czy plik wolno w ogóle otworzyć: biała lista i brak blokady całego pliku ("*").
+function Sync.fileAllowed(f)
+    if not Sync.fileOK(f) then return false end
+    local deny = Sync.DEVICE_KEYS[f]
+    return not (deny and deny["*"])
+end
+
+-- Czy klucz trafia w zablokowaną ścieżkę: ta sama, jej potomek (a.b.c pod a.b) albo
+-- PRZODEK (cała tabela „wallabag” zawiera wallabag.access_token). Wpis Prefix to cała
+-- wartość klucza top-level, więc blokuje go każda zablokowana ścieżka pod tym kluczem.
+local function denied(deny, raw, prefix)
+    if deny["*"] then return true end
+    for p in pairs(deny) do
+        if raw == p then return true end
+        if prefix then
+            if p:match("^[^.]+") == raw then return true end
+        elseif raw:sub(1, #p + 1) == p .. "." or p:sub(1, #raw + 1) == raw .. "." then
+            return true
+        end
+    end
+    return false
 end
 
 function Sync.isBlocked(id)
-    local f, segs, raw = Sync.parseID(id)
-    if not f then return true end
+    -- znaki sterujące nigdzie w ID (nowa linia w nazwie pliku = kod, patrz Sync.fileOK)
+    if type(id) ~= "string" or id:find("%c") then return true end
+    local f, segs, raw, prefix = Sync.parseID(id)
+    if not f or not Sync.fileOK(f) then return true end
+    -- wpis Key: bez pustych segmentów („a..b”, „a.”, „.”) — split by je zgubił i inna
+    -- pisownia ominęłaby czarną listę (wallabag..access_token = wallabag.access_token)
+    if not prefix and (raw:find("..", 1, true) or raw:sub(1, 1) == "." or raw:sub(-1) == ".") then
+        return true
+    end
+    if #segs == 0 then return true end
     local deny = Sync.DEVICE_KEYS[f]
-    if deny and (deny["*"] or deny[segs[1]] or deny[raw]) then return true end
+    if deny and denied(deny, raw, prefix) then return true end
     if f == "settings.reader.lua" then
         for _, p in ipairs(Sync.DEVICE_PREFIXES) do
             if segs[1]:sub(1, #p) == p then return true end
         end
     end
-    -- tylko pliki w katalogu danych KOReadera, żadnych ../
-    if f:find("%.%.") or f:sub(1, 1) == "/" or not f:match("%.lua$") then return true end
     return false
 end
 
@@ -258,7 +322,17 @@ end
 
 ---------------------------------------------------------------- plan
 
+-- Wpis od serwera o poprawnych typach (JSON może przynieść cokolwiek).
+local function entry_ok(e)
+    if type(e) ~= "table" or type(e.file) ~= "string" then return false end
+    if e.prefix ~= nil then
+        return type(e.prefix) == "string" and (e.except == nil or type(e.except) == "table")
+    end
+    return type(e.key) == "string"
+end
+
 local function entry_matches(e, id)
+    if not entry_ok(e) then return false end
     if e.prefix then
         local f, k = id:match("^(.-)#(.+)$")
         if not f or f ~= e.file or k:sub(1, #e.prefix) ~= e.prefix then return false end
@@ -285,7 +359,8 @@ Wylicza plan synchronizacji.
 @param remote   { values = {[id]=literał}, deleted = {id,...} }
 @return plan = { upload = {[id]=literał}, delete = {id...}, apply = {[id]=literał|false},
                  base = nowa baza, conflicts = n, skipped = {id=powód},
-                 masked = {id=true} — wartości z tokenem sesji Dropbox, nie wysyłane }
+                 masked = {id=true} — wartości z tokenem sesji Dropbox, nie wysyłane,
+                 remote_deletes = n — ile lokalnych wartości usuną nagrobki z serwera }
 --]]--
 function Sync.plan(entries, files, base, remote)
     local R = {}
@@ -296,7 +371,8 @@ function Sync.plan(entries, files, base, remote)
     -- zbiór ID do rozważenia: klucze z katalogu + dopasowania prefiksów lokalnie/zdalnie/w bazie
     local ids = {}
     for _, e in ipairs(entries) do
-        if e.key then ids[e.file .. "|" .. e.key] = true
+        if not entry_ok(e) then -- śmieć od serwera: pomijamy
+        elseif e.key then ids[e.file .. "|" .. e.key] = true
         elseif e.prefix and files[e.file] then
             for k in pairs(files[e.file].data) do
                 if type(k) == "string" then ids[e.file .. "#" .. k] = true end
@@ -307,7 +383,8 @@ function Sync.plan(entries, files, base, remote)
     for id in pairs(tomb) do ids[id] = true end
     for id in pairs(base) do ids[id] = true end
 
-    local plan = { upload = {}, delete = {}, apply = {}, base = {}, conflicts = 0, skipped = {}, masked = {} }
+    local plan = { upload = {}, delete = {}, apply = {}, base = {}, conflicts = 0, skipped = {}, masked = {},
+        remote_deletes = 0 }
     for id in pairs(ids) do
         if not Sync.allowed(entries, id) then
             -- grupa wyłączona albo klucz urządzenia: zapominamy bazę,
@@ -363,6 +440,9 @@ function Sync.plan(entries, files, base, remote)
             else
                 -- zmiana zdalna (albo obustronna — wygrywa wspólna wersja)
                 if localChanged then plan.conflicts = plan.conflicts + 1 end
+                -- nagrobek z serwera usuwa wartość, która tu JEST (L ~= nil, bo Rv ~= L):
+                -- liczymy do bezpiecznika (Sync.suspicious); brak pliku nigdy tu nie trafia
+                if Rv == nil then plan.remote_deletes = plan.remote_deletes + 1 end
                 plan.apply[id] = Rv or false
                 plan.base[id] = Rv
             end
@@ -374,10 +454,19 @@ function Sync.plan(entries, files, base, remote)
 end
 
 --- Bezpiecznik: zbyt wiele usunięć naraz = coś się zepsuło (np. nieczytelny plik).
-function Sync.suspicious(plan, base)
+-- Ten sam próg dla obu kierunków (TASK-68.1): lokalne usunięcia (plan.delete) i nagrobki
+-- z serwera, które skasowałyby wartości obecne na czytniku (plan.remote_deletes) — wrogi
+-- albo zepsuty serwer nie może wyczyścić ustawień jednym ruchem. allow_remote = człowiek
+-- na czytniku potwierdził usunięcie (dotyczy tylko nagrobków z serwera).
+-- Zwraca true, liczba usunięć, "local" | "remote" — albo false.
+function Sync.suspicious(plan, base, allow_remote)
     local nbase = 0
     for _ in pairs(base) do nbase = nbase + 1 end
-    return nbase >= 6 and #plan.delete > nbase / 2
+    if nbase < 6 then return false end
+    if #plan.delete > nbase / 2 then return true, #plan.delete, "local" end
+    local nr = plan.remote_deletes or 0
+    if not allow_remote and nr > nbase / 2 then return true, nr, "remote" end
+    return false
 end
 
 --- Nanosi plan.apply na lokalne pliki; zwraca zbiór zmienionych plików i liczbę zmian.
@@ -984,6 +1073,23 @@ local function private_host(host)
     if not a then return false end
     return a == 10 or a == 127 or (a == 192 and b == 168) or (a == 172 and b >= 16 and b <= 31)
         or (a == 100 and b >= 64 and b <= 127)
+end
+
+--- Adres serwera do zapisania przy parowaniu (TASK-68.1): z odpowiedzi w LAN
+-- („koligilo;<adres>”) albo z punktu kontaktowego. Reguły jak w Sync.movedURL bez
+-- starego adresu: http(s)://host[:port][/ścieżka], bez loginu, zapytań i fragmentów,
+-- http tylko na adres prywatny / Tailscale / .local. Zwraca adres albo nil.
+function Sync.pairServerURL(u)
+    return Sync.movedURL(nil, u)
+end
+
+--- Host[:port] adresu serwera — to pokazujemy człowiekowi do potwierdzenia.
+function Sync.serverLabel(u)
+    if type(u) ~= "string" then return "?" end
+    local scheme, hostport = u:match("^(https?)://([^/]+)")
+    if not hostport then return u end
+    -- http to otwarty tekst: niech będzie to widać przy potwierdzaniu
+    return scheme == "http" and ("http://" .. hostport) or hostport
 end
 
 -- Stary serwer odpowiada 410 {moved_to} po przenosinach danych (TASK-15).

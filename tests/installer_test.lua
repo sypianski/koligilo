@@ -894,6 +894,159 @@ res = K:handleDicts({ dx, dy }, true)
 package.loaded["socket.http"].request = real_request
 check("handleDicts: brak sieci — jedna próba, reszta czeka", res.n == 0 and #res.failures == 1 and res.deferred == 1, #res.failures .. "/" .. res.deferred)
 
+-- TASK-68.1: parowanie z potwierdzeniem adresu, loadFiles z białą listą, bezpiecznik nagrobków ------
+do
+    -- atrapa HTTP z trasami (metoda + początek adresu) i JSON-em przez tabelę odpowiedzi
+    local http_mod, JSONm = package.loaded["socket.http"], require("json")
+    local real_req, real_decode = http_mod.request, JSONm.decode
+    local routes, bodies = {}, {}
+    local function route(method, prefix, resp, code) table.insert(routes, 1, { method, prefix, resp, code or 200 }) end
+    http_mod.request = function(req)
+        local m = req.method or "GET"
+        requested[#requested + 1] = m .. " " .. req.url
+        for _i, r in ipairs(routes) do
+            if r[1] == m and req.url:sub(1, #r[2]) == r[2] then
+                local key = "#" .. tostring(#requested)
+                bodies[key] = r[3]
+                req.sink(key); req.sink(nil)
+                return 1, r[4], {}, tostring(r[4])
+            end
+        end
+        return 1, 404, {}, "404"
+    end
+    JSONm.decode = function(s) return bodies[s] or {} end
+    P["version"] = function() return { getCurrentRevision = function() return "v2026.07.2" end } end
+    local dgrams = {}
+    package.loaded["socket"].udp = function() return {
+        setoption = function() end, setsockname = function() end, settimeout = function() end,
+        sendto = function() end, close = function() end,
+        receivefrom = function() return table.remove(dgrams, 1) end,
+    } end
+    local function run_scheduled()
+        local s = scheduled
+        scheduled = {}
+        for _i, x in ipairs(s) do x.f() end
+    end
+    local function saw(prefix)
+        for _i, r in ipairs(requested) do if r:sub(1, #prefix) == prefix then return true end end
+        return false
+    end
+    local saved_server, saved_token = settings_data.server, settings_data.token
+
+    -- A) LAN: poprawny adres, prośba zatwierdzona → okno z adresem, zapis dopiero po „Połącz”
+    dgrams = { "koligilo;http://192.168.1.5:7210/" }
+    route("POST", "http://192.168.1.5:7210/api/v1/pair", { code = "123456", id = "p1", expires_in = 600 })
+    route("GET", "http://192.168.1.5:7210/api/v1/pair/p1", { status = "approved", token = "T1", device_id = "D1" })
+    shown, scheduled, requested = {}, {}, {}
+    K:pair()
+    run_scheduled()
+    local cb = shown[#shown]
+    check("68.1 LAN: okno potwierdzenia z adresem", cb and cb.kind == "confirm" and tostring(cb.text):find("http://192.168.1.5:7210", 1, true)
+        and cb.ok_text == "Połącz", cb and cb.text)
+    check("68.1 LAN: przed potwierdzeniem nic nie zapisane", settings_data.server == saved_server and settings_data.token == saved_token)
+    cb.ok_callback()
+    check("68.1 LAN: po potwierdzeniu zapisane", settings_data.server == "http://192.168.1.5:7210" and settings_data.token == "T1"
+        and settings_data.device_id == "D1")
+    check("68.1 LAN: potem pytanie o pierwszą synchronizację", shown[#shown].kind == "confirm" and shown[#shown] ~= cb)
+    settings_data.server, settings_data.token = saved_server, saved_token
+
+    -- B) LAN: http na publiczny adres odrzucony → punkt kontaktowy; zły adres z punktu kontaktowego odrzucony
+    settings_data.rendezvous = "https://rv.test"
+    dgrams = { "koligilo;http://8.8.8.8:7210" }
+    route("POST", "https://rv.test/api/v1/rv", { code = "654321", id = "r1", expires_in = 600 })
+    route("GET", "https://rv.test/api/v1/rv/r1", { status = "ready", token = "T2", device_id = "D2", server = "http://evil.example:7210" })
+    shown, scheduled, requested = {}, {}, {}
+    K:pair()
+    check("68.1 LAN: odpowiedź z http na publiczny adres pominięta", not saw("POST http://8.8.8.8") and saw("POST https://rv.test/api/v1/rv"),
+        table.concat(requested, " "))
+    run_scheduled()
+    check("68.1 RV: niedopuszczalny adres → komunikat, nic nie zapisane", shown[#shown].kind == "info"
+        and tostring(shown[#shown].text):find("nie mogę przyjąć", 1, true) and tostring(shown[#shown].text):find("evil.example", 1, true)
+        and settings_data.server == saved_server and settings_data.token == saved_token, shown[#shown].text)
+
+    -- C) punkt kontaktowy: poprawny adres → okno z host:port; „Anuluj” nic nie zapisuje
+    route("GET", "https://rv.test/api/v1/rv/r1", { status = "ready", token = "T3", device_id = "D3", server = "https://srv2.example:8443/" })
+    shown, scheduled = {}, {}
+    K:startRendezvous()
+    run_scheduled()
+    cb = shown[#shown]
+    check("68.1 RV: okno potwierdzenia z host:port", cb and cb.kind == "confirm" and tostring(cb.text):find("srv2.example:8443", 1, true)
+        and tostring(cb.text):find("punkt kontaktowy", 1, true), cb and cb.text)
+    check("68.1 RV: bez potwierdzenia nic nie zapisane", settings_data.server == saved_server and settings_data.token == saved_token)
+    cb.ok_callback()
+    check("68.1 RV: po potwierdzeniu zapisany znormalizowany adres", settings_data.server == "https://srv2.example:8443" and settings_data.token == "T3")
+    settings_data.server, settings_data.token, settings_data.rendezvous = saved_server, saved_token, nil
+    settings_data.device_id, settings_data.base, settings_data.last_sync = nil, nil, nil
+
+    -- D) loadFiles: tylko pliki z białej listy i z wpisów; nic spoza nie jest otwierane ani dofile-owane
+    sh("mkdir -p " .. q(DATA .. "/settings"))
+    spit(DATA .. "/settings/gestures.lua", "return { gesture_fm = {} }\n")
+    spit(DATA .. "/reader.lua", "error('nie wolno tego wykonać')\n")
+    spit(DATA .. "/settings/koligilo.lua", "error('nie wolno tego wykonać')\n")
+    local evil = "settings/x\nerror('kod')--.lua"
+    spit(DATA .. "/" .. evil, "return {}\n")
+    local opened, dofiled = {}, {}
+    local LuaSettings = require("luasettings")
+    LuaSettings.open = function(_, path) opened[#opened + 1] = path; return { data = {}, file = path } end
+    local real_dofile = dofile
+    _G.dofile = function(p) dofiled[#dofiled + 1] = p; return real_dofile(p) end
+    _G.G_reader_settings = { data = {} }
+    K.ui = {}
+    local files = K:loadFiles({
+        { file = "settings/gestures.lua", key = "gesture_fm" },
+        { file = evil, key = "a" },
+        { file = "reader.lua", prefix = "" },
+        { file = "settings/Koligilo.lua", prefix = "" },
+        { file = "settings/koligilo.lua", prefix = "" },
+        { file = "settings/./gestures.lua", key = "gesture_fm" },
+        "śmieć", { file = 5 },
+    })
+    _G.dofile = real_dofile
+    local names = {}
+    for f in pairs(files) do names[#names + 1] = f end
+    table.sort(names)
+    check("68.1 loadFiles: tylko settings.reader.lua i gestures", table.concat(names, ",") == "settings.reader.lua,settings/gestures.lua",
+        table.concat(names, ","))
+    check("68.1 loadFiles: dofile tylko dla gestures", #dofiled == 1 and dofiled[1] == DATA .. "/settings/gestures.lua", table.concat(dofiled, ","))
+    check("68.1 loadFiles: LuaSettings tylko dla gestures", #opened == 1 and opened[1] == DATA .. "/settings/gestures.lua", table.concat(opened, ","))
+
+    -- E) sync: nagrobki z serwera ponad próg → okno z wyborem, nic nie usunięte; „Usuń mimo to” → usunięte
+    for i = 1, 60 do
+        local name = debug.getupvalue(Koligilo.sync, i)
+        if name == "restart_pending" then debug.setupvalue(Koligilo.sync, i, false) break end
+    end
+    local RD = "settings.reader.lua"
+    local gdata, base, values, deleted = {}, {}, {}, {}
+    for i = 1, 10 do
+        gdata["copt_k" .. i] = 1
+        base[RD .. "#copt_k" .. i] = "1"
+        if i <= 6 then deleted[#deleted + 1] = RD .. "#copt_k" .. i else values[RD .. "#copt_k" .. i] = "1" end
+    end
+    _G.G_reader_settings = { data = gdata, flush = function() end, readSetting = function(_, k) return gdata[k] end }
+    settings_data.base = base
+    route("GET", "http://srv/api/v1/sync", { entries = { { file = RD, prefix = "copt_" } }, values = values, deleted = deleted })
+    route("GET", "http://srv/api/v1/sync?report_only=1", {})
+    route("POST", "http://srv/api/v1/sync", {})
+    shown, requested = {}, {}
+    K:sync(true)
+    cb = shown[#shown]
+    check("68.1 sync: okno wstrzymania z liczbą usunięć", cb and cb.kind == "confirm" and tostring(cb.text):find("usunąć naraz 6", 1, true)
+        and cb.ok_text == "Usuń mimo to", cb and cb.text)
+    check("68.1 sync: nic nie usunięte ani nie wysłane", gdata.copt_k1 == 1 and gdata.copt_k6 == 1 and not saw("POST http://srv/api/v1/sync"))
+    check("68.1 sync: wstrzymanie zgłoszone serwerowi", saw("GET http://srv/api/v1/sync?report_only=1&sync_blocked=6")
+        and settings_data.sync_blocked and settings_data.sync_blocked.deleted == 6)
+    requested = {}
+    cb.ok_callback()
+    check("68.1 sync: po zgodzie nagrobki przyjęte", gdata.copt_k1 == nil and gdata.copt_k6 == nil and gdata.copt_k7 == 1
+        and saw("POST http://srv/api/v1/sync") and settings_data.sync_blocked == nil, table.concat(requested, " "))
+    check("68.1 sync: prośba o restart po zmianach", shown[#shown].kind == "restart")
+
+    _G.G_reader_settings, K.ui, LuaSettings.open = nil, nil, nil
+    settings_data.base, settings_data.last_sync = nil, nil
+    http_mod.request, JSONm.decode = real_req, real_decode
+    package.loaded["socket"].udp = nil
+end
+
 sh("rm -rf " .. q(TMP))
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -129,6 +129,8 @@ end
 
 -- Rozgłasza „koligilo?” — panel koligilo na komputerze w tej samej sieci
 -- odpowiada adresem serwera. Dzięki temu przy parowaniu nic nie wpisujemy.
+-- Odpowiedzieć może każdy w sieci (TASK-68.1): adres musi przejść Sync.pairServerURL,
+-- a zapisujemy go dopiero po potwierdzeniu człowieka (Koligilo:confirmConnection).
 local function discover()
     local udp = socket.udp()
     if not udp then return nil end
@@ -139,6 +141,7 @@ local function discover()
         udp:sendto("koligilo?", "255.255.255.255", DISCOVERY_PORT)
         local dgram = udp:receivefrom()
         local url = dgram and dgram:match("^koligilo;(https?://%S+)$")
+        url = url and Sync.pairServerURL(url)
         if url then
             udp:close()
             return url
@@ -463,8 +466,9 @@ function Koligilo:pair()
     local server = discover()
     UIManager:close(msg)
     if server then
-        -- komputer z panelem w tej samej sieci: prośba z kodem wprost na serwerze
-        return self:startPairing(server)
+        -- komputer z panelem w tej samej sieci: prośba z kodem wprost na serwerze;
+        -- adres pochodzi od kogokolwiek w sieci, więc przed zapisem pytamy człowieka
+        return self:startPairing(server, _("Ten adres podał panel koligilo znaleziony w tej sieci. Połącz tylko, jeśli to Twój komputer i przed chwilą kliknąłeś „Połącz” w jego panelu."))
     end
     -- inna sieć, eduroam, VPN…: kod przez punkt kontaktowy
     self:startRendezvous()
@@ -477,6 +481,22 @@ function Koligilo:saveConnection(server, token, device_id)
     self.settings:saveSetting("base", {})
     self.settings:delSetting("last_sync")
     self.settings:flush()
+end
+
+-- Potwierdzenie adresu serwera przed zapisaniem połączenia (TASK-68.1): odpowiedź w LAN
+-- i adres z punktu kontaktowego mogą pochodzić od obcego serwera, który sam zatwierdza
+-- parowanie. Człowiek widzi host:port; bez „Połącz” nic nie zostaje zapisane.
+function Koligilo:confirmConnection(server, token, device_id, how)
+    UIManager:show(ConfirmBox:new{
+        text = T(_("Połączyć ten czytnik z serwerem koligilo pod adresem:\n\n%1\n\n%2\n\nJeśli nie znasz tego adresu, wybierz „Anuluj” — nic nie zostanie zapisane."),
+            Sync.serverLabel(server), how or ""),
+        ok_text = _("Połącz"),
+        cancel_text = _("Anuluj"),
+        ok_callback = function()
+            self:saveConnection(server, token, device_id)
+            self:askFirstSync()
+        end,
+    })
 end
 
 -- Parowanie kodem jak w telewizorze: czytnik pokazuje kod, człowiek wpisuje
@@ -510,10 +530,18 @@ function Koligilo:startRendezvous()
         if cancelled then return end
         if os.time() > deadline then return finish(_("Kod wygasł. Wybierz „Połącz z komputerem” ponownie.")) end
         local c, d = request("GET", rv .. "/api/v1/rv/" .. data.id)
-        if c == 200 and d and d.status == "ready" and d.token and d.server then
+        if c == 200 and d and d.status == "ready" and type(d.token) == "string" and d.server then
             finish()
-            self:saveConnection(d.server, d.token, d.device_id)
-            self:askFirstSync()
+            -- adres serwera przychodzi z zewnątrz: te same reguły co przy przenosinach
+            -- (Sync.movedURL), a zapis dopiero po potwierdzeniu (TASK-68.1)
+            local srv = Sync.pairServerURL(d.server)
+            if not srv then
+                logger.warn("koligilo: punkt kontaktowy podał niedopuszczalny adres", d.server)
+                return UIManager:show(InfoMessage:new{ text = T(_("Panel podał adres serwera, którego nie mogę przyjąć (%1). Nic nie zostało zapisane.\n\nAdres musi zaczynać się od https:// (http:// tylko w sieci domowej albo w Tailscale) i nie może zawierać loginu ani zapytania."),
+                    tostring(d.server):gsub("%c", "?"):sub(1, 100)) })
+            end
+            self:confirmConnection(srv, d.token, d.device_id,
+                _("Ten adres przekazał przez punkt kontaktowy panel, w którym wpisano kod z tego czytnika. Połącz tylko, jeśli to Twój komputer albo Twój serwer koligilo."))
         elseif c == 404 then
             finish(_("Kod wygasł. Wybierz „Połącz z komputerem” ponownie."))
         else
@@ -549,7 +577,9 @@ function Koligilo:askServerAddress()
     dialog:onShowKeyboard()
 end
 
-function Koligilo:startPairing(server)
+-- confirm_how: napis do okna potwierdzenia (adres z wykrywania w LAN); nil = adres
+-- wpisany ręcznie przez człowieka, bez dodatkowego pytania.
+function Koligilo:startPairing(server, confirm_how)
     local code, data, neterr = request("POST", server .. "/api/v1/pair", nil, {
         name = Device.model, model = Device.model, platform = platform_name(),
         ko_version = require("version"):getCurrentRevision(),
@@ -575,10 +605,14 @@ function Koligilo:startPairing(server)
         if cancelled then return end
         if os.time() > deadline then return finish(_("Kod wygasł. Spróbuj połączyć ponownie.")) end
         local c, d = request("GET", server .. "/api/v1/pair/" .. data.id)
-        if c == 200 and d and d.status == "approved" and d.token then
+        if c == 200 and d and d.status == "approved" and type(d.token) == "string" then
             finish()
-            self:saveConnection(server, d.token, d.device_id)
-            self:askFirstSync()
+            if confirm_how then
+                self:confirmConnection(server, d.token, d.device_id, confirm_how)
+            else
+                self:saveConnection(server, d.token, d.device_id)
+                self:askFirstSync()
+            end
         elseif c == 200 and d and d.status == "rejected" then
             finish(_("Połączenie odrzucono na komputerze."))
         elseif c == 404 then
@@ -629,18 +663,21 @@ function Koligilo:findLiveSettings(path)
     end
 end
 
-function Koligilo:loadFiles(entries, remote)
+-- Otwiera (i sprawdza dofile) WYŁĄCZNIE pliki z wpisów grup, które przechodzą białą listę
+-- Sync.fileAllowed (TASK-68.1). Plików z samych remote.values nie zbieramy: Sync.plan
+-- rozważa tylko ID przechodzące Sync.allowed, czyli pasujące do wpisu — jego plik już tu jest.
+-- Inaczej serwer kazałby czytać dowolny istniejący .lua (na Kobo/Kindle katalog danych to
+-- katalog instalacji KOReadera).
+function Koligilo:loadFiles(entries)
     local names = { [READER] = true }
-    for _i, e in ipairs(entries) do names[e.file] = true end
-    for id in pairs(remote.values or {}) do
-        local f = Sync.parseID(id)
-        if f then names[f] = true end
+    for _i, e in ipairs(entries) do
+        if type(e) == "table" and Sync.fileAllowed(e.file) then names[e.file] = true end
     end
     local files = {}
     for f in pairs(names) do
         if f == READER then
             files[f] = { data = G_reader_settings.data, exists = true, obj = G_reader_settings }
-        elseif not Sync.isBlocked(f .. "|x") then
+        elseif Sync.fileAllowed(f) then
             local path = DataStorage:getDataDir() .. "/" .. f
             local exists = lfs.attributes(path, "mode") == "file"
             local obj = self:findLiveSettings(path)
@@ -1900,7 +1937,9 @@ end
 
 ---------------------------------------------------------------- synchronizacja
 
-function Koligilo:sync(silent, after_move)
+-- allow_remote_deletes: człowiek potwierdził na czytniku, że nagrobki z serwera mają
+-- usunąć wiele ustawień naraz (bezpiecznik, TASK-68.1); tylko z okna bezpiecznika.
+function Koligilo:sync(silent, after_move, allow_remote_deletes)
     -- po samoaktualizacji pliki na dysku są nowe, a w pamięci stare: nic nie robimy do restartu
     if restart_pending then
         if not silent then UIManager:askForRestart(_("koligilo zostało zaktualizowane. KOReader musi się uruchomić ponownie.")) end
@@ -1952,7 +1991,7 @@ function Koligilo:sync(silent, after_move)
         self.settings:saveSetting("server", new)
         self.settings:flush()
         UIManager:show(InfoMessage:new{ text = T(_("koligilo przeniesiono na %1.\n\nTen czytnik synchronizuje się odtąd z nowym adresem — ponowne łączenie nie jest potrzebne."), new), timeout = 6 })
-        return self:sync(silent, true)
+        return self:sync(silent, true, allow_remote_deletes)
     end
     if code == 401 then
         self.settings:delSetting("token")
@@ -1963,15 +2002,29 @@ function Koligilo:sync(silent, after_move)
         return fail(T(_("Synchronizacja nie powiodła się: %1"), error_text(code, remote, neterr)))
     end
 
-    local files = self:loadFiles(remote.entries, remote)
+    local files = self:loadFiles(remote.entries)
     local base = self.settings:readSetting("base") or {}
     local plan = Sync.plan(remote.entries, files, base, remote)
 
-    if Sync.suspicious(plan, base) then
+    local susp, n_del, kind = Sync.suspicious(plan, base, allow_remote_deletes)
+    if susp then
         -- panel ma wiedzieć, dlaczego ten czytnik milczy (TASK-50)
-        self:reportBlocked(server, token, #plan.delete)
+        self:reportBlocked(server, token, n_del)
         -- pokazujemy zawsze, także w trybie cichym: to coś podejrzanego
-        UIManager:show(InfoMessage:new{ text = T(_("koligilo wstrzymał synchronizację: wyglądało na to, że %1 ustawień zniknęło naraz z tego urządzenia. Nic nie zostało wysłane ani zmienione.\n\nJeśli to zamierzone, zmień ustawienia pojedynczo albo wyłącz ich grupy w panelu."), #plan.delete) })
+        if kind == "remote" then
+            -- nagrobki z serwera (TASK-68.1): usunięcie zrobione celowo na innym czytniku
+            -- da się przyjąć, ale tylko decyzją człowieka tutaj
+            UIManager:show(ConfirmBox:new{
+                text = T(_("koligilo wstrzymał synchronizację: serwer chce usunąć naraz %1 ustawień z tego urządzenia. Nic nie zostało wysłane ani zmienione.\n\nJeśli te ustawienia usunięto celowo na innym czytniku, możesz je usunąć także tutaj. Jeśli nie wiesz, skąd to się wzięło, wybierz „Nie usuwaj” i sprawdź panel koligilo."), n_del),
+                ok_text = _("Usuń mimo to"),
+                cancel_text = _("Nie usuwaj"),
+                ok_callback = function()
+                    NetworkMgr:runWhenOnline(function() self:sync(false, nil, true) end)
+                end,
+            })
+        else
+            UIManager:show(InfoMessage:new{ text = T(_("koligilo wstrzymał synchronizację: wyglądało na to, że %1 ustawień zniknęło naraz z tego urządzenia. Nic nie zostało wysłane ani zmienione.\n\nJeśli to zamierzone, zmień ustawienia pojedynczo albo wyłącz ich grupy w panelu."), n_del) })
+        end
         return
     end
 

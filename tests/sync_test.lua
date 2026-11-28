@@ -551,5 +551,107 @@ do
     check("naprawa: nowa tabela, oryginał nietknięty, jeden końcowy /", #orig == 1 and np[2] == ROOT .. "/")
 end
 
+-- TASK-68.1: biała lista plików, czarna lista, liczby, bezpiecznik nagrobków -------------
+do
+    local B = Sync.isBlocked
+    -- znaki sterujące w nazwie pliku: nagłówek „-- <ścieżka>\n” w util.writeToFile zrobiłby z nich kod
+    check("68.1: \\n w nazwie pliku", B("settings/x\nos.execute('id')--.lua|a"))
+    check("68.1: \\r w nazwie pliku", B("settings/x\ros.exit(1).lua|a"))
+    check("68.1: \\n w nazwie pliku (Prefix)", B("settings/x\nos.exit(1)--.lua#a"))
+    check("68.1: \\0 i tab w kluczu", B("settings/gestures.lua|a\0b") and B("settings.reader.lua#a\tb"))
+    check("68.1: \\n w kluczu", B("settings.reader.lua|footer\nx"))
+    -- biała lista: tylko settings.reader.lua i settings/<[a-z0-9_-]+>.lua
+    check("68.1: ./ w ścieżce", B("settings/./gestures.lua|gesture_fm") and B("./settings.reader.lua|footer"))
+    check("68.1: podkatalog", B("settings/sub/x.lua|a") and B("settings//x.lua|a"))
+    check("68.1: plik spoza settings/", B("reader.lua|a") and B("defaults.lua|a") and B("plugins/x.koplugin/main.lua|a")
+        and B("frontend/ui/uimanager.lua#a"))
+    check("68.1: wielkie litery (FAT: Koligilo.lua = koligilo.lua)", B("settings/Koligilo.lua#token") and B("settings/KOSYNC.lua|settings.username")
+        and B("Settings.reader.lua|footer"))
+    check("68.1: inne rozszerzenie", B("settings/SSH/authorized_keys|a") and B("settings/x.lua.bak|a") and B("settings/.lua|a"))
+    check("68.1: nie-napis", B(nil) and B(5) and B({}))
+    for _, f in ipairs({ "settings.reader.lua", "settings/gestures.lua", "settings/hotkeys.lua", "settings/profiles.lua",
+        "settings/kosync.lua", "settings/wallabag.lua", "settings/cloudstorage.lua", "settings/opds.lua", "settings/kopad.lua",
+        "settings/kokeyboard.lua", "settings/assistant.lua", "settings/rosetta.lua", "settings/kopad_device.lua" }) do
+        check("68.1: plik z katalogu na białej liście: " .. f, Sync.fileOK(f) and Sync.fileAllowed(f))
+    end
+    check("68.1: koligilo.lua i network.lua zamknięte w całości", not Sync.fileAllowed("settings/koligilo.lua")
+        and not Sync.fileAllowed("settings/network.lua") and B("settings/network.lua#HomeWifi"))
+    -- puste segmenty klucza: inna pisownia tej samej ścieżki
+    check("68.1: wallabag..access_token", B("settings/wallabag.lua|wallabag..access_token"))
+    check("68.1: wallabag.access_token.", B("settings/wallabag.lua|wallabag.access_token."))
+    check("68.1: .wallabag.access_token", B("settings/wallabag.lua|.wallabag.access_token"))
+    check("68.1: klucz z samych kropek", B("settings.reader.lua|.") and B("settings.reader.lua|..") and B("settings/gestures.lua|."))
+    -- przodek zablokowanej ścieżki zawiera ją w całości
+    check("68.1: cała tabela wallabag (Key)", B("settings/wallabag.lua|wallabag"))
+    check("68.1: cała tabela wallabag (Prefix)", B("settings/wallabag.lua#wallabag"))
+    check("68.1: zwykłe klucze wallabag dalej dozwolone", not B("settings/wallabag.lua|wallabag.server_url")
+        and not B("settings/wallabag.lua|wallabag.client_id"))
+    check("68.1: potomek zablokowanego dalej zablokowany", B("settings.reader.lua|httpinspector.autostart"))
+    -- klucze groźne dla urządzenia (KOReader v2026.07.2)
+    for _, k in ipairs({ "SSH_autostart", "SSH_allow_no_password", "SSH_key_only_auth", "SSH_force_kill_clients", "SSH_port",
+        "SSH_cos_nowego", "ota_server", "ota_channel", "ota_cos_nowego", "http_proxy", "http_proxy_enabled", "terminal_shell",
+        "calibre_wireless", "calibre_wireless_url", "plugins_disabled", "plugins_disable_external", "extra_plugin_paths",
+        "httpinspector" }) do
+        check("68.1: zablokowany " .. k, B("settings.reader.lua|" .. k) and B("settings.reader.lua#" .. k)
+            and not Sync.allowed({ { file = "settings.reader.lua", prefix = "" } }, "settings.reader.lua#" .. k))
+    end
+    check("68.1: nadal dozwolone: footer, copt_*, profil z kropką", not B("settings.reader.lua|footer")
+        and not B("settings.reader.lua#copt_line_spacing") and not B("settings/profiles.lua#Nocny v1.2"))
+    -- śmieciowe wpisy od serwera nie wywracają planu
+    local junk = { { file = 5, key = "a" }, { file = "settings.reader.lua", key = {} }, "x",
+        { file = "settings.reader.lua", prefix = 3 }, { file = "settings.reader.lua", prefix = "", except = "x" } }
+    local okj = pcall(Sync.plan, junk, { ["settings.reader.lua"] = { exists = true, data = { a = 1 } } }, {},
+        { values = { [5] = "1" }, deleted = { 7, {} } })
+    check("68.1: śmieciowe wpisy i nagrobki bez wyjątku", okj)
+
+    -- liczby nieskończone: dump KOReadera zapisałby inf/-inf
+    for _, v in ipairs({ "1e999", "-1e999", "{[\"a\"]=1e400}", "{[1e999]=1}", ("9"):rep(400) }) do
+        check("68.1: odrzuca nieskończoność " .. v:sub(1, 20), Sync.deserialize(v) == nil)
+    end
+    check("68.1: zwykłe duże liczby dalej przechodzą", Sync.deserialize("1e300") == 1e300 and Sync.deserialize("-2.5e-3") == -2.5e-3)
+
+    -- bezpiecznik nagrobków z serwera: ten sam próg co dla lokalnych usunięć
+    local R = "settings.reader.lua"
+    local ents = { { file = R, prefix = "copt_" } }
+    local base, data = {}, {}
+    for i = 1, 10 do base[R .. "#copt_k" .. i] = "1"; data["copt_k" .. i] = 1 end
+    local function remote_with(n)
+        local rv = { values = {}, deleted = {} }
+        for i = 1, 10 do
+            if i <= n then rv.deleted[#rv.deleted + 1] = R .. "#copt_k" .. i else rv.values[R .. "#copt_k" .. i] = "1" end
+        end
+        return rv
+    end
+    local function files() local d = {}; for k, v in pairs(data) do d[k] = v end; return { [R] = { exists = true, data = d } } end
+    local p6 = Sync.plan(ents, files(), base, remote_with(6))
+    local s6, n6, k6 = Sync.suspicious(p6, base)
+    check("68.1: 6 z 10 nagrobków → wstrzymanie", s6 and n6 == 6 and k6 == "remote" and p6.remote_deletes == 6, tostring(n6))
+    check("68.1: wstrzymanie nie dotyczy lokalnych usunięć", #p6.delete == 0)
+    check("68.1: zgoda człowieka przepuszcza nagrobki", not Sync.suspicious(p6, base, true))
+    local p5 = Sync.plan(ents, files(), base, remote_with(5))
+    check("68.1: 5 z 10 nagrobków (połowa) przechodzi", not Sync.suspicious(p5, base) and p5.remote_deletes == 5)
+    -- brak pliku nie generuje usunięć — także przy nagrobkach z serwera
+    local p0 = Sync.plan(ents, { [R] = { exists = false, data = {} } }, base, remote_with(10))
+    check("68.1: brak pliku: nagrobki nic nie usuwają i nie wstrzymują", p0.remote_deletes == 0 and not Sync.suspicious(p0, base))
+    -- lokalne masowe usunięcie dalej zgłaszane jako "local", zgoda na nagrobki go nie przepuszcza
+    local pl = Sync.plan(ents, { [R] = { exists = true, data = {} } }, base, remote_with(0))
+    local sl, nl, kl = Sync.suspicious(pl, base, true)
+    check("68.1: lokalne masowe usunięcie dalej wstrzymuje", sl and nl == 10 and kl == "local")
+    -- mała baza: bez progu (jak dotąd)
+    local small = { [R .. "#copt_k1"] = "1" }
+    check("68.1: mała baza bez bezpiecznika", not Sync.suspicious({ delete = {}, remote_deletes = 1 }, small))
+
+    -- adres serwera z parowania
+    local PU = Sync.pairServerURL
+    check("68.1: pair: https publiczny", PU("https://koligilo.example.com/") == "https://koligilo.example.com")
+    check("68.1: pair: http w LAN / Tailscale / .local", PU("http://192.168.1.5:7210") == "http://192.168.1.5:7210"
+        and PU("http://100.84.1.2:7210") ~= nil and PU("http://mac.local:7210") ~= nil)
+    check("68.1: pair: http w internecie odrzucony", PU("http://8.8.8.8:7210") == nil and PU("http://evil.example:7210") == nil)
+    check("68.1: pair: login, zapytanie, inny schemat, śmieci", PU("https://u:p@b.example") == nil and PU("https://b.example/?x") == nil
+        and PU("ftp://b.example") == nil and PU(nil) == nil and PU("https://b.example/\nx") == nil)
+    check("68.1: etykieta: host:port", Sync.serverLabel("https://b.example:8443/k") == "b.example:8443"
+        and Sync.serverLabel("http://192.168.1.5:7210") == "http://192.168.1.5:7210")
+end
+
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)
