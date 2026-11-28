@@ -95,28 +95,44 @@ end
 
 ---------------------------------------------------------------- HTTP
 
+-- Zwraca code, data, neterr, redirected. Przekierowania GET (301/302/303/307) idą ręcznie,
+-- żeby (a) nie wysłać tokenu na inny host ani przez zjazd https→http (Sync.redirectURL)
+-- i (b) wiedzieć, że odpowiedź przyszła spod innego adresu (Sync.tokenRevoked).
+-- Odpowiedź ma twardy limit rozmiaru (Sync.RESPONSE_MAX).
 local function request(method, url, token, body)
-    local sink = {}
-    local req = {
-        url = url, method = method, sink = ltn12.sink.table(sink),
-        headers = { ["Accept"] = "application/json" },
-    }
-    if token then req.headers["Authorization"] = "Bearer " .. token end
-    if body then
-        local b = JSON.encode(body)
-        req.source = ltn12.source.string(b)
-        req.headers["Content-Type"] = "application/json"
-        req.headers["Content-Length"] = tostring(#b)
+    local b, send_token = nil, token
+    if body then b = JSON.encode(body) end
+    local redirected = false
+    for _hop = 1, 5 do
+        local chunks = {}
+        local req = {
+            url = url, method = method, sink = Sync.limitedSink(chunks, Sync.RESPONSE_MAX),
+            headers = { ["Accept"] = "application/json" }, redirect = false,
+        }
+        if send_token then req.headers["Authorization"] = "Bearer " .. send_token end
+        if b then
+            req.source = ltn12.source.string(b)
+            req.headers["Content-Type"] = "application/json"
+            req.headers["Content-Length"] = tostring(#b)
+        end
+        socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
+        local code, headers, status = socket.skip(1, http.request(req))
+        socketutil:reset_timeout()
+        if headers == nil then
+            return nil, nil, tostring(status or code)
+        end
+        if method == "GET" and (code == 301 or code == 302 or code == 303 or code == 307) and headers.location then
+            local new, keep = Sync.redirectURL(url, headers.location)
+            if not new then return nil, nil, _("serwer przekierował na nieprawidłowy adres") end
+            if not keep then send_token = nil end
+            url, redirected = new, true
+        else
+            local ok, data = pcall(JSON.decode, table.concat(chunks))
+            if not ok or type(data) ~= "table" then data = nil end
+            return code, data, nil, redirected
+        end
     end
-    socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
-    local code, headers, status = socket.skip(1, http.request(req))
-    socketutil:reset_timeout()
-    if headers == nil then
-        return nil, nil, tostring(status or code)
-    end
-    local ok, data = pcall(JSON.decode, table.concat(sink))
-    if not ok or type(data) ~= "table" then data = nil end
-    return code, data
+    return nil, nil, _("za dużo przekierowań")
 end
 
 local function error_text(code, data, neterr)
@@ -1030,6 +1046,7 @@ local function extract(Archiver, zip_path, dir, dest, opts)
         return nil, T(_("uszkodzony ZIP (%1)"), tostring(arc.err))
     end
     util.makePath(dest)
+    local written = 0 -- TASK-70: limit liczymy też z bajtów faktycznie zapisanych (rozmiar w nagłówku ZIP-a bywa zaniżony)
     for _i, e in ipairs(entries) do
         local rel = e.path:gsub("/$", ""):sub(#dir + 2)
         if rel ~= "" then
@@ -1042,6 +1059,11 @@ local function extract(Archiver, zip_path, dir, dest, opts)
                     local err = arc.err
                     arc:close()
                     return nil, T(_("nie udało się rozpakować %1 (%2)"), e.path, tostring(err))
+                end
+                written = written + (tonumber(lfs.attributes(out, "size")) or 0)
+                if written > max_unpacked then
+                    arc:close()
+                    return nil, _("ZIP po rozpakowaniu jest za duży")
                 end
             end
         end
@@ -1940,6 +1962,18 @@ end
 -- allow_remote_deletes: człowiek potwierdził na czytniku, że nagrobki z serwera mają
 -- usunąć wiele ustawień naraz (bezpiecznik, TASK-68.1); tylko z okna bezpiecznika.
 function Koligilo:sync(silent, after_move, allow_remote_deletes)
+    -- TASK-70: wyjątek (np. nieoczekiwany kształt danych) nie może zabić zdarzenia KOReadera w połowie
+    -- pracy ani zostawić człowieka bez słowa — logujemy i pokazujemy w trybie nie-cichym
+    local ok, err = pcall(self.syncRun, self, silent, after_move, allow_remote_deletes)
+    if not ok then
+        logger.warn("koligilo: błąd synchronizacji:", err)
+        if not silent then
+            UIManager:show(InfoMessage:new{ text = T(_("Synchronizacja przerwana błędem: %1"), tostring(err):sub(1, 200)) })
+        end
+    end
+end
+
+function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     -- po samoaktualizacji pliki na dysku są nowe, a w pamięci stare: nic nie robimy do restartu
     if restart_pending then
         if not silent then UIManager:askForRestart(_("koligilo zostało zaktualizowane. KOReader musi się uruchomić ponownie.")) end
@@ -1977,7 +2011,7 @@ function Koligilo:sync(silent, after_move, allow_remote_deletes)
     -- wcześniejsze wstrzymanie, którego nie udało się zgłosić osobnym żądaniem (TASK-50)
     local blocked = Sync.blockedCount(self.settings:readSetting("sync_blocked"))
     if blocked then query[#query + 1] = "sync_blocked=" .. blocked end
-    local code, remote, neterr = request("GET", server .. "/api/v1/sync"
+    local code, remote, neterr, redirected = request("GET", server .. "/api/v1/sync"
         .. (#query > 0 and ("?" .. table.concat(query, "&")) or ""), token)
     -- TASK-15: dane przeniesiono na inny serwer — ten sam token, nowy adres.
     -- Stary serwer jest zaufany (zna nasz token), więc przyjmujemy jego
@@ -1993,13 +2027,21 @@ function Koligilo:sync(silent, after_move, allow_remote_deletes)
         UIManager:show(InfoMessage:new{ text = T(_("koligilo przeniesiono na %1.\n\nTen czytnik synchronizuje się odtąd z nowym adresem — ponowne łączenie nie jest potrzebne."), new), timeout = 6 })
         return self:sync(silent, true, allow_remote_deletes)
     end
-    if code == 401 then
+    if Sync.tokenRevoked(code, remote, redirected) then
         self.settings:delSetting("token")
         self.settings:flush()
         return fail(_("To urządzenie zostało odłączone w panelu koligilo. Połącz je ponownie z menu koligilo."))
     end
-    if code ~= 200 or not remote or type(remote.entries) ~= "table" then
+    if code == 401 then
+        -- TASK-70: 401 bez JSON-a koligilo albo po przekierowaniu (portal Wi-Fi, proxy) to nie dowód odłączenia
+        return fail(_("Odpowiedź 401 nie pochodzi z serwera koligilo (portal Wi-Fi? przekierowanie?). Token zostaje — spróbuj ponownie w innej sieci."))
+    end
+    if code ~= 200 then
         return fail(T(_("Synchronizacja nie powiodła się: %1"), error_text(code, remote, neterr)))
+    end
+    local rok, rerr = Sync.remoteOK(remote)
+    if not rok then
+        return fail(T(_("Serwer odpowiedział w nieoczekiwanym formacie (%1)."), rerr))
     end
 
     local files = self:loadFiles(remote.entries)

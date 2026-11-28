@@ -322,6 +322,55 @@ end
 
 ---------------------------------------------------------------- plan
 
+--- Akcje Dispatchera KOReadera, które otwierają czytnik na sieć (TASK-70). Gesty i profile
+-- przypisują akcje po nazwie, więc wrogi serwer mógłby podać gest „dotknij rogu → włącz
+-- serwer SSH” — kluczy DEVICE_KEYS to nie obejmuje, bo to WARTOŚĆ w tabeli gestów, a nie
+-- osobny klucz. Wartości z takimi akcjami od serwera NIE są przyjmowane (lokalne gesty
+-- użytkownika zostają, a on sam może je ustawić ręcznie na czytniku). Sprawdzamy
+-- dosłowny napis w cudzysłowie w literale (klucz `["x"]` i wartość `"x"` — też w
+-- settings.order profili i w mapowaniu kopad), bez deserializacji. Lista jest wąska,
+-- bo to dopasowanie dokładne (nazwa profilu użytkownika nie może wywołać fałszywego alarmu);
+-- „toggle_ssh_server” to nazwa z SSH.koplugin (KOReader v2026.07), pozostałe są
+-- ostrożnościowe — do przeglądu przy każdej aktualizacji mapy ustawień KOReadera.
+Sync.DANGEROUS_ACTIONS = {
+    "toggle_ssh_server", "start_ssh_server",
+    "toggle_http_inspector", "start_http_inspector", "toggle_httpinspector",
+}
+
+--- Nazwa niebezpiecznej akcji, którą literał `remote` zawiera, a lokalny `localv` jeszcze
+-- nie (nil = brak takiej). Akcja, którą człowiek sam ustawił na tym czytniku, nie blokuje
+-- synchronizacji gestów; blokuje ją dopiero akcja, której tu nie było.
+function Sync.newDangerous(remote, localv)
+    if type(remote) ~= "string" then return nil end
+    for _, name in ipairs(Sync.DANGEROUS_ACTIONS) do
+        local pat = '"' .. name .. '"'
+        if remote:find(pat, 1, true) and not (type(localv) == "string" and localv:find(pat, 1, true)) then
+            return name
+        end
+    end
+end
+
+--- Czy odpowiedź GET /api/v1/sync ma typy, na których działa Sync.plan (TASK-70).
+-- JSON od serwera (także wrogiego albo zepsutego proxy) może przynieść cokolwiek;
+-- błąd typu w środku planu przerwałby synchronizację wyjątkiem w połowie pracy.
+function Sync.remoteOK(remote)
+    if type(remote) ~= "table" then return false, "odpowiedź nie jest obiektem" end
+    if type(remote.entries) ~= "table" then return false, "brak listy wpisów" end
+    if remote.values ~= nil then
+        if type(remote.values) ~= "table" then return false, "wartości mają zły typ" end
+        for id, v in pairs(remote.values) do
+            if type(id) ~= "string" or type(v) ~= "string" then return false, "wartość o złym typie" end
+        end
+    end
+    if remote.deleted ~= nil then
+        if type(remote.deleted) ~= "table" then return false, "lista usunięć ma zły typ" end
+        for _, id in ipairs(remote.deleted) do
+            if type(id) ~= "string" then return false, "usunięcie o złym typie" end
+        end
+    end
+    return true
+end
+
 -- Wpis od serwera o poprawnych typach (JSON może przynieść cokolwiek).
 local function entry_ok(e)
     if type(e) ~= "table" or type(e.file) ~= "string" then return false end
@@ -418,6 +467,15 @@ function Sync.plan(entries, files, base, remote)
         end
         local has_remote = R[id] ~= nil or tomb[id]
         local Rv = R[id]
+        local bad = Sync.newDangerous(Rv, L)
+        if bad then
+            -- wartość od serwera przypisuje akcję otwierającą sieć, której tu nie było
+            -- (Sync.DANGEROUS_ACTIONS): nie przyjmujemy jej, nie nadpisujemy nią serwera
+            -- i nie ruszamy bazy — człowiek może ustawić taką akcję sam, na czytniku
+            plan.base[id] = base[id]
+            plan.skipped[id] = "akcja otwierająca sieć (" .. bad .. ")"
+            goto continue
+        end
 
         if not has_remote then
             -- serwer nie zna tego klucza: dosyłamy, jeśli mamy
@@ -774,6 +832,20 @@ end
 -- ruszamy pliki wpisane do manifestu ".koligilo-fonts" (ręcznie dodanych
 -- czcionek, także w tym katalogu, nigdy nie nadpisujemy ani nie kasujemy).
 
+-- mała litera → nazwa taka, jaka leży na dysku / w manifeście (przy dwóch pisowniach wygrywa
+-- pierwsza w porządku alfabetycznym, żeby wynik nie zależał od kolejności pairs)
+local function lower_index(t)
+    local idx = {}
+    local names = {}
+    for n in pairs(t) do names[#names + 1] = n end
+    table.sort(names)
+    for _, n in ipairs(names) do
+        local l = n:lower()
+        if idx[l] == nil then idx[l] = n end
+    end
+    return idx
+end
+
 Sync.FONT_DIR = "fonts/koligilo"           -- względem katalogu danych KOReadera
 Sync.FONT_MANIFEST = ".koligilo-fonts"
 Sync.FONT_MAX_SIZE = 40 * 1024 * 1024      -- jak fontMaxSize w Go
@@ -829,6 +901,9 @@ function Sync.fontPlan(target, managed, present)
     local plan = { install = {}, update = {}, remove = {}, conflict = {}, invalid = {}, deferred = {} }
     if type(target) ~= "table" then return plan end
     managed, present = managed or {}, present or {}
+    -- TASK-70: na FAT/exFAT (Kindle, Kobo, karty SD) i w macOS „Foo.ttf” i „foo.ttf” to jeden plik,
+    -- więc nazwy porównujemy bez wielkości liter (managedL/presentL: mała litera → nazwa z dysku).
+    local managedL, presentL = lower_index(managed), lower_index(present)
     local wanted, budget = {}, Sync.FONT_MAX_BATCH
     local function take(list, t)
         local size = tonumber(t.size) or 0
@@ -842,21 +917,27 @@ function Sync.fontPlan(target, managed, present)
     for _, t in ipairs(target) do
         local file = type(t) == "table" and t.file or nil
         local size = type(t) == "table" and tonumber(t.size) or nil
+        local lc = type(file) == "string" and file:lower() or nil
         if type(t) ~= "table" or not Sync.fontNameOK(file) or not sha_ok(t.sha256) or not rel_url_ok(t.url)
             or not size or size < 12 or size > Sync.FONT_MAX_SIZE then
             plan.invalid[#plan.invalid + 1] = { file = tostring(file), sha256 = type(t) == "table" and t.sha256 or nil,
                 error = "nieprawidłowy wpis czcionki od serwera" }
-        elseif wanted[file] then
+        elseif wanted[lc] then
             plan.invalid[#plan.invalid + 1] = { file = file, sha256 = t.sha256, error = "czcionka podana dwa razy" }
         else
-            wanted[file] = true
-            if managed[file] == nil then
-                if present[file] ~= nil then
+            wanted[lc] = true
+            local mname, pname = managedL[lc], presentL[lc]
+            if mname == nil then
+                if pname ~= nil then
                     plan.conflict[#plan.conflict + 1] = { file = file, sha256 = t.sha256,
                         error = "w katalogu czcionek koligilo leży już plik o tej nazwie, którego koligilo nie dodało — nie nadpisuję" }
                 else
                     take(plan.install, t)
                 end
+            elseif mname ~= file then
+                -- ten sam plik z punktu widzenia FAT/macOS, inna pisownia: nie przemianowujemy po cichu
+                plan.invalid[#plan.invalid + 1] = { file = file, sha256 = t.sha256,
+                    error = "czcionka o tej nazwie jest już zainstalowana (" .. mname .. ") — różni się tylko wielkością liter" }
             elseif present[file] == nil then
                 take(plan.install, t) -- plik zniknął z dysku, manifest został
             elseif managed[file] ~= t.sha256 or present[file] ~= size then
@@ -871,7 +952,7 @@ function Sync.fontPlan(target, managed, present)
     for f in pairs(managed) do files[#files + 1] = f end
     table.sort(files)
     for _, f in ipairs(files) do
-        if not wanted[f] then plan.remove[#plan.remove + 1] = { file = f, sha256 = managed[f] } end
+        if not wanted[f:lower()] then plan.remove[#plan.remove + 1] = { file = f, sha256 = managed[f] } end
     end
     return plan
 end
@@ -1006,6 +1087,8 @@ function Sync.dictPlan(target, managed, present)
     local plan = { install = {}, update = {}, remove = {}, forget = {}, conflict = {}, invalid = {}, deferred = {} }
     if type(target) ~= "table" then return plan end
     managed, present = managed or {}, present or {}
+    -- TASK-70: nazwy bez wielkości liter (FAT/exFAT, macOS) — jak w Sync.fontPlan
+    local managedL, presentL = lower_index(managed), lower_index(present)
     local wanted, used = {}, 0
     local function take(list, t)
         local size = tonumber(t.size) or 0
@@ -1020,23 +1103,28 @@ function Sync.dictPlan(target, managed, present)
         local name = type(t) == "table" and t.name or nil
         local size = type(t) == "table" and tonumber(t.size) or nil
         local unpacked = type(t) == "table" and tonumber(t.unpacked) or nil
-        local dup = Sync.dictNameOK(name) and wanted[name]
+        local nameOK = Sync.dictNameOK(name)
+        local lc = nameOK and name:lower() or nil
+        local dup = nameOK and wanted[lc]
         -- zły wpis o poprawnej nazwie też „jest chciany”: błąd serwera nie może skasować zainstalowanego
-        if Sync.dictNameOK(name) then wanted[name] = true end
+        if nameOK then wanted[lc] = true end
         if dup then
             plan.invalid[#plan.invalid + 1] = { name = name, sha256 = t.sha256, error = "słownik podany dwa razy" }
-        elseif type(t) ~= "table" or not Sync.dictNameOK(name) or not sha_ok(t.sha256) or not rel_url_ok(t.url)
+        elseif type(t) ~= "table" or not nameOK or not sha_ok(t.sha256) or not rel_url_ok(t.url)
             or not size or size < 1 or size > Sync.DICT_MAX_ZIP
             or not unpacked or unpacked < 0 or unpacked > Sync.DICT_MAX_UNPACKED then
             plan.invalid[#plan.invalid + 1] = { name = tostring(name), sha256 = type(t) == "table" and t.sha256 or nil,
                 error = "nieprawidłowy wpis słownika od serwera" }
-        elseif managed[name] == nil then
-            if present[name] then
+        elseif managedL[lc] == nil then
+            if presentL[lc] then
                 plan.conflict[#plan.conflict + 1] = { name = name, sha256 = t.sha256,
                     error = "w katalogu słowników koligilo leży już katalog o tej nazwie, którego koligilo nie dodało — nie nadpisuję" }
             else
                 take(plan.install, t)
             end
+        elseif managedL[lc] ~= name then
+            plan.invalid[#plan.invalid + 1] = { name = name, sha256 = t.sha256,
+                error = "słownik o tej nazwie jest już zainstalowany (" .. managedL[lc] .. ") — różni się tylko wielkością liter" }
         elseif not present[name] then
             take(plan.install, t) -- katalog zniknął z dysku, manifest został
         elseif managed[name] ~= t.sha256 then
@@ -1050,7 +1138,7 @@ function Sync.dictPlan(target, managed, present)
     for n in pairs(managed) do names[#names + 1] = n end
     table.sort(names)
     for _, n in ipairs(names) do
-        if not wanted[n] then
+        if not wanted[n:lower()] then
             local list = present[n] and plan.remove or plan.forget
             list[#list + 1] = { name = n, sha256 = managed[n] }
         end
@@ -1060,6 +1148,51 @@ end
 
 function Sync.dictPlanEmpty(plan)
     return #plan.install == 0 and #plan.update == 0 and #plan.remove == 0 and #plan.forget == 0
+end
+
+---------------------------------------------------------------- odpowiedzi HTTP (TASK-70)
+
+Sync.RESPONSE_MAX = 16 * 1024 * 1024 -- górny limit odpowiedzi JSON od serwera (request w main.lua)
+
+--- Sink w stylu ltn12 zbierający kawałki do `chunks` z twardym limitem rozmiaru; po przekroczeniu
+-- zwraca nil, błąd (LuaSocket przerywa wtedy żądanie). Wrogi serwer nie zapchnie pamięci czytnika.
+function Sync.limitedSink(chunks, limit)
+    local size = 0
+    return function(chunk)
+        if chunk == nil then return 1 end
+        size = size + #chunk
+        if size > limit then return nil, "odpowiedź serwera jest za duża" end
+        chunks[#chunks + 1] = chunk
+        return 1
+    end
+end
+
+--- Dokąd prowadzi przekierowanie `location` z adresu `url` i czy wolno tam wysłać token.
+-- Token idzie dalej tylko na ten sam host (i port) bez zjazdu z https na http. Zwraca
+-- nowy adres, może_token — albo nil dla śmieci (znaki sterujące, inny schemat).
+function Sync.redirectURL(url, location)
+    if type(url) ~= "string" or type(location) ~= "string" or location:find("%c") or location == "" then return nil end
+    local scheme, hostport, path = url:match("^(https?)://([^/?#]+)(.*)$")
+    if not scheme then return nil end
+    local new
+    if location:match("^https?://") then new = location
+    elseif location:sub(1, 2) == "//" then new = scheme .. ":" .. location
+    elseif location:sub(1, 1) == "/" then new = scheme .. "://" .. hostport .. location
+    else
+        local dir = path:match("^([^?#]*/)") or "/"
+        new = scheme .. "://" .. hostport .. dir .. location
+    end
+    local s2, h2 = new:match("^(https?)://([^/?#]+)")
+    if not s2 then return nil end
+    local keep = h2:lower() == hostport:lower() and not (scheme == "https" and s2 == "http")
+    return new, keep
+end
+
+--- Czy odpowiedź 401 wolno uznać za „to urządzenie odłączono w panelu” (i skasować token).
+-- Tylko bez przekierowania po drodze i z JSON-em w kształcie błędu koligilo ({"error": "…"}):
+-- portal Wi-Fi, proxy albo cudza strona po przekierowaniu też potrafią odpowiedzieć 401.
+function Sync.tokenRevoked(code, data, redirected)
+    return code == 401 and not redirected and type(data) == "table" and type(data.error) == "string"
 end
 
 ---------------------------------------------------------------- przenosiny serwera

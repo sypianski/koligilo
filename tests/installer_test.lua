@@ -698,8 +698,8 @@ check("słowniki menu: wyłączenie od razu, bez okna", settings_data.dicts_allo
 -- zgłoszenie w zapytaniu sync (serwer odpowiada 404 → synchronizacja kończy się cicho, ale GET widać)
 -- wcześniejszy test samoaktualizacji zostawił restart_pending (upvalue main.lua): zdejmujemy go
 for i = 1, 60 do
-    local name = debug.getupvalue(Koligilo.sync, i)
-    if name == "restart_pending" then debug.setupvalue(Koligilo.sync, i, false) break end
+    local name = debug.getupvalue(Koligilo.syncRun, i)
+    if name == "restart_pending" then debug.setupvalue(Koligilo.syncRun, i, false) break end
 end
 local function sync_query(setup)
     settings_data.merge_after_sync, settings_data.sync_blocked, settings_data.wallabag_after_sync = nil, nil, nil
@@ -797,6 +797,19 @@ ok, err = K:applyDictOp("install", d3, managed)
 check("dict install na ręczny katalog: odmowa", not ok and (dict_ifo("Ręczny") or ""):find("reczny") and managed["Ręczny"] == nil, err)
 ok = K:applyDictOp("remove", { name = "Ręczny" }, managed)
 check("dict remove ręcznego: odmowa", not ok and sh("test -d " .. q(DICTROOT .. "/Ręczny")))
+
+-- TASK-70: limit rozpakowania liczony z faktycznie zapisanych bajtów (atrapa Archivera deklaruje size=1,
+-- więc sprawdzenie z nagłówka przechodzi)
+do
+    local saved_max = Sync.DICT_MAX_UNPACKED
+    Sync.DICT_MAX_UNPACKED = 10
+    local dbig = make_dict("Zaniżony nagłówek", "v-big")
+    ok, err = K:applyDictOp("install", dbig, managed)
+    Sync.DICT_MAX_UNPACKED = saved_max
+    check("70: dict: zapisane bajty ponad limit → odmowa", not ok and tostring(err):find("za duży", 1, true), err)
+    check("70: dict: nic nie zostaje po odmowie", not sh("test -e " .. q(DICTROOT .. "/Zaniżony nagłówek")) and not dict_leftovers()
+        and managed["Zaniżony nagłówek"] == nil)
+end
 
 -- 5) zip-slip, link, korzeń różny od nazwy, nazwy FAT: odmowa bez śladów
 local function evil_dict(label, entries)
@@ -900,16 +913,18 @@ do
     local http_mod, JSONm = package.loaded["socket.http"], require("json")
     local real_req, real_decode = http_mod.request, JSONm.decode
     local routes, bodies = {}, {}
-    local function route(method, prefix, resp, code) table.insert(routes, 1, { method, prefix, resp, code or 200 }) end
+    local seen_auth = {}
+    local function route(method, prefix, resp, code, hdrs) table.insert(routes, 1, { method, prefix, resp, code or 200, hdrs or {} }) end
     http_mod.request = function(req)
         local m = req.method or "GET"
         requested[#requested + 1] = m .. " " .. req.url
+        seen_auth[req.url] = req.headers and req.headers["Authorization"] or false
         for _i, r in ipairs(routes) do
             if r[1] == m and req.url:sub(1, #r[2]) == r[2] then
                 local key = "#" .. tostring(#requested)
                 bodies[key] = r[3]
                 req.sink(key); req.sink(nil)
-                return 1, r[4], {}, tostring(r[4])
+                return 1, r[4], r[5], tostring(r[4])
             end
         end
         return 1, 404, {}, "404"
@@ -1012,8 +1027,8 @@ do
 
     -- E) sync: nagrobki z serwera ponad próg → okno z wyborem, nic nie usunięte; „Usuń mimo to” → usunięte
     for i = 1, 60 do
-        local name = debug.getupvalue(Koligilo.sync, i)
-        if name == "restart_pending" then debug.setupvalue(Koligilo.sync, i, false) break end
+        local name = debug.getupvalue(Koligilo.syncRun, i)
+        if name == "restart_pending" then debug.setupvalue(Koligilo.syncRun, i, false) break end
     end
     local RD = "settings.reader.lua"
     local gdata, base, values, deleted = {}, {}, {}, {}
@@ -1040,6 +1055,56 @@ do
     check("68.1 sync: po zgodzie nagrobki przyjęte", gdata.copt_k1 == nil and gdata.copt_k6 == nil and gdata.copt_k7 == 1
         and saw("POST http://srv/api/v1/sync") and settings_data.sync_blocked == nil, table.concat(requested, " "))
     check("68.1 sync: prośba o restart po zmianach", shown[#shown].kind == "restart")
+
+    -- F) TASK-70: 401, przekierowania, typy odpowiedzi, wyjątek w sync()
+    do
+        local function sync401(resp, code, extra)
+            routes = {}
+            settings_data.token = "tok"
+            route("GET", "http://srv/api/v1/sync", resp, code or 401)
+            if extra then extra() end -- trasy dodane później mają pierwszeństwo
+            shown, requested = {}, {}
+            K:sync(false)
+            return settings_data.token
+        end
+        check("70: 401 z JSON-em koligilo kasuje token", sync401({ error = "urządzenie niesparowane" }) == nil)
+        check("70: 401 bez kształtu błędu koligilo (portal Wi-Fi) zostawia token", sync401({}) == "tok"
+            and tostring(shown[#shown].text):find("401", 1, true))
+        local tok = sync401({ error = "x" }, 401, function()
+            route("GET", "http://srv/api/v1/sync", nil, 302, { location = "http://portal.example/login" })
+            route("GET", "http://portal.example/login", { error = "x" }, 401)
+        end)
+        check("70: 401 po przekierowaniu zostawia token", tok == "tok")
+        check("70: token nie idzie na obcy host po przekierowaniu", seen_auth["http://srv/api/v1/sync"] == "Bearer tok"
+            and seen_auth["http://portal.example/login"] == false, tostring(seen_auth["http://portal.example/login"]))
+        -- przekierowanie na ten sam host (http→https tego samego serwera) zachowuje token
+        settings_data.token = "tok"
+        routes = {}
+        route("GET", "http://srv/api/v1/sync", nil, 301, { location = "https://srv/api/v1/sync" })
+        route("GET", "https://srv/api/v1/sync", { entries = {} }, 200)
+        route("POST", "https://srv/api/v1/sync", {}, 200)
+        route("POST", "http://srv/api/v1/sync", {}, 200)
+        K:sync(true)
+        check("70: przekierowanie na ten sam host niesie token", seen_auth["https://srv/api/v1/sync"] == "Bearer tok", tostring(seen_auth["https://srv/api/v1/sync"]))
+        -- typy odpowiedzi: wartość liczbą → komunikat, bez wysyłki
+        routes = {}
+        route("GET", "http://srv/api/v1/sync", { entries = {}, values = { ["a|b"] = 5 } }, 200)
+        route("POST", "http://srv/api/v1/sync", {}, 200)
+        shown, requested = {}, {}
+        K:sync(false)
+        check("70: zły typ wartości od serwera: komunikat, bez POST", tostring(shown[#shown].text):find("nieoczekiwanym formacie", 1, true)
+            and not saw("POST http://srv/api/v1/sync"))
+        -- wyjątek w środku sync() nie ucieka
+        routes = {}
+        route("GET", "http://srv/api/v1/sync", { entries = {} }, 200)
+        local real_load = K.loadFiles
+        K.loadFiles = function() error("boom") end
+        shown, requested = {}, {}
+        local okp = pcall(K.sync, K, false)
+        K.loadFiles = real_load
+        check("70: wyjątek w sync() złapany i pokazany", okp and tostring(shown[#shown].text):find("boom", 1, true))
+        settings_data.token = "tok"
+    end
 
     _G.G_reader_settings, K.ui, LuaSettings.open = nil, nil, nil
     settings_data.base, settings_data.last_sync = nil, nil

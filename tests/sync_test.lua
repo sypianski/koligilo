@@ -653,5 +653,58 @@ do
         and Sync.serverLabel("http://192.168.1.5:7210") == "http://192.168.1.5:7210")
 end
 
+-- TASK-70 ------------------------------------------------------------------------
+do
+    -- czcionki/słowniki: nazwy bez wielkości liter (FAT/exFAT, macOS)
+    local fc = Sync.fontPlan({ font("foo.ttf", SHA1) }, {}, { ["Foo.ttf"] = 1000 })
+    check("70: czcionka: obcy plik o tej samej nazwie z inną wielkością liter = konflikt",
+        #fc.conflict == 1 and #fc.install == 0)
+    local fm = Sync.fontPlan({ font("foo.ttf", SHA1) }, { ["Foo.ttf"] = SHA1 }, { ["Foo.ttf"] = 1000 })
+    check("70: czcionka: zarządzana pod inną pisownią — nie przemianowujemy, nie kasujemy",
+        #fm.invalid == 1 and #fm.install == 0 and #fm.update == 0 and #fm.remove == 0, #fm.remove)
+    local fd = Sync.fontPlan({ font("A.ttf", SHA1), font("a.ttf", SHA2) }, {}, {})
+    check("70: czcionka: dwie pisownie w celu = podwójny wpis", #fd.install == 1 and #fd.invalid == 1)
+    local dc = Sync.dictPlan({ dict("gcide", SHA1) }, {}, { ["GCIDE"] = true })
+    check("70: słownik: obcy katalog z inną wielkością liter = konflikt", #dc.conflict == 1 and #dc.install == 0)
+    local dm = Sync.dictPlan({ dict("gcide", SHA1) }, { ["GCIDE"] = SHA1 }, { ["GCIDE"] = true })
+    check("70: słownik: zarządzany pod inną pisownią — bez przemianowania i kasowania",
+        #dm.invalid == 1 and #dm.update == 0 and #dm.remove == 0 and #dm.forget == 0)
+    local dok = Sync.dictPlan({ dict("GCIDE", SHA2) }, { ["GCIDE"] = SHA1 }, { ["GCIDE"] = true })
+    check("70: słownik: ta sama pisownia dalej się aktualizuje", #dok.update == 1)
+
+    -- akcje otwierające sieć: wartość od serwera z toggle_ssh_server nie jest przyjmowana,
+    -- chyba że ta sama akcja jest już w lokalnej wartości
+    local ent = { { file = "settings/gestures.lua", key = "gesture_reader" } }
+    local ID = "settings/gestures.lua|gesture_reader"
+    local evil = '{["tap_top_left_corner"]={["toggle_ssh_server"]=true}}'
+    local fine = '{["tap_top_left_corner"]={["toggle_frontlight"]=true}}'
+    check("70: newDangerous: napis w literale", Sync.newDangerous(evil, nil) == "toggle_ssh_server")
+    check("70: newDangerous: też jako wartość listy (settings.order)",
+        Sync.newDangerous('{["settings"]={["order"]={[1]="toggle_ssh_server"}}}', nil) == "toggle_ssh_server")
+    check("70: newDangerous: zwykła akcja", Sync.newDangerous(fine, nil) == nil)
+    check("70: newDangerous: tylko dokładna nazwa w cudzysłowie", Sync.newDangerous('{["a"]="toggle_ssh_server_x"}', nil) == nil
+        and Sync.newDangerous('{["nazwa"]="my toggle_ssh_server profile"}', nil) == nil)
+    check("70: newDangerous: już ustawiona lokalnie nie blokuje", Sync.newDangerous(evil, evil) == nil)
+    local pe = Sync.plan(ent, { ["settings/gestures.lua"] = { data = { gesture_reader = { tap_top_left_corner = { toggle_frontlight = true } } }, exists = true } },
+        {}, { values = { [ID] = evil } })
+    check("70: plan: gest z SSH od serwera nie trafia do apply ani upload",
+        next(pe.apply) == nil and next(pe.upload) == nil and pe.skipped[ID] ~= nil and pe.base[ID] == nil)
+    local pg = Sync.plan(ent, { ["settings/gestures.lua"] = { data = { gesture_reader = {} }, exists = true } },
+        {}, { values = { [ID] = fine } })
+    check("70: plan: zwykły gest od serwera przechodzi", pg.apply[ID] == fine)
+    local ploc = Sync.plan(ent, { ["settings/gestures.lua"] = { data = { gesture_reader = { tap_top_left_corner = { toggle_ssh_server = true } } }, exists = true } },
+        {}, { values = { [ID] = evil } })
+    check("70: plan: ta sama akcja ustawiona lokalnie nie blokuje synchronizacji", ploc.skipped[ID] == nil)
+
+    -- odpowiedź serwera: typy
+    check("70: remoteOK: poprawna", Sync.remoteOK({ entries = {}, values = { a = "1" }, deleted = { "a" } }))
+    check("70: remoteOK: minimalna", Sync.remoteOK({ entries = {} }))
+    for name, bad in pairs({ ["nie tabela"] = "x", ["brak entries"] = {}, ["entries napis"] = { entries = "x" },
+        ["values napis"] = { entries = {}, values = "x" }, ["wartość liczba"] = { entries = {}, values = { a = 1 } },
+        ["deleted napis"] = { entries = {}, deleted = "x" }, ["deleted liczba"] = { entries = {}, deleted = { 5 } } }) do
+        check("70: remoteOK odrzuca: " .. name, not Sync.remoteOK(bad))
+    end
+end
+
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)
