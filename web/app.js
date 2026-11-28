@@ -318,9 +318,15 @@ function explain(...paras) {
 // storage nie działa — w pamięci strony, żeby odświeżenie co 3 s nie rozwijało go z powrotem.
 const FOLD_KEY = "koligilo.fold.";
 const foldMem = {};
+// Objaśnienie jest rozwinięte przy pierwszej wizycie, a od następnej (nowe wczytanie panelu) zwinięte, chyba że
+// ktoś je sam rozwinął (TASK-74: na telefonie rozwinięte zajmowało cały pierwszy ekran przy każdym wejściu).
 function foldOpen(key) {
   if (key in foldMem) return foldMem[key];
-  try { return localStorage.getItem(FOLD_KEY + key) !== "0"; } catch { return true; }
+  try {
+    const v = localStorage.getItem(FOLD_KEY + key);
+    if (v === null) { localStorage.setItem(FOLD_KEY + key, "0"); foldMem[key] = true; return true; }
+    return v !== "0";
+  } catch { return true; }
 }
 function explainFold(key, title, ...paras) {
   return h("details", {
@@ -1753,7 +1759,7 @@ function groupCards(devices, sections, nGroups) {
 // ------------------------------------------------ zakładka: konta (TASK-31)
 //
 // Jedna lista wierszy zamiast pięciu otwartych formularzy: ● nazwa, plakietka „kto
-// dostaje”, streszczenie i „Edytuj ▾”. Otwarty jest jeden wiersz naraz (S.accOpen);
+// dostaje”, streszczenie; cały nagłówek rozwija wiersz (TASK-74). Otwarty jest jeden wiersz naraz (S.accOpen);
 // szkice formularzy żyją w S.dr, więc zwinięcie wiersza ani odświeżenie ich nie kasuje.
 // Zakładka nie odświeża się w tle (patrz setInterval na końcu pliku).
 
@@ -1967,15 +1973,23 @@ function accountsTab() {
 
 function accRow(a) {
   const info = accInfo(a.id), open = S.accOpen === a.id;
-  const label = open ? t("Zwiń ▴") : info.conf ? t("Edytuj ▾") : a.id === "targets" && (S.acc.cloud || []).length ? t("Ustaw ▾") : t("Dodaj ▾");
+  // TASK-74: cały nagłówek wiersza rozwija formularz (przycisk z nazwą, pole kliknięcia rozciągnięte na wiersz),
+  // strzałka ▸/▾ z lewej jak w „Co synchronizować”; czasownik z prawej tylko podpowiada, co jest w środku
+  const verb = info.conf ? t("Edytuj") : a.id === "targets" && (S.acc.cloud || []).length ? t("Ustaw") : t("Dodaj");
   return h("div", { class: "accrow" + (open ? " open" : ""), "data-acc": a.id },
-    h("div", { class: "acch" },
+    // klik obsługuje cały nagłówek: Enter/Spacja na przycisku też daje tu zdarzenie click
+    h("div", { class: "acch", onclick: ev => {
+      S.accOpen = open ? null : a.id; render();
+      if (ev.detail === 0) document.getElementById("acc-btn-" + a.id)?.focus(); // z klawiatury fokus zostaje na przycisku
+    } },
+      h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"),
       h("span", { class: "hdot " + (info.conf ? "ok" : "na"), "aria-hidden": "true" }),
       h("div", { class: "grow" },
-        h("b", {}, a.name), reachBadge(a, info.conf),
-        h("div", { class: "muted small" + (info.warn ? " warnline" : "") }, info.sum)),
-      h("button", { type: "button", id: "acc-btn-" + a.id, "aria-expanded": String(open), "aria-controls": "acc-body-" + a.id,
-        onclick: () => { S.accOpen = open ? null : a.id; render(); } }, label)),
+        h("button", { type: "button", class: "acc-tog", id: "acc-btn-" + a.id, "aria-expanded": String(open), "aria-controls": "acc-body-" + a.id }, a.name),
+        reachBadge(a, info.conf),
+        // rozwinięty pusty wiersz: zdanie „po co” powtórzyłby opis w środku
+        !(open && !info.conf && !info.warn) && h("div", { class: "muted small" + (info.warn ? " warnline" : "") }, info.sum)),
+      !open && h("span", { class: "accverb", "aria-hidden": "true" }, verb)),
     open && h("div", { class: "accb", id: "acc-body-" + a.id },
       h("p", { class: "muted small" }, a.desc),
       { kosync: kosyncForm, wallabag: wallabagForm, cloud: cloudBody, opds: opdsBody, targets: targetsBody, rosetta: rosettaForm }[a.id]()));
@@ -3725,15 +3739,33 @@ function howFacts() {
       last ? " · " + t("ostatnia synchronizacja %1", ago(last.last_sync.at)) : ""),
     h("p", { class: "muted small" }, rule));
 }
-// „?” przy nagłówku widoku (TASK-34) prowadzi do tematu w „Jak to działa”. Widoki bez wpisu go nie mają.
+// „?” przy nagłówku widoku (TASK-34) otwiera temat „Jak to działa” w oknie nad bieżącym widokiem (TASK-74),
+// więc nie gubi się kontekst zadania; „Cały przewodnik” dalej prowadzi do zakładki. Widoki bez wpisu go nie mają.
 const HOW_HELP = { urzadzenia: "pair", grupy: "conf", wspolne: "conf", konta: "books", wtyczki: "plug", czcionki: "fonts", slowniki: "dicts" };
 function helpMark(topic) {
   const tit = HOW_TOPICS.find(x => x[0] === topic)[1];
   return h("button", {
-    type: "button", class: "help-q", title: t("Jak to działa: %1", tit),
-    "aria-label": t("Jak to działa: %1", tit), onclick: () => showHow(topic),
+    type: "button", class: "help-q", id: "help-q", title: t("Jak to działa: %1", tit), "aria-haspopup": "dialog",
+    "aria-label": t("Jak to działa: %1", tit), onclick: () => openHelp(topic),
   }, "?");
 }
+// Okno pomocy żyje poza #app (jak potwierdzenie), więc odświeżanie co 3 s go nie zamyka.
+function openHelp(topic) {
+  const d = document.getElementById("help-dialog"), tp_ = HOW_TOPICS.find(x => x[0] === topic);
+  if (!d || !tp_) return showHow(topic);
+  const [, title, , body] = tp_;
+  d.replaceChildren(
+    h("div", { class: "sheet-head" },
+      h("h2", { id: "help-title" }, title),
+      h("button", { type: "button", "aria-label": t("Zamknij"), onclick: () => d.close() }, "×")),
+    // przyciski w treści prowadzą do innych widoków, więc najpierw zamykają okno
+    h("div", { class: "keys-body prose", onclick: ev => { if (ev.target.closest("button, a")) d.close(); } }, body()),
+    h("div", { class: "row help-foot" },
+      h("button", { type: "button", onclick: () => { d.close(); showHow(topic); } }, t("Cały przewodnik ›"))));
+  d.onclose = () => document.getElementById("help-q")?.focus();
+  d.showModal();
+}
+document.getElementById("help-dialog")?.addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });
 // Przejście do tematu: ze spisu, a z „?” przy nagłówkach innych widoków (showHow) także z innej zakładki.
 function howGo(id) { S.howTopic = id; S.howScroll = id; render(); }
 function showHow(id) { S.howTopic = id; S.howScroll = id; showTab("jak"); }

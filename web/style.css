@@ -1262,3 +1262,18 @@ input.rvcode::placeholder { font: 400 0.9375rem/1.2 var(--sans); letter-spacing:
 .grp-cards .dr .switch::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
 @media (pointer: coarse) { .grp-cards .dr { min-height: 44px; } }
 .nav-item .count { font-weight: 500; } /* licznik bez pogrubienia, żeby szerokość nie zależała od wyboru */
+/* okno pomocy „?” (TASK-74) */
+.help-dialog { width: min(620px, calc(100% - 32px)); max-height: min(80vh, 760px); }
+.help-dialog .keys-body { overflow-wrap: anywhere; }
+.help-dialog .keys-body p { margin: 0 0 10px; }
+.help-foot { justify-content: flex-end; padding: 0 18px 16px; }
+/* Konta (TASK-74): nagłówek wiersza jako jeden przycisk rozwijania; ::after przycisku nakrywa cały nagłówek,
+   odznaka i podpis zostają nad nim tylko wizualnie (pointer-events przechodzą do przycisku) */
+.acch { position: relative; }
+.acch .car { width: 12px; flex: none; color: var(--subtext); }
+.acc-tog { border: 0; background: none; padding: 0; min-height: 0; font: inherit; font-weight: 700; color: var(--text); text-align: left; cursor: pointer; }
+.acc-tog::after { content: ""; position: absolute; inset: 0; }
+.acc-tog:focus-visible { outline: none; }
+.acch:has(.acc-tog:focus-visible) { outline: 3px solid var(--ink); outline-offset: -3px; }
+.acch:hover .acc-tog { text-decoration: underline; text-underline-offset: 3px; }
+.accverb { flex: none; color: var(--subtext); font-size: 0.875rem; font-weight: 600; }

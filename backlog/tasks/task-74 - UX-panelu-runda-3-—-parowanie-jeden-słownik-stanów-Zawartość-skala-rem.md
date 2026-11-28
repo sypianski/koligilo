@@ -4,7 +4,7 @@ title: 'UX panelu runda 3 — parowanie, jeden słownik stanów, Zawartość, sk
 status: In Progress
 assignee: []
 created_date: '2026-11-28 21:36'
-updated_date: '2026-11-28 22:00'
+updated_date: '2026-11-28 22:04'
 labels: []
 dependencies: []
 ordinal: 84000
@@ -35,4 +35,6 @@ Krok 2 (2026-11-28): jedno słowo „brak zgody” / „zgoda” (tabela zgód: 
 Krok 3 (2026-11-28): Rosetta, Asystent AI i KOPad to sekcje w spisie „Ustawień czytników” pod nagłówkiem „Wtyczki” (PLUG_SECS/pluginSections; w liście rozwijanej optgroup), z licznikiem ustawione/wszystkie; przy nich podgląd strony się nie otwiera; KOPad przy węższej karcie układa rysunek nad listą (container query). Wtyczki bez wewnętrznych zakładek. Zakładki drugiego poziomu jednym stylem (tekst + podkreślenie, ta sama grubość w obu stanach); teczka tylko w górnym pasku, .seg zostaje dla wyboru. Czcionki: „＋ Dodaj czcionki” w nagłówku jak Wtyczki/Słowniki (przycisk w strefie upuszczania drugorzędny). Opisy: catalog.go, i18n_en.go, README (pl/en/eo), CLAUDE.md. Wariantów do wyboru nie pokazywano (user: „rób do końca, nie dopytuj”) — wdrożony wariant rekomendowany w krytyce.
 
 Krok 4 (2026-11-28): wszystkie rozmiary tekstu w style.css w rem (1rem = 16 px; przy 125% w przeglądarce plakietka 16,25 px, bez poziomego przewijania); plakietki stanu (.badge, .cn, .cnt, .slack, .own) 13 px, stopka 13 px, drobne napisy ≥12 px; .cn.zero i separator PL|EN bez przezroczystości. Nawigacja: niewidoczna pogrubiona kopia etykiety (data-t) + licznik bez pogrubienia → zakładki nie przesuwają się. Karty grup na telefonie: cały wiersz czytnika przełącza (pseudo-element etykiety), 44 px na dotyku. Aplikacja Mac: menu Widok (⌘0 / ⌘+ i ⌘= / ⌘−) przez WKWebView.pageZoom, kroki 80–200%, zapamiętane w UserDefaults; swiftc -typecheck na <maszyna-build> OK.
+
+Krok 5 (2026-11-28): „?” przy nagłówku otwiera temat w oknie (dialog poza #app, przeżywa odświeżanie; przyciski w treści zamykają okno; „Cały przewodnik ›” prowadzi do zakładki; fokus wraca na „?”). Konta: cały nagłówek wiersza rozwija formularz (przycisk z nazwą + ::after na wiersz, obsługa kliknięcia na nagłówku), strzałka ▸/▾ z lewej, czasownik (Dodaj/Edytuj/Ustaw) jako podpowiedź z prawej, bez „▾” udającego listę; w rozwiniętym pustym wierszu bez powtórzenia zdania „po co”. Objaśnienia (explainFold) rozwinięte tylko przy pierwszej wizycie. go vet/test (<maszyna-build>) OK.
 <!-- SECTION:NOTES:END -->
