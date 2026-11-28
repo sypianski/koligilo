@@ -631,8 +631,8 @@ function serverTabServe() {
 
 // „Zapomnij token” (TASK-35): usuwa token z tej przeglądarki i wraca do ekranu logowania. Serwer niczego nie zmienia.
 // Token pokazuje się tylko przy pierwszym uruchomieniu serwera, więc ostrzegamy, że nie da się go odzyskać z panelu.
-function forgetToken() {
-  if (!confirm(t("Zapomnieć token administratora w tej przeglądarce? Żeby wrócić do panelu, trzeba będzie wkleić go ponownie — serwer pokazał go tylko przy pierwszym uruchomieniu, a ten panel nie potrafi go odtworzyć."))) return;
+async function forgetToken() {
+  if (!await askConfirm(t("Zapomnieć token administratora w tej przeglądarce? Żeby wrócić do panelu, trzeba będzie wkleić go ponownie — serwer pokazał go tylko przy pierwszym uruchomieniu, a ten panel nie potrafi go odtworzyć."), t("Zapomnij token"), true)) return;
   try { localStorage.removeItem("koligilo.admin"); } catch {}
   S.state = null; S.error = null; S.srvMsg = null;
   refresh();
@@ -661,6 +661,32 @@ function openKeys() {
 document.getElementById("keys-btn").addEventListener("click", openKeys);
 document.getElementById("keys-dialog").addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); }); // klik w tło
 
+// Potwierdzenie w oknie panelu zamiast systemowego confirm() (TASK-69). Natywny <dialog> poza #app, więc
+// odświeżanie widoku co 3 s go nie zamyka. text: pierwszy akapit = pytanie (nagłówek), reszta po \n\n = treść;
+// ok: czasownik na przycisku („Usuń”, „Przenieś dane”), danger: akcja nieodwracalna (czerwień). Fokus startuje
+// na „Anuluj”, Esc i klik w tło anulują, po zamknięciu fokus wraca tam, skąd przyszedł. Zwraca Promise<bool>.
+function askConfirm(text, ok, danger = false) {
+  const d = document.getElementById("confirm-dialog");
+  const back = document.activeElement, backId = back && back.id;
+  const [head, ...rest] = String(text).split("\n\n");
+  return new Promise(resolve => {
+    let answer = false;
+    const close = v => { answer = v; d.close(); };
+    // odświeżanie mogło w tym czasie zastąpić przycisk nowym węzłem; wtedy szukamy go po id
+    d.onclose = () => { resolve(answer); (back && back.isConnected ? back : backId && document.getElementById(backId))?.focus(); };
+    d.onclick = ev => { if (ev.target === d) close(false); };
+    d.replaceChildren(
+      h("h2", { id: "cf-title" }, head),
+      rest.length > 0 && h("div", { id: "cf-body", class: "cf-body" }, rest.map(par => h("p", {}, par))),
+      h("div", { class: "row cf-acts" },
+        h("button", { type: "button", id: "cf-cancel", onclick: () => close(false) }, t("Anuluj")),
+        h("button", { type: "button", id: "cf-ok", class: danger ? "danger" : "primary", onclick: () => close(true) }, ok)));
+    d.setAttribute("aria-describedby", rest.length ? "cf-body" : "");
+    d.showModal();
+    document.getElementById("cf-cancel").focus();
+  });
+}
+
 // ------------------------------------------------ sekcja „Serwer” (tryb desktop, TASK-15)
 
 function serverTab() {
@@ -683,15 +709,16 @@ function serverTab() {
     local && addressLine());
 }
 
-// Zakładka „Dane” (tryb komputera): rzadkie akcje — przenosiny i kopia. Bloki to `.appsec`, nie karty w karcie.
+// Zakładka „Dane” (tryb komputera): rzadkie akcje — kopia i przenosiny. Bloki to `.appsec`, nie karty w karcie.
+// Kopia stoi pierwsza (TASK-69): przed przenosinami najpierw bezpieczna, odwracalna czynność.
 function dataPane() {
   const L = S.local;
   return h("div", {},
-    L.mode === "local" ? moveOutForm() : remoteCards(),
     h("section", { class: "appsec" },
       h("h4", {}, t("Kopia danych tego komputera")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz ("), h("code", {}, L.data_dir), t("). Na serwerze wczytasz ją poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
-      h("button", { onclick: downloadExport }, t("Pobierz kopię"))));
+      h("button", { onclick: downloadExport }, t("Pobierz kopię"))),
+    L.mode === "local" ? moveOutForm() : remoteCards());
 }
 
 // Adres dla czytników (TASK-35): jedna linia pod wyborem trybu; pole zapisu i „Wykrywaj sam” rozwijają się po „zmień adres”.
@@ -749,7 +776,7 @@ async function srvDo(fn) {
   await refresh();
 }
 
-function switchMode(mode) {
+async function switchMode(mode) {
   if (mode === S.local.mode) return;
   if (mode === "remote" && !S.local.server) {
     S.appTab = "dane";
@@ -759,7 +786,7 @@ function switchMode(mode) {
   const q = mode === "local"
     ? t("Przełączyć na „Ten komputer”? Panel pokaże dane tego komputera, a czytniki połączone z serwerem dalej będą synchronizować się z serwerem. Żeby przenieść je tutaj, użyj „Przenieś dane na ten komputer”.")
     : t("Przełączyć panel na Twój serwer? Czytniki połączone z tym komputerem nie będą się synchronizować, dopóki nie wrócisz do tego trybu albo nie przeniesiesz danych („Przenieś na mój serwer”). Dane tego komputera zostaną nietknięte.");
-  if (!confirm(q)) return;
+  if (!await askConfirm(q, t("Przełącz"))) return;
   srvDo(async () => { await api("POST", "/api/local/mode", { mode }); return { ok: true, text: t("Przełączono.") }; });
 }
 
@@ -775,7 +802,7 @@ async function moveCall(path, body) {
   const r = await apiRaw("POST", path, body);
   if (r.ok) return r.data;
   if (r.data && r.data.needs_replace && !body.replace
-    && confirm((r.data.error || "") + "\n\n" + t("Zastąpić je? Kopia starego stanu zostanie w katalogu danych (.pre-import-…)."))) {
+    && await askConfirm((r.data.error || "") + "\n\n" + t("Zastąpić je? Kopia starego stanu zostanie w katalogu danych (.pre-import-…)."), t("Zastąp"), true)) {
     return moveCall(path, { ...body, replace: true });
   }
   throw new Error((r.data && r.data.error) || `HTTP ${r.status}`);
@@ -793,13 +820,13 @@ function moveOut(ev) {
   srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move", body)) }));
 }
 
-function moveHere() {
-  if (!confirm(t("Przenieść dane z serwera na ten komputer? Serwer zacznie kierować czytniki pod adres tego komputera (%1).", S.local.public_url || "?"))) return;
+async function moveHere() {
+  if (!await askConfirm(t("Przenieść dane z serwera na ten komputer? Serwer zacznie kierować czytniki pod adres tego komputera (%1).", S.local.public_url || "?"), t("Przenieś na ten komputer"))) return;
   srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move-here", {})) }));
 }
 
-function stopRedirect() {
-  if (!confirm(t("Przestać kierować czytniki na %1? Czytniki, które się tu zgłoszą, znowu będą synchronizować się z tym komputerem.", S.local.moved_to))) return;
+async function stopRedirect() {
+  if (!await askConfirm(t("Przestać kierować czytniki na %1? Czytniki, które się tu zgłoszą, znowu będą synchronizować się z tym komputerem.", S.local.moved_to), t("Przestań przekierowywać"))) return;
   srvDo(async () => { await api("POST", "/api/admin/moved", { moved_to: "" }); return { ok: true, text: t("Przekierowanie wyłączone.") }; });
 }
 
@@ -1079,7 +1106,7 @@ function usbBody() {
 }
 
 async function pairUSB(r) {
-  if (r.paired && !confirm(t("„%1” ma już konfigurację koligilo. Połączyć go od nowa? Powstanie nowy wpis urządzenia — stary możesz potem zapomnieć.", r.label))) return;
+  if (r.paired && !await askConfirm(t("„%1” ma już konfigurację koligilo. Połączyć go od nowa? Powstanie nowy wpis urządzenia — stary możesz potem zapomnieć.", r.label), t("Połącz od nowa"))) return;
   S.usbBusy = r.id; S.usbMsg = null; render();
   try {
     const out = await api("POST", "/api/local/usb/pair", { id: r.id });
@@ -1742,8 +1769,8 @@ function accActions(name, o) {
     h("button", { class: "primary", type: "submit", disabled: S.accBusy === name }, t("Zapisz")),
     o.cur && o.test && testBtn(name, o.test, "", o.dirty),
     h("span", { class: "grow" }),
-    o.cur && h("button", { type: "button", class: "linkbtn danger", onclick: () => {
-      if (confirm(o.confirm)) accSave(name, "DELETE", o.path);
+    o.cur && h("button", { type: "button", class: "linkbtn danger", onclick: async () => {
+      if (await askConfirm(o.confirm, t("Usuń konto"), true)) accSave(name, "DELETE", o.path);
     } }, t("Usuń konto z czytników")));
 }
 
@@ -1887,8 +1914,8 @@ function cloudBody() {
       !d && h("div", { class: "row" },
         testBtn("cloud", `/api/admin/accounts/cloud/${i}/test`, c.name, false),
         h("button", { onclick: () => { S.dr.cloud = cloudDraft(c, i); S.accMsg.cloud = null; render(); } }, t("Edytuj")),
-        h("button", { class: "danger", onclick: () => {
-          if (confirm(t("Usunąć konto „%1” ze wszystkich czytników?", c.name))) accSave("cloud", "DELETE", `/api/admin/accounts/cloud/${i}`);
+        h("button", { class: "danger", onclick: async () => {
+          if (await askConfirm(t("Usunąć konto „%1” ze wszystkich czytników?", c.name), t("Usuń"), true)) accSave("cloud", "DELETE", `/api/admin/accounts/cloud/${i}`);
         } }, t("Usuń"))))),
     d ? cloudForm(d, list[d.index])
       : h("div", { class: "row", style: "margin-top:12px" },
@@ -2010,8 +2037,8 @@ function opdsBody() {
         h("div", { class: "muted small" }, [hostOf(o.url), o.username].filter(Boolean).join(" · "))),
       !d && h("div", { class: "row" },
         h("button", { onclick: () => { S.dr.opds = opdsDraft(o, i); S.accMsg.opds = null; render(); } }, t("Edytuj")),
-        h("button", { class: "danger", onclick: () => {
-          if (confirm(t("Usunąć katalog „%1” ze wszystkich czytników?", o.title))) accSave("opds", "DELETE", `/api/admin/accounts/opds/${i}`);
+        h("button", { class: "danger", onclick: async () => {
+          if (await askConfirm(t("Usunąć katalog „%1” ze wszystkich czytników?", o.title), t("Usuń"), true)) accSave("opds", "DELETE", `/api/admin/accounts/opds/${i}`);
         } }, t("Usuń"))))),
     d ? opdsForm(d, list[d.index])
       : h("div", { class: "row", style: "margin-top:12px" },
@@ -2268,7 +2295,7 @@ async function valSave(id, d) {
 }
 
 async function valDelete(id) {
-  if (!confirm(t("Usunąć tę wartość (%1)?\n\nPozostałe urządzenia też ją usuną przy najbliższej synchronizacji.", id))) return;
+  if (!await askConfirm(t("Usunąć tę wartość (%1)?\n\nPozostałe urządzenia też ją usuną przy najbliższej synchronizacji.", id), t("Usuń"), true)) return;
   S.valBusy = id; render();
   try { await api("POST", "/api/admin/values", { delete: [id] }); delete S.valDrafts[id]; }
   catch (e) { S.valMsg[id] = { ok: false, text: e.message }; }
@@ -2458,7 +2485,7 @@ async function ctlSave(id, value, focusKey) {
 }
 
 async function ctlReset(id, label) {
-  if (!confirm(t("Usunąć wspólną wartość „%1”?\n\nCzytniki usuną ją u siebie i wrócą do ustawienia domyślnego KOReadera.", label))) return;
+  if (!await askConfirm(t("Usunąć wspólną wartość „%1”?\n\nCzytniki usuną ją u siebie i wrócą do ustawienia domyślnego KOReadera.", label), t("Usuń"), true)) return;
   S.valBusy = id; render();
   try { await api("POST", "/api/admin/values", { delete: [id] }); delete S.valMsg[id]; }
   catch (e) { S.valMsg[id] = { ok: false, text: e.message }; }
@@ -3968,7 +3995,7 @@ async function saveShared(next, okText) {
   await refresh();
 }
 
-function toggleShared(dir) {
+async function toggleShared(dir) {
   const shared = { ...(S.state.shared_plugins || {}) }, name = pluginTitle(dir);
   if (shared[dir]) {
     delete shared[dir];
@@ -3976,7 +4003,7 @@ function toggleShared(dir) {
   }
   const v = latestApproved(dir);
   if (!v) { S.plugMsg = { ok: false, text: t("„%1” nie ma zaakceptowanej wersji w panelu — zaakceptuj ją najpierw.", name) }; return render(); }
-  if (!confirm(t("Dodać „%1” do wtyczek wspólnych?\n\nTrafi do wszystkich czytników (%2) i do każdego nowego. Czytnik i tak poprosi o potwierdzenie instalacji.", name, S.state.devices.length))) return;
+  if (!await askConfirm(t("Dodać „%1” do wtyczek wspólnych?\n\nTrafi do wszystkich czytników (%2) i do każdego nowego. Czytnik i tak poprosi o potwierdzenie instalacji.", name, S.state.devices.length), t("Dodaj do wspólnych"))) return;
   shared[dir] = v.sha256;
   return saveShared(shared, ch => t("„%1” jest wspólna.", name) + (ch.length ? " " + t("Dopisano ją czytnikom: %1.", ch.join(", ")) + " " + SYNC_HINT : " " + t("Wszystkie czytniki już ją mają.")));
 }
@@ -4225,9 +4252,9 @@ function openGalleryFor(full) {
   openAddSheet("galeria", full);
 }
 async function approvePlugin(v) {
-  if (!confirm(
+  if (!await askConfirm(
     t("Zaakceptować „%1” (katalog %2, wersja %3) przysłaną z czytnika (%4)?", pluginVerName(v), v.dir, v.version || v.sha256.slice(0, 12), v.source_ref) + "\n\n" +
-    t("To kod z czytnika, nie z galerii ani z ręcznego uploadu — po akceptacji będzie można przypisać go INNYM urządzeniom. Sprawdź, czy to na pewno wtyczka, której się spodziewasz."))) return;
+    t("To kod z czytnika, nie z galerii ani z ręcznego uploadu — po akceptacji będzie można przypisać go INNYM urządzeniom. Sprawdź, czy to na pewno wtyczka, której się spodziewasz."), t("Zaakceptuj"))) return;
   S.approveBusy = v.sha256; render();
   try {
     await api("POST", `/api/admin/plugins/${v.sha256}/approve`);
@@ -4309,7 +4336,7 @@ async function uploadPlugin(files) {
   document.getElementById(out ? "sh-go" : "f-plugin-pick")?.focus();
 }
 async function removeDevicePlugin(d, dir) {
-  if (!confirm(t("Usunąć wtyczkę „%1” z celu urządzenia „%2”?\n\nPrzy najbliższej synchronizacji czytnik poprosi o potwierdzenie odinstalowania.", pluginTitle(dir), d.name))) return;
+  if (!await askConfirm(t("Usunąć wtyczkę „%1” z celu urządzenia „%2”?\n\nPrzy najbliższej synchronizacji czytnik poprosi o potwierdzenie odinstalowania.", pluginTitle(dir), d.name), t("Usuń"), true)) return;
   const next = { ...(d.plugins || {}) };
   delete next[dir];
   await saveDevicePlugins(d, next);
@@ -4821,9 +4848,9 @@ async function approveFonts(list) {
 
 async function deleteFonts(list, what) {
   const n = list.length;
-  if (!confirm(n === 1
+  if (!await askConfirm(n === 1
     ? t("Usunąć czcionkę „%1” z panelu?\n\nCzytniki, które ją mają, usuną ten plik przy najbliższej synchronizacji (czcionek dodanych ręcznie to nie dotyczy).", list[0].file)
-    : t("Usunąć „%1” (%2 %3) z panelu?\n\nCzytniki, które je mają, usuną te pliki przy najbliższej synchronizacji (czcionek dodanych ręcznie to nie dotyczy).", what, n, tp(n, "plik", "pliki", "plików")))) return;
+    : t("Usunąć „%1” (%2 %3) z panelu?\n\nCzytniki, które je mają, usuną te pliki przy najbliższej synchronizacji (czcionek dodanych ręcznie to nie dotyczy).", what, n, tp(n, "plik", "pliki", "plików")), t("Usuń"), true)) return;
   const bad = [];
   for (const f of list) {
     try { await api("DELETE", `/api/admin/fonts/${f.sha256}`); } catch (e) { bad.push(`${f.file}: ${e.message}`); }
@@ -5206,7 +5233,7 @@ async function deleteDicts(list) {
   const names = list.map(d => d.title || d.name);
   const shown = names.slice(0, 8).map(n => `• ${n}`).join("\n") + (names.length > 8 ? "\n" + t("… i %1 %2", names.length - 8, tp(names.length - 8, "inny", "inne", "innych")) : "");
   const what = list.length === 1 ? tp(1, "słownik", "słowniki", "słowników") : `${list.length} ${tp(list.length, "słownik", "słowniki", "słowników")}`;
-  if (!confirm(t("Usunąć z panelu %1?\n\n%2\n\nCzytniki, które je mają, usuną ich pliki (tylko te od koligilo) przy najbliższej synchronizacji. Słowników dodanych ręcznie to nie dotyczy.", what, shown))) return;
+  if (!await askConfirm(t("Usunąć z panelu %1?\n\n%2\n\nCzytniki, które je mają, usuną ich pliki (tylko te od koligilo) przy najbliższej synchronizacji. Słowników dodanych ręcznie to nie dotyczy.", what, shown), t("Usuń"), true)) return;
   const bad = [];
   for (const d of list) {
     try { await api("DELETE", `/api/admin/dicts/${d.sha256}`); S.dictSel.delete(d.sha256); }

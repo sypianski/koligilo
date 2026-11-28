@@ -967,6 +967,12 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .keys-dialog { border: 1.5px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); padding: 0; width: min(520px, calc(100% - 32px)); }
 .keys-dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .keys-dialog .sheet-head { padding-top: 14px; }
+/* potwierdzenie w oknie panelu zamiast confirm() (TASK-69); obrys jak karty, czerwień tylko na przycisku akcji nieodwracalnej */
+.confirm-dialog { border: 2px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--text); padding: 20px 22px 18px; width: min(480px, calc(100% - 32px)); }
+.confirm-dialog::backdrop { background: rgba(0, 0, 0, .4); }
+.confirm-dialog h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.4; }
+.cf-body p { margin: 0 0 10px; color: var(--subtext); font-size: 14.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.cf-acts { justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .keys-body { padding: 4px 18px 18px; }
 
 /* TASK-34: „Jak to działa” — tabela „kto co widzi” i przykład na prawdziwych czytnikach */
