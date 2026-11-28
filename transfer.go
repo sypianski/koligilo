@@ -348,6 +348,29 @@ func (s *Server) transferRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/admin/export", s.admin(s.adminExport))
 	m.HandleFunc("POST /api/admin/import", s.admin(s.adminImport))
 	m.HandleFunc("POST /api/admin/moved", s.admin(s.adminMoved))
+	m.HandleFunc("POST /api/admin/moving", s.admin(s.adminMoving))
+}
+
+// movingTTL: jak długo serwer odpowiada czytnikom 503 po `moving: true`, jeśli
+// komputer nie zdąży (albo nie zdoła) tego wyłączyć. Przenosiny to sekundy.
+const movingTTL = 10 * time.Minute
+
+// adminMoving (TASK-70) włącza/wyłącza stan „przenoszę”: API czytników daje
+// 503, żeby zapis z czytnika nie trafił do danych już pobranych przez komputer
+// (moveHere) i nie zginął. Wygasa samo po movingTTL.
+func (s *Server) adminMoving(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		On bool `json:"on"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.On {
+		s.st.SetMoving(movingTTL)
+	} else {
+		s.st.SetMoving(0)
+	}
+	writeJSON(w, 200, map[string]bool{"moving": in.On})
 }
 
 func (s *Server) adminExport(w http.ResponseWriter, r *http.Request) {
@@ -398,5 +421,6 @@ func (s *Server) adminMoved(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
+	s.st.SetMoving(0) // przenosiny skończone: odpowiada już 410 (albo zwykła praca)
 	writeJSON(w, 200, map[string]string{"moved_to": u})
 }

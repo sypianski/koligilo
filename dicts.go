@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/klauspost/compress/zstd"
@@ -103,25 +104,41 @@ func checkDictName(name string) error {
 	return nil
 }
 
-// sanitizeDictName robi z dowolnego tekstu (nazwa pliku, bookname) poprawną nazwę katalogu.
+// dictNameRune: czy znak wolno mieć w nazwie słownika (klasa z dictNameRe po
+// pierwszym znaku). Jedno źródło prawdy dla sanitizeDictName.
+func dictNameRune(r rune) bool {
+	if unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.Ps, unicode.Pe) {
+		return true
+	}
+	return strings.ContainsRune(" ._+()'&,-・·", r)
+}
+
+// sanitizeDictName robi z dowolnego tekstu (nazwa pliku, bookname) poprawną
+// nazwę katalogu. Każdy znak spoza dictNameRe (także #, ;, $, %, symbole,
+// emoji — TASK-70) zamienia na spację, a wynik zawsze przechodzi
+// checkDictName albo jest pusty.
 func sanitizeDictName(s string) string {
 	var b strings.Builder
 	for _, r := range s {
-		switch {
-		case r == '/' || r == '\\' || r == ':' || r == '*' || r == '?' || r == '"' || r == '<' || r == '>' || r == '|' || r < 0x20:
-			b.WriteRune(' ')
-		default:
+		if dictNameRune(r) {
 			b.WriteRune(r)
+		} else {
+			b.WriteRune(' ')
 		}
 	}
 	out := strings.Join(strings.Fields(b.String()), " ")
 	for strings.Contains(out, "..") {
 		out = strings.ReplaceAll(out, "..", ".")
 	}
+	// Pierwszy znak musi być literą albo cyfrą.
+	out = strings.TrimLeftFunc(out, func(r rune) bool { return !unicode.In(r, unicode.L, unicode.N) })
 	out = strings.Trim(out, ". ")
 	for utf8.RuneCountInString(out) > 96 {
 		_, n := utf8.DecodeLastRuneInString(out)
 		out = strings.TrimRight(out[:len(out)-n], ". ")
+	}
+	if checkDictName(out) != nil {
+		return ""
 	}
 	return out
 }
@@ -763,7 +780,7 @@ func (st *Store) AddDictFile(ctx context.Context, src, name, title, source, ref 
 	// Starsze wersje tej samej nazwy znikają razem z plikami.
 	var old []string
 	for k, o := range st.S.Dicts {
-		if o.Name == name {
+		if strings.EqualFold(o.Name, name) {
 			old = append(old, k)
 			delete(st.S.Dicts, k)
 		}
@@ -784,9 +801,10 @@ func (st *Store) activeDictsLocked() map[string]*DictFile {
 		if !v.Approved {
 			continue
 		}
-		if cur := act[v.Name]; cur == nil || v.Added.After(cur.Added) ||
+		k := strings.ToLower(v.Name) // jak w fonts.go: FAT/macOS nie rozróżniają wielkości liter
+		if cur := act[k]; cur == nil || v.Added.After(cur.Added) ||
 			(v.Added.Equal(cur.Added) && v.SHA256 > cur.SHA256) {
-			act[v.Name] = v
+			act[k] = v
 		}
 	}
 	return act
@@ -799,7 +817,7 @@ func (st *Store) ListDicts() []DictFile {
 	out := []DictFile{}
 	for _, v := range st.S.Dicts {
 		c := *v
-		c.Active = act[v.Name] == v
+		c.Active = act[strings.ToLower(v.Name)] == v
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool {

@@ -60,9 +60,12 @@ czekają na czytniku i dojdą przy następnej synchronizacji.
 koligilo serve --listen 127.0.0.1:7210 --data /var/lib/koligilo --public-url https://koligilo.example.com
 ```
 
-Przy pierwszym uruchomieniu serwer wypisze **token administratora**, tylko ten
-jeden raz (zgubiony: `koligilo admin-token --data …`). Na dysku leży wyłącznie
-jego hash. Serwer postaw za reverse proxy z TLS. W panelu na komputerze wybierz
+Przy pierwszym uruchomieniu na terminalu serwer wypisze **token administratora**,
+tylko ten jeden raz; uruchomiony jako usługa (stdout w dzienniku) nie wypisuje go
+do logów, tylko podpowiada `koligilo admin-token --data … --out PLIK` (serwer
+musi być wtedy zatrzymany — katalog danych ma blokadę `.lock`, drugi proces
+dostaje czytelny błąd zamiast po cichu nadpisać stan). Zgubiony token: tak samo.
+Na dysku leży wyłącznie jego hash. Serwer postaw za reverse proxy z TLS. W panelu na komputerze wybierz
 „Mój serwer” i podaj adres + token — panel staje się wtedy tylko panelem
 (proxy z doklejonym tokenem), a jego lokalne dane zostają nietknięte.
 Dotychczasowa konfiguracja z wpisanym serwerem zostaje w tym trybie po aktualizacji.

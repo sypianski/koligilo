@@ -78,7 +78,7 @@ func main() {
 			log.Fatal(err)
 		}
 		if newAdmin != "" {
-			fmt.Printf("\n  Pierwsze uruchomienie. Token administratora (pokazywany TYLKO RAZ):\n\n      %s\n\n  Wklej go w panelu koligilo na komputerze.\n\n", newAdmin)
+			announceFirstAdmin(os.Stdout, newAdmin, *data)
 		}
 		srv := &Server{st: st, publicURL: strings.TrimRight(*public, "/")}
 		srv.rv = NewRendezvous()
@@ -122,7 +122,11 @@ func main() {
 			fmt.Printf(usage, Version, DesktopPort)
 			os.Exit(2)
 		}
-		st, _, err := OpenStore(*data)
+		open := OpenStore
+		if cmd == "export" {
+			open = OpenStoreShared // odczyt: wolno przy działającym serwerze
+		}
+		st, _, err := open(*data)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -158,6 +162,18 @@ func main() {
 		fmt.Printf(usage, Version, DesktopPort)
 		os.Exit(2)
 	}
+}
+
+// announceFirstAdmin: pierwszy token administratora wypisujemy tylko na
+// terminalu. Gdy stdout to potok/dziennik (systemd → journald), token trafiłby
+// do logów, więc zamiast niego idzie podpowiedź (TASK-70); hash i tak jest już
+// zapisany, a nowy token wydaje `admin-token --out`.
+func announceFirstAdmin(w *os.File, token, data string) {
+	if fi, err := w.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+		fmt.Fprintf(w, "\n  Pierwsze uruchomienie. Token administratora (pokazywany TYLKO RAZ):\n\n      %s\n\n  Wklej go w panelu koligilo na komputerze.\n\n", token)
+		return
+	}
+	fmt.Fprintf(w, "Pierwsze uruchomienie: token administratora nie jest wypisywany do logów. Zatrzymaj serwer i wygeneruj go: koligilo admin-token --data %s --out PLIK\n", data)
 }
 
 // newHTTPServer: serwer z limitami na wolnych klientów (slowloris). Bez

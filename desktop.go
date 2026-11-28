@@ -587,6 +587,15 @@ func (dk *Desktop) moveHere(replace bool) (ImportSummary, int, error) {
 	if _, err := checkMoveURL(pub); err != nil {
 		return ImportSummary{}, 409, errors.New("nie znam adresu tego komputera w sieci — wpisz go w polu „Adres dla czytników”")
 	}
+	// Na czas eksportu serwer odpowiada czytnikom 503 (TASK-70) — zapis w tym
+	// oknie nie wejdzie do eksportu i zginąłby po przekierowaniu czytników.
+	// Starszy serwer nie zna tej trasy (404/405): przenosimy jak dawniej.
+	remoteMoving(c.Server, c.AdminToken, true)
+	defer func() {
+		if dk.get().Mode != ModeLocal { // przenosiny nie doszły do końca: serwer znów działa
+			remoteMoving(c.Server, c.AdminToken, false)
+		}
+	}()
 	resp, err := remoteDo("GET", c.Server, c.AdminToken, "/api/admin/export", "", nil)
 	if err != nil {
 		return ImportSummary{}, 502, err
@@ -612,6 +621,15 @@ func (dk *Desktop) moveHere(replace bool) (ImportSummary, int, error) {
 	}
 	dk.update(func(c *LocalConfig) { c.Mode, c.Chosen = ModeLocal, true })
 	return sum, 200, nil
+}
+
+// remoteMoving włącza/wyłącza na serwerze stan „przenoszę” (najlepszym
+// wysiłkiem: błąd nie przerywa przenosin, serwer i tak sam go wygasi).
+func remoteMoving(server, token string, on bool) {
+	b, _ := json.Marshal(map[string]bool{"on": on})
+	if resp, err := remoteDo("POST", server, token, "/api/admin/moving", "application/json", bytes.NewReader(b)); err == nil {
+		resp.Body.Close()
+	}
 }
 
 func (dk *Desktop) handleMoveOut(w http.ResponseWriter, r *http.Request) {

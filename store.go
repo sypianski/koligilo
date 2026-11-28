@@ -239,15 +239,42 @@ type Store struct {
 	mu   sync.Mutex
 	path string
 	S    State
+	lock *os.File // blokada katalogu danych (lock.go); nil przy OpenStoreShared
+
+	// movingUntil: do tej chwili API czytników odpowiada 503 — trwa pobieranie
+	// eksportu przez komputer (moveHere), zapis w tym oknie by zginął. Tylko
+	// w pamięci i z wygasaniem, żeby przerwane przenosiny nie zablokowały serwera.
+	movingUntil time.Time
 }
 
 const pairTTL = 10 * time.Minute
 
-func OpenStore(dir string) (*Store, string, error) {
+func OpenStore(dir string) (*Store, string, error) { return openStore(dir, true) }
+
+// OpenStoreShared otwiera stan bez blokady katalogu — wyłącznie do odczytu
+// (`koligilo export` działa też przy włączonym serwerze; state.json jest
+// zapisywany atomowo, więc odczyt zawsze widzi spójną kopię).
+func OpenStoreShared(dir string) (*Store, string, error) { return openStore(dir, false) }
+
+func openStore(dir string, lock bool) (*Store, string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, "", err
 	}
 	st := &Store{path: filepath.Join(dir, "state.json")}
+	if lock {
+		lf, err := lockDataDir(dir)
+		if err != nil {
+			return nil, "", err
+		}
+		st.lock = lf
+	}
+	// Każdy wczesny powrót z błędem zwalnia blokadę.
+	ok := false
+	defer func() {
+		if !ok {
+			st.Close()
+		}
+	}()
 	st.S.Devices = map[string]*Device{}
 	st.S.Values = map[string]*Value{}
 	b, err := os.ReadFile(st.path)
@@ -270,7 +297,39 @@ func OpenStore(dir string) (*Store, string, error) {
 			return nil, "", err
 		}
 	}
+	ok = true
 	return st, newAdmin, nil
+}
+
+// Close zwalnia blokadę katalogu danych (idempotentne). Proces serwera trzyma
+// ją do końca życia; potrzebne głównie testom i ponownemu otwarciu stanu.
+func (st *Store) Close() error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.lock == nil {
+		return nil
+	}
+	err := st.lock.Close()
+	st.lock = nil
+	return err
+}
+
+// SetMoving włącza (d > 0) albo wyłącza (d <= 0) tryb „przenoszę”.
+func (st *Store) SetMoving(d time.Duration) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if d <= 0 {
+		st.movingUntil = time.Time{}
+		return
+	}
+	st.movingUntil = time.Now().Add(d)
+}
+
+// Moving: czy trwają przenosiny (patrz movingUntil).
+func (st *Store) Moving() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return time.Now().Before(st.movingUntil)
 }
 
 // fillStateMaps (TASK-68.4): brakujące mapy z state.json albo z archiwum
@@ -470,17 +529,23 @@ func (st *Store) PollPair(id string) (*PairRequest, string) {
 	if p.Status != "pending" {
 		delete(st.S.pending, id)
 	}
-	return p, tok
+	cp := *p // kopia: wołający czyta ją już bez zamka, a Decide zmienia oryginał
+	return &cp, tok
 }
 
 func (st *Store) Pending() []*PairRequest {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.expireLocked()
+	// Kopie (TASK-70): adminState serializuje wynik już po zwolnieniu zamka,
+	// a równoległe Decide zmienia Status/DeviceID/token na żywych wskaźnikach
+	// (wyścig danych, zauważalny pod -race). Kopia niesie też pola prywatne
+	// (token, from), ale JSON ich nie widzi.
 	out := []*PairRequest{}
 	for _, p := range st.S.pending {
 		if p.Status == "pending" {
-			out = append(out, p)
+			cp := *p
+			out = append(out, &cp)
 		}
 	}
 	return out

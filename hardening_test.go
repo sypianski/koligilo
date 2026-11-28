@@ -96,6 +96,7 @@ func TestSaveLockedPersistsWithoutLeftovers(t *testing.T) {
 	if _, err := os.Stat(st.path + ".tmp"); !os.IsNotExist(err) {
 		t.Errorf("plik .tmp nie powinien zostać: %v", err)
 	}
+	st.Close()
 	st2, _, err := OpenStore(dir)
 	if err != nil {
 		t.Fatal(err)

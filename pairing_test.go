@@ -384,6 +384,7 @@ func TestPairApproveIssuesTokenExactlyOnce(t *testing.T) {
 	if strings.Contains(string(raw), tok) {
 		t.Error("state.json zawiera jawny token urządzenia")
 	}
+	e.s.st.Close()
 	st2, _, err := OpenStore(e.s.st.Dir())
 	if err != nil {
 		t.Fatal(err)
@@ -504,6 +505,7 @@ func TestRenameDevice(t *testing.T) {
 	if c, _ := e.adm("POST", path, map[string]string{"name": strings.Repeat("ł", 100)}); c != 200 {
 		t.Fatalf("zmiana nazwy: %d", c)
 	}
+	e.s.st.Close()
 	st2, _, err := OpenStore(e.s.st.Dir())
 	if err != nil {
 		t.Fatal(err)
@@ -525,6 +527,7 @@ func TestForgetDeviceRevokesToken(t *testing.T) {
 	if c, _ := e.do("GET", "/api/v1/sync", nil, tok, ""); c != 401 {
 		t.Errorf("token usuniętego urządzenia: %d, chcę 401", c)
 	}
+	e.s.st.Close()
 	st2, _, err := OpenStore(e.s.st.Dir())
 	if err != nil {
 		t.Fatal(err)
@@ -567,6 +570,7 @@ func TestResetAdminReplacesToken(t *testing.T) {
 	if strings.Contains(string(raw), fresh) {
 		t.Error("state.json zawiera jawny token admina")
 	}
+	st.Close()
 	st2, _, err := OpenStore(st.Dir())
 	if err != nil {
 		t.Fatal(err)

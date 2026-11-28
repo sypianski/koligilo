@@ -219,15 +219,18 @@ func (st *Store) addFont(raw []byte, file, source, ref, devID string) (*FontFile
 }
 
 // activeFontsLocked: dla każdej nazwy pliku najnowsza zaakceptowana wersja.
+// Nazwy porównujemy bez wielkości liter (TASK-70): na FAT/exFAT i w macOS
+// „Foo.ttf” i „foo.ttf” to jeden plik, więc na czytnik nie mogą trafić oba.
 func (st *Store) activeFontsLocked() map[string]*FontFile {
 	act := map[string]*FontFile{}
 	for _, v := range st.S.Fonts {
 		if !v.Approved {
 			continue
 		}
-		if cur := act[v.File]; cur == nil || v.Added.After(cur.Added) ||
+		k := strings.ToLower(v.File)
+		if cur := act[k]; cur == nil || v.Added.After(cur.Added) ||
 			(v.Added.Equal(cur.Added) && v.SHA256 > cur.SHA256) {
-			act[v.File] = v
+			act[k] = v
 		}
 	}
 	return act
@@ -241,7 +244,7 @@ func (st *Store) ListFonts() []FontFile {
 	out := []FontFile{}
 	for _, v := range st.S.Fonts {
 		c := *v
-		c.Active = act[v.File] == v
+		c.Active = act[strings.ToLower(v.File)] == v
 		c.Family = fontFamilyName(v)
 		out = append(out, c)
 	}

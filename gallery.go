@@ -37,7 +37,11 @@ import (
 const (
 	ghDefaultBase = "https://api.github.com"
 	galleryMaxZip = 50 << 20 // limit zipballa z GitHuba
-	galleryTTL    = 24 * time.Hour
+	// galleryMaxEntries: wpisów w całym zipballu (nie tylko we wtyczce). Zip
+	// 50 MB może mieć ich miliony (puste/malutkie pliki), a każdy kosztuje
+	// pamięć w zip.Reader i czas w findKopluginCandidates (TASK-70).
+	galleryMaxEntries = 100000
+	galleryTTL        = 24 * time.Hour
 	// Po nieudanym odświeżeniu w tle (limit GitHuba, brak sieci) nie próbujemy
 	// ponownie przy każdym GET, tylko po tym czasie.
 	galleryRetry  = time.Hour
@@ -125,7 +129,7 @@ func NewGallery(st *Store) *Gallery {
 		baseURL:  ghDefaultBase,
 		promoted: galleryPromotedOwner,
 		token:    os.Getenv("KOLIGILO_GITHUB_TOKEN"),
-		hc:       &http.Client{Timeout: 20 * time.Second},
+		hc:       &http.Client{Timeout: 20 * time.Second, CheckRedirect: ghCheckRedirect},
 		path:     filepath.Join(filepath.Dir(st.path), "gallery.json"),
 		updPath:  filepath.Join(filepath.Dir(st.path), "gallery-updates.json"),
 	}
@@ -237,6 +241,20 @@ func galleryErrCode(err error) int {
 }
 
 // --- klient GitHub API ---
+
+// ghCheckRedirect (TASK-70): zapytania mogą nieść token GitHuba (Authorization).
+// Go sam zdejmuje ten nagłówek przy przejściu na INNĄ domenę, ale nie przy
+// zmianie schematu na tym samym hoście — przekierowanie https→http wysłałoby
+// token jawnym tekstem. Odrzucamy każdy zjazd ze schematu https oraz za długi łańcuch.
+func ghCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("za dużo przekierowań")
+	}
+	if len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		return errors.New("GitHub przekierował na połączenie bez szyfrowania — odrzucone")
+	}
+	return nil
+}
 
 // doGet: GET do GitHub API, dekoduje JSON do out (o ile nie nil). Zwraca
 // nagłówki odpowiedzi (nawet przy błędzie) — wołający czyta z nich
@@ -932,6 +950,9 @@ func (e *ambiguousCandidates) Error() string {
 // kandydata, żeby aktualizacja z zapamiętanym Path działała identycznie jak
 // pierwsza instalacja.
 func packGalleryPlugin(zr *zip.Reader, repoName, wantPath string) ([]byte, string, string, error) {
+	if len(zr.File) > galleryMaxEntries {
+		return nil, "", "", fmt.Errorf("zipball repozytorium ma więcej niż %d wpisów", galleryMaxEntries)
+	}
 	topPrefix, candidates, err := findKopluginCandidates(zr)
 	if err != nil {
 		return nil, "", "", err

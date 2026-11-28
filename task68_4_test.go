@@ -358,6 +358,7 @@ func TestImportKeepsSharedPluginsAndFillsMaps(t *testing.T) {
 		t.Errorf("nowy czytnik na celu: %v", got)
 	}
 	// stan zapisany na dysku też ma listę
+	dst.Close()
 	again, _, err := OpenStore(dst.Dir())
 	if err != nil {
 		t.Fatal(err)

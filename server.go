@@ -104,6 +104,11 @@ func (s *Server) device(h devHandler) http.HandlerFunc {
 			writeJSON(w, 401, map[string]string{"error": "urządzenie niesparowane albo usunięte z panelu"})
 			return
 		}
+		// Trwa pobieranie eksportu przez komputer (TASK-70): zapis zginąłby.
+		if s.st.Moving() {
+			writeJSON(w, 503, map[string]string{"error": "koligilo przenosi dane — spróbuj za chwilę"})
+			return
+		}
 		// Dane przeniesiono (TASK-15): sparowany czytnik dostaje nowy adres
 		// i sam się przepina; token urządzenia na nowym serwerze jest ten sam.
 		if moved := s.st.MovedTo(); moved != "" {
