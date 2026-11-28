@@ -315,6 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func showWindow() {
         if window == nil {
             let w = PanelWindow()
+            w.web.pageZoom = AppDelegate.savedZoom
             w.onClose = { [weak self] in
                 // bez okna: tylko ikona w pasku menu, bez ikony w Docku
                 NSApp.setActivationPolicy(.accessory)
@@ -430,11 +431,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         win.addItem(withTitle: "Minimalizuj", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         win.addItem(withTitle: "Odśwież panel", action: #selector(reloadPanel), keyEquivalent: "r").target = self
         winItem.submenu = win
+
+        // Powiększenie panelu (TASK-74): słabowidzący nie mają w aplikacji paska przeglądarki z ⌘+/⌘−.
+        // pageZoom skaluje całą stronę (tekst i odstępy), wartość przeżywa restart.
+        let viewItem = NSMenuItem()
+        let view = NSMenu(title: "Widok")
+        view.addItem(withTitle: "Rzeczywisty rozmiar", action: #selector(zoomReset), keyEquivalent: "0").target = self
+        view.addItem(withTitle: "Powiększ", action: #selector(zoomIn), keyEquivalent: "+").target = self
+        let zoomInEq = NSMenuItem(title: "Powiększ", action: #selector(zoomIn), keyEquivalent: "=")
+        zoomInEq.target = self
+        zoomInEq.isHidden = true // ⌘= to ten sam klawisz co ⌘+ bez Shift na klawiaturze US
+        zoomInEq.allowsKeyEquivalentWhenHidden = true
+        view.addItem(zoomInEq)
+        view.addItem(withTitle: "Pomniejsz", action: #selector(zoomOut), keyEquivalent: "-").target = self
+        viewItem.submenu = view
+        main.addItem(viewItem)
         main.addItem(winItem)
         NSApp.mainMenu = main
     }
 
     @objc func reloadPanel() { window?.web.reload() }
+
+    static let zoomKey = "koligilo.pageZoom"
+    static let zoomSteps: [CGFloat] = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0]
+    static var savedZoom: CGFloat {
+        let v = UserDefaults.standard.double(forKey: zoomKey)
+        return v > 0 ? CGFloat(v) : 1.0
+    }
+    private func setZoom(_ z: CGFloat) {
+        UserDefaults.standard.set(Double(z), forKey: AppDelegate.zoomKey)
+        window?.web.pageZoom = z
+    }
+    @objc func zoomIn() {
+        let cur = window?.web.pageZoom ?? AppDelegate.savedZoom
+        setZoom(AppDelegate.zoomSteps.first(where: { $0 > cur + 0.001 }) ?? AppDelegate.zoomSteps.last!)
+    }
+    @objc func zoomOut() {
+        let cur = window?.web.pageZoom ?? AppDelegate.savedZoom
+        setZoom(AppDelegate.zoomSteps.last(where: { $0 < cur - 0.001 }) ?? AppDelegate.zoomSteps.first!)
+    }
+    @objc func zoomReset() { setZoom(1.0) }
 }
 
 let app = NSApplication.shared

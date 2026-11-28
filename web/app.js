@@ -276,7 +276,7 @@ function renderNav() {
         "aria-current": navOf(S.tab) === id ? "page" : null, "aria-keyshortcuts": "Alt+" + (i + 1),
         title: (cnt ? `${label}: ${cnt}` : label) + ` (Alt+${i + 1})`, onclick: () => showTab(id),
       },
-        h("span", { class: "label" }, label),
+        h("span", { class: "label", "data-t": label }, label), // data-t rezerwuje szerokość pogrubionej etykiety (TASK-74)
         waiting && h("span", { class: "pend", title: t("Czytnik czeka na połączenie") }),
         n > 0 && h("span", { class: "count" }, n)));
   })));
@@ -2507,7 +2507,7 @@ function valueEditor(id, d, onSave) {
       h("input", { type: "checkbox", checked: d.bool, onchange: ev => { d.bool = ev.target.checked; } }),
       d.bool ? t("prawda") : t("fałsz"));
   } else if (d.type === "raw") {
-    field = h("textarea", { rows: 4, style: "width:100%;font-family:var(--mono);font-size:12.5px",
+    field = h("textarea", { rows: 4, style: "width:100%;font-family:var(--mono);font-size:0.78125rem",
       oninput: ev => { d.text = ev.target.value; } }, d.text);
   } else {
     field = h("input", { type: "text", inputmode: d.type === "number" ? "decimal" : undefined,
