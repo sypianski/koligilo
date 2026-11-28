@@ -443,7 +443,7 @@ function renderConn() {
   const bad = !!S.error || (local && !S.local.device_up);
   c.className = "conn" + (bad ? " bad" : "");
   const text = local
-    ? (S.local.device_up ? [t("Ten komputer jest serwerem · czytniki: "), S.local.public_url || t("brak adresu w sieci")]
+    ? (S.local.device_up ? [t("Ten komputer jest serwerem"), h("span", { class: "conn-more" }, " · ", t("czytniki: "), S.local.public_url || t("brak adresu w sieci"))]
       : [t("Serwer na tym komputerze nie działa")])
     : S.mode === "desktop"
       ? [S.error ? t("Własny serwer nie odpowiada: ") : t("Własny serwer: "), S.local.server]

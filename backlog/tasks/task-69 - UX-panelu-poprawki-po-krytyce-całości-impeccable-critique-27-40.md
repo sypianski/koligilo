@@ -4,7 +4,7 @@ title: 'UX panelu: poprawki po krytyce całości (impeccable /critique, 27/40)'
 status: In Progress
 assignee: []
 created_date: '2026-11-28 18:34'
-updated_date: '2026-11-28 19:02'
+updated_date: '2026-11-28 19:05'
 labels:
   - ux
   - panel
@@ -28,6 +28,7 @@ Krytyka całego panelu 2026-11-28 (recenzent + detektor impeccable; kontekst w .
 - [x] #6 harden: potwierdzenia w miejscu zamiast confirm(); kopia przed przenosinami
 - [x] #7 clarify: żargon i myślniki (PL + enCatalog)
 - [x] #8 quieter: martwa warstwa SaaS, poświata, cień menu, zielone przełączniki
+- [x] #9 polish: telefon (stopka bez uciętego tekstu, brak przewijania w poziomie), drobiazgi
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -44,4 +45,6 @@ Krok 4 /harden, potwierdzenia (2026-11-28): wszystkie 16 confirm() → askConfir
 Krok 5 /clarify (2026-11-28): bez „literał Lua” i „md5” w widocznych napisach (Zaawansowane: wszystkie wartości w surowej postaci; tabela (składnia Lua); zapisu nie da się odczytać; skrót hasła bez nazwy algorytmu); myślniki zdjęte z przycisków i nagłówków (Kody się zgadzają, połącz; Jak dodać wtyczki na czytnik: trzy kroki; Podgląd strony: przed/po zmianie); Konta: „Klucze API do tłumaczenia (Rosetta)” jak „Postęp czytania (kosync)” (nazwy grup katalogu bez zmian). EN: 38 zdań bez myślnika (kropka, dwukropek, przecinek), fragmenty doklejane i ścieżka menu zostają.
 
 Krok 6 /quieter (2026-11-28): z style.css usunięte 143 deklaracje przykryte później tym samym selektorem w tym samym @media (skrypt porównujący selektory; 36 zrzutów 9 widoków × jasny/ciemny × 1280/390 px identycznych co do piksela przed i po, poza znanym szumem czasu względnego) oraz martwa szyna akcentu ::before przy aktywnej pozycji nawigacji (content: none niżej). Widoczne: bez poświaty kropki .statline i cienia menu ⋯; przełączniki w Co synchronizować tuszem jak reszta panelu (stan = położenie gałki + wypełnienie); .explain w .card to zwykły akapit (Aplikacja → Serwer, logowanie do panelu serwera).
+
+Krok 7 /polish (2026-11-28): stopka na ≤560 px bez adresu serwera (był ucięty wielokropkiem; adres jest w Aplikacja → Serwer); Jak to działa na telefonie wystawało 10–15 px (grid 1fr → minmax(0, 1fr)). Pasek zakładek zostaje: bieżąca na środku, cieniowanie przy krawędzi zapowiada przewijanie. Kontrola 9 widoków × PL/EN × 390/1280: bez błędów w konsoli i bez przewijania w poziomie. Zostaje przed zamknięciem: testy Go (zmiana nazwy grupy w catalog.go/i18n_en.go), przebudowa binarki i ponowna krytyka.
 <!-- SECTION:NOTES:END -->

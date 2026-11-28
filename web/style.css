@@ -162,6 +162,8 @@ h1, h2, h3, h4 { line-height: 1.25; }
    (dawny osobny przycisk „Zmień” zniknął, TASK-18) */
 .conn > button { display: flex; align-items: center; gap: 7px; min-width: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; padding: 2px 6px; margin: -2px -6px; border-radius: 5px; }
 .conn > button > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+/* telefon (TASK-69): w stopce zostaje samo „Ten komputer jest serwerem”, adres jest w Aplikacja → Serwer */
+@media (max-width: 560px) { .conn-more { display: none; } }
 .conn > button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 .loading { color: var(--subtext); }
 
@@ -963,7 +965,7 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .how-toc button + button { border-top: 1px solid var(--border); }
 .how-toc button[aria-current="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 @media (max-width: 760px) {
-  .how-wrap { grid-template-columns: 1fr; gap: 12px; }
+  .how-wrap { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .how-toc { position: static; flex-direction: row; flex-wrap: wrap; }
   .how-toc button + button { border-top: 0; border-left: 1px solid var(--border); }
 }
