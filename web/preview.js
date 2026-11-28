@@ -450,7 +450,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   function frameBox(which) {
     const box = h("figure", { class: "pv-frame", "data-w": which },
       h("figcaption", {}),
-      h("div", { class: "pv-screen" }, h("iframe", { title: which === "przed" ? t("Podgląd strony — przed zmianą") : t("Podgląd strony — po zmianie"),
+      h("div", { class: "pv-screen" }, h("iframe", { title: which === "przed" ? t("Podgląd strony: przed zmianą") : t("Podgląd strony: po zmianie"),
         sandbox: "allow-same-origin", tabindex: "-1", onload: ev => layoutFrame(ev.target, which) })));
     return box;
   }

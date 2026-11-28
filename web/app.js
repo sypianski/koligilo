@@ -890,7 +890,7 @@ function pairBanner(p, hl = "h3") {
         h("span", { class: "muted small" }, " ", [p.platform, p.ko_version && "KOReader " + p.ko_version].filter(Boolean).join(" · "))),
       h("p", { class: "muted small" }, t("Porównaj kod z tym na ekranie czytnika. Jeśli jest inny albo nikt teraz niczego nie łączy — odrzuć."))),
     h("div", { class: "row pair-acts" },
-      h("button", { class: "primary", onclick: () => decide(p.id, true) }, t("Kody się zgadzają — połącz")),
+      h("button", { class: "primary", onclick: () => decide(p.id, true) }, t("Kody się zgadzają, połącz")),
       h("button", { onclick: () => decide(p.id, false) }, t("Odrzuć"))));
 }
 
@@ -1061,7 +1061,7 @@ function codeForm() {
     S.rvFound && h("div", { class: "row", style: "margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)" },
       h("div", { style: "flex:1" }, t("Czytnik: "), h("b", {}, S.rvFound.name || S.rvFound.model || "?"),
         h("span", { class: "muted small" }, " · ", [S.rvFound.platform, S.rvFound.ko_version && "KOReader " + S.rvFound.ko_version].filter(Boolean).join(" · "))),
-      h("button", { class: "primary", disabled: S.rvBusy, onclick: rvClaim }, S.rvBusy ? t("Łączę…") : t("To mój czytnik — połącz")),
+      h("button", { class: "primary", disabled: S.rvBusy, onclick: rvClaim }, S.rvBusy ? t("Łączę…") : t("To mój czytnik, połącz")),
       h("button", { onclick: () => { S.rvFound = null; S.rvCode = ""; render(); } }, t("Anuluj"))),
     S.rvMsg && h("p", { class: S.rvMsg.ok ? "" : "err" }, S.rvMsg.text));
 }
@@ -1593,7 +1593,7 @@ const ACCOUNTS = [
     desc: t("To ten sam spis co Menu → OPDS w KOReaderze: katalogi książek (np. Calibre, Project Gutenberg), z których czytnik pobiera pliki. Czytniki dostaną ich nazwy, adresy i loginy z hasłami. Pobrane pliki, kolejka synchronizacji i lokalne foldery zostają na każdym urządzeniu osobno.") },
   { id: "targets", name: t("Statystyki i słowniczek"), short: t("statystyki i słowniczek"), plural: true, group: "konto_statystyki",
     desc: t("Statystyki czytania i słowniczek (w KOReaderze: Kreator słownictwa) mogą być wspólne dla wszystkich czytników. Tu wybierasz, na którym koncie w chmurze leży ich wspólna baza; scalanie robi KOReader, kiedy każesz mu to zrobić na czytniku.") },
-  { id: "rosetta", name: t("Rosetta — klucze API"), short: "Rosetta", group: "rosetta_klucze",
+  { id: "rosetta", name: t("Klucze API do tłumaczenia (Rosetta)"), short: "Rosetta", group: "rosetta_klucze",
     desc: t("Rosetta tłumaczy strony na żywo. Google Translate działa bez żadnych kluczy; dostęp do modelu AI jest potrzebny tylko wtedy, gdy wybierzesz w ustawieniach wtyczki tłumaczenie „Model AI” (albo „Gotowy przekład” z modelem na brakujące akapity). Klucz to sekret — włączaj tę grupę tylko między urządzeniami, którym ufasz.") },
 ];
 
@@ -1845,7 +1845,7 @@ function kosyncForm() {
     field(d, "server", t("Serwer"), { form: "ks", placeholder: t("puste = serwer KOReadera (sync.koreader.rocks)") }),
     field(d, "username", t("Login"), { form: "ks" }),
     secretField(d, "password", t("Hasło"), { form: "ks", saved: cur?.has_password,
-      hint: t("Serwer zapisze tylko skrót hasła (md5) — tak jak KOReader.") }),
+      hint: t("Serwer przechowuje tylko skrót hasła, nie samo hasło, tak jak KOReader.") }),
     h("details", { class: "help" },
       h("summary", {}, t("Więcej opcji")),
       checkboxField(d, "auto_sync", t("Automatyczna synchronizacja postępu")),
@@ -2313,7 +2313,7 @@ function valueEditor(id, d, onSave) {
   const typeSelect = !d.secret && h("select", { "aria-label": t("Typ wartości"), value: d.type,
     onchange: ev => { d.type = ev.target.value; render(); } },
     ["string", "number", "bool", "raw"].map(ty => h("option", { value: ty, selected: d.type === ty },
-      { string: t("tekst"), number: t("liczba"), bool: t("prawda/fałsz"), raw: t("tabela (literał Lua)") }[ty])));
+      { string: t("tekst"), number: t("liczba"), bool: t("prawda/fałsz"), raw: t("tabela (składnia Lua)") }[ty])));
   let field;
   if (d.secret) {
     field = h("input", { type: "password", autocomplete: "new-password", value: d.text,
@@ -3025,7 +3025,7 @@ function valuesTab() {
     deviceBar(mapped, byId),
     hits ? searchResults(hits, byId) : sections,
     h("details", { class: "card adv", open: S.valAdv || null, ontoggle: ev => { S.valAdv = ev.target.open; } },
-      h("summary", {}, t("Zaawansowane — surowe wartości (literały Lua)"),
+      h("summary", {}, t("Zaawansowane: wszystkie wartości w surowej postaci"),
         unmapped > 0 && h("span", { class: "cnt", title: t("wartości spoza mapy KOReadera") }, String(unmapped))),
       h("p", { class: "muted small" }, t("Wszystkie wspólne wartości z identyfikatorami plików i kluczy, także te, których nie ma w mapie nazw KOReadera. Zmiana tutaj działa tak, jakby zrobiono ją na innym czytniku.")),
       advancedValues(catalog, values)),
@@ -3052,7 +3052,7 @@ function padSaved() {
   const cv = currentValue(v);
   if (cv.state === "loading") return { state: "loading", layouts: {}, actions: {}, quick: {} };
   if (cv.state === "absent") return { state: "absent", layouts: {}, actions: {}, quick: {} };
-  if (cv.state === "bad") return { state: "bad", reason: t("to nie jest poprawny literał Lua") };
+  if (cv.state === "bad") return { state: "bad", reason: t("zapisu nie da się odczytać") };
   return Padmap.fromValue(cv.value);
 }
 
@@ -3627,7 +3627,7 @@ function setSteps(on) {
 
 function stepsCard() {
   return h("section", { class: "card steps3", "aria-labelledby": "steps3-title" },
-    h("h3", { id: "steps3-title" }, t("Jak dodać wtyczki na czytnik — trzy kroki")),
+    h("h3", { id: "steps3-title" }, t("Jak dodać wtyczki na czytnik: trzy kroki")),
     h("ol", { class: "steps" },
       h("li", {}, h("b", {}, t("Na czytniku pozwól na wtyczki. ")),
         t("%1 → Zgody → Pozwól instalować wtyczki. Raz na każdy czytnik — z panelu się tego nie da.", MENU_PATH)),
