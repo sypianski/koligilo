@@ -832,24 +832,35 @@ function main() {
       HOW_HELP[S.tab] && helpMark(HOW_HELP[S.tab]),
       VIEW_SUB[S.tab] && h("span", { class: "sub" }, VIEW_SUB[S.tab](st)),
       S.tab === "urzadzenia" && st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik"))),
-    pendingInAdd() ? null : st.pending.map(pairBanner),
+    pendingInAdd() ? null : S.tab === "urzadzenia" ? st.pending.map(p => pairBanner(p, "h2")) : pairNotice(st.pending),
     S.error && h("p", { class: "err" }, S.error),
     { urzadzenia: devicesTab, grupy: groupsTab, konta: accountsTab, wspolne: valuesTab,
       wtyczki: pluginsTab, czcionki: fontsTab, slowniki: dictsTab, jak: howTab, ustawienia: ustawieniaTab }[S.tab]());
 }
 
-function pairBanner(p) {
+function pairBanner(p, hl = "h3") {
   // TASK-29: zwarty baner — kod, nazwa i przyciski w jednej linii, zdanie ostrzegawcze zostaje
   // (zatwierdzenie jest zawsze ręczne i wymaga porównania kodu z ekranem czytnika)
   return h("section", { class: "card pair", "aria-live": "polite" },
     h("div", { class: "code", "aria-label": t("Kod parowania %1", p.code.split("").join(" ")) }, p.code),
     h("div", { class: "what" },
-      h("h3", {}, t("„%1” chce dołączyć", p.name || p.model),
+      h(hl, {}, t("„%1” chce dołączyć", p.name || p.model),
         h("span", { class: "muted small" }, " ", [p.platform, p.ko_version && "KOReader " + p.ko_version].filter(Boolean).join(" · "))),
       h("p", { class: "muted small" }, t("Porównaj kod z tym na ekranie czytnika. Jeśli jest inny albo nikt teraz niczego nie łączy — odrzuć."))),
     h("div", { class: "row pair-acts" },
       h("button", { class: "primary", onclick: () => decide(p.id, true) }, t("Kody się zgadzają — połącz")),
       h("button", { onclick: () => decide(p.id, false) }, t("Odrzuć"))));
+}
+
+// Poza Urządzeniami prośba o połączenie to jedna linia bez przycisków decyzji (TASK-69): porównanie kodu
+// wymaga skupienia, więc decyzja zapada w Urządzeniach, a pełny baner na każdym widoku uczył go nie widzieć.
+function pairNotice(pending) {
+  if (!pending.length) return null;
+  const who = pending.length === 1 ? t("„%1” czeka na połączenie", pending[0].name || pending[0].model)
+    : t("%1 %2 na połączenie", pending.length, tp(pending.length, "czytnik czeka", "czytniki czekają", "czytników czeka"));
+  return h("p", { class: "pair-note", role: "status" },
+    h("span", { class: "pend", "aria-hidden": "true" }), who, " · ",
+    h("button", { type: "button", class: "linkbtn", onclick: () => showTab("urzadzenia") }, t("Pokaż kod")));
 }
 
 async function decide(id, approve) {
@@ -910,7 +921,7 @@ function addStepTabs(cur) {
 }
 
 function addPending() {
-  return S.state.pending.map(pairBanner);
+  return S.state.pending.map(p => pairBanner(p));
 }
 
 // Krok 1: kabel USB (tylko aplikacja na komputerze) albo ręcznie. Kabel robi też krok 2, stąd zdanie i brak „Dalej”.
@@ -1114,10 +1125,16 @@ const DEV_CONSENTS = [
   ["plugins_allowed", t("Wtyczki")], ["fonts_allowed", t("Czcionki")], ["dicts_allowed", t("Słowniki")],
   ["self_update_allowed", t("Aktualizacja koligilo")], ["merge_after_sync", t("Scalanie statystyk")], ["wallabag_after_sync", "Wallabag"],
 ];
+// TASK-69: żetony tylko dla zgód danych; brakujące jedną linią tekstu, a przy braku wszystkich jedno zdanie
+// (sześć kreskowanych pigułek na każdej karcie było szumem i miało za słaby kontrast w trybie ciemnym).
 function consentChips(d) {
-  return h("div", { class: "cchips", title: t("Zgodę daje się wyłącznie na czytniku: menu koligilo → Zgody.") },
-    DEV_CONSENTS.map(([k, label]) => h("span", { class: "cc" + (d[k] ? " on" : "") },
-      label, h("span", { class: "sr" }, d[k] ? t(" (pozwolone na czytniku)") : t(" (niepozwolone na czytniku)")))));
+  const on = DEV_CONSENTS.filter(([k]) => d[k]), off = DEV_CONSENTS.filter(([k]) => !d[k]);
+  const where = t("Zgodę daje się wyłącznie na czytniku: menu koligilo → Zgody.");
+  if (!on.length) return h("div", { class: "muted small", title: where }, t("Brak zgód. Daje się je na czytniku: menu koligilo → Zgody."));
+  return h("div", { class: "cchips", title: where },
+    h("span", { class: "sr" }, t("Zgody na czytniku:")),
+    on.map(([, label]) => h("span", { class: "cc" }, label)),
+    off.length > 0 && h("span", { class: "muted small" }, t("bez zgody: %1", off.map(([, l]) => l).join(", "))));
 }
 
 // TASK-65: KOReader na czytniku nie wczytuje katalogu, do którego koligilo instaluje wtyczki
@@ -1594,7 +1611,7 @@ function accReach(group) {
 }
 
 function reachBadge(a, conf) {
-  if (!conf) return h("span", { class: "badge soon" }, t("nie skonfigurowane"));
+  if (!conf) return null; // TASK-69: „nie skonfigurowane” mówi już podpis wiersza
   const r = accReach(a.group);
   if (!r) return h("span", { class: "badge soon", title: t("Nie sparowano jeszcze żadnego czytnika") }, t("brak czytników"));
   const title = t("Dostają: %1.", r.on.join(", ") || t("nikt")) + (r.off.length ? " " + t("Grupa wyłączona na: %1 (zakładka „Co synchronizować”).", r.off.join(", ")) : "");
@@ -1718,7 +1735,8 @@ function accActions(name, o) {
 function accountsTab() {
   if (!S.acc) return h("p", { class: "loading" }, t("Wczytuję konta…"));
   return h("section", {},
-    h("div", { class: "card acclist" }, ACCOUNTS.map(accRow)),
+    // bez żadnego skonfigurowanego konta kolumna kropek byłaby pustym wcięciem (TASK-69)
+    h("div", { class: "card acclist" + (ACCOUNTS.some(a => accInfo(a.id).conf) ? "" : " nodots") }, ACCOUNTS.map(accRow)),
     h("p", { class: "muted small acc-foot" }, t("Hasła i tokeny nigdy nie wracają do przeglądarki.")));
 }
 
@@ -3586,12 +3604,14 @@ function pluginsTab() {
         h("button", { type: "button", id: "b-plugback", onclick: () => showPlugView("main") }, t("← Wtyczki"))),
       pluginSettingsPanel());
   }
+  // nowe czytniki mają tabelę kroków (TASK-69), więc ogólna kartka „trzy kroki” byłaby jej powtórzeniem
+  const fresh = freshDevices().length > 0;
   return h("section", {},
     h("div", { class: "row plughead" },
       h("button", { type: "button", id: "b-add", class: "primary", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
       h("button", { type: "button", id: "b-plugset", onclick: () => showPlugView(PLUGSET) }, t("Ustawienia wtyczek")),
-      !S.plugSteps && h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
-    S.plugSteps && stepsCard(),
+      !S.plugSteps && !fresh && h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
+    S.plugSteps && !fresh && stepsCard(),
     !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel(),
     S.addSheet && addSheet(),
     S.plugToast && plugToastBox());
@@ -3803,7 +3823,7 @@ function installedPanel() {
         : nUpd ? t("%1 %2.", nUpd, tp(nUpd, "wtyczka ma nowszą wersję", "wtyczki mają nowszą wersję", "wtyczek ma nowszą wersję"))
         : t("Wszystkie wtyczki z galerii są aktualne.") + (g.updated_at && !g.updated_at.startsWith("0001") ? " " + t("Sprawdzono: %1.", ago(g.updated_at)) : ""))),
     msg && h("p", { class: (msg.ok ? "ok" : "err") + " small", role: "status" }, msg.text),
-    freshDevices().map(newDeviceCard),
+    freshTable(freshDevices()),
     devs.length === 0
       ? h("p", { class: "muted" }, t("Brak połączonych urządzeń — dodaj czytnik w zakładce „Urządzenia”."))
       : rows.length === 0
@@ -3811,7 +3831,7 @@ function installedPanel() {
             : t("Panel nie ma jeszcze żadnej wtyczki — zacznij od „＋ Dodaj wtyczkę”."))
         : pluginTable(rows, devs),
     S.plugSel && plugDetail(),
-    h("div", { class: "legend small muted", "aria-label": t("Znaczenie znaków") },
+    rows.length > 0 && h("div", { class: "legend small muted", "aria-label": t("Znaczenie znaków") },
       ["ok", "upd", "wait", "consent", "manual"].map(k => h("span", { title: PLUG_STATE[k].text }, plugGlyph(k), PLUG_SHORT[k])),
       h("span", { title: t("Trafia do każdego nowego czytnika i do wszystkich obecnych") }, h("b", {}, "⇄"), " ", t("wspólna"))),
     other.size > 0 && otherPluginsBlock(other, devs, "manual"),
@@ -3825,10 +3845,10 @@ function installedPanel() {
         h("button", { type: "button", onclick: () => openGalleryFor(full) }, t("Znajdź w galerii"))))));
 }
 
-// ------------------------------------------------ nowy czytnik: karta „3 kroki” (TASK-33)
+// ------------------------------------------------ nowe czytniki: tabela „3 kroki” (TASK-33, TASK-69)
 //
 // Czytnik, który jeszcze nie ma żadnej wtyczki od koligilo (ani przypisanej, ani zainstalowanej),
-// dostaje nad macierzą listę kontrolną: zgoda na czytniku → wybór wtyczek → zatwierdzenie na
+// dostaje nad macierzą wiersz w tabeli kroków: zgoda na czytniku → wybór wtyczek → zatwierdzenie na
 // czytniku. Krok 2 to skróty tego samego POST /api/admin/devices/{id}/plugins co ＋ w macierzy
 // („Jak <inny czytnik>”, „Wszystkie z magazynu”) albo arkusz „Dodaj wtyczkę” dla jednego czytnika.
 // Zgodę (krok 1) i zatwierdzenie (krok 3) robi się wyłącznie na czytniku — panel je tylko pokazuje (PC-004).
@@ -3853,32 +3873,38 @@ function plugSetAll() {
   return out;
 }
 
-function newDeviceCard(d) {
-  const targets = Object.keys(d.plugins || {});
-  const picked = targets.length > 0;
-  const done3 = picked && targets.every(dir => plugCell(d, dir).k === "ok");
-  const mark = ok => h("span", { class: "ckm" + (ok ? " done" : ""), "aria-hidden": "true" }, ok ? "☑" : "☐");
-  const others = S.state.devices.filter(o => o.id !== d.id)
-    .map(o => ({ o, set: plugSetFrom(o) })).filter(x => Object.keys(x.set).length > 0).slice(0, 2);
+// TASK-69: wszystkie nowe czytniki w jednej tabeli (czytnik × trzy kroki) zamiast osobnej karty dla każdego
+// i ogólnej kartki nad nimi. Ścieżka menu czytnika jest raz, nad tabelą; w komórce jest słowo stanu.
+function freshTable(devs) {
+  if (!devs.length) return null;
   const all = plugSetAll(), nAll = Object.keys(all).length;
-  const busy = S.devPluginBusy === d.id;
-  return h("section", { class: "card newdev", "aria-label": t("Nowy czytnik %1", d.name) },
-    h("h3", { style: "margin-top:0" }, t("Czytnik „%1” — trzy kroki do wtyczek", d.name)),
-    h("ol", { class: "checklist" },
-      h("li", {}, mark(d.plugins_allowed),
-        h("div", {}, h("b", {}, d.plugins_allowed ? t("Czytnik pozwolił na wtyczki") : t("Na czytniku pozwól na wtyczki")),
-          !d.plugins_allowed && h("div", { class: "muted small" }, t("%1 → Zgody → Pozwól instalować wtyczki.", MENU_PATH)))),
-      h("li", {}, mark(picked),
-        h("div", {}, h("b", {}, picked ? t("Wybrane wtyczki: %1", targets.map(pluginTitle).join(", ")) : t("W panelu wybierz wtyczki")),
-          !picked && h("div", { class: "row", style: "margin-top:6px" },
-            others.map(x => h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, x.set) },
-              t("Jak %1 (%2)", x.o.name, Object.keys(x.set).length))),
-            nAll > 0 && h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, all) }, t("Wszystkie z magazynu (%1)", nAll)),
-            h("button", { type: "button", disabled: busy, onclick: () => openAddSheet(nAll > 0 ? "magazyn" : "galeria", null, [d.id]) }, t("Wybiorę sam…"))))),
-      h("li", {}, mark(done3),
-        h("div", {}, h("b", {}, done3 ? t("Zatwierdzone na czytniku") : t("Na czytniku zatwierdź")),
-          !done3 && h("div", { class: "muted small" }, picked ? SYNC_HINT : t("Po wyborze wtyczek: Synchronizuj teraz i zatwierdź listę."))))),
-    h("button", { type: "button", class: "linkbtn small", onclick: () => noPlugSet(d.id) }, t("Ten czytnik nie potrzebuje wtyczek")));
+  const cell = (label, body) => h("td", { "data-l": label }, body);
+  const st = (ok, text) => h("span", { class: "fst" + (ok ? " done" : "") }, ok ? "✓ " : "", text);
+  const L = [t("1. Zgoda na czytniku"), t("2. Wtyczki w panelu"), t("3. Zatwierdzenie na czytniku")];
+  return h("section", { class: "card fresh", "aria-labelledby": "fresh-title" },
+    h("h3", { id: "fresh-title" }, tp(devs.length, "Czytnik bez wtyczek", "Czytniki bez wtyczek", "Czytniki bez wtyczek")),
+    h("p", { class: "muted small" }, t("Kroki 1 i 3 robisz na czytniku (%1): najpierw Zgody → Pozwól instalować wtyczki, a po wyborze wtyczek Synchronizuj teraz i zatwierdź listę. Wtyczka to kod z pełnymi uprawnieniami na czytniku, dlatego koligilo nigdy nie instaluje jej samo.", MENU_PATH)),
+    h("div", { class: "fresh-wrap" }, h("table", { class: "fresh-t" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Czytnik")), L.map(l => h("th", { scope: "col" }, l)),
+        h("th", { scope: "col" }, h("span", { class: "sr" }, t("Działania"))))),
+      h("tbody", {}, devs.map(d => {
+        const targets = Object.keys(d.plugins || {}), picked = targets.length > 0;
+        const done3 = picked && targets.every(dir => plugCell(d, dir).k === "ok");
+        const busy = S.devPluginBusy === d.id;
+        const others = S.state.devices.filter(o => o.id !== d.id)
+          .map(o => ({ o, set: plugSetFrom(o) })).filter(x => Object.keys(x.set).length > 0).slice(0, 2);
+        return h("tr", {},
+          h("th", { scope: "row" }, d.name),
+          cell(L[0], st(d.plugins_allowed, d.plugins_allowed ? t("pozwolone") : t("czeka"))),
+          cell(L[1], picked ? st(true, targets.map(pluginTitle).join(", "))
+            : h("div", { class: "row fresh-acts" },
+              others.map(x => h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, x.set) },
+                t("Jak %1 (%2)", x.o.name, Object.keys(x.set).length))),
+              nAll > 0 && h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, all) }, t("Wszystkie z magazynu (%1)", nAll)),
+              h("button", { type: "button", disabled: busy, onclick: () => openAddSheet(nAll > 0 ? "magazyn" : "galeria", null, [d.id]) }, t("Wybierz…")))),
+          cell(L[2], st(done3, done3 ? t("zatwierdzone") : picked ? t("czeka na synchronizację") : t("po kroku 2"))),
+          h("td", { class: "fresh-skip" }, h("button", { type: "button", class: "linkbtn small", "aria-label": t("Czytnik %1 nie potrzebuje wtyczek", d.name), onclick: () => noPlugSet(d.id) }, t("Nie potrzebuje wtyczek"))));
+      })))));
 }
 
 function pluginMatrixRow(dir, devs) {
@@ -5195,16 +5221,15 @@ function dictJobBar(inSheet) {
       h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictMsg = null; render(); } }, t("Ukryj"))));
 }
 
-// Kafle na górze (TASK-58): słowniki · MB w panelu · czytniki ze zgodą. Trwające pobieranie ma własny pasek (dictJobBar).
-function dictTiles(dicts, active) {
+// Jedno zdanie stanu pod tytułem, jak w Czcionkach (TASK-69; dawniej trzy kafle z dużą liczbą, TASK-58):
+// ile słowników i ile zajmują, ilu czytnikom brakuje zgody. Trwające pobieranie ma własny pasek (dictJobBar).
+function dictSentence(active) {
   const devs = S.state.devices || [];
   const zip = active.reduce((n, d) => n + d.size, 0);
-  const ok = devs.filter(d => d.dicts_allowed).length;
-  const tile = (big, label) => h("div", { class: "dtile" }, h("b", {}, big), h("span", { class: "muted small" }, label));
-  return h("div", { class: "dtiles", id: "dict-tiles", role: "group", "aria-label": t("Podsumowanie słowników") },
-    tile(String(active.length), tp(active.length, "słownik", "słowniki", "słowników")),
-    tile(fmtSize(zip), t("w panelu")),
-    tile(devs.length ? t("%1 z %2", ok, devs.length) : "0", devs.length ? tp(devs.length, "czytnik ze zgodą", "czytniki ze zgodą", "czytników ze zgodą") : t("czytników")));
+  const p = [active.length ? `${active.length} ${tp(active.length, "słownik", "słowniki", "słowników")} · ${fmtSize(zip)}` : t("brak słowników w panelu")];
+  const noc = devs.filter(d => !d.dicts_allowed).length;
+  if (noc) p.push(`${noc} ${tp(noc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")}`);
+  return h("p", { class: "muted", id: "dict-sentence" }, p.join(" · "));
 }
 
 // Wgrywanie własnego słownika (TASK-58): druga zakładka arkusza „Dodaj słownik” („Z katalogu” · „Własny plik”).
@@ -5520,7 +5545,7 @@ function dictsTab() {
   const dicts = S.dicts || [];
   const active = dicts.filter(d => d.active && d.approved);
   return h("div", {},
-    dictTiles(dicts, active),
+    dictSentence(active),
     dictJobBar(false),
     h("div", { class: "row", style: "margin:0 0 14px" },
       h("button", { type: "button", class: "primary", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik"))),
