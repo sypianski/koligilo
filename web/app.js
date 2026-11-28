@@ -1098,17 +1098,25 @@ function addStep1() {
 // Krok 2: czytnik ma plugin i się zgłasza. Prośba z state.pending to ta sama prośba co w banerze;
 // zatwierdzenie dalej tylko ręczne, po porównaniu kodu z ekranem czytnika.
 function addStep2() {
+  // TASK-74: dwie drogi to gałęzie A/B jednego kroku, nie kolejne kroki 2 i 3. Oczekiwanie na prośbę
+  // i sama prośba stoją przy gałęzi A, nota o punkcie kontaktowym przy gałęzi B (dotyczy tylko kodu).
+  const pend = S.state.pending;
   return [
     h("ol", { class: "steps" },
       h("li", {}, t("Na czytniku: "), h("b", {}, MENU_PATH_PAIR)),
-      h("li", {}, t("W tej samej sieci czytnik sam znajdzie ten komputer — pojawi się tu prośba z czterocyfrowym kodem do porównania.")),
-      h("li", {}, t("W każdej innej sieci (także uczelnianej, hotelowej, przez VPN) czytnik pokaże kod — wpisz go tutaj:"),
-        codeForm()),
+      h("li", {}, t("Czytnik połączy się jedną z dwóch dróg:"),
+        h("div", { class: "branch" },
+          h("h3", {}, h("span", { class: "bmark", "aria-hidden": "true" }, "A"), t("Ta sama sieć Wi-Fi")),
+          h("p", { class: "muted small" }, t("Czytnik sam znajdzie ten komputer. Prośba z czterocyfrowym kodem do porównania pojawi się tutaj.")),
+          pend.length ? pend.map(p => pairBanner(p, "h4"))
+            : h("p", { class: "addr-wait", role: "status" }, h("span", { class: "pend pulse", "aria-hidden": "true" }), t("Czekam na zgłoszenie czytnika…"))),
+        h("div", { class: "branch" },
+          h("h3", {}, h("span", { class: "bmark", "aria-hidden": "true" }, "B"), t("Inna sieć (uczelnia, hotel, VPN)")),
+          h("p", { class: "muted small" }, t("Czytnik pokaże kod z 8 znaków. Wpisz go tutaj:")),
+          codeForm(),
+          h("p", { class: "muted small" },
+            t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")))),
       h("li", {}, t("Na czytniku potwierdź pierwszą synchronizację. Gotowe."))),
-    S.state.pending.length === 0 && h("p", { class: "muted small addr-wait", role: "status", "aria-live": "polite" }, t("Czekam na zgłoszenie czytnika…")),
-    // informacja o punkcie kontaktowym zostaje widoczna przy wpisywaniu kodu
-    h("p", { class: "muted small" },
-      t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")),
   ];
 }
 // Jedna ścieżka do menu wtyczki na czytniku (TASK-73): dalsze kroki doklejamy do niej, zamiast pisać
@@ -1119,7 +1127,7 @@ const MENU_PATH_PAIR = MENU_PATH + " → " + t("Połącz z komputerem…");
 function addBody() {
   const cur = addState().step;
   return [
-    addPending(),
+    cur === 1 && addPending(), // w kroku 2 prośba stoi przy gałęzi A
     h("div", { id: "addr-panel-" + cur, role: "tabpanel", "aria-labelledby": "addr-tab-" + cur }, cur === 1 ? addStep1() : addStep2()),
   ];
 }
@@ -1130,7 +1138,10 @@ function addFoot(sheet) {
   const next = h("button", { type: "button", class: "primary", id: "addr-next",
     onclick: () => Promise.resolve(setAdd({ step: 2 })).then(() => document.getElementById("f-rvcode")?.focus()) }, t("Dalej: połącz →"));
   const back = h("button", { type: "button", id: "addr-back", onclick: () => Promise.resolve(setAdd({ step: 1 })).then(() => usbWanted() && refresh()) }, t("← Wstecz"));
-  return cur === 1 ? [close, !usb && next] : [back, close];
+  // „Dalej” w obu trybach (TASK-74): z kablem krok 2 zwykle odpada, ale czytnik z pluginem wgranym
+  // wcześniej łączy się właśnie przez krok 2
+  if (usb) next.textContent = t("Plugin już jest: połącz bez kabla →");
+  return cur === 1 ? [close, next] : [back, close];
 }
 
 function addReaderSheet() {
@@ -1212,10 +1223,12 @@ function usbBody() {
       t("Najprostsza droga: podłącz czytnik do tego komputera kablem USB. koligilo wgra plugin i zapisze na czytniku adres serwera — na czytniku zostaje tylko potwierdzić pierwszą synchronizację. Działa w każdej sieci, także uczelnianej.")),
     !S.usb ? h("p", { class: "muted" }, t("Szukam podłączonych czytników…"))
       : readers.length === 0
-        ? h("p", { class: "muted" }, t("Nie widzę podłączonego czytnika z KOReaderem. "),
-            t("Kobo, Kindle i PocketBook: podłącz i wybierz na czytniku tryb dysku USB. "),
-            S.usb.adb ? t("Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty.")
-              : t("Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty — i zainstaluj na komputerze adb (Android platform-tools)."))
+        // brak czytnika to stan oczekiwania, nie błąd (TASK-74): to pierwsze, co widzi nowy użytkownik
+        ? [h("p", { class: "addr-wait", role: "status" }, h("span", { class: "pend pulse", "aria-hidden": "true" }), t("Czekam na czytnik podłączony kablem…")),
+            h("ul", { class: "muted small usb-help" },
+              h("li", {}, t("Kobo, Kindle i PocketBook: podłącz i wybierz na czytniku tryb dysku USB.")),
+              h("li", {}, S.usb.adb ? t("Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty.")
+                : t("Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty i zainstaluj na komputerze adb (Android platform-tools).")))]
         : readers.map(r => h("div", { class: "row", style: "justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)" },
             h("div", {}, h("b", {}, r.label), h("div", { class: "muted small" },
               r.kind === "android" ? t("Android, przez adb") : t("dysk USB"), r.paired ? t(" · już ma konfigurację koligilo") : "")),

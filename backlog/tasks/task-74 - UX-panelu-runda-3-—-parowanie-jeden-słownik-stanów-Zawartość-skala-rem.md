@@ -1,9 +1,10 @@
 ---
 id: TASK-74
 title: 'UX panelu runda 3 — parowanie, jeden słownik stanów, Zawartość, skala rem'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-28 21:36'
+updated_date: '2026-11-28 21:46'
 labels: []
 dependencies: []
 ordinal: 84000
@@ -17,9 +18,15 @@ Po krytyce 29/40 (TASK-73). Wybór usera: najpierw parowanie i jeden słownik st
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Krok 1 clarify+distill: arkusz Dodaj czytnik bez startu od błędu USB (stan neutralny, Dalej w obu zakładkach), krok 2 jako gałęzie A (ta sama sieć, oczekiwanie przy niej) / B (kod 8 znaków), znak życia przy oczekiwaniu
+- [x] #1 Krok 1 clarify+distill: arkusz Dodaj czytnik bez startu od błędu USB (stan neutralny, Dalej w obu zakładkach), krok 2 jako gałęzie A (ta sama sieć, oczekiwanie przy niej) / B (kod 8 znaków), znak życia przy oczekiwaniu
 - [ ] #2 Krok 2 clarify: jedno określenie zgody we wszystkich widokach (tabela zgód, Wtyczki, Czcionki, Słowniki); plakietka nieaktualna → działanie (zgoda Aktualizacja koligilo) i jeden baner przy kilku czytnikach; drobne: EN nazwy grup Rosetta w i18n_en.js, „skończyłeś”, „Libraro”, „Nie potrzebuje wtyczek” jako akcja, surowe id platformy, kopia przed przenosinami
 - [ ] #3 Krok 3 shape: Ustawienia wtyczek (Rosetta, Asystent AI, KOPad) do Ustawień czytników; jeden szablon Wtyczki/Czcionki/Słowniki; dwa style zakładek zamiast czterech (warianty do wyboru przed wdrożeniem)
 - [ ] #4 Krok 4 typeset+adapt: skala w rem (1rem=16px), plakietki stanu ≥13px bez przezroczystości, Cmd +/−/0 w aplikacji Mac (WKWebView.pageZoom), cały wiersz przełącznika jako label na dotyku, bez przesuwania zakładek przy pogrubieniu
 - [ ] #5 Krok 5 polish: pomoc „?” w arkuszu zamiast przejścia do Jak to działa, Konta: wiersz-akordeon ze strzałką ▸/▾ zamiast Dodaj ▾, objaśnienie Co synchronizować zwijane, ponowna /critique
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Krok 1 (2026-11-28): USB bez porażki na starcie („Czekam na czytnik podłączony kablem…” z pulsującą kropką, pomoc jako lista), „Dalej” także w trybie USB („Plugin już jest: połącz bez kabla →”); krok 2: punkty 1–3, w punkcie 2 gałęzie A (ta sama sieć: oczekiwanie i prośba tutaj, bez drugiej ramki) i B (kod 8 znaków + nota o punkcie kontaktowym). Animacja wyłączona przy prefers-reduced-motion.
+<!-- SECTION:NOTES:END -->

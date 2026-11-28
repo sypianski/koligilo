@@ -683,8 +683,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .pair { gap: 8px 16px; padding: 12px 18px; }
 .pair .code { font-size: 26px; padding: 6px 10px; letter-spacing: .12em; }
 .pair .what { min-width: 220px; }
-.pair :is(h2, h3) { margin: 0 0 2px; font-size: 16px; }
-.pair :is(h2, h3) .small { font-weight: 400; }
+.pair :is(h2, h3, h4) { margin: 0 0 2px; font-size: 16px; }
+.pair :is(h2, h3, h4) .small { font-weight: 400; }
 /* prośba o połączenie poza Urządzeniami: jedna linia (TASK-69) */
 .pair-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 var(--card-gap); font-size: 14px; }
 .pair-note .pend { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
@@ -1231,3 +1231,20 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 /* kod parowania (TASK-73): wpisany kod duży i monospace, podpowiedź zwykłym tekstem, żeby nie udawała wartości */
 input.rvcode { max-width: 240px; font: 600 22px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 input.rvcode::placeholder { font: 400 15px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
+
+/* Dodaj czytnik (TASK-74): gałęzie A/B kroku 2 i oczekiwanie ze znakiem życia */
+.branch { margin: 10px 0 4px; padding: 12px 14px; border: 2px solid var(--hair); border-radius: 10px; }
+.branch h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 15px; }
+.branch > p { margin: 4px 0; }
+.bmark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 99px; background: var(--ink); color: var(--on-accent); font-size: 12px; font-weight: 700; flex: none; }
+.addr-wait { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.usb-help { margin: 4px 0 0; padding-left: 18px; }
+.pend.pulse { animation: kg-pulse 1.6s ease-in-out infinite; }
+@keyframes kg-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pend.pulse { animation: none; } }
+.addr-wait .pend { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
+/* prośba w gałęzi A: bez drugiej ramki (karta w karcie), tło odróżnia ją od tekstu gałęzi */
+.branch .card.pair { border: 0; background: var(--page); margin: 8px 0 2px; padding: 12px; }
+@media (max-width: 760px) {
+  .branch { padding: 10px 12px; margin-left: -34px; }
+}
