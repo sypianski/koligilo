@@ -153,12 +153,38 @@ const VIEWS = [
   ["grupy", t("Co synchronizować")],
   ["konta", t("Konta")],
   ["wspolne", t("Ustawienia czytników"), st => st.values.filter(v => !v.deleted).length],
-  ["wtyczki", t("Wtyczki")],
-  ["czcionki", t("Czcionki"), st => (st.fonts || []).length],
-  ["slowniki", t("Słowniki"), () => (S.dicts || []).length],
+  ["zawartosc", t("Zawartość")],
   ["jak", t("Jak to działa")],
   ["ustawienia", t("Aplikacja")],
 ];
+
+// „Zawartość” (TASK-73): jedna pozycja nawigacji dla wtyczek, czcionek i słowników. Widoki dalej mają
+// własne id (S.tab, #wtyczki itd.), więc odświeżanie i stare adresy działają bez zmian; zakładka
+// nawigacji i nagłówek są wspólne, a między widokami przełączają zakładki wewnętrzne.
+const CONTENT_VIEWS = [
+  ["wtyczki", t("Wtyczki"), () => null], // stan nie niesie liczby wtyczek bez osobnego zapytania
+  ["czcionki", t("Czcionki"), st => (st.fonts || []).length],
+  ["slowniki", t("Słowniki"), () => (S.dicts || []).length],
+];
+const CONTENT_IDS = CONTENT_VIEWS.map(v => v[0]);
+const navOf = tab => CONTENT_IDS.includes(tab) ? "zawartosc" : tab;
+function contentTabs(st) {
+  const go = (id, focus) => { showTab(id); if (focus) document.getElementById("ctab-" + id)?.focus(); };
+  return h("div", { class: "tabs ctabs", role: "tablist", "aria-label": t("Zawartość") },
+    CONTENT_VIEWS.map(([id, label, count], i) => {
+      const n = count(st), cur = S.tab === id;
+      return h("button", {
+        type: "button", role: "tab", id: "ctab-" + id, "aria-selected": String(cur), "aria-controls": "view-body",
+        tabindex: cur ? "0" : "-1", class: "tab" + (cur ? " selected" : ""), onclick: () => go(id),
+        onkeydown: ev => {
+          const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key], home = ev.key === "Home", end = ev.key === "End";
+          if (d == null && !home && !end) return;
+          ev.preventDefault();
+          go(CONTENT_IDS[home ? 0 : end ? CONTENT_IDS.length - 1 : (i + d + CONTENT_IDS.length) % CONTENT_IDS.length], true);
+        },
+      }, label, n ? ` (${n})` : "");
+    }));
+}
 
 // Motyw: "auto" (wg prefers-color-scheme) | "light" (papier) | "dark" (odwrócony e-ink).
 // Podpis pod nagłówkiem widoku (TASK-29): jedna linia zamiast karty ze wstępem. Widok bez wpisu go nie ma.
@@ -241,7 +267,7 @@ function renderNav() {
     return h("li", {},
       h("button", {
         type: "button", class: "nav-item", id: "nav-" + id, "data-view": id, "aria-label": name,
-        "aria-current": S.tab === id ? "page" : null, "aria-keyshortcuts": "Alt+" + (i + 1),
+        "aria-current": navOf(S.tab) === id ? "page" : null, "aria-keyshortcuts": "Alt+" + (i + 1),
         title: `${label} (Alt+${i + 1})`, onclick: () => showTab(id),
       },
         h("span", { class: "label" }, label),
@@ -921,7 +947,8 @@ function login() {
 function main() {
   const st = S.state;
   // nawigację rysuje renderNav() w pasku zakładek; tu tylko nagłówek widoku
-  const view = VIEWS.find(v => v[0] === S.tab) || VIEWS[0];
+  const view = VIEWS.find(v => v[0] === navOf(S.tab)) || VIEWS[0];
+  const content = CONTENT_IDS.includes(S.tab);
   const sub = VIEW_SUB[S.tab] && VIEW_SUB[S.tab](st);
   return h("div", { class: "view", role: "region", "aria-labelledby": "view-title" },
     // jeden szablon nagłówka dla wszystkich widoków (TASK-69): tytuł z „?” i główna akcja w jednym rzędzie,
@@ -929,11 +956,13 @@ function main() {
     h("header", { class: "view-head", "data-drag": true },
       h("div", { class: "vh-t" }, h("h1", { id: "view-title" }, view[1]), HOW_HELP[S.tab] && helpMark(HOW_HELP[S.tab])),
       VIEW_ACT[S.tab] && VIEW_ACT[S.tab](st),
+      content && h("div", { class: "vh-tabs" }, contentTabs(st)),
       sub && h("p", { class: "sub", id: "view-sub" }, sub)),
     pendingInAdd() ? null : S.tab === "urzadzenia" ? st.pending.map(p => pairBanner(p, "h2")) : pairNotice(st.pending),
     S.error && h("p", { class: "err" }, S.error),
-    { urzadzenia: devicesTab, grupy: groupsTab, konta: accountsTab, wspolne: valuesTab,
-      wtyczki: pluginsTab, czcionki: fontsTab, slowniki: dictsTab, jak: howTab, ustawienia: ustawieniaTab }[S.tab]());
+    h("div", { id: "view-body", role: content ? "tabpanel" : null, "aria-labelledby": content ? "ctab-" + S.tab : null },
+      { urzadzenia: devicesTab, grupy: groupsTab, konta: accountsTab, wspolne: valuesTab,
+        wtyczki: pluginsTab, czcionki: fontsTab, slowniki: dictsTab, jak: howTab, ustawienia: ustawieniaTab }[S.tab]()));
 }
 
 function pairBanner(p, hl = "h3") {
@@ -977,6 +1006,7 @@ function devicesTab() {
     deviceStrip(devs),
     addDoneNote(),
     devs.length ? h("div", { class: "dcards" }, devs.map(deviceCard)) : addReaderInline(),
+    consentTable(devs),
     addSheetOpen() && addReaderSheet());
 }
 
@@ -1235,16 +1265,22 @@ const DEV_CONSENTS = [
   ["plugins_allowed", t("Wtyczki")], ["fonts_allowed", t("Czcionki")], ["dicts_allowed", t("Słowniki")],
   ["self_update_allowed", t("Aktualizacja koligilo")], ["merge_after_sync", t("Scalanie statystyk")], ["wallabag_after_sync", "Wallabag"],
 ];
-// TASK-69: żetony tylko dla zgód danych; brakujące jedną linią tekstu, a przy braku wszystkich jedno zdanie
-// (sześć kreskowanych pigułek na każdej karcie było szumem i miało za słaby kontrast w trybie ciemnym).
-function consentChips(d) {
-  const on = DEV_CONSENTS.filter(([k]) => d[k]), off = DEV_CONSENTS.filter(([k]) => !d[k]);
-  const where = t("Zgodę daje się wyłącznie na czytniku: menu koligilo → Zgody.");
-  if (!on.length) return h("div", { class: "muted small", title: where }, t("Brak zgód. Daje się je na czytniku: menu koligilo → Zgody."));
-  return h("div", { class: "cchips", title: where },
-    h("span", { class: "sr" }, t("Zgody na czytniku:")),
-    on.map(([, label]) => h("span", { class: "cc" }, label)),
-    off.length > 0 && h("span", { class: "muted small" }, t("bez zgody: %1", off.map(([, l]) => l).join(", "))));
+// Zgody czytników w jednym miejscu (TASK-73): tabela czytnik × zgoda pod kartami w „Urządzeniach”
+// z jedną ścieżką menu. Wcześniej każda karta powtarzała zdanie o zgodach, a widoki podawały różne ścieżki.
+const CONSENT_PATH = () => MENU_PATH + " → " + t("Zgody");
+function consentTable(devs) {
+  if (!devs.length) return null;
+  const mark = on => on
+    ? h("span", { class: "cyes" }, h("span", { "aria-hidden": "true" }, "✓"), h("span", { class: "sr" }, t("tak")))
+    : h("span", { class: "cno" }, h("span", { "aria-hidden": "true" }, "—"), h("span", { class: "sr" }, t("nie")));
+  return h("section", { class: "card consents", "aria-labelledby": "cons-title" },
+    h("h2", { id: "cons-title" }, t("Zgody na czytnikach")),
+    h("p", { class: "muted small" }, t("Co koligilo wolno robić na danym czytniku. Zgodę daje się wyłącznie na czytniku (%1), panel jej nie włącza.", CONSENT_PATH())),
+    h("table", { class: "ctable" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Czytnik")), DEV_CONSENTS.map(([, l]) => h("th", { scope: "col" }, l)))),
+      h("tbody", {}, devs.map(d => h("tr", {},
+        h("th", { scope: "row" }, d.name || d.model),
+        DEV_CONSENTS.map(([k, l]) => h("td", { "data-l": l }, mark(!!d[k]))))))));
 }
 
 // TASK-65: KOReader na czytniku nie wczytuje katalogu, do którego koligilo instaluje wtyczki
@@ -1318,7 +1354,6 @@ function deviceCard(d) {
     meta && h("div", { class: "muted small" }, meta),
     h("div", {}, healthCell(d)),
     h("div", { class: "small" }, koligiloVer(d)),
-    consentChips(d),
     h("div", { class: "muted small", title: t("Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”.") }, deviceScope(d)),
     E && deviceEditBar(d));
 }
@@ -5684,9 +5719,12 @@ function dictsTab() {
     S.dictSheet && dictSheet());
 }
 
-const TABS = VIEWS.map(v => v[0]);
+const TABS = VIEWS.map(v => v[0]); // Alt+1…7 i pozycje nawigacji
+const HASH_TABS = [...TABS.filter(v => v !== "zawartosc"), ...CONTENT_IDS];
 
 function showTab(id) {
+  if (id === "zawartosc") id = S.lastContent || "wtyczki";
+  if (CONTENT_IDS.includes(id)) S.lastContent = id;
   const changed = S.tab !== id;
   S.tab = id;
   history.replaceState(null, "", "#" + id);
@@ -5700,7 +5738,8 @@ function showTab(id) {
 // „Przejdź do treści”: fokus na treść bez zmiany #widoku w adresie (adres trzyma bieżącą zakładkę)
 document.querySelector(".skip")?.addEventListener("click", ev => { ev.preventDefault(); app.focus(); });
 if (location.hash === "#galeria") { S.tab = "wtyczki"; S.addSheet = newSheet("galeria"); }
-else if (TABS.includes(location.hash.slice(1)) || location.hash === "#ustawienia") S.tab = location.hash.slice(1);
+else if (HASH_TABS.includes(location.hash.slice(1)) || location.hash === "#ustawienia") S.tab = location.hash.slice(1);
+else if (location.hash === "#zawartosc") S.tab = "wtyczki";
 
 // Klik poza polem języka zamyka podpowiedzi (nie używamy blur: render() podmienia DOM i zrywał by fokus).
 document.addEventListener("click", ev => {

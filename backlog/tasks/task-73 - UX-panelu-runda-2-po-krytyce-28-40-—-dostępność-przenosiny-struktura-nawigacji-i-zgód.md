@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-28 19:55'
-updated_date: '2026-11-28 20:40'
+updated_date: '2026-11-28 20:46'
 labels:
   - ux
   - dostepnosc
@@ -18,7 +18,7 @@ ordinal: 83000
 <!-- AC:BEGIN -->
 - [x] #1 harden: fokus nie ginie przy odświeżaniu co 3 s (wszystkie widoki); przenosiny na własny serwer z potwierdzeniem
 - [x] #2 adapt: podgląd strony poniżej 1100 px (arkusz); cele kliknięcia ≥24 px, na dotyku ≥44 px
-- [ ] #3 shape/layout: nawigacja w grupach (m.in. Zawartość = Wtyczki, Czcionki, Słowniki); zgody w jednym miejscu w Urządzeniach
+- [x] #3 shape/layout: nawigacja w grupach (m.in. Zawartość = Wtyczki, Czcionki, Słowniki); zgody w jednym miejscu w Urządzeniach
 - [ ] #4 distill/clarify: jedna ścieżka do zgód (MENU_PATH), pigułki statyczne ≠ klikalne, liczniki zakładek, nagłówki h1→h2, „nieaktualna” z powodem widocznym bez myszy
 - [ ] #5 polish: podwójny nawias w podglądzie, ＋, tautologia, scroll-margin kotwic, aria-live stopki, zwinięte opisy grup na telefonie, próbki w katalogu czcionek, ostrzeżenia tuszem nie czerwienią
 <!-- AC:END -->
@@ -29,4 +29,6 @@ ordinal: 83000
 Krok 1 /harden (2026-11-28): odświeżanie w tle nie przerysowuje, gdy odcisk widoku (JSON S + język + minuta) się nie zmienił; render() przywraca fokus po id albo po pozycji i podpisie elementu (etykieta + tekst) — sprawdzone: przycisk parowania i przełącznik grupy zachowują fokus po 7 s, menu ⋯ po przerysowaniu ze zmienioną strukturą; nowa prośba o parowanie dalej pojawia się sama. Przenosiny na własny serwer: askConfirm z adresem i liczbą czytników (Esc = brak żądania). .lack tuszem z ⚠; „nieaktualna, na serwerze X” wprost, powód „wtyczki nie są wczytywane” także dla czytnika ekranu (.sr). Stopka bez aria-live; ukryty #live mówi tylko o zmianie połączenia i nowej synchronizacji.
 
 Krok 2 /adapt (2026-11-28): poniżej 1100 px przycisk „Podgląd strony” w nagłówku Ustawień czytników otwiera podgląd jako panel z prawej (560 px, na telefonie cały ekran), z „×”, Esc i powrotem fokusu; przeżywa odświeżanie, znika przy zmianie zakładki/poszerzeniu okna. Cele: ⋯, ?, linkbtn, grp-tog mają niewidoczny obszar ≥24 px (dotyk 44 px), PL/EN paddingiem, stopka na dotyku 44 px. Co synchronizować na telefonie: opisy zwinięte jak w tabeli (S.grp.rows) — 7257 → 5416 px; reszta to wiersze przełączników 4×23, do kroku struktury.
+
+Krok 3 /shape (2026-11-28, wybór usera z wariantów): nawigacja 7 pozycji — Wtyczki, Czcionki i Słowniki pod jedną „Zawartość” (H1 „Zawartość”, pod nim tekstowe zakładki z podkreśleniem, inny poziom niż pudełkowe zakładki wewnątrz widoku). Widoki zachowują id (S.tab, #wtyczki/#czcionki/#slowniki), więc refresh/pętla/stare adresy bez zmian; nav „zawartosc” wraca do ostatniego widoku zawartości (S.lastContent), Alt+1…7. Zgody: tabela czytnik × zgoda pod kartami w Urządzeniach z jedną ścieżką (MENU_PATH → Zgody, zgodną z menu wtyczki); karty już nie powtarzają zdania o zgodach (consentChips i .cc usunięte). Na ≤760 px wiersze tabeli zgód układają się w linie „Wtyczki ✓ · Czcionki —”.
 <!-- SECTION:NOTES:END -->

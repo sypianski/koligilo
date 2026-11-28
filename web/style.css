@@ -703,6 +703,14 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .tabs .tab.selected { background: var(--ink); color: var(--on-accent); font-weight: 700; box-shadow: none; }
 .tabs .tab:not(.selected):hover { background: var(--accent-soft); }
 .tabs .tab:focus-visible { outline-offset: -5px; outline-color: currentColor; }
+/* „Zawartość” (TASK-73): przełącznik Wtyczki · Czcionki · Słowniki w nagłówku, pod tytułem */
+.view-head .vh-tabs { flex-basis: 100%; }
+/* inny poziom niż pudełkowe zakładki wewnątrz widoku: tekst z podkreśleniem tuszem, jak karty nawigacji */
+.view-head .ctabs { margin: 6px 0 2px; border: 0; border-radius: 0; background: none; overflow: visible; gap: 22px; }
+.ctabs .tab, .ctabs .tab:first-child { border: 0; border-bottom: 3px solid transparent; padding: 6px 0 4px; font-size: 17px; font-weight: 600; color: var(--subtext); background: none; }
+.ctabs .tab.selected { background: none; color: var(--text); border-bottom-color: var(--ink); font-weight: 700; }
+.ctabs .tab:not(.selected):hover { background: none; color: var(--text); border-bottom-color: var(--hair); }
+.ctabs .tab:focus-visible { outline-offset: 2px; }
 .chip.on, .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-accent); border-color: var(--ink); }
 .switch span { border-width: 2px; border-color: var(--rule); }
 .pv { border-left: 2px solid var(--rule); }
@@ -833,10 +841,6 @@ details.explain > p:last-child { margin-bottom: 0; }
 .dcard .cmenu { min-width: 170px; }
 .dcard .cmenu button.danger { color: var(--err); }
 .dcard .grp-more { margin-left: 0; }
-.cchips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-top: 2px; }
-/* tylko zgody dane (TASK-69); brakujące są tekstem obok */
-.cc { font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 2px solid var(--rule); color: var(--text); font-weight: 600; white-space: nowrap; }
-.cc::before { content: "✓ "; }
 .dedit { margin: 8px -14px -10px; padding: 10px 14px; background: var(--warn-soft); border-top: 2px solid var(--rule); border-radius: 0 0 8px 8px; }
 .dedit .row { gap: 10px; }
 .dstrip { display: flex; gap: 2px; align-items: center; padding: 8px 14px; margin-bottom: var(--card-gap); border: 2px solid var(--st-warn); border-radius: 8px; background: var(--warn-soft); }
@@ -1197,3 +1201,22 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 .dtable .l1 .in { color: var(--subtext); font-weight: 400; margin-left: 6px; }
 .dtable .lo, .dtable .upl { color: var(--subtext); font-size: 12.5px; white-space: nowrap; }
 .dtable .upl { font-style: italic; }
+
+/* Zgody na czytnikach (TASK-73): jedna tabela czytnik × zgoda w „Urządzeniach” */
+.consents { margin-top: var(--card-gap); }
+.consents h2 { font-size: 17px; margin: 0 0 4px; }
+.consents > p { margin: 0 0 10px; max-width: 80ch; }
+.ctable { border-collapse: collapse; width: 100%; font-size: 14px; }
+.ctable th, .ctable td { padding: 8px 10px; border-bottom: 1px solid var(--hair); text-align: center; }
+.ctable th[scope="row"], .ctable thead th:first-child { text-align: left; }
+.ctable thead th { font-size: 13px; font-weight: 600; color: var(--subtext); vertical-align: bottom; }
+.ctable tbody th { font-weight: 650; }
+.ctable .cyes { font-weight: 700; }
+.ctable .cno { color: var(--subtext); }
+@media (max-width: 760px) {
+  .ctable thead { display: none; }
+  .ctable tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--hair); }
+  .ctable th[scope="row"] { display: block; border: 0; padding: 0 0 4px; }
+  .ctable td { display: inline-block; border: 0; padding: 2px 14px 2px 0; text-align: left; }
+  .ctable td::before { content: attr(data-l) " "; color: var(--subtext); }
+}
