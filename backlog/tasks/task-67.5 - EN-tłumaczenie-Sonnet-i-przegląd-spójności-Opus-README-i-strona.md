@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-11-28 14:50'
-updated_date: '2026-11-28 17:12'
+updated_date: '2026-11-28 17:31'
 labels:
   - i18n
 dependencies: []
@@ -34,4 +34,8 @@ Etap 1 (2026-11-28): tłumaczenie katalogu wtyczki (i18n_en.lua) i reszty komuni
 Etap 1 gotowy (commit lokalny): wtyczka 168/168 literałów _() przetłumaczone + test kompletności; serwer Go 359 wpisów (katalog grup, kategorie, opisy czcionek, komunikaty error/message) + testy kompletności. make test zielony. Do przeglądu Opusa (z notatek agentów): okna zgód wtyczki, „Add reader with code” (polski oryginał nieaktualny wobec przycisku panelu „Dodaj czytnik”), „contact point”, nazwy menu KOReadera „Cloud storage”/„Cloud sync” (domysły), „Status bar and progress bar” dla „Stopka i pasek postępu”, „Pozwól aktualizować koligilo (teraz %1)”. Nieprzetłumaczone z zamierzonych powodów: API czytników /api/v1, http.Error i logi, pola note/device_error/reason/NeverSynced, stany zadań słowników. Etap 2 (panel) czeka na warstwę i18n panelu (TASK-67.2).
 
 2026-11-28: etap 2 (panel, 4 paczki Sonnet) i przegląd spójności Opus (71 poprawek, glosariusz: sekcja Rozstrzygnięte, ścieżki menu KOReadera zweryfikowane w v2026.07.2) gotowe. Zostaje: README i strona sypian.ski/koligilo (AC3), nazwy opcji KOReadera z generatora, podbicie wersji przy wydaniu.
+
+2026-11-28: generator emituje web/koreader_opts_en.js (oryginalne napisy KOReadera v2026.07.2), panel wybiera mapę wg języka, test zgodności pl/en w make test. Zostaje: README i strona (AC3, po wydaniu), podgląd panelu po angielsku w przeglądarce (wymaga przebudowy binarki), wydanie z podbiciem wersji.
+
+2026-11-28: wydanie 0.11.0 wdrożone: serwer na VPS (binarka linux/arm64 zbudowana na MacBooku z czystego HEAD, usługa zrestartowana, pliki panelu serwowane przez 127.0.0.1:7210 zgodne z HEAD, wtyczka 0.11.0 w ZIP), aplikacja na Macu mini (0.11.0, podpis ad hoc, kopia poprzedniej /Applications/koligilo.app.bak-0.10.6, aplikacji nie uruchamiano). Panel obejrzany po EN i PL (pusty stan, bez sparowanego czytnika). Zostaje: README i strona (AC3), push do publicznego repo, czyszczenie cache Cloudflare dla plików panelu (dashboard, bo token DNS nie ma uprawnień).
 <!-- SECTION:NOTES:END -->
