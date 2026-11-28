@@ -4,7 +4,7 @@ title: 'UX panelu: poprawki po krytyce całości (impeccable /critique, 27/40)'
 status: In Progress
 assignee: []
 created_date: '2026-11-28 18:34'
-updated_date: '2026-11-28 19:05'
+updated_date: '2026-11-28 19:07'
 labels:
   - ux
   - panel
@@ -47,4 +47,6 @@ Krok 5 /clarify (2026-11-28): bez „literał Lua” i „md5” w widocznych na
 Krok 6 /quieter (2026-11-28): z style.css usunięte 143 deklaracje przykryte później tym samym selektorem w tym samym @media (skrypt porównujący selektory; 36 zrzutów 9 widoków × jasny/ciemny × 1280/390 px identycznych co do piksela przed i po, poza znanym szumem czasu względnego) oraz martwa szyna akcentu ::before przy aktywnej pozycji nawigacji (content: none niżej). Widoczne: bez poświaty kropki .statline i cienia menu ⋯; przełączniki w Co synchronizować tuszem jak reszta panelu (stan = położenie gałki + wypełnienie); .explain w .card to zwykły akapit (Aplikacja → Serwer, logowanie do panelu serwera).
 
 Krok 7 /polish (2026-11-28): stopka na ≤560 px bez adresu serwera (był ucięty wielokropkiem; adres jest w Aplikacja → Serwer); Jak to działa na telefonie wystawało 10–15 px (grid 1fr → minmax(0, 1fr)). Pasek zakładek zostaje: bieżąca na środku, cieniowanie przy krawędzi zapowiada przewijanie. Kontrola 9 widoków × PL/EN × 390/1280: bez błędów w konsoli i bez przewijania w poziomie. Zostaje przed zamknięciem: testy Go (zmiana nazwy grupy w catalog.go/i18n_en.go), przebudowa binarki i ponowna krytyka.
+
+Testy Go (2026-11-28) zielone, razem z niezacommitowanymi zmianami Go z równoległej sesji audytu. Zostaje: przebudowa binarki/wdrożenie (z podbiciem wersji) i ponowna krytyka.
 <!-- SECTION:NOTES:END -->
