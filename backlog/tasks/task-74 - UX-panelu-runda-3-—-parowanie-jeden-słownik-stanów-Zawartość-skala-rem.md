@@ -4,7 +4,7 @@ title: 'UX panelu runda 3 — parowanie, jeden słownik stanów, Zawartość, sk
 status: In Progress
 assignee: []
 created_date: '2026-11-28 21:36'
-updated_date: '2026-11-28 21:50'
+updated_date: '2026-11-28 21:56'
 labels: []
 dependencies: []
 ordinal: 84000
@@ -20,7 +20,7 @@ Po krytyce 29/40 (TASK-73). Wybór usera: najpierw parowanie i jeden słownik st
 <!-- AC:BEGIN -->
 - [x] #1 Krok 1 clarify+distill: arkusz Dodaj czytnik bez startu od błędu USB (stan neutralny, Dalej w obu zakładkach), krok 2 jako gałęzie A (ta sama sieć, oczekiwanie przy niej) / B (kod 8 znaków), znak życia przy oczekiwaniu
 - [x] #2 Krok 2 clarify: jedno określenie zgody we wszystkich widokach (tabela zgód, Wtyczki, Czcionki, Słowniki); plakietka nieaktualna → działanie (zgoda Aktualizacja koligilo) i jeden baner przy kilku czytnikach; drobne: EN nazwy grup Rosetta w i18n_en.js, „skończyłeś”, „Libraro”, „Nie potrzebuje wtyczek” jako akcja, surowe id platformy, kopia przed przenosinami
-- [ ] #3 Krok 3 shape: Ustawienia wtyczek (Rosetta, Asystent AI, KOPad) do Ustawień czytników; jeden szablon Wtyczki/Czcionki/Słowniki; dwa style zakładek zamiast czterech (warianty do wyboru przed wdrożeniem)
+- [x] #3 Krok 3 shape: Ustawienia wtyczek (Rosetta, Asystent AI, KOPad) do Ustawień czytników; jeden szablon Wtyczki/Czcionki/Słowniki; dwa style zakładek zamiast czterech (warianty do wyboru przed wdrożeniem)
 - [ ] #4 Krok 4 typeset+adapt: skala w rem (1rem=16px), plakietki stanu ≥13px bez przezroczystości, Cmd +/−/0 w aplikacji Mac (WKWebView.pageZoom), cały wiersz przełącznika jako label na dotyku, bez przesuwania zakładek przy pogrubieniu
 - [ ] #5 Krok 5 polish: pomoc „?” w arkuszu zamiast przejścia do Jak to działa, Konta: wiersz-akordeon ze strzałką ▸/▾ zamiast Dodaj ▾, objaśnienie Co synchronizować zwijane, ponowna /critique
 <!-- AC:END -->
@@ -31,4 +31,6 @@ Po krytyce 29/40 (TASK-73). Wybór usera: najpierw parowanie i jeden słownik st
 Krok 1 (2026-11-28): USB bez porażki na starcie („Czekam na czytnik podłączony kablem…” z pulsującą kropką, pomoc jako lista), „Dalej” także w trybie USB („Plugin już jest: połącz bez kabla →”); krok 2: punkty 1–3, w punkcie 2 gałęzie A (ta sama sieć: oczekiwanie i prośba tutaj, bez drugiej ramki) i B (kod 8 znaków + nota o punkcie kontaktowym). Animacja wyłączona przy prefers-reduced-motion.
 
 Krok 2 (2026-11-28): jedno słowo „brak zgody” / „zgoda” (tabela zgód: „brak” zamiast „—”, kroki wtyczek, liczniki Czcionek i Słowników jako „brak zgody: N czytniki”, macierz czcionek „brak” zamiast „—”, legendy); plakietka „starsza wersja, na serwerze X” + linia, co zrobić (zgoda „Pozwól aktualizować koligilo” albo „czytnik zaproponuje aktualizację”); przy ≥2 starszych czytnikach jeden pasek nad kartami, karty bez powtórzeń. Drobne: EN „Rosetta: …” w podpowiedziach, „przerwano lekturę” zamiast „skończyłeś”, „Syncthing albo Calibre” zamiast „Libraro”, „Oznacz: bez wtyczek”, okno przenosin poleca „Pobierz kopię”, platforma czytnika z nazwy (Kindle, Android), bez powtórzenia w modelu.
+
+Krok 3 (2026-11-28): Rosetta, Asystent AI i KOPad to sekcje w spisie „Ustawień czytników” pod nagłówkiem „Wtyczki” (PLUG_SECS/pluginSections; w liście rozwijanej optgroup), z licznikiem ustawione/wszystkie; przy nich podgląd strony się nie otwiera; KOPad przy węższej karcie układa rysunek nad listą (container query). Wtyczki bez wewnętrznych zakładek. Zakładki drugiego poziomu jednym stylem (tekst + podkreślenie, ta sama grubość w obu stanach); teczka tylko w górnym pasku, .seg zostaje dla wyboru. Czcionki: „＋ Dodaj czcionki” w nagłówku jak Wtyczki/Słowniki (przycisk w strefie upuszczania drugorzędny). Opisy: catalog.go, i18n_en.go, README (pl/en/eo), CLAUDE.md. Wariantów do wyboru nie pokazywano (user: „rób do końca, nie dopytuj”) — wdrożony wariant rekomendowany w krytyce.
 <!-- SECTION:NOTES:END -->

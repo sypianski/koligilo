@@ -174,7 +174,7 @@ var Catalog = []Group{
 	},
 	{
 		ID: "kopad", Category: "wtyczki", Name: "KOPad",
-		Description: "Mapowanie przycisków gamepada dla wtyczki KOPad: która kontrolka pada pełni jaką rolę (osobno dla każdego znanego układu: Xbox, PlayStation, Nintendo, Valve) oraz co dana rola robi podczas czytania (np. RB otwiera menu zamiast przewracać stronę). Układ pada wybiera się na samym urządzeniu (menu → kopad → „Gamepad layout”), a włączenie KOPada też zostaje lokalne. Edytor jest w Wtyczki → „Ustawienia wtyczek”.",
+		Description: "Mapowanie przycisków gamepada dla wtyczki KOPad: która kontrolka pada pełni jaką rolę (osobno dla każdego znanego układu: Xbox, PlayStation, Nintendo, Valve) oraz co dana rola robi podczas czytania (np. RB otwiera menu zamiast przewracać stronę). Układ pada wybiera się na samym urządzeniu (menu → kopad → „Gamepad layout”), a włączenie KOPada też zostaje lokalne. Edytor jest w Ustawienia czytników → KOPad.",
 		Entries:     keys(kopadFile, "padmap"),
 	},
 	{

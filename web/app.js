@@ -8,9 +8,12 @@
 const app = document.getElementById("app");
 
 // Widok „Wtyczki” (TASK-33): jedna strona z macierzą, kreator dodawania w arkuszu
-// (S.addSheet) i osobny ekran „Ustawienia wtyczek” (S.plugView === PLUGSET, TASK-26).
-const PLUGSET = "ustawienia-wtyczek"; // wartość S.plugView dla ekranu z ustawieniami samych wtyczek
-const PLUG_VIEWS = [["main", t("Na czytnikach")], [PLUGSET, t("Ustawienia wtyczek")]];
+// (S.addSheet). Ustawienia samych wtyczek są sekcjami „Ustawień czytników” (PLUG_SECS, TASK-74).
+// TASK-74: ustawienia samych wtyczek (Rosetta, Asystent AI, KOPad) to sekcje „Ustawień czytników”
+// (S.valSec = pl-…), nie osobny ekran w Wtyczkach. Dla użytkownika to też „ustawienia czytnika”.
+const PLUG_SECS = ["pl-rosetta", "pl-assistant", "pl-kopad"];
+const plugSecOpen = id => S.tab === "wspolne" && S.valSec === id;
+function openPlugSec(id) { S.valSec = id; S.valEx = null; S.valQ = ""; showTab("wspolne"); }
 const STEPS_KEY = "koligilo.plugSteps"; // „Zrozumiano” przy kartce „Trzy kroki” (zapamiętane w tej przeglądarce)
 function stepsGet() { try { return localStorage.getItem(STEPS_KEY) !== "0"; } catch { return true; } }
 function stepsSet(on) { try { localStorage.setItem(STEPS_KEY, on ? "1" : "0"); } catch {} }
@@ -62,7 +65,6 @@ const S = {
   // wtyczki (TASK-10/11); TASK-33: jedna strona + arkusz „Dodaj wtyczkę”,
   // TASK-20: gwiazdki ulubionych.
   plugins: null,       // /api/admin/plugins → lista PluginVersion
-  plugView: "main",    // "main" | "ustawienia-wtyczek" (PLUGSET)
   fontView: "lib",     // zakładka wewnętrzna „Czcionek”: "lib" | "cat" | "dev" (TASK-38)
   fontScript: "all",   // filtr pisma w katalogu polecanych
   fontOpen: {},        // rozwinięte rodziny w Bibliotece: nazwa -> true
@@ -147,7 +149,7 @@ function icon(name) {
 // TASK-33: „Wtyczki” to jedna strona (macierz + arkusz „Dodaj wtyczkę”, patrz
 // pluginsTab()). TASK-26: „Ustawienia
 // czytników” to ustawienia urządzenia/KOReadera; ustawienia samych wtyczek (np.
-// mapowanie przycisków KOPada) żyją w Wtyczki → „Ustawienia wtyczek”.
+// mapowanie przycisków KOPada) to osobne sekcje w spisie „Ustawień czytników” (TASK-74).
 const VIEWS = [
   ["urzadzenia", t("Urządzenia"), st => st.devices.length, n => tp(n, "czytnik połączony", "czytniki połączone", "czytników połączonych")],
   ["grupy", t("Co synchronizować")],
@@ -200,10 +202,12 @@ const VIEW_SUB = {
 // Główna akcja widoku, z prawej w nagłówku (TASK-69; dawniej każdy widok stawiał ją gdzie indziej).
 const VIEW_ACT = {
   urzadzenia: st => st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik")),
-  wtyczki: () => S.plugView !== PLUGSET && h("button", { type: "button", id: "b-add", class: "primary view-act", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
+  wtyczki: () => h("button", { type: "button", id: "b-add", class: "primary view-act", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
+  czcionki: () => h("button", { type: "button", class: "primary view-act", id: "b-font-add", disabled: S.fontBusy,
+    onclick: () => { if (S.fontView !== "lib") { S.fontView = "lib"; render(); } document.getElementById("f-font-files")?.click(); } }, t("＋ Dodaj czcionki")),
   slowniki: () => h("button", { type: "button", class: "primary view-act", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik")),
   // węższe okno (≤1100 px): podgląd nie mieści się obok listy, więc otwiera się na żądanie jako panel (TASK-73)
-  wspolne: () => !PV_WIDE.matches && h("button", {
+  wspolne: () => !PV_WIDE.matches && !PLUG_SECS.includes(S.valSec) && h("button", {
     type: "button", class: "view-act", id: "b-pv", "aria-expanded": String(!!S.pvNarrow), "aria-controls": "pv",
     onclick: () => pvNarrowSet(!S.pvNarrow),
   }, S.pvNarrow ? t("Zamknij podgląd") : t("Podgląd strony")),
@@ -412,26 +416,23 @@ async function refresh(opt = {}) {
   try {
     S.state = await api("GET", "/api/admin/state");
     S.error = null;
-    const plugSet = S.tab === "wtyczki" && S.plugView === PLUGSET; // Wtyczki → Ustawienia wtyczek (TASK-26)
     if (S.tab === "wspolne") await valLoadFull();
-    if (plugSet) await padLoadFull(); // pełny padmap (565 znaków) przekracza podgląd 400 znaków
+    if (plugSecOpen("pl-kopad")) await padLoadFull(); // pełny padmap (565 znaków) przekracza podgląd 400 znaków
     await dictsLoad(); // lekka lista + zadania; licznik w nawigacji i zakładka „Słowniki”
     if (S.tab === "slowniki") await dictCatLoad();
     if (S.tab === "czcionki") {
       try { S.fontCat = (await api("GET", "/api/admin/font-catalog")).families; } catch (e) { S.fontCat = S.fontCat || null; S.error = e.message; }
     }
-    if (S.tab === "konta" || S.tab === "grupy" || plugSet) { // „Ustawienia wtyczek” podpowiadają brak klucza Rosetty (TASK-42), „Co synchronizować” brak konta (TASK-51)
+    if (S.tab === "konta" || S.tab === "grupy" || plugSecOpen("pl-rosetta")) { // sekcja Rosetty podpowiada brak klucza Rosetty (TASK-42), „Co synchronizować” brak konta (TASK-51)
       try { S.acc = await api("GET", "/api/admin/accounts"); } catch (e) { S.acc = null; S.error = e.message; }
     }
-    // lista wtyczek, aktualizacje i galeria są potrzebne tylko w pozostałych zakładkach —
-    // „Ustawienia wtyczek” odświeżają się w tle co 3 s i nie ma sensu pobierać ich za każdym razem
-    if (S.tab === "wtyczki" && !plugSet) {
+    if (S.tab === "wtyczki") {
       try { S.plugins = (await api("GET", "/api/admin/plugins")).plugins; } catch (e) { S.plugins = null; S.error = e.message; }
     }
-    if (S.tab === "wtyczki" && !plugSet && !S.galUpdates) {
+    if (S.tab === "wtyczki" && !S.galUpdates) {
       try { S.galUpdates = await api("GET", "/api/admin/gallery/updates"); } catch (e) { S.galUpdates = null; S.error = e.message; }
     }
-    if (S.tab === "wtyczki" && !plugSet && S.addSheet && S.addSheet.src === "galeria") {
+    if (S.tab === "wtyczki" && S.addSheet && S.addSheet.src === "galeria") {
       const qs = new URLSearchParams({ q: S.galQ, sort: S.galSort, page: String(S.galPage) });
       try { S.gallery = await api("GET", "/api/admin/gallery?" + qs); } catch (e) { S.gallery = null; S.error = e.message; }
     }
@@ -508,7 +509,8 @@ function render() {
   // ale tylko na szerokim oknie (poniżej 1100 px nie ma miejsca i jest ukryty, nie nakładany na listę).
   if (typeof Preview !== "undefined") {
     if (S.pvNarrow && (S.tab !== "wspolne" || PV_WIDE.matches)) pvNarrowSet(false, true);
-    if (S.tab === "wspolne" && S.state && !needsWizard() && pvAvail()) {
+    // sekcje wtyczek (TASK-74) nie zmieniają strony książki, więc podgląd nie stoi obok i nie zabiera miejsca edytorowi
+    if (S.tab === "wspolne" && !PLUG_SECS.includes(S.valSec) && S.state && !needsWizard() && pvAvail()) {
       if (Preview.isOpen()) Preview.update(pvSettings(), S.state.devices); else pvOpenDefault();
     } else Preview.close();
   }
@@ -2371,7 +2373,7 @@ function rosettaForm() {
       dirty: () => !!d.api_key || Object.keys(changedOnly(d, extraKeys)).length > 0,
       path: "/api/admin/accounts/rosetta", confirm: t("Usunąć klucze API Rosetty ze wszystkich czytników?") }),
     h("p", { class: "muted small" }, t("Język tłumaczenia, wybór Google/AI i wygląd panelu ustawiasz w "),
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.plugView = PLUGSET; showTab("wtyczki"); } }, t("Wtyczki → Ustawienia wtyczek → Rosetta")), "."),
+      h("button", { type: "button", class: "linkbtn", onclick: () => openPlugSec("pl-rosetta") }, t("Ustawienia czytników → Rosetta")), "."),
     accMsg("rosetta"));
 }
 
@@ -2629,7 +2631,7 @@ async function valLoadFull() {
   await valLoadFor(new Set(KOMAP.opts.map(o => idFor(o.file, o.key)).filter(Boolean)));
 }
 
-// Wtyczki → „Ustawienia wtyczek”: padmap KOPada bywa dłuższy niż podgląd (400 znaków).
+// Sekcja KOPad w „Ustawieniach czytników”: padmap KOPada bywa dłuższy niż podgląd (400 znaków).
 async function padLoadFull() {
   if (typeof Padmap !== "undefined") await valLoadFor(new Set([Padmap.ID]));
 }
@@ -3172,14 +3174,19 @@ function sectionNav(secs, cur) {
   const pick = id => { S.valSec = id; S.valEx = null; render(); };
   const lbl = ([n, t]) => `${n}/${t}`;
   return h("div", { class: "secnav" },
-    h("nav", { class: "secnav-list", "aria-label": t("Sekcje ustawień") }, secs.map(x =>
+    h("nav", { class: "secnav-list", "aria-label": t("Sekcje ustawień") }, secs.map((x, i) => [
+      x.plug && !secs[i - 1]?.plug && h("p", { class: "secnav-h", "aria-hidden": "true" }, t("Wtyczki")),
       h("button", { type: "button", "aria-current": x.sec.id === cur.sec.id ? "true" : null, "data-fk": "sec~" + x.sec.id,
         onclick: () => { pick(x.sec.id); app.querySelector(`[data-fk="${CSS.escape("sec~" + x.sec.id)}"]`)?.focus(); },
         title: t("%1 z %2 ustawionych wspólnie", x.count[0], x.count[1]) },
-        h("span", {}, x.sec.label), h("small", {}, lbl(x.count))))),
+        h("span", {}, x.plug ? h("span", { class: "sr" }, t("Wtyczka") + " ") : null, x.sec.label), h("small", {}, lbl(x.count)))])),
     h("label", { class: "secnav-sel" }, h("span", { class: "muted small" }, t("Sekcja")),
       h("select", { id: "f-valsec", "aria-label": t("Sekcja ustawień"), onchange: ev => { pick(ev.target.value); document.getElementById("f-valsec")?.focus(); } },
-        secs.map(x => h("option", { value: x.sec.id, selected: x.sec.id === cur.sec.id }, `${x.sec.label} (${lbl(x.count)})`)))));
+        [[false, "KOReader"], [true, t("Wtyczki")]].map(([pl, glabel]) => {
+          const xs = secs.filter(x => !!x.plug === pl);
+          return xs.length && h("optgroup", { label: glabel },
+            xs.map(x => h("option", { value: x.sec.id, selected: x.sec.id === cur.sec.id }, `${x.sec.label} (${lbl(x.count)})`)));
+        }))));
 }
 
 function valuesTab() {
@@ -3201,14 +3208,16 @@ function valuesTab() {
     }).filter(Boolean);
     return rows.length ? { sec, rows, count: sectionCount(opts, byId) } : null;
   }).filter(Boolean) : [];
+  secs.push(...pluginSections(byId));
   const curSec = secs.find(x => x.sec.id === S.valSec) || secs[0];
   const sections = curSec && h("div", { class: "valwrap" },
     h("div", { class: "valsplit" }, sectionNav(secs, curSec),
-      h("section", { class: "card sgroup valmain", "aria-label": curSec.sec.label }, h("h2", {}, curSec.sec.label), curSec.rows)));
-  // padmap KOPada ma własny edytor w Wtyczki → „Ustawienia wtyczek” (TASK-26); tu
+      curSec.plug ? h("div", { class: "valmain plugsec" }, curSec.body())
+        : h("section", { class: "card sgroup valmain", "aria-label": curSec.sec.label }, h("h2", {}, curSec.sec.label), curSec.rows)));
+  // padmap KOPada ma własny edytor w sekcji KOPad (TASK-26, TASK-74); tu
   // zostaje tylko jako surowa wartość w „Zaawansowane”, ale nie liczy się do znaczka
   if (typeof Padmap !== "undefined") mapped.add(Padmap.ID);
-  // ustawienia Rosetty też mają własną kartę w „Ustawienia wtyczek” (TASK-40)
+  // ustawienia Rosetty też mają własną sekcję (TASK-40)
   for (const o of ROSETTA_OPTS) { const id = idFor(ROSETTA_FILE, o.key); if (id) mapped.add(id); }
   // …a Asystent AI (TASK-47)
   for (const o of ASSISTANT_OPTS) { const id = idFor(ASSISTANT_FILE, o.key); if (id) mapped.add(id); }
@@ -3813,13 +3822,6 @@ function labelCells(table) {
 // (TASK-26) to osobny ekran z przyciskiem powrotu. Panel tylko przypisuje stan
 // docelowy — instalację i tak zawsze potwierdza czytnik (PC-004).
 
-function showPlugView(v) {
-  S.plugView = v;
-  S.plugSel = null;
-  app.scrollTop = 0;
-  return refresh();
-}
-
 function setSteps(on) {
   S.plugSteps = on;
   stepsSet(on);
@@ -3841,19 +3843,12 @@ function stepsCard() {
 }
 
 function pluginsTab() {
-  const tabs = subTabs(PLUG_VIEWS, S.plugView === PLUGSET ? PLUGSET : "main", { label: t("Wtyczki"), idp: "plugtab-", panel: "plugpanel",
-    go: id => Promise.resolve(showPlugView(id)).then(() => document.getElementById("plugtab-" + id)?.focus()) });
-  if (S.plugView === PLUGSET) {
-    return h("section", {}, tabs, h("div", { id: "plugpanel", role: "tabpanel", "aria-labelledby": "plugtab-" + PLUGSET }, pluginSettingsPanel()));
-  }
   // nowe czytniki mają tabelę kroków (TASK-69), więc ogólna kartka „trzy kroki” byłaby jej powtórzeniem
   const fresh = freshDevices().length > 0;
   return h("section", {},
-    tabs,
-    h("div", { id: "plugpanel", role: "tabpanel", "aria-labelledby": "plugtab-main" },
-      !S.plugSteps && !fresh && h("p", { class: "plughint" }, h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
-      S.plugSteps && !fresh && stepsCard(),
-      !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel()),
+    !S.plugSteps && !fresh && h("p", { class: "plughint" }, h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
+    S.plugSteps && !fresh && stepsCard(),
+    !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel(),
     S.addSheet && addSheet(),
     S.plugToast && plugToastBox());
 }
@@ -4261,13 +4256,19 @@ function plugDetail() {
 // na razie tylko KOPad (mapowanie przycisków gamepada, PC-011/PC-012). Stan edycji
 // (S.pad.drafts) żyje w S, więc przeżywa odświeżanie w tle (interwał na dole pliku
 // odświeża tę zakładkę, choć pozostałych zakładek „Wtyczek” nie).
-function pluginSettingsPanel() {
-  return h("div", { class: "plugset" },
-    rosettaSettingsSection(),
-    assistantSettingsSection(),
-    h("section", { "aria-labelledby": "plugset-kopad" },
-      h("h2", { id: "plugset-kopad" }, "KOPad"),
-      kopadCard()));
+// Sekcje wtyczek w spisie „Ustawień czytników” (TASK-74): [{sec, body, count, plug}]. Sekcja pojawia się
+// tylko, gdy serwer zna grupę wtyczki; licznik jak przy sekcjach KOReadera (ustawione / wszystkie).
+function pluginSections(byId) {
+  const cnt = (file, opts) => { let n = 0; for (const o of opts) { const id = idFor(file, o.key); if (id && currentValue(byId.get(id)).state !== "absent") n++; } return [n, opts.length]; };
+  const out = [];
+  if (catalogGroup("rosetta_ustawienia")) out.push({ sec: { id: "pl-rosetta", label: "Rosetta" }, body: rosettaSettingsSection, count: cnt(ROSETTA_FILE, ROSETTA_OPTS), plug: true });
+  if (catalogGroup("asystent")) out.push({ sec: { id: "pl-assistant", label: t("Asystent AI") }, body: assistantSettingsSection, count: cnt(ASSISTANT_FILE, ASSISTANT_OPTS), plug: true });
+  if (typeof Padmap !== "undefined" && catalogGroup("kopad")) {
+    const pv = byId.get(Padmap.ID), has = pv && currentValue(pv).state !== "absent";
+    out.push({ sec: { id: "pl-kopad", label: "KOPad" }, body: () => h("section", { "aria-labelledby": "plugset-kopad" },
+      h("h2", { id: "plugset-kopad" }, t("KOPad: gamepad")), kopadCard()), count: [has ? 1 : 0, 1], plug: true });
+  }
+  return out;
 }
 
 // --- Rosetta: ustawienia tłumaczenia (TASK-40) ---
@@ -5129,7 +5130,8 @@ function fontDropzone() {
       ondrop: ev => { over(ev, false); uploadFonts(ev.dataTransfer.files); } },
       h("p", {}, h("b", {}, S.fontBusy ? t("Wgrywam…") : t("Przeciągnij tu pliki czcionek"))),
       h("p", { class: "muted small" }, t("albo")),
-      h("button", { type: "button", class: "primary", disabled: S.fontBusy, onclick: () => document.getElementById("f-font-files").click() }, t("Wybierz pliki…")),
+      // główna akcja jest w nagłówku widoku („Dodaj czcionki”), tu przycisk drugorzędny (TASK-74: jeden szablon Zawartości)
+      h("button", { type: "button", disabled: S.fontBusy, onclick: () => document.getElementById("f-font-files").click() }, t("Wybierz pliki…")),
       h("input", { type: "file", id: "f-font-files", accept: ".ttf,.otf,.ttc,.otc", multiple: true, hidden: true, "aria-label": t("Pliki czcionek"),
         onchange: ev => uploadFonts(ev.target.files) })),
     h("p", { class: "muted small", style: "margin-bottom:0" }, t("TTF, OTF, TTC, OTC, do 40 MB każdy. Nowy plik o tej samej nazwie zastępuje poprzedni."), " ",
@@ -5910,10 +5912,9 @@ document.addEventListener("keydown", ev => {
     ev.preventDefault();
     // „Wtyczki” → arkusz „Dodaj wtyczkę” na galerii; refresh() zwraca
     // obietnicę — pole wyszukiwania jest w DOM dopiero po niej.
-    const need = S.tab !== "wtyczki" || S.plugView !== "main" || !S.addSheet || S.addSheet.src !== "galeria";
+    const need = S.tab !== "wtyczki" || !S.addSheet || S.addSheet.src !== "galeria";
     S.tab = "wtyczki";
     history.replaceState(null, "", "#wtyczki");
-    S.plugView = "main";
     if (need) S.addSheet = newSheet("galeria");
     Promise.resolve(need ? refresh() : null)
       .then(() => document.getElementById("f-galq")?.focus());
@@ -5942,9 +5943,8 @@ document.addEventListener("keydown", ev => {
     // „Ustawienia wtyczek” (jak „Ustawienia czytników”) odświeżają się: cały stan edycji
     // jest w S (S.pad.drafts), a wartość może się zmienić z innego czytnika.
     // W „Ustawieniach czytników” i „Ustawieniach wtyczek” nie zabieramy fokusu kontrolce (klawiatura)
-    const plugSet = S.tab === "wtyczki" && S.plugView === PLUGSET;
-    const focusedCtl = (S.tab === "wspolne" || plugSet) && document.activeElement !== app && app.contains(document.activeElement);
+    const focusedCtl = S.tab === "wspolne" && document.activeElement !== app && app.contains(document.activeElement);
     if (!typing && !focusedCtl && !S.busy && !S.srvBusy && !S.pad.busy
-      && (plugSet || (S.tab !== "konta" && S.tab !== "wtyczki"))) refresh({ background: true });
+      && S.tab !== "konta" && S.tab !== "wtyczki") refresh({ background: true });
   }, 3000);
 })();

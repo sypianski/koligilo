@@ -392,7 +392,6 @@ table.matrix.plugins td.warn { color: var(--warn); }
 
 /* zakładki wewnątrz widoku „Wtyczki" (TASK-19): role=tablist/tab/tabpanel */
 
-.tabs .tab:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
 
 .tabpanel:focus-visible { outline: none; } /* fokus programowy po zmianie zakładki nie ma być widoczny — widać go na samej zakładce */
 
@@ -696,22 +695,19 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .plugin-warn { border: 2px solid var(--rule); }
 .plugin-warn :is(h2, h3) { color: var(--text); }
 .seg { border: 2px solid var(--rule); border-radius: 8px; }
-/* zakładki wewnątrz widoku: przełącznik segmentowy, nie zakładki teczki —
-   te są tylko w górnym pasku; tu nie ma ramki, z którą mogłyby się połączyć */
-.tabs { display: inline-flex; flex-wrap: wrap; gap: 0; border: 2px solid var(--rule); border-radius: 10px; overflow: hidden; margin: 6px 0 20px; background: var(--surface); }
-.tabs .tab { border: 0; border-left: 2px solid var(--rule); border-radius: 0; margin: 0; padding: 8px 18px; color: var(--text); background: none; font-weight: 500; box-shadow: none; }
-.tabs .tab:first-child { border-left: 0; }
-.tabs .tab.selected { background: var(--ink); color: var(--on-accent); font-weight: 700; box-shadow: none; }
-.tabs .tab:not(.selected):hover { background: var(--accent-soft); }
-.tabs .tab:focus-visible { outline-offset: -5px; outline-color: currentColor; }
-/* „Zawartość” (TASK-73): przełącznik Wtyczki · Czcionki · Słowniki w nagłówku, pod tytułem */
+/* Zakładki wewnątrz widoku (TASK-74): jeden styl drugiego poziomu, tekst z podkreśleniem tuszem.
+   Teczka jest tylko w górnym pasku; przełącznik segmentowy (.seg) zostaje dla wyboru, nie nawigacji.
+   Ta sama grubość w obu stanach: wybór niesie podkreślenie i kolor, więc sąsiednie zakładki nie skaczą. */
+.tabs { display: inline-flex; flex-wrap: wrap; gap: 4px 22px; margin: 6px 0 20px; border-bottom: 2px solid var(--line); }
+.tabs .tab, .tabs .tab:first-child { border: 0; border-bottom: 3px solid transparent; border-radius: 0; margin: 0 0 -2px; padding: 8px 0 6px;
+  color: var(--subtext); background: none; font-weight: 600; box-shadow: none; }
+.tabs .tab.selected { background: none; color: var(--text); border-bottom-color: var(--ink); }
+.tabs .tab:not(.selected):hover { background: none; color: var(--text); border-bottom-color: var(--hair); }
+.tabs .tab:focus-visible { outline-offset: 2px; outline-color: currentColor; }
+/* „Zawartość” (TASK-73): przełącznik Wtyczki · Czcionki · Słowniki w nagłówku, pod tytułem; większy krój = wyższy poziom */
 .view-head .vh-tabs { flex-basis: 100%; }
-/* inny poziom niż pudełkowe zakładki wewnątrz widoku: tekst z podkreśleniem tuszem, jak karty nawigacji */
-.view-head .ctabs { margin: 6px 0 2px; border: 0; border-radius: 0; background: none; overflow: visible; gap: 22px; }
-.ctabs .tab, .ctabs .tab:first-child { border: 0; border-bottom: 3px solid transparent; padding: 6px 0 4px; font-size: 17px; font-weight: 600; color: var(--subtext); background: none; }
-.ctabs .tab.selected { background: none; color: var(--text); border-bottom-color: var(--ink); font-weight: 700; }
-.ctabs .tab:not(.selected):hover { background: none; color: var(--text); border-bottom-color: var(--hair); }
-.ctabs .tab:focus-visible { outline-offset: 2px; }
+.view-head .ctabs { margin: 6px 0 2px; border-bottom: 0; }
+.ctabs .tab, .ctabs .tab:first-child { font-size: 17px; padding: 6px 0 4px; margin-bottom: 0; }
 .chip.on, .chip[aria-pressed="true"] { background: var(--ink); color: var(--on-accent); border-color: var(--ink); }
 .switch span { border-width: 2px; border-color: var(--rule); }
 .pv { border-left: 2px solid var(--rule); }
@@ -776,8 +772,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .skip:focus { top: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* Wtyczki → Ustawienia wtyczek (TASK-26): sekcja na wtyczkę, nagłówek z nazwą */
-.plugset > section + section { margin-top: 22px; }
-.plugset h2 { font-size: 18px; margin: 2px 0 10px; }
+/* sekcje wtyczek w „Ustawieniach czytników” (TASK-74): nagłówek nad kartą, jak dawniej w Wtyczkach */
+.plugsec > section > h2 { font-size: 18px; margin: 2px 0 10px; }
+.plugsec .card { margin-bottom: 0; }
+.secnav-h { margin: 6px 0 0; padding: 0 2px; font-size: 13px; font-weight: 700; color: var(--subtext); flex-basis: 100%; }
 .padcard { margin-bottom: var(--card-gap); }
 .padcard :is(h2, h3) { font-size: 15.5px; margin: 0 0 4px; }
 .padintro { max-width: 78ch; margin: 4px 0; }
@@ -1247,4 +1245,11 @@ input.rvcode::placeholder { font: 400 15px/1.2 var(--sans); letter-spacing: 0; t
 .branch .card.pair { border: 0; background: var(--page); margin: 8px 0 2px; padding: 12px; }
 @media (max-width: 760px) {
   .branch { padding: 10px 12px; margin-left: -34px; }
+}
+.addr-tabs .tab.selected .stepn { background: var(--ink); color: var(--on-accent); border-color: var(--ink); }
+/* KOPad w kolumnie „Ustawień czytników” (TASK-74): przy węższej karcie rysunek pada nad listą, żeby listy ról nie były ucięte */
+.padcard { container-type: inline-size; }
+@container (max-width: 820px) {
+  .padgrid { grid-template-columns: minmax(0, 1fr); }
+  .padsvg { max-width: 340px; }
 }
