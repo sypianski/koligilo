@@ -112,7 +112,7 @@ make e2e     # serwer + dwa symulowane czytniki przez prawdziwe HTTP
 make dist    # binarki: macOS arm64/amd64, Linux amd64/arm64, Windows amd64 + zip pluginu
 ```
 
-## Stan (0.10.6)
+## Stan (0.11.0)
 
 - [x] Własny serwer, parowanie kodem, grupy per urządzenie, auto-sync po Wi-Fi
 - [x] Konta w panelu: kosync, Wallabag, konta w chmurze (Dropbox z logowaniem przez kod, WebDAV, FTP), gdzie statystyki i słowniczek trzymają bazę
@@ -124,6 +124,7 @@ make dist    # binarki: macOS arm64/amd64, Linux amd64/arm64, Windows amd64 + zi
 - [x] Opcjonalne akcje po synchronizacji, każda za zgodą z menu czytnika (podmenu „Zgody”): scalanie statystyk i słowniczka, pobieranie artykułów Wallabag (tylko poza książką); cicha synchronizacja po wybudzeniu; panel widzi wersję wtyczki, zgody i wstrzymaną synchronizację
 - [x] Panel: karty Rosetta i Asystent AI w ustawieniach wtyczek, katalogi OPDS jako konto, testy połączenia (kosync, Wallabag, Rosetta, chmura, folder statystyk)
 - [x] Panel desktop odporny na CSRF i DNS rebinding
+- [x] Wersja angielska: panel (PL/EN, polski tekst jako klucz, nazwy opcji KOReadera z oryginału), wtyczka i komunikaty serwera (PC-026, TASK-67)
 - [x] Jedna aplikacja: komputer jako serwer (domyślnie) albo własny serwer; przenosiny danych bez ponownego parowania
 - [ ] Test na prawdziwych czytnikach (Pixel 8a, Kobo/PocketBook)
 - [ ] Transport Dropbox (OAuth PKCE z panelu) i WebDAV (Koofr), z szyfrowaniem sekretów kluczem z parowania
