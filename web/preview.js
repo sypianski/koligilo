@@ -197,7 +197,13 @@ const Preview = (() => {
     `<rect width="240" height="140" fill="#eee"/><path d="M0 110 L60 60 L100 90 L150 40 L240 105 L240 140 L0 140Z" fill="#777"/>` +
     `<circle cx="190" cy="32" r="14" fill="#bbb"/><path d="M0 122 Q60 112 120 124 T240 118" stroke="#333" stroke-width="3" fill="none"/></svg>`);
 
-  const BOOK = { title: "Brzegi i przeprawy", author: "Anna Przykładowa", chapter: "III. Nad rzeką", page: 57, total: 312 };
+  const BOOKS = {
+    pl: { title: "Brzegi i przeprawy", author: "Anna Przykładowa", chapter: "III. Nad rzeką", page: 57, total: 312 },
+    en: { title: "Banks and Crossings", author: "Anna Example", chapter: "III. By the River", page: 57, total: 312 },
+  };
+  // Strona przykładowa ma język panelu (angielski panel nie pokazuje polskiego tekstu).
+  const sampleLang = () => (typeof I18n !== "undefined" && I18n.lang() === "en") ? "en" : "pl";
+  const bookNow = () => BOOKS[sampleLang()];
 
   // Arkusz „wydawcy” — wyłączany przez „Style osadzone” (copt_embedded_css).
   const PUBLISHER_CSS = `
@@ -239,6 +245,32 @@ p.note-ref-end { text-indent: 0; }`;
 <p>Kiedy do&shy;bi&shy;li do brze&shy;gu, słoń&shy;ce prze&shy;bi&shy;ło się wresz&shy;cie przez mgłę. Po&shy;dróż&shy;ni ro&shy;ze&shy;szli się każdy w&nbsp;swoją stro&shy;nę, a&nbsp;prze&shy;woź&shy;nik, jak co dzień, usiadł na pniu i pa&shy;trzył, jak rzeka zmie&shy;nia kolor z&nbsp;sza&shy;re&shy;go na złoty. Ten aka&shy;pit jest dłuż&shy;szy, żeby przejść przez gra&shy;ni&shy;cę stro&shy;ny i po&shy;ka&shy;zać, czy na dole zo&shy;sta&shy;je sa&shy;mot&shy;ny wiersz (szewc), czy na górze na&shy;stęp&shy;nej stro&shy;ny lą&shy;du&shy;je ostat&shy;ni wiersz aka&shy;pi&shy;tu (bę&shy;kart). Takie de&shy;cy&shy;zje po&shy;dej&shy;mu&shy;je sil&shy;nik przy ła&shy;ma&shy;niu stron, za&shy;leż&shy;nie od usta&shy;wień po&shy;pra&shy;wek stylu.</p>
 <p>Rzeka pły&shy;nę&shy;ła dalej, obo&shy;jęt&shy;na na ludz&shy;kie spra&shy;wy, jak pły&shy;nę&shy;ła przed stu laty i jak bę&shy;dzie pły&shy;nąć jutro.</p>
 <aside id="fn1" role="doc-footnote" type="footnote"><p class="note-ref-end"><a href="#ref1">1</a> Prze&shy;woź&shy;nik pra&shy;co&shy;wał przy tej prze&shy;pra&shy;wie od czter&shy;dzie&shy;stu lat; prze&shy;jął ją po ojcu.</p></aside>`;
+
+  // Angielski odpowiednik strony przykładowej (te same elementy, miękkie łączniki wg wzorców en).
+  const SAMPLE_EN = `
+<h1 class="ch">Chapter Three</h1>
+<h2 class="sub">By the River, at Dawn</h2>
+<h3>1. The Crossing</h3>
+<p class="first"><span class="dropcap">T</span>he river at that hour was grey and mo&shy;tion&shy;less, as if someone had poured melted tin across the mead&shy;ows. The fer&shy;ry&shy;man was already stand&shy;ing by the raft, smok&shy;ing his pipe and watch&shy;ing the new&shy;com&shy;er with the un&shy;shak&shy;able pa&shy;tience of a man who had seen hun&shy;dreds of such morn&shy;ings<a href="#fn1" id="ref1" role="doc-noteref" type="noteref"><sup>1</sup></a>.</p>
+<p>Most likely none of the pas&shy;sen&shy;gers real&shy;ised that re&shy;spon&shy;si&shy;bil&shy;ity for the safe&shy;ty of the cross&shy;ing rest&shy;ed on them as well. One had to keep <em>calm</em>, hold on to the <strong>rail</strong> and not lean over the side, es&shy;pe&shy;cial&shy;ly near the <span class="sc">Old Mill</span>, where the cur&shy;rent quick&shy;ened with&shy;out warn&shy;ing.</p>
+<p>The fer&shy;ry&shy;man mut&shy;tered some&shy;thing and un&shy;tied the rope. The raft rocked, creaked and slow&shy;ly, im&shy;prob&shy;a&shy;bly slow&shy;ly, be&shy;gan to glide to&shy;ward the op&shy;po&shy;site bank.</p>
+<blockquote><p>&ldquo;The river gives noth&shy;ing for free,&rdquo; his fa&shy;ther used to say, &ldquo;but it takes noth&shy;ing with&shy;out a rea&shy;son.&rdquo;</p></blockquote>
+<p>In mid&shy;stream the fog thick&shy;ened. Some&shy;one began to hum an old song of the raft&shy;men:</p>
+<div class="poem">
+<p>Wa&shy;ter flows and time flows too,</p>
+<p class="in">none comes back the way they knew;</p>
+<p>who leaves a heart be&shy;hind them here</p>
+<p class="in">finds it in the dream&shy;ing weir.</p>
+</div>
+<p>In the bag of the teach&shy;er, who was head&shy;ing to the town for books, lay a slip of pa&shy;per with a shop&shy;ping list:</p>
+<ul><li>ink and two boxes of pen&shy;cils,</li><li>a Greek dic&shy;tion&shy;ary (<span lang="grc">λεξικόν</span>),</li><li>tal&shy;low can&shy;dles.</li></ul>
+<ol><li>First the post of&shy;fice,</li><li>then the book&shy;shop,</li><li>last of all the mar&shy;ket.</li></ol>
+<figure><img class="fig" src="${IMG}" alt="Sketch: a river and hills at dawn" width="240" height="140"><figcaption>Fig. 1. The cross&shy;ing at the Old Mill (a sketch from the note&shy;book).</figcaption></figure>
+<p>The teach&shy;er opened the note&shy;book and read out a quo&shy;ta&shy;tion he had writ&shy;ten down the eve&shy;ning be&shy;fore: <span lang="grc">ἐν ἀρχῇ ἦν ὁ λόγος</span>, and be&shy;low it an Ara&shy;bic prov&shy;erb, <span lang="ar" dir="rtl">العلم نور</span>, &ldquo;knowl&shy;edge is light&rdquo;. The fer&shy;ry&shy;man nod&shy;ded, though he did not un&shy;der&shy;stand a word.</p>
+<table><caption>Cross&shy;ing time&shy;table</caption><tr><th>Time</th><th>Route</th><th>Fare</th></tr><tr><td>dawn</td><td>to the left bank</td><td>2 pence</td></tr><tr><td>noon</td><td>to the right bank</td><td>3 pence</td></tr></table>
+<p>When they reached the shore, the sun at last broke through the fog. The pas&shy;sen&shy;gers went their sep&shy;a&shy;rate ways, and the fer&shy;ry&shy;man, as ev&shy;ery day, sat down on a stump and watched the river change its col&shy;our from grey to gold. This para&shy;graph is long&shy;er on pur&shy;pose, so that it crosses the page bound&shy;ary and shows wheth&shy;er a lone line is left at the bot&shy;tom (a widow) or the last line of the para&shy;graph lands at the top of the next page (an or&shy;phan). The en&shy;gine makes such de&shy;ci&shy;sions when it breaks pages, de&shy;pend&shy;ing on the style tweaks.</p>
+<p>The river flowed on, in&shy;dif&shy;fer&shy;ent to hu&shy;man af&shy;fairs, as it had flowed a hun&shy;dred years ago and would flow to&shy;mor&shy;row.</p>
+<aside id="fn1" role="doc-footnote" type="footnote"><p class="note-ref-end"><a href="#ref1">1</a> The fer&shy;ry&shy;man had worked at this cross&shy;ing for for&shy;ty years; he had tak&shy;en it over from his fa&shy;ther.</p></aside>`;
 
   // ---------------------------------------------------------------- dokument ramki
 
@@ -295,31 +327,31 @@ img.fig { width: ${+(240 * m.u).toFixed(1)}px; height: auto; max-width: 100%; }
 ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     return {
       m, inpage: [...base.inpage, ...tw.flatMap(t => t.inpage)],
-      html: `<!doctype html><html lang="pl"><head><meta charset="utf-8"><style>${base.css}</style>` +
+      html: `<!doctype html><html lang="${sampleLang()}"><head><meta charset="utf-8"><style>${base.css}</style>` +
         (m.embeddedCss ? `<style>${PUBLISHER_CSS}</style>` : "") +
         `<style>${tw.map(t => t.css).join("\n")}</style><style>${css}</style></head>` +
-        `<body><div class="pages${m.viewMode === 0 ? " paged" : ""}"><div class="book" lang="pl">${SAMPLE}</div></div>` +
-        (m.headerOn ? `<div class="hdr"><span>${BOOK.title}</span><span>57 / 312</span></div>` : "") +
+        `<body><div class="pages${m.viewMode === 0 ? " paged" : ""}"><div class="book" lang="${sampleLang()}">${sampleLang() === "en" ? SAMPLE_EN : SAMPLE}</div></div>` +
+        (m.headerOn ? `<div class="hdr"><span>${bookNow().title}</span><span>57 / 312</span></div>` : "") +
         `<div class="fnarea" hidden></div>${m.footerOn ? `<div class="ftr" aria-hidden="true"></div>` : ""}</body></html>`,
     };
   }
 
   // Pasek stanu KOReadera: jeden element albo wszystkie naraz, z paskiem postępu obok.
   const FOOTER_ITEMS = {
-    page_progress: (pg) => `${pg} / ${BOOK.total}`,
-    pages_left_book: (pg) => `↣ ${BOOK.total - pg}`,
+    page_progress: (pg) => `${pg} / ${bookNow().total}`,
+    pages_left_book: (pg) => `↣ ${bookNow().total - pg}`,
     time: () => "⌚ 07:42",
     pages_left: () => "⇒ 6",
     battery: () => "▮ 83%",
-    percentage: (pg) => `⤠ ${Math.round(pg / BOOK.total * 100)}%`,
+    percentage: (pg) => `⤠ ${Math.round(pg / bookNow().total * 100)}%`,
     book_time_to_read: () => "⏳ 7 h 12 min",
     chapter_time_to_read: () => "⤻ 9 min",
     frontlight: () => "☼ 12",
     mem_usage: () => "▤ 84 MiB",
     wifi_status: () => "Wi-Fi",
-    book_title: () => BOOK.title,
-    book_author: () => BOOK.author,
-    book_chapter: () => BOOK.chapter,
+    book_title: () => bookNow().title,
+    book_author: () => bookNow().author,
+    book_chapter: () => bookNow().chapter,
     bookmark_count: () => "☆ 3",
     chapter_progress: (pg) => `${pg - 50} / 14`,
   };
@@ -329,7 +361,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     if (!ft.all_at_once) items = items.slice(0, 1);
     const esc = x => String(x).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
     const text = items.map(esc).join(ft.items_separator === "bar" ? ' <span class="sep">|</span> ' : "  ");
-    const pct = (pg / BOOK.total * 100).toFixed(1);
+    const pct = (pg / bookNow().total * 100).toFixed(1);
     const bar = ft.disable_progress_bar ? "" :
       `<span class="bar"><i style="width:${pct}%"></i>${ft.toc_markers ? '<b style="left:18%"></b><b style="left:47%"></b><b style="left:71%"></b>' : ""}</span>`;
     return ft.progress_bar_position === "below" ? text : bar + (text ? `<span>${text}</span>` : "");
@@ -560,9 +592,9 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       fn.hidden = refPage !== pg;
     }
     const ftr = d.querySelector(".ftr");
-    if (ftr) ftr.innerHTML = footerHTML(doc.m.footer, BOOK.page + pg);
+    if (ftr) ftr.innerHTML = footerHTML(doc.m.footer, bookNow().page + pg);
     const hdr = d.querySelector(".hdr span:last-child");
-    if (hdr) hdr.textContent = `${BOOK.page + pg} / ${BOOK.total}`;
+    if (hdr) hdr.textContent = `${bookNow().page + pg} / ${bookNow().total}`;
     $("pv-pg").textContent = t("strona %1 z %2", Math.min(st.page, st.pages - 1) + 1, st.pages);
     $("pv-prev").disabled = st.page <= 0;
     $("pv-next").disabled = st.page >= st.pages - 1;
@@ -632,7 +664,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     draw();
   }
 
-  return { PROFILES, deviceProfile, customProfile, scaleBySize, metrics, translateCss, buildDoc, footerHTML, SAMPLE,
+  return { PROFILES, deviceProfile, customProfile, scaleBySize, metrics, translateCss, buildDoc, footerHTML, SAMPLE, SAMPLE_EN,
     open, close, update, candidate, isOpen: () => st.open, current: () => st.id };
 })();
 

@@ -3,6 +3,9 @@
 "use strict";
 const P = require("../web/preview.js");
 const KO = require("../web/koreader_opts.js");
+// W node bez navigator język panelu to „en”; strona przykładowa ma być polska, dopóki test nie przełączy.
+const setPanelLang = l => { I18n.lang = () => l; };
+setPanelLang("pl");
 
 let fail = 0;
 const eq = (name, got, want) => {
@@ -93,6 +96,15 @@ for (const [name, re] of [
   ["grecki", /lang="grc"/], ["arabski", /lang="ar"/], ["dzielenie po polsku", /hyphens: auto/], ["lang=pl", /class="book" lang="pl"/],
   ["justowanie (epub.css)", /text-align: justify/], ["stopka", /class="ftr"/], ["nagłówek crengine", /class="hdr"/],
 ]) ok("strona: " + name, re.test(d.html));
+// angielski panel dostaje angielską stronę przykładową z tymi samymi elementami
+for (const [name, re] of [["h1", /<h1/], ["inicjał", /dropcap/], ["cytat blokowy", /<blockquote/], ["wiersz", /class="poem"/], ["lista ul", /<ul>/], ["lista ol", /<ol>/],
+  ["odnośnik przypisu", /role="doc-noteref"/], ["treść przypisu", /role="doc-footnote"/], ["tabela", /<table/], ["grecki", /lang="grc"/], ["arabski", /lang="ar"/]])
+  ok("strona EN: " + name, re.test(P.SAMPLE_EN));
+setPanelLang("en");
+const dEn = P.buildDoc({}, prof("bigme-hibreak"));
+setPanelLang("pl");
+ok("strona EN: lang=en i angielski tekst", /class="book" lang="en"/.test(dEn.html) && /Chapter Three/.test(dEn.html) && !/Rozdział/.test(dEn.html));
+ok("strona EN bez polskich liter", !/[ąćęłńóśźż]/i.test(P.SAMPLE_EN.replace(/<span lang="[a-z]+"[^>]*>.*?<\/span>/g, "")));
 ok("przypis na stronie z poprawki EPUB", d.inpage.length > 0);
 ok("style wydawcy domyślnie", /dropcap \{ float: left/.test(d.html));
 ok("bez stylów wydawcy", !/dropcap \{ float: left/.test(P.buildDoc({ copt_embedded_css: 0 }, prof("bigme-hibreak")).html));

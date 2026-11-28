@@ -86,6 +86,10 @@ Sekurecan problemon bonvolu raporti retpoŝte, ne en publika raporto.
 - **Ĝisdatigo de koligilo.** La legilo mem povas proponi pli novan version de koligilo, sed nur se vi ŝaltas tion en la menuo de la legilo ("Pozwól aktualizować koligilo"). Vi konfirmas ĉiun ĝisdatigon en dialogo kun ambaŭ versionumeroj, la dosiero estas kontrolita per sumo sha256, kaj poste KOReader devas relanĉiĝi. La antaŭa versio restas en `.koligilo-old-koligilo` ĝis la sekva starto.
 - **Kion koligilo ne faras.** Ĝi ne movas librojn nek legoprogreson. Kiel vi sinkronigas ilin, dependas de vi (ekzemple per la enkonstruita progres-sinkronigo de KOReader aŭ per Syncthing); koligilo zorgas nur pri agordoj.
 
+## Kiel tio estis farita
+
+koligilo estis skribita grandparte de Claude, laŭ miaj specifoj kaj sub mia gvidado („vibe coding”). Mi kontrolis kaj testis la rezultojn. Antaŭ la publika eldono la kodo trairis ankaŭ kvar kontrolpasojn (servilo, elŝutoj kaj arkivoj, kromprogramo por la legilo, panelo kaj deponejo), kaj mi riparis la gravajn kaj mezgravajn trovaĵojn, i.a. truon de falsitaj petoj en „Sprawdź połączenie”, bombojn en vortaraj arkivoj kaj malfortan protekton kontraŭ diveno de paraj kodoj. Tio ne estas sendependa revizio. Traktu koligilo kiel ĉiun junan projekton kaj raportu, kion vi trovos.
+
 ## Rimarkoj
 
 koligilo estas en beta-stadio. Se io rompiĝas, kondutas strange aŭ mankas, sciigu min:

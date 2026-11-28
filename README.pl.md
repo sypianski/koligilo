@@ -86,6 +86,10 @@ Problem z bezpieczeństwem zgłoś proszę mailem, nie w publicznym zgłoszeniu.
 - **Aktualizacja koligilo.** Czytnik może sam zaproponować nowszą wersję koligilo, ale tylko jeśli włączysz to w menu na czytniku („Pozwól aktualizować koligilo”). Każdą aktualizację potwierdzasz w oknie z numerami wersji, plik jest sprawdzany sumą sha256, a po instalacji trzeba ponownie uruchomić KOReadera. Poprzednia wersja zostaje w katalogu `.koligilo-old-koligilo` do następnego uruchomienia.
 - **Czego koligilo nie robi.** Nie przenosi książek ani postępu czytania. Jak je synchronizujesz, zależy od Ciebie (np. wbudowana synchronizacja postępu w KOReaderze albo Syncthing); koligilo zajmuje się tylko ustawieniami.
 
+## Jak to powstało
+
+koligilo napisał w dużej części Claude, według moich wymagań i pod moim kierunkiem („vibe coding”). Wyniki przejrzałem i przetestowałem. Przed publicznym wydaniem kod przeszedł też cztery przeglądy (serwer, pobieranie i archiwa, plugin na czytnik, panel i repozytorium), a poważne i średnie znaleziska poprawiłem, między innymi lukę fałszowania żądań w „Sprawdź połączenie”, bomby w archiwach słowników i słabą ochronę przed zgadywaniem kodów parowania. To nie jest niezależny audyt. Traktuj koligilo jak każdy młody projekt i zgłaszaj, co znajdziesz.
+
 ## Uwagi
 
 koligilo jest w becie. Jeśli coś się psuje, działa dziwnie albo czegoś brakuje, daj znać:
