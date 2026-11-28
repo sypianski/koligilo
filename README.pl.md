@@ -8,7 +8,7 @@
   [![Licencja: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
   ![Platforma](https://img.shields.io/badge/computer-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-brightgreen)
   ![Czytnik](https://img.shields.io/badge/reader-KOReader-lightgrey)
-  ![Interfejs](https://img.shields.io/badge/interface-Polski-orange)
+  ![Interfejs](https://img.shields.io/badge/interface-English%20%C2%B7%20Polski-orange)
 
   <p><a href="https://sypian.ski/koligilo/">Strona aplikacji</a></p>
 
@@ -20,6 +20,8 @@
 </p>
 
 Czcionkę, marginesy, pasek stanu czy ulepszenia stylu ustawiasz w panelu na komputerze, z tymi samymi nazwami, opisami i presetami co w KOReaderze, zamiast klikać w menu każdego czytnika osobno. Ustawienia zmienione na jednym czytniku też trafiają na pozostałe, a konta Wallabag, kosync czy Dropbox wpisujesz tylko raz. Wszystko zostaje u Ciebie: serwerem jest Twój komputer, a nie chmura.
+
+Panel i plugin dla czytnika są po polsku i po angielsku. Panel wybiera język z przeglądarki (przełącznik w prawym dolnym rogu), a plugin mówi po polsku, gdy KOReader ma ustawiony polski, a w pozostałych przypadkach po angielsku.
 
 ## Pobieranie
 

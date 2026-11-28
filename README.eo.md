@@ -8,7 +8,7 @@
   [![Permesilo: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
   ![Platformo](https://img.shields.io/badge/computer-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-brightgreen)
   ![Legilo](https://img.shields.io/badge/reader-KOReader-lightgrey)
-  ![Interfaco](https://img.shields.io/badge/interface-Polski-orange)
+  ![Interfaco](https://img.shields.io/badge/interface-English%20%C2%B7%20Polski-orange)
 
   <p><a href="https://sypian.ski/koligilo/">Retejo</a></p>
 
@@ -21,7 +21,7 @@
 
 Tiparon, marĝenojn, statusbreton aŭ stilajn plibonigojn vi agordas per panelo en via komputilo, kun la samaj nomoj, priskriboj kaj antaŭagordoj kiel en KOReader, anstataŭ trairi la menuojn de ĉiu legilo aparte. Ŝanĝoj faritaj en unu legilo ankaŭ atingas la aliajn, kaj kontojn de Wallabag, kosync aŭ Dropbox vi entajpas nur unufoje. Ĉio restas ĉe vi: la servilo estas via propra komputilo, ne nubo.
 
-La panelo kaj la kromprogramo por la legilo estas provizore nur polalingvaj.
+La panelo kaj la kromprogramo por la legilo ekzistas en la angla kaj la pola. La panelo elektas la lingvon laŭ via retumilo (ŝanĝu ĝin malsupre dekstre), kaj la kromprogramo uzas la polan, kiam KOReader estas agordita pole, alie la anglan.
 
 ## Elŝuto
 

@@ -9,7 +9,7 @@
   [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
   ![Platform](https://img.shields.io/badge/computer-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-brightgreen)
   ![Reader](https://img.shields.io/badge/reader-KOReader-lightgrey)
-  ![Interface](https://img.shields.io/badge/interface-Polski-orange)
+  ![Interface](https://img.shields.io/badge/interface-English%20%C2%B7%20Polski-orange)
 
   <p><a href="https://sypian.ski/koligilo/">Website</a></p>
 
@@ -22,7 +22,7 @@
 
 Set the font, margins, status bar or style tweaks in a panel on your computer, with the same names, descriptions and presets as in KOReader, instead of going through the menus of each e-reader. Changes made on one e-reader reach the others too, and Wallabag, kosync or Dropbox accounts are entered only once. Everything stays with you: the server is your own computer, not a cloud.
 
-The panel and the reader plugin are in Polish for now.
+The panel and the reader plugin come in English and Polish. The panel picks its language from your browser (switch it at the bottom right), and the plugin uses Polish when KOReader is set to Polish and English otherwise.
 
 ## Download
 
