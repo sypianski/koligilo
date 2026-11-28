@@ -920,7 +920,7 @@ async function moveOut(ev) {
   const body = { server: f.server.value, admin_token: f.token.value };
   // najcięższa akcja panelu: przepina wszystkie czytniki, więc pytamy z adresem i liczbą czytników (TASK-73)
   const n = (S.state?.devices || []).length;
-  if (!await askConfirm(t("Przenieść dane na %1?\n\nCzytniki (%2) przy najbliższej synchronizacji przejdą na ten serwer. Ten komputer przestanie przyjmować synchronizację i będzie tylko wskazywał czytnikom nowy adres. Wrócić można przyciskiem „Przenieś na ten komputer”.",
+  if (!await askConfirm(t("Przenieść dane na %1?\n\nCzytniki (%2) przy najbliższej synchronizacji przejdą na ten serwer. Ten komputer przestanie przyjmować synchronizację i będzie tylko wskazywał czytnikom nowy adres. Wrócić można przyciskiem „Przenieś na ten komputer”.\n\nNajpierw warto zachować kopię: przycisk „Pobierz kopię” w tej karcie.",
     body.server.trim() || "?", n), t("Przenieś dane"))) return;
   srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move", body)) }));
 }
@@ -1027,6 +1027,7 @@ function devicesTab() {
   if (S.devMenu && !devs.some(d => d.id === S.devMenu)) S.devMenu = null;
   return h("section", { class: "devs-view" },
     deviceStrip(devs),
+    outdatedStrip(devs),
     addDoneNote(),
     devs.length ? h("div", { class: "dcards" }, devs.map(deviceCard)) : addReaderInline(),
     consentTable(devs),
@@ -1312,7 +1313,7 @@ function consentTable(devs) {
   if (!devs.length) return null;
   const mark = on => on
     ? h("span", { class: "cyes" }, h("span", { "aria-hidden": "true" }, "✓"), h("span", { class: "sr" }, t("tak")))
-    : h("span", { class: "cno" }, h("span", { "aria-hidden": "true" }, "—"), h("span", { class: "sr" }, t("nie")));
+    : h("span", { class: "cno" }, t("brak")); // to samo słowo co „brak zgody” w Zawartości (TASK-74)
   return h("section", { class: "card consents", "aria-labelledby": "cons-title" },
     h("h2", { id: "cons-title" }, t("Zgody na czytnikach")),
     h("p", { class: "muted small" }, t("Co koligilo wolno robić na danym czytniku. Zgodę daje się wyłącznie na czytniku (%1), panel jej nie włącza.", CONSENT_PATH())),
@@ -1341,13 +1342,30 @@ function rootUnloadedBadge(d) {
 }
 
 // Wersja wtyczki koligilo na czytniku (TASK-49); stara wtyczka nie zgłasza numeru.
+// TASK-74: plakietka mówi, co zrobić; przy kilku starszych czytnikach wyjaśnienie stoi raz, w pasku nad kartami.
+function outdatedDevs(devs) { const cur = S.state?.server_plugin_version; return devs.filter(d => d.plugin_version && verOlder(d.plugin_version, cur)); }
+function updateHint(d) {
+  return d.self_update_allowed ? t("czytnik zaproponuje aktualizację przy następnej synchronizacji")
+    : t("aby zaktualizować, na czytniku: %1 → Pozwól aktualizować koligilo", CONSENT_PATH());
+}
 function koligiloVer(d) {
   const cur = S.state?.server_plugin_version, v = d.plugin_version;
   if (!v) return h("span", { class: "muted" }, t("koligilo: nieznana wersja (stara wtyczka)"));
-  return h("span", {}, "koligilo " + v,
-    // powód widoczny wprost, nie tylko w dymku (dotyk, klawiatura; TASK-73)
-    verOlder(v, cur) && h("span", { class: "badge warn" }, t("nieaktualna, na serwerze %1", cur)),
-    rootUnloadedBadge(d));
+  const old = verOlder(v, cur), many = old && outdatedDevs(S.state.devices).length > 1;
+  return [h("span", {}, "koligilo " + v,
+    old && h("span", { class: "badge warn" }, t("starsza wersja, na serwerze %1", cur)),
+    rootUnloadedBadge(d)),
+    old && !many && h("div", { class: "muted small" }, updateHint(d))];
+}
+function outdatedStrip(devs) {
+  const old = outdatedDevs(devs);
+  if (old.length < 2) return null;
+  const allow = old.filter(d => d.self_update_allowed).length;
+  return h("div", { class: "dstrip", role: "status" },
+    h("span", { class: "hdot warn", "aria-hidden": "true" }),
+    h("span", {}, t("%1 %2 starszą wersję koligilo (na serwerze %3). ", old.length, tp(old.length, "czytnik ma", "czytniki mają", "czytników ma"), S.state.server_plugin_version),
+      allow === old.length ? t("Zaproponują aktualizację przy następnej synchronizacji.")
+        : t("Aby zaktualizować, na każdym z nich: %1 → Pozwól aktualizować koligilo. Potem czytnik sam zaproponuje aktualizację.", CONSENT_PATH())));
 }
 
 // „Co czytnik dostaje” zamiast liczników z ostatniej synchronizacji (dawniej „Wysłał / pobrał 0 / 3”):
@@ -1371,10 +1389,15 @@ function deviceStrip(devs) {
     ])));
 }
 
+// surowe id platformy z czytnika („kindle”, „android”) → nazwa dla ludzi (TASK-74)
+const PLATFORM_NAMES = { kindle: "Kindle", kobo: "Kobo", pocketbook: "PocketBook", android: "Android", linux: "Linux",
+  macos: "macOS", darwin: "macOS", windows: "Windows", remarkable: "reMarkable", cervantes: "Cervantes", sony: "Sony PRS" };
+function platformName(p) { return p ? PLATFORM_NAMES[String(p).toLowerCase()] || p : null; }
 function deviceCard(d) {
   const open = S.devMenu === d.id, E = S.devEdit && S.devEdit.id === d.id ? S.devEdit : null;
   // model pomijamy, gdy powtarza nazwę („Steam Deck” obok „Linux · Steam Deck”)
-  const meta = [d.platform, d.model && d.model !== d.name ? d.model : null].filter(Boolean).join(" · ");
+  const model = d.model && d.model !== d.name ? d.model : null, plat = platformName(d.platform);
+  const meta = [plat && !(model || d.name || "").toLowerCase().startsWith(plat.toLowerCase()) ? plat : null, model].filter(Boolean).join(" · ");
   const item = (mode, label, cls) => h("button", {
     type: "button", role: "menuitem", class: cls || "", id: `f-dev-${d.id}-${mode}`,
     "aria-label": `${label} ${d.name}`, onclick: () => devEditStart(d, mode),
@@ -1738,7 +1761,7 @@ const ACCOUNTS = [
   // wiersz powtarzał „nie skonfigurowane”, które podpis widoku i tak mówi raz)
   { id: "kosync", name: t("Postęp czytania (kosync)"), short: "kosync", group: "konto_kosync",
     why: t("Każdy czytnik otworzy książkę w miejscu, w którym przerwano lekturę na innym."),
-    desc: t("Dzięki temu każdy czytnik otworzy książkę na stronie, na której skończyłeś na innym. Konto zakładasz raz — np. w KOReaderze: Narzędzia → Synchronizacja postępu → Zarejestruj.") },
+    desc: t("Dzięki temu każdy czytnik otworzy książkę na stronie, na której przerwano lekturę na innym. Konto zakładasz raz — np. w KOReaderze: Narzędzia → Synchronizacja postępu → Zarejestruj.") },
   { id: "wallabag", name: "Wallabag", short: "Wallabag", group: "konto_wallabag",
     why: t("Artykuły odłożone do przeczytania później, na każdym czytniku."),
     desc: t("Client ID i secret założysz w Wallabagu: Zarządzanie klientami API → Utwórz nowego klienta. Folder pobierania artykułów zostaje osobny na każdym czytniku.") },
@@ -3642,7 +3665,7 @@ const HOW_TOPICS = [
   ["conf", t("Gdy dwa czytniki zmienią to samo"), t("Konflikty"), () => [
     h("p", {}, t("Jeśli dwa czytniki zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer. Drugi czytnik przy następnej synchronizacji przyjmie wersję wspólną."))]],
   ["books", t("Co z postępem czytania i książkami?"), t("Książki"), () => [
-    h("p", {}, t("Postęp czytania i statystyki dalej synchronizuje sam KOReader. koligilo tylko ustawia mu adres serwera i login. Książek nie rusza: te przenosi Libraro albo Syncthing."))]],
+    h("p", {}, t("Postęp czytania i statystyki dalej synchronizuje sam KOReader. koligilo tylko ustawia mu adres serwera i login. Książek nie rusza: do tego służy np. Syncthing albo Calibre."))]],
   ["plug", t("Wtyczki"), t("Wtyczki"), () => [
     h("p", {}, t("W panelu przypisujesz czytnikowi wtyczki, ale instaluje je dopiero sam czytnik. Najpierw włączasz na nim „Pozwól instalować wtyczki”, potem potwierdzasz każdą instalację i aktualizację. Wtyczka to program z pełnym dostępem do czytnika, więc koligilo nigdy nie instaluje jej bez Twojej zgody na czytniku."))]],
   ["fonts", t("Czcionki"), t("Czcionki"), () => [
@@ -3960,7 +3983,7 @@ function plugSentence(rows, devs) {
   const bad = n("err") + n("rejected");
   if (bad) p.push(t("%1 %2 na czytniku", bad, tp(bad, "błąd lub odrzucenie", "błędy lub odrzucenia", "błędów lub odrzuceń")));
   const nc = devs.filter(d => !d.plugins_allowed).length;
-  if (nc) p.push(t("%1 %2 na wtyczki", nc, tp(nc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")));
+  if (nc) p.push(t("brak zgody na wtyczki: %1", `${nc} ${tp(nc, "czytnik", "czytniki", "czytników")}`));
   return p.length ? p.join(" · ") + "." : t("Wszystko zainstalowane na czytnikach ze zgodą.");
 }
 
@@ -3976,7 +3999,7 @@ function pluginTable(rows, devs) {
       h("thead", {}, h("tr", {},
         h("th", { scope: "col" }, t("Wtyczka")),
         devs.map(d => h("th", { scope: "col", class: "cell" }, d.name,
-          !d.plugins_allowed && h("span", { class: "badge warn", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, t("bez zgody na wtyczki")),
+          !d.plugins_allowed && h("span", { class: "badge warn", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, t("brak zgody na wtyczki")),
           rootUnloadedBadge(d))))),
       h("tbody", {},
         both && grp(t("Wymaga uwagi na czytniku"), need), need.map(dir => pluginMatrixRow(dir, devs)),
@@ -4115,7 +4138,7 @@ function freshTable(devs) {
           .map(o => ({ o, set: plugSetFrom(o) })).filter(x => Object.keys(x.set).length > 0).slice(0, 2);
         return h("tr", {},
           h("th", { scope: "row" }, d.name),
-          cell(L[0], st(d.plugins_allowed, d.plugins_allowed ? t("pozwolone") : t("czeka"))),
+          cell(L[0], st(d.plugins_allowed, d.plugins_allowed ? t("zgoda") : t("brak zgody"))),
           cell(L[1], picked ? st(true, targets.map(pluginTitle).join(", "))
             : h("div", { class: "row fresh-acts" },
               others.map(x => h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, x.set) },
@@ -4123,7 +4146,7 @@ function freshTable(devs) {
               nAll > 0 && h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, all) }, t("Wszystkie z magazynu (%1)", nAll)),
               h("button", { type: "button", disabled: busy, onclick: () => openAddSheet(nAll > 0 ? "magazyn" : "galeria", null, [d.id]) }, t("Wybierz…")))),
           cell(L[2], st(done3, done3 ? t("zatwierdzone") : picked ? t("czeka na synchronizację") : t("po kroku 2"))),
-          h("td", { class: "fresh-skip" }, h("button", { type: "button", class: "linkbtn small", "aria-label": t("Czytnik %1 nie potrzebuje wtyczek", d.name), onclick: () => noPlugSet(d.id) }, t("Nie potrzebuje wtyczek"))));
+          h("td", { class: "fresh-skip" }, h("button", { type: "button", class: "linkbtn small", "aria-label": t("Oznacz czytnik %1: bez wtyczek", d.name), onclick: () => noPlugSet(d.id) }, t("Oznacz: bez wtyczek"))));
       })))));
 }
 
@@ -4810,12 +4833,12 @@ function sheetDevChips(sh) {
         const on = sh.shared || chosen.has(d.id);
         return h("button", { type: "button", class: "devchip" + (on ? " on" : "") + (d.plugins_allowed ? "" : " wait"), "aria-pressed": String(on),
           disabled: sh.busy || sh.shared, title: d.plugins_allowed ? d.name : CONSENT_SHORT + ". " + PLUG_STATE.consent.hint,
-          onclick: () => toggle(d.id) }, (on ? "✓ " : "") + d.name + (d.plugins_allowed ? "" : " · " + t("bez zgody")));
+          onclick: () => toggle(d.id) }, (on ? "✓ " : "") + d.name + (d.plugins_allowed ? "" : " · " + t("brak zgody")));
       }),
       h("button", { type: "button", id: "sh-shared", class: "devchip shared" + (sh.shared ? " on" : ""), "aria-pressed": String(sh.shared), disabled: sh.busy,
         title: t("Dla wszystkich czytników, także przyszłych"), onclick: () => { sh.shared = !sh.shared; render(); } }, (sh.shared ? "✓ " : "") + t("★ wspólna"))),
     devs.some(d => !d.plugins_allowed) && h("p", { class: "muted small", style: "margin:6px 0 0" },
-      t("Czytnik bez zgody dostanie wtyczkę dopiero po tym, jak sam pozwoli na wtyczki.")));
+      t("Gdzie jest brak zgody, wtyczka trafi na czytnik dopiero wtedy, gdy czytnik sam pozwoli na wtyczki.")));
 }
 
 function sheetWarn(sh) {
@@ -5070,7 +5093,7 @@ function fontSentence(fonts) {
   const wait = devs.filter(d => d.fonts_allowed && active.length && !reported(d)).length;
   if (wait) p.push(t("%1 %2 na pierwszą synchronizację", wait, tp(wait, "czytnik czeka", "czytniki czekają", "czytników czeka")));
   const noc = devs.filter(d => !d.fonts_allowed).length;
-  if (noc) p.push(`${noc} ${tp(noc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")}`);
+  if (noc) p.push(t("brak zgody: %1", `${noc} ${tp(noc, "czytnik", "czytniki", "czytników")}`));
   if (pending.length) p.push(t("%1 %2 na akceptację", pending.length, tp(pending.length, "czcionka czeka", "czcionki czekają", "czcionek czeka")));
   return p.join(" · ");
 }
@@ -5263,7 +5286,7 @@ function fontDeviceRow(d, active) {
   const have = active.filter(f => inv.get(f.file) === f.sha256).length;
   const reported = d.font_report_at && !d.font_report_at.startsWith("0001");
   let state, cls = "muted small";
-  if (!d.fonts_allowed) state = t("bez zgody — na czytniku: %1 → Zgody → Synchronizuj czcionki", MENU_PATH);
+  if (!d.fonts_allowed) state = t("brak zgody: na czytniku %1 → Synchronizuj czcionki", CONSENT_PATH());
   else if (!active.length) state = t("zgoda jest, w panelu nie ma jeszcze czcionek");
   else if (!reported) state = t("zgoda jest, czeka na pierwszą synchronizację");
   else if (have === active.length) { state = t("wszystkie (%1) zainstalowane", have); cls = "ok small"; }
@@ -5273,7 +5296,7 @@ function fontDeviceRow(d, active) {
 
 // Przydział rodzin do czytników (TASK-38): przełącznik wyłącza rodzinę tylko
 // jako filtr stanu docelowego — czytnik usunie jej pliki z manifestu koligilo
-// przy następnej synchronizacji. Czytnik bez zgody na czcionki dostaje „—”.
+// przy następnej synchronizacji. Czytnik bez zgody na czcionki dostaje „brak” (jak w tabeli zgód).
 async function assignFont(dev, family, on, text) {
   try {
     await api("POST", "/api/admin/fonts/assign", { device: dev, family, on });
@@ -5299,7 +5322,7 @@ function fontMatrix(groups, devs) {
     return h("tr", {},
       h("th", { scope: "row", class: "gname" }, g.name),
       devs.map(d => h("td", { class: "cell" }, !d.fonts_allowed
-        ? h("span", { class: "muted", title: t("Czytnik nie dał zgody na czcionki") }, "—")
+        ? h("span", { class: "cno", title: t("brak zgody na czcionki") }, t("brak"))
         : h("label", { class: "switch", title: `${g.name} — ${d.name}` },
           h("input", { type: "checkbox", checked: on(d, g.name), "aria-label": t("%1 na %2", g.name, d.name),
             onchange: ev => assignFont(d.id, g.name, ev.target.checked, ev.target.checked
@@ -5498,7 +5521,7 @@ function dictSentence(active) {
   const zip = active.reduce((n, d) => n + d.size, 0);
   const p = [active.length ? `${active.length} ${tp(active.length, "słownik", "słowniki", "słowników")} · ${fmtSize(zip)}` : t("brak słowników w panelu")];
   const noc = devs.filter(d => !d.dicts_allowed).length;
-  if (noc) p.push(`${noc} ${tp(noc, "czytnik bez zgody", "czytniki bez zgody", "czytników bez zgody")}`);
+  if (noc) p.push(t("brak zgody: %1", `${noc} ${tp(noc, "czytnik", "czytniki", "czytników")}`));
   return p.join(" · ");
 }
 
@@ -5577,7 +5600,7 @@ function dictLibrary(dicts, active) {
     h("th", { scope: "col", class: "ctr", title: t("Skąd słownik jest w panelu") }, t("Źr.")),
     devs.map(dev => {
       const st = Dicts.deviceState(dev, active);
-      const sub = st.kind === "no-consent" ? t("bez zgody") : st.kind === "waiting" ? t("czeka na synchronizację") : t("%1 z %2", st.have, st.total);
+      const sub = st.kind === "no-consent" ? t("brak zgody") : st.kind === "waiting" ? t("czeka na synchronizację") : t("%1 z %2", st.have, st.total);
       return h("th", { scope: "col", class: "ctr dev" }, dev.name, h("div", { class: "muted small", style: "font-weight:400" }, sub));
     })));
   const row = d => {
@@ -5621,7 +5644,7 @@ function dictLibrary(dicts, active) {
           labelCells(h("table", { class: "matrix pmx dense dtable dictmx", "aria-label": t("Słowniki w panelu") }, head, h("tbody", {}, body)))),
         h("p", { class: "muted small dlegend" },
           h("span", {}, dictSrcIcon("katalog"), " " + t("z katalogu")), h("span", {}, dictSrcIcon("upload"), " " + t("wgrany z panelu")),
-          devs.length > 0 && active.length > 0 && h("span", {}, t("● jest na czytniku · ○ czeka na synchronizację · ↻ starsza wersja · ⊘ czytnik bez zgody"))),
+          devs.length > 0 && active.length > 0 && h("span", {}, t("● jest na czytniku · ○ czeka na synchronizację · ↻ starsza wersja · ⊘ brak zgody"))),
         devs.length === 0 && h("p", { class: "muted small" }, t("Nie połączono jeszcze żadnego czytnika — po połączeniu dostanie wszystkie słowniki z panelu (do 150 MB na jedną synchronizację).")),
         devs.length > 0 && h("p", { class: "muted small" }, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu (do 150 MB na jedną synchronizację). Niczego tu nie zmieniasz — zgodę daje czytnik.")),
         noc.length > 0 && h("p", { class: "muted small", style: "margin-bottom:0" },
@@ -5779,7 +5802,7 @@ function dictCatalogPane(inSheet) {
 // Niczego tu nie zmieniasz — zgodę na słowniki daje wyłącznie czytnik (menu koligilo → Zgody).
 const DICT_CELL = {
   ok: ["●", t("jest na czytniku")], missing: ["○", t("czeka na synchronizację")],
-  stale: ["↻", t("czytnik ma starszą wersję")], "no-consent": ["⊘", t("czytnik bez zgody na słowniki")],
+  stale: ["↻", t("czytnik ma starszą wersję")], "no-consent": ["⊘", t("brak zgody na słowniki")],
 };
 // Arkusz „Dodaj słownik” (TASK-58): katalog z filtrami i wyborem wielu słowników; pasek zadań widać też w nim,
 // bo arkusz zasłania stronę, a pobieranie startuje właśnie stąd. Zostaje otwarty po „Pobierz zaznaczone”.

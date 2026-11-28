@@ -1216,7 +1216,7 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 .ctable thead th { font-size: 13px; font-weight: 600; color: var(--subtext); vertical-align: bottom; }
 .ctable tbody th { font-weight: 650; }
 .ctable .cyes { font-weight: 700; }
-.ctable .cno { color: var(--subtext); }
+.ctable .cno, .cell .cno { color: var(--ink-2); font-size: 13px; }
 @media (max-width: 760px) {
   .ctable thead { display: none; }
   .ctable tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--hair); }
