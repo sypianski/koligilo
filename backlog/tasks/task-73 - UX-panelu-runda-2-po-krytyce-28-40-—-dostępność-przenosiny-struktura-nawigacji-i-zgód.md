@@ -3,10 +3,10 @@ id: TASK-73
 title: >-
   UX panelu: runda 2 po krytyce (28/40) — dostępność, przenosiny, struktura
   nawigacji i zgód
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-28 19:55'
-updated_date: '2026-11-28 21:25'
+updated_date: '2026-11-28 21:36'
 labels:
   - ux
   - dostepnosc
@@ -35,4 +35,6 @@ Krok 3 /shape (2026-11-28, wybór usera z wariantów): nawigacja 7 pozycji — W
 Krok 4 /distill+/clarify (2026-11-28): jedna ścieżka menu czytnika — MENU_PATH przeniesione przed pierwsze użycie, MENU_PATH_PAIR/CONSENT_PATH doklejają kroki (koniec z „menu koligilo”, „Narzędzia → koligilo → Zgody”), tautologia „Kroki krok po kroku” usunięta. Liczniki w nawigacji z opisem w title/aria-label (VIEWS[3]: „4 czytniki połączone”, „1 wspólne ustawienie”). Tytuły kart h3→h2 (podsekcje Aplikacji h4→h3), CSS przez :is(h2,h3); skan: 0 przeskoków w 9 widokach. Żetony: statyczne (.chip-ko, .cn, .badge.soon, .cloudrow .badge) tło --tint bez ramki, klikalne z ramką; .cn.one z ⚠. Wtyczki z pustym magazynem: zdanie na górze, bez paska filtrów. Opisy grup w catalog.go bez em-dashy (+ klucze i wartości w i18n_en.go); NeverSynced dostało tłumaczenie EN (NeverItem, localizedNever) — wcześniej panel EN pokazywał tę listę po polsku. go vet/test (<maszyna-build>), testy JS, lint i18n, check.py czyste.
 
 Krok 5 /polish (2026-11-28): podpis podglądu z dopiskami w jednym nawiasie („Po: 22 (domyślne, bez zmian)”); „＋” usunięty z cytowanych etykiet w zdaniach (w przyciskach i „znak ＋” w tabeli zostaje); kotwice „Jak to działa” z scroll-margin liczonym z wysokości przyklejonego nagłówka minus scroll-padding (12 px pod nagłówkiem przy 1280 i 390); kolejność Tab „×” sprawdzona — zgodna z DOM (× przed treścią, pętla w arkuszu), bez zmian; „Dodaj wtyczkę: <czytnik>” przy otwarciu z „Wybierz…”, dopóki wybór to ten jeden czytnik; próbka kroju w katalogu czcionek na kliknięcie (API: sample {file,url,sha256}; plik z biblioteki albo z przypiętego adresu, weryfikacja sha256 przez crypto.subtle, zła suma = komunikat); placeholder kodu parowania zwykłym krojem („8 znaków z ekranu czytnika”); Aplikacja → Panel: Motyw i Język (stopka zostaje skrótem); Konta: pusty wiersz mówi, po co jest konto, zamiast „nie skonfigurowane”. go vet/test (<maszyna-build>), testy JS, lint i18n, check.py czyste. Zostaje: ponowna /critique.
+
+Ponowna /critique (2026-11-28): 29/40 (było 28), obciążenie poznawcze 3/8, detektor 9 znalezisk (wszystkie fałszywe alarmy/zamierzone; było 15). Dalsze poprawki → runda 3.
 <!-- SECTION:NOTES:END -->
