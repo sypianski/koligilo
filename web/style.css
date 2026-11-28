@@ -1044,7 +1044,7 @@ button.grp-tog:hover { background: none; text-decoration: underline; text-underl
 .matrix tbody tr:last-child th { border-bottom: 0; }
 .matrix .switch.part span { background: var(--accent-soft); }
 .matrix .switch.part span::after { transform: translateX(8px); background: var(--border-strong); }
-button.grp-more { border: 1px solid var(--border); border-radius: 5px; padding: 0 6px; margin-left: 6px; font-weight: 700; line-height: 1.2; background: none; }
+button.grp-more { border: 2px solid var(--ink); border-radius: 6px; padding: 2px 9px; min-height: 28px; margin-left: 6px; font-weight: 700; line-height: 1.2; background: none; }
 /* cele kliknięcia (TASK-73, WCAG 2.5.8): niewidoczny obszar co najmniej 24 px, na ekranie dotykowym 44 px;
    wygląd przycisków bez zmian */
 button.grp-more, button.help-q, button.linkbtn, button.grp-tog { position: relative; }
@@ -1277,3 +1277,5 @@ input.rvcode::placeholder { font: 400 0.9375rem/1.2 var(--sans); letter-spacing:
 .acch:has(.acc-tog:focus-visible) { outline: 3px solid var(--ink); outline-offset: -3px; }
 .acch:hover .acc-tog { text-decoration: underline; text-underline-offset: 3px; }
 .accverb { flex: none; color: var(--subtext); font-size: 0.875rem; font-weight: 600; }
+.seg button { min-height: 30px; } /* cel kliknięcia ≥ 24 px (WCAG 2.5.8) z zapasem na Steam Decka (TASK-74) */
+@media (pointer: coarse) { .seg button { min-height: 44px; } }
