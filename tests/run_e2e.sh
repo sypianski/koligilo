@@ -11,13 +11,23 @@ go build -o "$TMP/koligilo" .
 
 serve() { # serve NAZWA → uruchamia serwer, ustawia PORT_x i TOKEN_x
   local port=$((20000 + RANDOM % 20000))
+  # Token admina: serwer uruchomiony bez terminala nie wypisuje go do logów (TASK-70), więc
+  # wydajemy go osobnym poleceniem PRZED startem (katalog danych ma blokadę, patrz niżej).
+  "$TMP/koligilo" admin-token --data "$TMP/$1" --out "$TMP/$1.tok" > /dev/null
   "$TMP/koligilo" serve --listen 127.0.0.1:$port --data "$TMP/$1" --public-url "http://127.0.0.1:$port" > "$TMP/$1.out" 2>&1 &
   PIDS+=($!)
-  for _ in $(seq 50); do grep -q "kol-" "$TMP/$1.out" 2>/dev/null && break; sleep 0.1; done
-  eval "PORT_$1=$port; TOKEN_$1=$(grep -o 'kol-[0-9a-f]*' "$TMP/$1.out")"
+  for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/api/v1/ping" > /dev/null && break; sleep 0.1; done
+  eval "PORT_$1=$port; TOKEN_$1=$(tr -d '\n' < "$TMP/$1.tok")"
 }
 
 serve a
+# blokada katalogu danych (TASK-70): drugi proces na tym samym katalogu nie nadpisze stanu serwera
+if "$TMP/koligilo" admin-token --data "$TMP/a" --out "$TMP/lock.tok" 2> "$TMP/lock.err"; then
+  echo "  FAIL admin-token przy działającym serwerze powinien odmówić"; exit 1
+fi
+grep -q "inny proces" "$TMP/lock.err" || { echo "  FAIL brak czytelnego błędu blokady: $(cat "$TMP/lock.err")"; exit 1; }
+echo "  ok   admin-token przy działającym serwerze: czytelna odmowa (blokada katalogu)"
+if grep -q "kol-" "$TMP/a.out"; then echo "  FAIL token admina w logu serwera"; exit 1; fi
 lua tests/e2e_test.lua "http://127.0.0.1:$PORT_a" "$TOKEN_a"
 
 serve b
