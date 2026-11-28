@@ -145,6 +145,7 @@ func (s *Server) adminFontCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.st.mu.Unlock()
+	lang := langOf(r)
 	out := []map[string]any{}
 	for _, f := range fontCatalogList {
 		n := 0
@@ -154,7 +155,7 @@ func (s *Server) adminFontCatalog(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		out = append(out, map[string]any{
-			"id": f.ID, "name": f.Name, "description": f.Description, "scripts": f.Scripts,
+			"id": f.ID, "name": f.Name, "description": tr(lang, f.Description), "scripts": trScripts(lang, f.Scripts),
 			"license": f.License, "source": f.Source, "starter": f.Starter, "tags": f.Tags,
 			"files": len(f.Fonts), "have": n, "size": f.totalSize(),
 		})

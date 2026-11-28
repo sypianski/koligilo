@@ -319,8 +319,8 @@ func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 		"moved_to":              s.st.MovedTo(),
 		"devices":               devs,
 		"pending":               s.st.Pending(),
-		"catalog":               Catalog,
-		"categories":            Categories,
+		"catalog":               localizedCatalog(langOf(r)),
+		"categories":            localizedCategories(langOf(r)),
 		"never":                 NeverSynced,
 		"values":                vals,
 		"favorites":             s.st.Favorites(),
@@ -500,6 +500,15 @@ func (s *Server) adminForget(w http.ResponseWriter, r *http.Request) {
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	// Język innego niż polski (nakładka z withLang): tłumaczymy pola error/message.
+	// Po polsku (i w testach bez nakładki) odpowiedź idzie bez żadnych zmian.
+	if lw, ok := w.(*langWriter); ok && lw.lang == "en" {
+		if b, err := translateJSON(v, lw.lang); err == nil {
+			w.WriteHeader(code)
+			w.Write(b)
+			return
+		}
+	}
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(v)
 }

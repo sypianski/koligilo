@@ -164,7 +164,7 @@ func main() {
 // ReadTimeout/WriteTimeout, bo pobieranie zipów wtyczek i czcionek oraz import
 // kopii mogą trwać długo — chroni nagłówek i bezczynne połączenia.
 func newHTTPServer(h http.Handler) *http.Server {
-	return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	return &http.Server{Handler: withLang(h), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 }
 
 // startGalleryTicker: okresowe odświeżanie katalogu galerii (gdy przeterminowany)
