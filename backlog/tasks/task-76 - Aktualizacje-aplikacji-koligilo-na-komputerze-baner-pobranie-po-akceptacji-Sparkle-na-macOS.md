@@ -3,10 +3,10 @@ id: TASK-76
 title: >-
   Aktualizacje aplikacji koligilo na komputerze: baner, pobranie po akceptacji,
   Sparkle na macOS
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-29 15:26'
-updated_date: '2026-11-29 17:20'
+updated_date: '2026-11-29 17:54'
 labels:
   - app
   - aktualizacje
@@ -60,4 +60,5 @@ Wyniki punktów „do sprawdzenia na Macu”:
 
 Zostaje dla człowieka: (1) `generate_keys --account koligilo` w Terminal.app, eksport do `~/.config/koligilo/sparkle_ed_private.txt` (chmod 600), kopia w 1Password (vault `robot`), klucz publiczny do `macapp/sparkle_ed_public.txt`; (2) numer wersji (proponowane 0.12.0) i `KOLIGILO_VPS` (scripts/release.env); (3) odblokowanie `SIGN_KEYCHAIN`, `NOTARIZE=1` (w tym sprawdzenie Developer ID + runtime + notaryzacji zagnieżdżonych binariów); (4) testy aktualizacji A→B z planu pkt 6 (okna Sparkle w trybie `.accessory`, translocation, negatywne) — wymagają uruchomienia aplikacji, a port 47471 zajmuje działająca aplikacja użytkownika; (5) `scripts/mac-release.sh` z „yes” — nic z tego nie uruchomiono.
 
+Wydane jako 0.12.0 (2026-11-29): Release z SHA256SUMS i appcast na sypian.ski. Zostaje do sprawdzenia przy 0.12.1: aktualizacja przez Sparkle na prawdziwej aplikacji (0.12.0 -> 0.12.1) oraz okna Sparkle w trybie accessory.
 <!-- SECTION:NOTES:END -->
