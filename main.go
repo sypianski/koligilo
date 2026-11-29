@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var Version = "0.12.0"
+var Version = "0.12.2"
 
 const usage = `koligilo %s — synchronizacja ustawień KOReadera
 
