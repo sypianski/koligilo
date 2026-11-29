@@ -162,7 +162,7 @@ window.I18N_EN = {
   "(nie znam adresu tego komputera w sieci)": "(this computer's network address is unknown)",
   " (wpisany ręcznie) · ": " (entered manually) · ",
   "zmień adres": "change address",
-  "Adres wykryty automatycznie; Tailscale ma pierwszeństwo, a czytnik w tej samej sieci Wi-Fi dostaje adres z tej sieci.": "Address detected automatically; Tailscale takes priority, and a reader on the same Wi-Fi network gets the address from that network.",
+  "Adres wykryty automatycznie: z sieci lokalnej (Wi-Fi/Ethernet); Tailscale tylko wtedy, gdy komputer nie ma innej sieci. Czytnik z Tailscale? Wpisz tu adres 100.x.": "Address detected automatically: from the local network (Wi-Fi/Ethernet); Tailscale only when the computer has no other network. Reader on Tailscale? Enter its 100.x address here.",
   "Adres dla czytników": "Address for readers",
   "Zapisz adres": "Save address",
   "Wykrywaj sam": "Detect automatically",

@@ -209,7 +209,7 @@ func (dk *Desktop) startDevices() {
 }
 
 // publicURL: adres wbudowanego serwera dla czytników — nadpisany w panelu
-// albo wykryty (Tailscale 100.x, potem prywatne IPv4).
+// albo wykryty (prywatny adres karty LAN, potem Tailscale 100.x).
 func (dk *Desktop) publicURL() string {
 	if c := dk.get(); c.PublicURL != "" {
 		return c.PublicURL
@@ -229,34 +229,103 @@ func (dk *Desktop) urlFor(ip string) string {
 
 var tailscaleNet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
 
-// lanIP wybiera adres IPv4 tego komputera: najpierw z podsieci pytającego
-// czytnika (discovery), potem Tailscale, potem pierwszy prywatny.
-func lanIP(peer net.IP) string {
-	addrs, _ := net.InterfaceAddrs()
-	var ts, priv string
-	for _, a := range addrs {
-		n, ok := a.(*net.IPNet)
-		if !ok || n.IP.To4() == nil || n.IP.IsLoopback() {
+// ifAddr: adres IPv4 interfejsu wraz z nazwą (do odsiewania kart wirtualnych).
+type ifAddr struct {
+	net  *net.IPNet
+	name string
+}
+
+// virtualIfaceMarks: fragmenty nazw kart, które nie są siecią, w której stoi
+// czytnik (WSL/Hyper-V „vEthernet”, VirtualBox, VMware, Docker, mostki libvirt…).
+// Karta z takim adresem prywatnym jest ostatnią deską ratunku, nie pierwszym wyborem.
+var virtualIfaceMarks = []string{
+	"vethernet", "hyper-v", "virtualbox", "vbox", "vmware", "vmnet", "wsl",
+	"docker", "veth", "br-", "virbr", "podman", "pseudo", "isatap", "teredo",
+}
+
+func virtualIface(name string) bool {
+	n := strings.ToLower(name)
+	for _, m := range virtualIfaceMarks {
+		if strings.Contains(n, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// localIPv4s zbiera adresy IPv4 działających interfejsów (bez loopbacku).
+func localIPv4s() []ifAddr {
+	var out []ifAddr
+	ifs, _ := net.Interfaces()
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
 			continue
 		}
-		if peer != nil && n.Contains(peer) {
-			return n.IP.String()
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+				out = append(out, ifAddr{net: n, name: ifc.Name})
+			}
+		}
+	}
+	return out
+}
+
+// routeIP: adres, z którego system wychodziłby w świat (karta z trasą domyślną).
+// UDP „connect” nie wysyła żadnego pakietu — tylko pyta tablicę tras.
+func routeIP() net.IP {
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return nil
+	}
+	defer c.Close()
+	if ua, ok := c.LocalAddr().(*net.UDPAddr); ok {
+		return ua.IP
+	}
+	return nil
+}
+
+// lanIP wybiera adres IPv4 tego komputera dla czytnika: najpierw z podsieci
+// pytającego czytnika (discovery), potem prywatny adres prawdziwej karty LAN
+// (najchętniej tej z trasą domyślną), dopiero potem Tailscale, a na końcu
+// prywatny adres karty wirtualnej. Czytnik w sieci domowej zwykle nie ma
+// Tailscale, więc adres 100.x byłby dla niego nieosiągalny; kto czyta przez
+// Tailscale, wpisuje adres w panelu („Adres dla czytników”).
+func lanIP(peer net.IP) string {
+	return pickIP(localIPv4s(), peer, routeIP())
+}
+
+func pickIP(addrs []ifAddr, peer, route net.IP) string {
+	var lan, ts, virt string
+	for _, a := range addrs {
+		ip := a.net.IP
+		if peer != nil && a.net.Contains(peer) && !tailscaleNet.Contains(ip) {
+			return ip.String()
 		}
 		switch {
-		case tailscaleNet.Contains(n.IP):
+		case tailscaleNet.Contains(ip):
 			if ts == "" {
-				ts = n.IP.String()
+				ts = ip.String()
 			}
-		case n.IP.IsPrivate():
-			if priv == "" {
-				priv = n.IP.String()
+		case ip.IsPrivate() && virtualIface(a.name):
+			if virt == "" {
+				virt = ip.String()
+			}
+		case ip.IsPrivate():
+			if route != nil && ip.Equal(route) {
+				return ip.String()
+			}
+			if lan == "" {
+				lan = ip.String()
 			}
 		}
 	}
-	if ts != "" {
-		return ts
+	for _, s := range []string{lan, ts, virt} {
+		if s != "" {
+			return s
+		}
 	}
-	return priv
+	return ""
 }
 
 func normalizeServer(s string) (string, error) {

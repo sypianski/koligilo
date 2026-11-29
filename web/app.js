@@ -983,7 +983,7 @@ function addressLine() {
         onclick: () => { S.addrEdit = !edit; render(); if (S.addrEdit) document.getElementById("f-puburl")?.focus(); },
       }, t("zmień adres"))),
     edit && h("form", { id: "addr-form", class: "appsec", onsubmit: savePublicURL },
-      !L.public_override && h("p", { class: "muted small" }, t("Adres wykryty automatycznie; Tailscale ma pierwszeństwo, a czytnik w tej samej sieci Wi-Fi dostaje adres z tej sieci.")),
+      !L.public_override && h("p", { class: "muted small" }, t("Adres wykryty automatycznie: z sieci lokalnej (Wi-Fi/Ethernet); Tailscale tylko wtedy, gdy komputer nie ma innej sieci. Czytnik z Tailscale? Wpisz tu adres 100.x.")),
       h("div", { class: "row" },
         h("input", { type: "text", name: "url", id: "f-puburl", "aria-label": t("Adres dla czytników"), placeholder: "http://192.168.1.10:" + (L.device_port || 7210), style: "max-width:320px" }),
         h("button", { type: "submit", disabled: S.srvBusy }, t("Zapisz adres")),
