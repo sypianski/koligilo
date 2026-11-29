@@ -9,5 +9,25 @@
         <title>koligilo</title>
         <link>https://sypian.ski/koligilo/appcast.xml</link>
         <language>en</language>
+        <item>
+            <title>0.12.0</title>
+            <description><![CDATA[
+                <ul>
+                    <li>The macOS app now keeps itself up to date: it checks for new versions automatically, shows what changed, and installs an update only after you agree (updates are signed and verified).</li>
+                    <li>On macOS the menu now has &quot;Check for Updates…&quot; and a switch for automatic checks. This is the first release with the built-in updater, so install it once by hand from the DMG; later versions arrive on their own.</li>
+                    <li>The panel shows a banner when a new version of the app is available, and you can download it with one click after confirming. On macOS the built-in updater takes over this job.</li>
+                    <li>The Plugins view has been redesigned: each cell in the matrix is now a simple symbol showing its state, details open in a side drawer, and the status line works as quick filters.</li>
+                    <li>Plugins installed by hand and plugins bundled with KOReader now show up in the matrix as grey rows, so you can see everything on your readers at a glance.</li>
+                    <li>A new, softer dark theme: a graphite background, borderless cards, muted text and calmer status colours. The light theme is unchanged.</li>
+                    <li>English translations for the new update messages and the Plugins view.</li>
+                    <li>Release files now come with a SHA256SUMS file, so you can verify your download.</li>
+                </ul>
+            ]]></description>
+            <pubDate>Sun, 29 Nov 2026 18:50:11 +0100</pubDate>
+            <sparkle:version>202611291849</sparkle:version>
+            <sparkle:shortVersionString>0.12.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/sypianski/koligilo/releases/download/v0.12.0/koligilo.dmg" sparkle:edSignature="LzsM+cDIvrHrzwDt7791yRym51WV7vm2ZyScNFe40ozKKoVSWaTI4HgPpiHzH7wpIEjzG2Ow9ugL5F2xxX+gAg==" length="11181783" type="application/octet-stream"/>
+        </item>
     </channel>
 </rss>
