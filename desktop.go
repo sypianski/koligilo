@@ -54,6 +54,8 @@ type LocalConfig struct {
 	Server     string `json:"server"`
 	AdminToken string `json:"admin_token"`
 	PublicURL  string `json:"public_url,omitempty"` // tryb komputera: adres dla czytników nadpisany w panelu
+	// TASK-76: użytkownik wyłączył sprawdzanie nowych wersji aplikacji (domyślnie włączone).
+	NoUpdateCheck bool `json:"no_update_check,omitempty"`
 }
 
 type Desktop struct {
@@ -70,7 +72,8 @@ type Desktop struct {
 	devPort  int
 	devUp    bool
 	devErr   string
-	moving   bool // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
+	upd      *Updater // sprawdzanie i pobieranie nowych wersji aplikacji (TASK-76)
+	moving   bool     // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
 }
 
 func configPath() string {
@@ -128,7 +131,7 @@ func (dk *Desktop) mode() string { return dk.get().Mode }
 // devListen to adres nasłuchu API czytników (np. ":7210"); sam nasłuch
 // startuje w startDevices().
 func NewDesktop(data, devListen, rendezvous string) (*Desktop, error) {
-	dk := &Desktop{devAddr: devListen}
+	dk := &Desktop{devAddr: devListen, upd: NewUpdater()}
 	dk.load()
 	st, _, err := OpenStore(data) // token admina zbędny: panel lokalny jest zaufany
 	if err != nil {
@@ -429,7 +432,9 @@ func (dk *Desktop) Routes() *http.ServeMux {
 	})
 	// dawne „Zmień serwer”: zapomnij zewnętrzny serwer, wróć do trybu komputera
 	m.HandleFunc("POST /api/local/disconnect", func(w http.ResponseWriter, r *http.Request) {
-		dk.update(func(c *LocalConfig) { *c = LocalConfig{Mode: ModeLocal, Chosen: true, PublicURL: c.PublicURL} })
+		dk.update(func(c *LocalConfig) {
+			*c = LocalConfig{Mode: ModeLocal, Chosen: true, PublicURL: c.PublicURL, NoUpdateCheck: c.NoUpdateCheck}
+		})
 		dk.startDevices()
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	})
@@ -463,6 +468,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 	m.HandleFunc("POST /api/local/move", dk.handleMoveOut)
 	m.HandleFunc("POST /api/local/move-here", dk.handleMoveHere)
 	dk.usbRoutes(m)
+	dk.updateRoutes(m)
 	// /api/admin/*: w trybie komputera obsługuje je wbudowany serwer, w trybie
 	// „Mój serwer” proxy — przeglądarka nie zna tokenu, dokleja go ten proces.
 	m.HandleFunc("/api/admin/", func(w http.ResponseWriter, r *http.Request) {

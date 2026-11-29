@@ -1294,3 +1294,14 @@ input.rvcode::placeholder { font: 400 0.9375rem/1.2 var(--sans); letter-spacing:
 .accverb { flex: none; color: var(--subtext); font-size: 0.875rem; font-weight: 600; }
 .seg button { min-height: 30px; } /* cel kliknięcia ≥ 24 px (WCAG 2.5.8) z zapasem na Steam Decka (TASK-74) */
 @media (pointer: coarse) { .seg button { min-height: 44px; } }
+
+/* baner aktualizacji aplikacji (TASK-76): cichszy niż prośba o parowanie */
+.upd { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 16px; }
+.upd .upd-main { flex: 1 1 18rem; min-width: 0; }
+.upd p { margin: 0; }
+.upd .upd-body { margin-top: 2px; }
+.upd .upd-hint { display: block; margin-top: 2px; }
+.upd progress { width: 10rem; vertical-align: middle; }
+.upd .upd-notes { margin-top: 6px; }
+.upd .upd-notes pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; margin: 6px 0 0; font: inherit; font-size: 0.8438rem; }
+.upd .upd-acts { justify-content: flex-end; }

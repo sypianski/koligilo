@@ -26,6 +26,10 @@ const S = {
   error: null,
   wizardChoice: "local",
   srvMsg: null,        // widok „Aplikacja”: {ok, text}
+  upd: null,           // /api/local/update: stan sprawdzania i pobierania nowej wersji aplikacji (TASK-76), tylko tryb desktop
+  updHide: null,       // wersja, którą użytkownik odłożył przyciskiem „Później” (poza zapamiętaniem w localStorage)
+  updMsg: null,        // błąd ostatniej akcji z banera
+  updBusy: false,      // trwa „Sprawdź teraz” w ustawieniach
   addrEdit: false,     // widok „Aplikacja” → Serwer: rozwinięte pole „zmień adres”
   appTab: null,        // zakładka widoku „Aplikacja”: "serwer" | "dane" | "panel" (null = serwer, TASK-35)
   srvBusy: false,
@@ -705,7 +709,8 @@ function panelPane() {
     h("section", { class: "appsec" },
       h("h3", {}, t("Język")),
       langControl(),
-      h("p", { class: "muted small" }, t("Zmiana przeładowuje panel. Ten sam przełącznik jest w stopce (PL | EN)."))));
+      h("p", { class: "muted small" }, t("Zmiana przeładowuje panel. Ten sam przełącznik jest w stopce (PL | EN)."))),
+    S.mode === "desktop" && updSettings());
 }
 const LANG_OPTS = [["pl", "Polski"], ["en", "English"]]; // nazwy języków zawsze w ich własnym języku
 function langControl() {
@@ -719,6 +724,132 @@ function langControl() {
         if (d) { ev.preventDefault(); I18n.setLang(LANG_OPTS[(i + d + LANG_OPTS.length) % LANG_OPTS.length][0]); }
       },
     }, h("span", {}, label))));
+}
+
+// ------------------------------------------------ aktualizacje aplikacji (TASK-76)
+// Tylko tryb komputera: serwer lokalny pyta GitHuba o najnowsze wydanie (stały adres, rzadko, z cache)
+// i na prośbę pobiera plik do katalogu Pobrane. Niczego nie instaluje ani nie uruchamia — zgoda jest
+// zawsze jawnym kliknięciem tutaj. W `koligilo serve` tras nie ma, więc panel nic nie pokazuje.
+
+const UPD_LATER_KEY = "koligilo.upd.later";
+const UPD_LATER_MS = 24 * 3600 * 1000;
+const UPD_PAGE = "https://github.com/sypianski/koligilo/";
+
+function updLater(ver) {
+  if (S.updHide === ver) return true;
+  try {
+    const [v, at] = (localStorage.getItem(UPD_LATER_KEY) || "").split("|");
+    return v === ver && Date.now() - Number(at) < UPD_LATER_MS;
+  } catch { return false; }
+}
+
+function updPostpone(ver) {
+  S.updHide = ver;
+  try { localStorage.setItem(UPD_LATER_KEY, ver + "|" + Date.now()); } catch { /* zostaje w pamięci strony */ }
+  render();
+}
+
+// Zapisuje odpowiedź serwera i przerysowuje panel tylko, gdy coś się zmieniło.
+function updSet(d) {
+  const before = JSON.stringify(S.upd);
+  S.upd = d;
+  if (JSON.stringify(d) !== before) render();
+  if (d.download && d.download.state === "running") updPoll();
+}
+
+let updTimer = null;
+function updPoll() {
+  if (updTimer) return;
+  updTimer = setTimeout(async () => { updTimer = null; await updLoad(); }, 1000);
+}
+
+async function updLoad(method = "GET", path = "/api/local/update", body) {
+  if (S.mode !== "desktop") return;
+  try {
+    const r = await apiRaw(method, path, body);
+    if (r.ok && r.data && r.data.current) { updSet(r.data); return r; }
+    return r;
+  } catch { /* brak odpowiedzi: zostaje poprzedni stan */ }
+}
+
+async function updCheckNow() {
+  S.updBusy = true; render();
+  await updLoad("POST", "/api/local/update/check");
+  S.updBusy = false; render();
+}
+
+async function updSetEnabled(on) {
+  if (!on && !await askConfirm(t("Wyłączyć sprawdzanie nowych wersji? Panel przestanie pytać GitHuba o wydania. Włączysz je z powrotem w Aplikacja → Panel."), t("Wyłącz sprawdzanie"))) { render(); return; }
+  await updLoad("POST", "/api/local/update/settings", { enabled: on });
+  render();
+}
+
+async function updDownload() {
+  const u = S.upd;
+  if (!u || !u.available) return;
+  if (!u.verified && !await askConfirm(
+    t("Pobrać bez sprawdzenia sumy?\n\nTo wydanie nie publikuje sumy kontrolnej, więc nie da się potwierdzić, że plik jest taki, jak go wydano. Plik trafi do katalogu Pobrane i niczego nie uruchomi."), t("Pobierz bez weryfikacji"))) return;
+  S.updMsg = null;
+  const r = await updLoad("POST", "/api/local/update/download", { version: u.version, allow_unverified: !u.verified });
+  if (r && !r.ok) { S.updMsg = (r.data && r.data.error) || t("Nie udało się rozpocząć pobierania."); render(); }
+}
+
+function updBanner() {
+  const u = S.upd;
+  if (S.mode !== "desktop" || needsWizard() || !u || !u.enabled || !u.available) return null;
+  const dl = u.download && u.download.version === u.version ? u.download : {};
+  if (!dl.state && updLater(u.version)) return null;
+  const link = u.url && u.url.startsWith(UPD_PAGE)
+    ? h("a", { href: u.url, target: "_blank", rel: "noopener noreferrer" }, t("Co nowego"))
+    : null;
+  let body, acts;
+  if (dl.state === "running") {
+    body = [t("Pobieram…"), " ", dl.total > 0 ? h("progress", { max: dl.total, value: dl.got, "aria-label": t("Postęp pobierania") }) : null,
+      dl.total > 0 ? " " + Math.floor(100 * dl.got / dl.total) + "%" : null];
+    acts = [];
+  } else if (dl.state === "done") {
+    body = [h("span", { class: "ok" }, u.verified ? t("Pobrano i sprawdzono sumę sha256.") : t("Pobrano (bez sprawdzenia sumy — wydanie jej nie publikuje).")),
+      " ", t("Plik: "), h("code", {}, dl.path),
+      h("span", { class: "muted small upd-hint" }, t("Otwórz go, żeby zainstalować nową wersję — koligilo niczego nie uruchamia samo."))];
+    acts = [h("button", { type: "button", onclick: () => updPostpone(u.version) }, t("Zamknij"))];
+  } else {
+    const err = dl.state === "error" ? dl.error : S.updMsg;
+    body = [u.supported
+      ? t("Plik do pobrania: %1 (%2 MB).", u.asset, (u.size / 1048576).toFixed(1))
+      : t("Dla tego systemu nie ma gotowego pliku — otwórz stronę wydania."),
+      err && h("span", { class: "err upd-hint", role: "alert" }, err)];
+    acts = [
+      u.supported && h("button", { type: "button", class: "primary", onclick: updDownload }, t("Pobierz")),
+      h("button", { type: "button", onclick: () => updPostpone(u.version) }, t("Później")),
+      h("button", { type: "button", onclick: () => updSetEnabled(false) }, t("Wyłącz sprawdzanie"))];
+  }
+  return h("section", { class: "card upd", role: "region", "aria-label": t("Aktualizacja aplikacji") },
+    h("div", { class: "upd-main" },
+      h("p", { class: "upd-t" }, h("strong", {}, t("Dostępna wersja %1", u.version)), " ", h("span", { class: "muted small" }, t("(masz %1)", u.current)), " ", link),
+      h("p", { class: "upd-body" }, body),
+      u.notes && h("details", { class: "upd-notes" }, h("summary", {}, t("Notatki wydania (po angielsku)")), h("pre", {}, u.notes))),
+    h("div", { class: "row upd-acts" }, acts));
+}
+
+// Sekcja w Aplikacja → Panel: włączenie/wyłączenie sprawdzania i ręczne „Sprawdź teraz”.
+function updSettings() {
+  const u = S.upd;
+  const on = !u || u.enabled;
+  let line;
+  if (!u) line = t("Jeszcze nie sprawdzono.");
+  else if (u.error) line = h("span", { class: "err" }, u.error);
+  else if (u.available) line = t("Dostępna wersja %1 (masz %2).", u.version, u.current);
+  else if (u.checked_at) line = t("Masz aktualną wersję (%1). Ostatnie sprawdzenie: %2.", u.current, ago(u.checked_at));
+  else line = t("Jeszcze nie sprawdzono.");
+  return h("section", { class: "appsec" },
+    h("h3", {}, t("Aktualizacje")),
+    h("label", { class: "row", style: "font-weight:400" },
+      h("input", { type: "checkbox", checked: on, onchange: ev => updSetEnabled(ev.target.checked) }),
+      t("Sprawdzaj nowe wersje aplikacji")),
+    h("p", { class: "muted small" }, t("Aplikacja pyta GitHub o najnowsze wydanie (stały adres, nie częściej niż co 6 godzin, bez wysyłania Twoich danych). Pobranie zawsze wymaga Twojego kliknięcia; plik trafia do katalogu Pobrane i niczego nie instaluje.")),
+    h("p", { role: "status" }, line),
+    h("div", { class: "row" },
+      h("button", { type: "button", disabled: S.updBusy, onclick: updCheckNow }, S.updBusy ? t("Sprawdzam…") : t("Sprawdź teraz"))));
 }
 
 // Tryb serwera (VPS, koligilo serve): panel zarządza serwerem, na którym sam działa —
@@ -989,6 +1120,7 @@ function main() {
       VIEW_ACT[S.tab] && VIEW_ACT[S.tab](st),
       content && h("div", { class: "vh-tabs" }, contentTabs(st)),
       sub && h("p", { class: "sub", id: "view-sub" }, sub)),
+    updBanner(),
     pendingInAdd() ? null : S.tab === "urzadzenia" ? st.pending.map(p => pairBanner(p, "h2")) : pairNotice(st.pending),
     S.error && h("p", { class: "err" }, S.error),
     h("div", { id: "view-body", role: content ? "tabpanel" : null, "aria-labelledby": content ? "ctab-" + S.tab : null },
@@ -5965,6 +6097,8 @@ document.addEventListener("keydown", ev => {
   await detectMode();
   await refresh();
   if (S.addSheet) document.getElementById("f-galq")?.focus();
+  // aktualizacje aplikacji (TASK-76): sprawdzenie w tle, nie blokuje panelu; serwer trzyma wynik 6 godzin
+  if (S.mode === "desktop") { updLoad(); setInterval(() => { if (!S.upd || S.upd.enabled) updLoad(); }, 30 * 60 * 1000); }
   // prośby o parowanie pojawiają się same — odpytujemy co 3 s, ale nie
   // przerysowujemy, gdy użytkownik pisze w formularzu
   setInterval(() => {
