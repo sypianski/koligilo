@@ -47,10 +47,13 @@ sed -e "s/@VERSION@/$VERSION/" -e "s/@BUILD@/$BUILD/" macapp/Info.plist > "$APP/
 NOTARIZE=${NOTARIZE:-}
 NOTARY_PROFILE=${NOTARY_PROFILE:-diktilo-notary}
 if [ -n "$NOTARIZE" ]; then
-  IDENTITY=$(security find-identity -v -p codesigning | grep -o '"Developer ID Application[^"]*"' | head -1 | tr -d '"')
+  # SIGN_KEYCHAIN: osobny pęk z certyfikatem (np. ~/Library/Keychains/koligilo-signing.keychain-db, hasło w 1Password),
+  # odblokowany przed uruchomieniem; bez niego szukamy w domyślnych pękach.
+  KCARGS=(); [ -n "${SIGN_KEYCHAIN:-}" ] && KCARGS=("$SIGN_KEYCHAIN")
+  IDENTITY=$(security find-identity -v -p codesigning "${KCARGS[@]}" | grep -o '"Developer ID Application[^"]*"' | head -1 | tr -d '"')
   [ -n "$IDENTITY" ] || { echo "brak certyfikatu „Developer ID Application” w pęku kluczy"; exit 1; }
   echo "== podpis: $IDENTITY"
-  SIGN=(--sign "$IDENTITY" --timestamp)
+  SIGN=(--sign "$IDENTITY" --timestamp ${SIGN_KEYCHAIN:+--keychain "$SIGN_KEYCHAIN"})
 else
   echo "== podpis ad hoc"
   SIGN=(--sign -)
