@@ -114,6 +114,12 @@ ssh -n "$VPS" "cd $STAGE && gh release create v$VERSION koligilo.dmg koligilo-wi
 # Dopiero gdy DMG da się pobrać — kanał nie może wskazywać 404.
 echo "==> Appcast"
 scp -q macapp/appcast.xml "$VPS:$FEED_DEST"
+# Karta na sypian.ski czyta numer wersji z app.json obok appcastu — bez tego zostaje stara.
+# (bash -s, bo login shell hosta może być fish)
+ssh "$VPS" bash -s "$VERSION" "$(date +%F)" <<'REMOTE' || echo "UWAGA: nie podbito www/sypian.ski/koligilo/app.json — zrób to ręcznie"
+sed -i -e "s/\"version\": \"[0-9.]*\"/\"version\": \"$1\"/" \
+       -e "s/\"updated\": \"[0-9-]*\"/\"updated\": \"$2\"/" www/sypian.ski/koligilo/app.json
+REMOTE
 
 echo "==> Sprawdzam"
 curl -fsS "$FEED_URL" | xmllint --noout - || die "opublikowany appcast nie jest poprawnym XML"
