@@ -45,15 +45,18 @@ CURRENT=$(grep -o 'Version = "[^"]*"' main.go | cut -d'"' -f2)
 python3 -c 'import sys; v=lambda s: tuple(map(int, s.split("."))); sys.exit(v(sys.argv[2]) <= v(sys.argv[1]))' \
   "$CURRENT" "$VERSION" || die "nowa wersja $VERSION musi być wyższa niż obecna $CURRENT"
 
-echo "==> Podbijam wersję $CURRENT -> $VERSION (main.go, _meta.lua wtyczki, README)"
+echo "==> Podbijam wersję $CURRENT -> $VERSION (main.go, _meta.lua wtyczki, README, docs/ARCHITEKTURA.md)"
 sed -i '' "s/^var Version = \"$CURRENT\"/var Version = \"$VERSION\"/" main.go
 sed -i '' "s/version = \"$CURRENT\",/version = \"$VERSION\",/" plugin/koligilo.koplugin/_meta.lua
 TODAY=$(LC_ALL=C python3 -c 'import datetime as D; d=D.date.today(); print(d.day, d.strftime("%B"), d.year)')
 sed -i '' -e "s/Version $CURRENT · updated [0-9]* [A-Za-z]* [0-9]*/Version $VERSION · updated $TODAY/" \
   -e "s/version $CURRENT, released [0-9]* [A-Za-z]* [0-9]*/version $VERSION, released $TODAY/" README.md
+sed -i '' "s/^## Stan ($CURRENT)/## Stan ($VERSION)/" docs/ARCHITEKTURA.md
 grep -q "var Version = \"$VERSION\"" main.go || die "nie udało się podbić main.go"
 grep -q "version = \"$VERSION\"," plugin/koligilo.koplugin/_meta.lua || die "nie udało się podbić _meta.lua"
-git add main.go plugin/koligilo.koplugin/_meta.lua README.md
+grep -q "^## Stan ($VERSION)" docs/ARCHITEKTURA.md || die "nie udało się podbić docs/ARCHITEKTURA.md (nagłówek „Stan”)"
+scripts/version-guard.sh || die "wersje po podbiciu są niespójne (version-guard)"
+git add main.go plugin/koligilo.koplugin/_meta.lua README.md docs/ARCHITEKTURA.md
 git commit -q -m "chore(release): wersja $VERSION"
 
 echo "==> Aplikacja: podpis, notaryzacja, appcast (kilka minut)"

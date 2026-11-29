@@ -14,6 +14,7 @@
 # i klucz publiczny: dopisujemy je przy NOTARIZE=1 (klucz z macapp/sparkle_ed_public.txt; bez niego
 # skrypt odmawia) albo w buildzie próbnym, gdy podasz SPARKLE_FEED_URL (+ ewentualnie
 # SPARKLE_PUBLIC_KEY_FILE). Bez tego aplikacja działa bez Sparkle, a baner z panelu zostaje.
+# NOTARY_KEY_FILE/NOTARY_KEY_ID/NOTARY_ISSUER: notaryzacja kluczem API zamiast profilu w pęku.
 # Zmienne: VERSION, BUILD (domyślnie wersja z main.go i znacznik czasu; VERSION inna niż w main.go
 # trafia też do binarki Go przez -X main.Version), SIGN_KEYCHAIN, NOTARY_PROFILE, RELEASE_NOTES
 # (plik z wierszami „- …” do appcastu; przekazuje go scripts/mac-release.sh).
@@ -101,6 +102,15 @@ if [ -n "$SPARKLE_DIR" ]; then
 fi
 
 NOTARY_PROFILE=${NOTARY_PROFILE:-diktilo-notary}
+# Uwierzytelnienie notarytool: klucz API App Store Connect (NOTARY_KEY_FILE + NOTARY_KEY_ID + NOTARY_ISSUER,
+# bez pęku kluczy — najpewniejsze) albo zapisany profil (NOTARY_PROFILE).
+if [ -n "${NOTARY_KEY_FILE:-}" ]; then
+  [ -f "$NOTARY_KEY_FILE" ] && [ -n "${NOTARY_KEY_ID:-}" ] && [ -n "${NOTARY_ISSUER:-}" ] ||
+    die "NOTARY_KEY_FILE wymaga istniejącego pliku .p8 oraz NOTARY_KEY_ID i NOTARY_ISSUER."
+  NOTARY_AUTH=(--key "$NOTARY_KEY_FILE" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER")
+else
+  NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+fi
 if [ -n "$NOTARIZE" ]; then
   # SIGN_KEYCHAIN: osobny pęk z certyfikatem (np. ~/Library/Keychains/koligilo-signing.keychain-db, hasło w 1Password),
   # odblokowany przed uruchomieniem; bez niego szukamy w domyślnych pękach.
@@ -148,7 +158,7 @@ if [ -n "$NOTARIZE" ]; then
     echo "== notaryzacja pominięta (NO_NOTARY=1) — DMG nie nadaje się do wydania"
   else
     echo "== notaryzacja (kilka minut)"
-    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun notarytool submit "$DMG" ${NOTARY_AUTH[@]+"${NOTARY_AUTH[@]}"} --wait
     xcrun stapler staple "$DMG"
     spctl -a -t open --context context:primary-signature -v "$DMG"
     # appcast dopiero PO staplerze: sparkle:edSignature i length liczą się z ostatecznego pliku DMG
