@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,6 +34,10 @@ type Device struct {
 	LastSync  *SyncReport     `json:"last_sync,omitempty"`
 	Groups    map[string]bool `json:"groups"`           // brak klucza = Group.Default
 	Screen    *Screen         `json:"screen,omitempty"` // zgłasza plugin przy synchronizacji (podgląd strony w panelu)
+	// SeenHost: host:port, pod którym czytnik ostatnio dotarł do serwera (nagłówek Host
+	// żądania) albo, przed pierwszą synchronizacją, adres, który dostał przy parowaniu.
+	// Panel pokazuje go na karcie czytnika (stary adres Tailscale to częsta przyczyna timeoutu).
+	SeenHost string `json:"seen_host,omitempty"`
 
 	// Wtyczki (plugins.go, PC-004). PluginsAllowed ustawia wyłącznie czytnik.
 	PluginsAllowed  bool              `json:"plugins_allowed"`
@@ -124,6 +130,34 @@ func (st *Store) SetScreen(d *Device, s *Screen) error {
 	c := *s
 	d.Screen = &c
 	return st.saveLocked()
+}
+
+// SetSeenHost zapisuje adres, pod którym czytnik łączy się z serwerem; bez zapisu na dysk,
+// gdy się nie zmienił (synchronizacja woła to co kilka minut).
+func (st *Store) SetSeenHost(devID, host string) {
+	host = clip(host, 100)
+	if host == "" {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	d := st.S.Devices[devID]
+	if d == nil || d.SeenHost == host {
+		return
+	}
+	d.SeenHost = host
+	if err := st.saveLocked(); err != nil {
+		log.Printf("koligilo: zapis adresu czytnika: %v", err)
+	}
+}
+
+// hostOfURL zwraca host:port z adresu http(s) albo "".
+func hostOfURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }
 
 var pluginVersionRe = regexp.MustCompile(`^\d{1,4}\.\d{1,5}\.\d{1,6}$`)

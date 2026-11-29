@@ -228,6 +228,7 @@ func (dk *Desktop) usbTarget() (usbTarget, error) {
 			if err != nil {
 				return "", "", err
 			}
+			dk.st.SetSeenHost(d.ID, hostOfURL(pub))
 			return d.ID, tok, nil
 		},
 		undo: func(id string) { dk.st.Forget(id) }}, nil

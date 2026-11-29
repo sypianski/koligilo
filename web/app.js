@@ -1775,7 +1775,45 @@ function deviceCard(d) {
       : h("div", {}, healthCell(d)),
     h("div", { class: "small" }, koligiloVer(d)),
     h("div", { class: "muted small", title: t("Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”.") }, deviceScope(d)),
+    readerAddrNote(d, hs),
+    firewallHint(d, hs),
     E && deviceEditBar(d));
+}
+
+// Adres, pod którym czytnik łączy się z serwerem (seen_host z serwera). Stary adres Tailscale (100.x) zapisany
+// na czytniku bez Tailscale to najczęstsza przyczyna „Sync failed: timeout”, więc pokazujemy go wprost.
+const TS_RE = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
+function readerAddrNote(d, hs) {
+  const host = d.seen_host;
+  if (!host) return null;
+  const ip = host.replace(/:\d+$/, "");
+  const L = S.mode === "desktop" && S.local && S.local.mode === "local" ? S.local : null;
+  const cur = L && L.public_url ? L.public_url.replace(/^https?:\/\//, "") : "";
+  const never = hs.k === "na";
+  let warn = null;
+  if (TS_RE.test(ip)) {
+    warn = t("To adres Tailscale. Czytnik bez Tailscale tam nie dotrze („Sync failed: timeout”). Sparuj go od nowa (ta wersja podaje adres z sieci lokalnej) albo wpisz właściwy adres w „Adres dla czytników”.");
+  } else if (never && cur && cur !== host) {
+    warn = t("Komputer podaje teraz inny adres (%1). Jeśli synchronizacja się nie udaje, sparuj czytnik od nowa.", cur);
+  }
+  return h("div", { class: "small " + (warn ? "" : "muted"), title: t("Adres serwera, pod którym ten czytnik ostatnio dotarł do komputera albo który dostał przy parowaniu.") },
+    t("Łączy się pod adresem "), h("code", {}, host),
+    warn && h("div", { class: "warn-note", role: "note" }, "⚠ ", warn));
+}
+
+// Windows: czytnik odezwał się przez wykrywanie (UDP), ale po parowaniu nigdy się nie zsynchronizował — zwykle zapora
+// blokuje port synchronizacji (TCP 7210). To podpowiedź (nie pewnik), więc pokazujemy komendę, nie wyrok.
+function firewallHint(d, hs) {
+  const L = S.mode === "desktop" ? S.local : null;
+  if (!L || L.os !== "windows" || !L.last_discovery || hs.k !== "na") return null;
+  if (Date.now() - new Date(d.paired_at) < 90000) return null;
+  const cmd = 'netsh advfirewall firewall add rule name="koligilo TCP" dir=in action=allow protocol=TCP localport=7210 profile=any\n'
+    + 'netsh advfirewall firewall add rule name="koligilo UDP" dir=in action=allow protocol=UDP localport=47470 profile=any';
+  return h("details", { class: "fwhint small" },
+    h("summary", {}, t("Czytnik widzi komputer, ale nie synchronizuje się — zapora Windows?")),
+    h("p", { class: "muted small" }, t("Wykrywanie działa (UDP), a synchronizacja (TCP 7210) może być blokowana przez Zaporę Windows. Wklej w PowerShellu uruchomionym jako administrator:")),
+    h("pre", {}, cmd),
+    h("button", { type: "button", onclick: () => { navigator.clipboard?.writeText(cmd); } }, t("Kopiuj")));
 }
 
 function deviceEditBar(d) {

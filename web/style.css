@@ -1361,3 +1361,8 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .upd .upd-notes { margin-top: 6px; }
 .upd .upd-notes pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; margin: 6px 0 0; font: inherit; font-size: 0.8438rem; }
 .upd .upd-acts { justify-content: flex-end; }
+
+.warn-note { margin-top: 2px; color: var(--warn, var(--err)); }
+.fwhint { margin-top: 4px; }
+.fwhint summary { cursor: pointer; }
+.fwhint pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }

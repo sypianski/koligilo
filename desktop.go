@@ -74,6 +74,10 @@ type Desktop struct {
 	devErr   string
 	upd      *Updater // sprawdzanie i pobieranie nowych wersji aplikacji (TASK-76)
 	moving   bool     // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
+	// ostatnie pytanie czytnika przez wykrywanie w LAN (UDP) — do podpowiedzi o zaporze:
+	// UDP dociera, a synchronizacja (TCP) nie.
+	discAt   time.Time
+	discPeer string
 }
 
 func configPath() string {
@@ -432,7 +436,12 @@ func (dk *Desktop) configView() map[string]any {
 	c := dk.get()
 	dk.mu.Lock()
 	up, derr, port := dk.devUp, dk.devErr, dk.devPort
+	discAt, discPeer := dk.discAt, dk.discPeer
 	dk.mu.Unlock()
+	var disc any
+	if !discAt.IsZero() {
+		disc = map[string]any{"at": discAt, "peer": discPeer}
+	}
 	return map[string]any{
 		"configured":      c.Mode == ModeLocal || c.Server != "",
 		"chosen":          c.Chosen,
@@ -441,6 +450,8 @@ func (dk *Desktop) configView() map[string]any {
 		"public_url":      dk.publicURL(),
 		"public_override": c.PublicURL != "",
 		"device_port":     port,
+		"os":              runtime.GOOS,
+		"last_discovery":  disc,
 		"device_up":       up,
 		"device_error":    derr,
 		"moved_to":        dk.st.MovedTo(),
@@ -758,11 +769,22 @@ func (dk *Desktop) discovery() {
 		if strings.TrimSpace(string(buf[:n])) != discoveryAsk {
 			continue
 		}
+		dk.noteDiscovery(addr)
 		if u := dk.discoveryAnswer(addr); u != "" {
 			pc.WriteTo([]byte("koligilo;"+u), addr)
 			log.Printf("czytnik %s pyta o serwer → %s", addr, u)
 		}
 	}
+}
+
+func (dk *Desktop) noteDiscovery(addr net.Addr) {
+	peer := ""
+	if ua, ok := addr.(*net.UDPAddr); ok {
+		peer = ua.IP.String()
+	}
+	dk.mu.Lock()
+	dk.discAt, dk.discPeer = time.Now(), peer
+	dk.mu.Unlock()
 }
 
 func (dk *Desktop) discoveryAnswer(addr net.Addr) string {

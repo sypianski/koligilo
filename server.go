@@ -116,6 +116,7 @@ func (s *Server) device(h devHandler) http.HandlerFunc {
 				"error": "koligilo przeniesiono na " + moved})
 			return
 		}
+		s.st.SetSeenHost(d.ID, r.Host)
 		h(w, r, d)
 	}
 }
@@ -150,6 +151,7 @@ func (s *Server) pairPoll(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"status": p.Status}
 	if p.Status == "approved" {
 		out["device_id"], out["token"] = p.DeviceID, tok
+		s.st.SetSeenHost(p.DeviceID, r.Host)
 	}
 	writeJSON(w, 200, out)
 }
@@ -450,6 +452,7 @@ func (s *Server) adminRVClaim(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
+	s.st.SetSeenHost(d.ID, hostOfURL(pub))
 	if st, msg := s.rvc.claim(clientIP(r), code, pub, tok, d.ID); st != 200 {
 		s.st.Forget(d.ID) // nie zostawiamy urządzenia, którego czytnik nigdy nie odbierze
 		writeJSON(w, st, map[string]string{"error": msg})
@@ -469,6 +472,7 @@ func (s *Server) adminProvision(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
+	s.st.SetSeenHost(d.ID, hostOfURL(s.public()))
 	writeJSON(w, 200, map[string]any{"device": d, "token": tok})
 }
 

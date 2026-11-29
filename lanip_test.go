@@ -40,3 +40,28 @@ func TestPickIP(t *testing.T) {
 		}
 	}
 }
+
+func TestSeenHostTracksReaderAddress(t *testing.T) {
+	st, _, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	d, _, err := st.Provision("Kobo", "Kobo", "Kobo", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.SetSeenHost(d.ID, hostOfURL("http://100.101.102.103:7210"))
+	if got := st.S.Devices[d.ID].SeenHost; got != "100.101.102.103:7210" {
+		t.Fatalf("po parowaniu SeenHost = %q", got)
+	}
+	st.SetSeenHost(d.ID, "192.168.1.20:7210") // czytnik dotarł już innym adresem
+	if got := st.S.Devices[d.ID].SeenHost; got != "192.168.1.20:7210" {
+		t.Fatalf("po synchronizacji SeenHost = %q", got)
+	}
+	st.SetSeenHost(d.ID, "") // pusty host niczego nie kasuje
+	st.SetSeenHost("nie-ma", "x:1")
+	if got := st.S.Devices[d.ID].SeenHost; got != "192.168.1.20:7210" {
+		t.Fatalf("pusty host nadpisał adres: %q", got)
+	}
+}
