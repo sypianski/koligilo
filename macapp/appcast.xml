@@ -10,6 +10,25 @@
         <link>https://sypian.ski/koligilo/appcast.xml</link>
         <language>en</language>
         <item>
+            <title>0.12.2</title>
+            <description><![CDATA[
+                <ul>
+                    <li>Fixed pairing on Windows (and other computers with Tailscale): the address given to readers is now taken from the local network (Wi-Fi/Ethernet) instead of the Tailscale address, which a reader without Tailscale cannot reach.</li>
+                    <li>Virtual network cards (WSL, Hyper-V, VirtualBox, VMware, Docker) are no longer picked as the address for readers.</li>
+                    <li>If you read over Tailscale, enter its 100.x address in &quot;Address for readers&quot; in the panel.</li>
+                    <li>Adding a reader is clearer: the dialog starts by asking how to connect (USB cable, same Wi-Fi network, or two different networks via a code), says what each needs (adb only for Android over cable), and shows a three-stage progress bar.</li>
+                    <li>A pairing request now appears as a window over any tab, with a large code to compare with the reader&#x27;s screen.</li>
+                    <li>Entering the 8-character code from another network is easier: eight boxes (4 + 4), checked automatically after the last character.</li>
+                    <li>After connecting, the panel stays on the Devices list and shows the new reader as a card waiting for its first sync.</li>
+                </ul>
+            ]]></description>
+            <pubDate>Sun, 29 Nov 2026 20:16:33 +0100</pubDate>
+            <sparkle:version>202611292015</sparkle:version>
+            <sparkle:shortVersionString>0.12.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/sypianski/koligilo/releases/download/v0.12.2/koligilo.dmg" sparkle:edSignature="s9oSv2ltCfkXxPRPULUxnZkvNuP7JwnBMZlHsUpbSA5dF6CxT6PLuPBCQzLme1ahXBIWZJpBJIUYg2fp3ao0DQ==" length="11203416" type="application/octet-stream"/>
+        </item>
+        <item>
             <title>0.12.0</title>
             <description><![CDATA[
                 <ul>
