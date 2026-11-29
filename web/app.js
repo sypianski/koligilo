@@ -39,7 +39,9 @@ const S = {
   usb: null,           // {readers, adb} — tylko tryb desktop
   usbBusy: null,       // id czytnika w trakcie parowania
   usbMsg: null,
-  addReader: null,     // dodawanie czytnika (TASK-59): {step: 1|2, hand, open}; null = zamknięte, domyślny krok 1
+  addReader: null,     // dodawanie czytnika (TASK-59, TASK-78): {step: 1|2, way: "usb"|"lan"|"code", both, privOpen, copied, open}; null = zamknięte, domyślny krok 1
+  pairDismissed: [],   // id próśb o połączenie odłożonych Esc/kliknięciem w tło okna (TASK-78); wtedy zostaje jedna linia „Pokaż kod”
+  pairErr: null,       // błąd zatwierdzenia/odrzucenia prośby, pokazywany w oknie prośby
   devMenu: null,       // id czytnika z otwartym menu „⋯” (TASK-59)
   devEdit: null,       // otwarty pasek pod wierszem czytnika: {id, mode: "rename"|"forget", name, busy, error} (TASK-29)
   rvCode: "",          // wpisywany kod z czytnika
@@ -518,6 +520,7 @@ function render() {
   const drawerNew = app.querySelector(".plugdrawer");
   if (drawerNew) drawerNew.scrollTop = drawerScroll;
   focusRestore(focused);
+  syncPairDialog(); // okno prośby o połączenie żyje poza #app
   lastPrint = viewPrint();
   // panel podglądu żyje poza #app (ramki nie przeładowują się co 3 s)
   // TASK-32: w „Ustawieniach czytników” podgląd stoi od początku (na wybranym ustawieniu albo „Rozmiar czcionki”),
@@ -1131,7 +1134,7 @@ function main() {
       content && h("div", { class: "vh-tabs" }, contentTabs(st)),
       sub && h("p", { class: "sub", id: "view-sub" }, sub)),
     updBanner(),
-    pendingInAdd() ? null : S.tab === "urzadzenia" ? st.pending.map(p => pairBanner(p, "h2")) : pairNotice(st.pending),
+    pairNotice(st.pending),
     S.error && h("p", { class: "err" }, S.error),
     h("div", { id: "view-body", role: content ? "tabpanel" : null, "aria-labelledby": content ? "ctab-" + S.tab : null },
       { urzadzenia: devicesTab, grupy: groupsTab, konta: accountsTab, wspolne: valuesTab,
@@ -1140,7 +1143,9 @@ function main() {
 
 function pairBanner(p, hl = "h3") {
   // TASK-29: zwarty baner — kod, nazwa i przyciski w jednej linii, zdanie ostrzegawcze zostaje
-  // (zatwierdzenie jest zawsze ręczne i wymaga porównania kodu z ekranem czytnika)
+  // (zatwierdzenie jest zawsze ręczne i wymaga porównania kodu z ekranem czytnika).
+  // TASK-78: baner stoi już tylko w kolumnie A kroku 2 arkusza „Dodaj czytnik” (tam użytkownik czeka na tę prośbę);
+  // w pozostałych miejscach prośba pojawia się w oknie (pairDialog)
   return h("section", { class: "card pair", "aria-live": "polite" },
     h("div", { class: "code", "aria-label": t("Kod parowania %1", p.code.split("").join(" ")) }, p.code),
     h("div", { class: "what" },
@@ -1152,21 +1157,96 @@ function pairBanner(p, hl = "h3") {
       h("button", { onclick: () => decide(p.id, false) }, t("Odrzuć"))));
 }
 
-// Poza Urządzeniami prośba o połączenie to jedna linia bez przycisków decyzji (TASK-69): porównanie kodu
-// wymaga skupienia, więc decyzja zapada w Urządzeniach, a pełny baner na każdym widoku uczył go nie widzieć.
+// Prośba o połączenie to okno nad każdym widokiem (TASK-78): porównanie kodu wymaga skupienia, a baner na stronie
+// uczył go nie widzieć. Natywny <dialog id="pair-dialog"> stoi poza #app, więc odświeżanie co 3 s go nie zamyka;
+// treść przebudowujemy tylko, gdy zmieni się lista próśb (klucz), żeby nie kraść fokusu. Esc i klik w tło odkładają
+// prośbę (S.pairDismissed): zostaje jedna linia z „Pokaż kod” (pairNotice). Zatwierdza się zawsze ręcznie.
+let pairBusy = false;
+function pairPending() {
+  return S.state ? S.state.pending.filter(p => !S.pairDismissed.includes(p.id)) : [];
+}
+// prośba siedzi w arkuszu (kolumna A kroku 2), gdy użytkownik właśnie jej tam czeka; wszędzie indziej to okno
+function pairInSheet() {
+  const st = addState();
+  return (addSheetOpen() || addInline()) && st.step === 2 && (st.both || st.way === "lan");
+}
+function pairDialogBody(list) {
+  const p = list[0], more = list.length - 1;
+  const meta = [platformName(p.platform), p.ko_version && "KOReader " + p.ko_version].filter(Boolean).join(" · ");
+  return [
+    h("h2", { id: "pd-title" }, t("„%1” chce dołączyć", p.name || p.model)),
+    meta && h("p", { class: "muted small pd-meta" }, meta),
+    h("div", { class: "pd-code", role: "img", "aria-label": t("Kod parowania %1", String(p.code).split("").join(" ")) }, p.code),
+    h("p", { class: "pd-ask" }, t("Porównaj kod z ekranem czytnika. Inny? Odrzuć.")),
+    more > 0 && h("p", { class: "muted small" }, t("Czeka jeszcze %1 %2.", more, tp(more, "prośba", "prośby", "próśb"))),
+    S.pairErr && h("p", { class: "err", role: "alert" }, S.pairErr),
+    h("div", { class: "row cf-acts pd-acts" },
+      h("button", { type: "button", id: "pd-reject", onclick: () => decide(p.id, false) }, t("Odrzuć")),
+      h("button", { type: "button", id: "pd-ok", class: "primary", onclick: () => decide(p.id, true) }, t("Kody się zgadzają, połącz"))),
+  ];
+}
+function syncPairDialog() {
+  const d = document.getElementById("pair-dialog");
+  if (!d) return;
+  const ready = S.state && !needsWizard() && !(S.mode === "serve" && !adminToken());
+  if (ready) S.pairDismissed = S.pairDismissed.filter(id => S.state.pending.some(p => p.id === id)); // odłożone, które już zniknęły
+  const list = ready ? pairPending() : [];
+  if (!list.length || pairInSheet()) {
+    if (d.open) { d.dataset.quiet = "1"; d.close(); }
+    return;
+  }
+  const key = list.map(p => p.id + ":" + p.code).join("|") + "|" + (S.pairErr || "");
+  if (d.open && d.dataset.key === key) return;
+  const hadFocus = d.open && d.contains(document.activeElement);
+  d.dataset.key = key;
+  d.replaceChildren(...pairDialogBody(list).filter(Boolean)); // replaceChildren zamieniłoby false i null na napisy
+  if (!d.open) { d.showModal(); document.getElementById("pd-reject")?.focus(); }
+  else if (hadFocus) document.getElementById("pd-reject")?.focus();
+}
+{
+  const d = document.getElementById("pair-dialog");
+  d?.addEventListener("close", () => {
+    if (d.dataset.quiet) { delete d.dataset.quiet; return; } // zamknięte przez panel (prośba rozstrzygnięta albo jest w arkuszu)
+    if (!S.state) return;
+    S.pairErr = null;
+    S.pairDismissed = [...new Set([...S.pairDismissed, ...S.state.pending.map(p => p.id)])];
+    render();
+  });
+  d?.addEventListener("click", ev => { if (ev.target === d) d.close(); });
+}
+
+// Odłożona prośba to jedna linia bez przycisków decyzji (TASK-69, TASK-78); „Pokaż kod” otwiera okno ponownie.
 function pairNotice(pending) {
-  if (!pending.length) return null;
+  if (!pending.length || pairInSheet() || pairPending().length) return null;
   const who = pending.length === 1 ? t("„%1” czeka na połączenie", pending[0].name || pending[0].model)
     : t("%1 %2 na połączenie", pending.length, tp(pending.length, "czytnik czeka", "czytniki czekają", "czytników czeka"));
   return h("p", { class: "pair-note", role: "status" },
     h("span", { class: "pend", "aria-hidden": "true" }), who, " · ",
-    h("button", { type: "button", class: "linkbtn", onclick: () => showTab("urzadzenia") }, t("Pokaż kod")));
+    h("button", { type: "button", class: "linkbtn", id: "pair-show", onclick: () => { S.pairDismissed = []; render(); } }, t("Pokaż kod")));
 }
 
 async function decide(id, approve) {
-  try { await api("POST", `/api/admin/pair/${id}`, { approve }); if (approve) showTab("grupy"); }
-  catch (e) { S.error = e.message; }
-  refresh();
+  if (pairBusy) return;
+  pairBusy = true; S.pairErr = null;
+  const p = S.state.pending.find(x => x.id === id);
+  let closed = false;
+  try {
+    await api("POST", `/api/admin/pair/${id}`, { approve });
+    if (approve) {
+      // bez przeskoku do „Co synchronizować” (TASK-78): z innej zakładki wracamy do Urządzeń, gdzie czeka nowa karta
+      if (S.tab !== "urzadzenia") showTab("urzadzenia");
+      closed = addSheetOpen();
+      pairedDone({ ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", (p && (p.name || p.model)) || t("czytnik")) });
+    }
+  } catch (e) { S.error = e.message; S.pairErr = e.message; }
+  pairBusy = false;
+  await refresh();
+  if (closed) document.getElementById("b-add-reader")?.focus();
+}
+// po połączeniu arkusz się zamyka, a nad listą zostaje „✓ Połączono …” (addDoneNote) i nowa karta czytnika
+function pairedDone(msg) {
+  S.rvMsg = msg;
+  if (addSheetOpen()) S.addReader = null;
 }
 
 // ------------------------------------------------ zakładka: urządzenia
@@ -1184,91 +1264,157 @@ function devicesTab() {
     addSheetOpen() && addReaderSheet());
 }
 
-// TASK-59: „Dodaj czytnik” to dwa kroki, bo tak to wygląda dla użytkownika: (1) plugin musi być na czytniku
-// (kablem USB wgrywa się sam, ręcznie z adresu), (2) czytnik się łączy (kod albo wykrycie w sieci).
-// Dawniej trzy równorzędne zakładki (TASK-29) mieszały sytuację czytnika z techniką, a krok zerowy
-// odsyłał do innej zakładki. Z listą czytników to arkusz otwierany przyciskiem w nagłówku; przy pustej
-// liście ta sama treść stoi w karcie na stronie. Prośba o połączenie jest w środku (jedna, nie dwie).
-// S.addReader: {step: 1|2, hand: bool, open: bool}; open = arkusz (karta pustego stanu nie ma open).
-function addState() { return S.addReader || { step: 1, hand: S.mode !== "desktop", open: false }; }
+// TASK-78: „Dodaj czytnik” zaczyna się od wyboru sposobu, bo to trzy alternatywy, a nie kolejne kroki:
+// kabel USB, ta sama sieć Wi-Fi albo dwie różne sieci (kod przez serwer autora koligilo). Etapy to pasek
+// (nieklikalny): (1) sposób i plugin, (2) połączenie, (3) pierwsza synchronizacja; z 1 do 2 przechodzi się „Dalej”.
+// Kabel zwykle kończy sprawę już w kroku 1 (czytnik dostaje plugin i adres sam).
+// Dawniej (TASK-59/74): zakładki 1·2 i przełącznik „Kablem USB / Ręcznie” chowały to, że dróg jest kilka.
+// S.addReader: {step: 1|2, way: "usb"|"lan"|"code", both, privOpen, copied, open}; open = arkusz (karta pustego
+// stanu nie ma open); both = krok 2 pokazuje obie drogi (użytkownik przyszedł z kabla przyciskiem „Plugin już jest”).
+function addDefaultWay() { return S.mode === "desktop" ? "usb" : "lan"; }
+function addState() { return S.addReader || { step: 1, way: addDefaultWay(), both: false, privOpen: false, copied: null, open: false }; }
 function setAdd(patch) { S.addReader = { ...addState(), ...patch }; return render(); }
 function addSheetOpen() { return S.tab === "urzadzenia" && !!S.addReader?.open && S.state.devices.length > 0; }
 function addInline() { return S.tab === "urzadzenia" && S.state.devices.length === 0; }
-// prośby o połączenie rysuje wtedy dodawanie (w arkuszu / w karcie), a nie baner strony
-function pendingInAdd() { return addSheetOpen() || addInline(); }
 function usbWanted() {
   if (S.mode !== "desktop" || S.tab !== "urzadzenia" || S.usbBusy) return false;
-  return (addSheetOpen() || addInline()) && !addState().hand && addState().step === 1;
+  return (addSheetOpen() || addInline()) && addState().way === "usb" && addState().step === 1;
 }
 function openAddReader() {
-  S.rvMsg = null; S.usbMsg = null; S.rvFound = null;
-  S.addReader = { step: 1, hand: S.mode !== "desktop", open: true };
+  S.rvMsg = null; S.usbMsg = null; S.rvFound = null; S.rvCode = "";
+  S.addReader = { step: 1, way: addDefaultWay(), both: false, privOpen: false, copied: null, open: true };
   const p = usbWanted() ? refresh() : render();
-  Promise.resolve(p).then(() => document.getElementById("addr-tab-1")?.focus());
+  Promise.resolve(p).then(() => document.getElementById("addr-way-" + addState().way)?.focus());
 }
 function closeAddReader() { S.addReader = null; render(); document.getElementById("b-add-reader")?.focus(); }
 
-const ADD_STEPS = [[1, t("Plugin na czytniku")], [2, t("Połączenie")]];
-function addStepTabs(cur) {
-  const go = (n, focus) => { Promise.resolve(setAdd({ step: n })).then(() => { if (usbWanted()) return refresh(); }).then(() => { if (focus) document.getElementById("addr-tab-" + n)?.focus(); }); };
-  return h("div", { class: "tabs addr-tabs", role: "tablist", "aria-label": t("Kroki dodawania czytnika") },
-    ADD_STEPS.map(([n, label]) => h("button", {
-      type: "button", role: "tab", id: "addr-tab-" + n, "aria-selected": String(cur === n), tabindex: cur === n ? "0" : "-1",
-      class: "tab" + (cur === n ? " selected" : ""), onclick: () => go(n, false),
-      onkeydown: ev => {
-        const to = { ArrowRight: 2, ArrowLeft: 1, Home: 1, End: 2 }[ev.key];
-        if (!to) return;
-        ev.preventDefault(); go(to, true);
-      } }, h("span", { class: "stepn", "aria-hidden": "true" }, n), " ", label)));
+const ADD_STAGES = [[1, t("Sposób i plugin")], [2, t("Połączenie")], [3, t("Pierwsza synchronizacja")]];
+// Etap 3 jest bieżący, gdy czytnik już się połączył, a pierwszej synchronizacji jeszcze nie było (arkusz z listą
+// zamyka się wtedy sam, więc pasek z etapem 3 widać tylko w karcie pustego stanu).
+function addStages() {
+  const done = [S.rvMsg, S.usbMsg].some(m => m && m.ok);
+  const cur = done ? 3 : addState().step;
+  return h("ol", { class: "stages", "aria-label": t("Etapy dodawania czytnika") },
+    ADD_STAGES.map(([n, label]) => {
+      const k = n < cur ? "done" : n === cur ? "cur" : "todo";
+      return h("li", { class: "stg " + k, "aria-current": k === "cur" ? "step" : null },
+        h("span", { class: "stgm", "aria-hidden": "true" }, k === "done" ? "✓" : k === "cur" ? "●" : "○"),
+        h("span", { class: "stgl" }, label),
+        k === "done" && h("span", { class: "sr" }, " (", t("zrobione"), ")"));
+    }));
 }
 
-function addPending() {
-  return S.state.pending.map(p => pairBanner(p));
+function setWay(way) {
+  Promise.resolve(setAdd({ way })).then(() => usbWanted() ? refresh() : null)
+    .then(() => document.getElementById("addr-way-" + way)?.focus());
+}
+// Trzy karty-radio (wzorzec .option jak w „Gdzie działa serwer”); kształt znaku ◉/○ i obrys niosą wybór, nie kolor.
+function wayCards() {
+  const desk = S.mode === "desktop", cur = addState().way;
+  const adbMissing = desk && S.usb && !S.usb.adb;
+  const defs = [
+    desk && ["usb", t("Kabel USB — najprostszy"), t("Plugin i adres serwera wgrywają się same, w każdej sieci."), [
+      t("Kobo, Kindle, PocketBook: wystarczy tryb dysku USB."),
+      adbMissing ? t("Android (Bigme, Boox, telefon): debugowanie USB i program adb, którego na tym komputerze nie ma.")
+        : t("Android (Bigme, Boox, telefon): debugowanie USB i program adb na tym komputerze.")]],
+    ["lan", t("Ta sama sieć Wi-Fi"), t("Plugin wgrywasz raz ręcznie. Czytnik sam znajdzie ten komputer i pokaże kod do porównania."), []],
+    ["code", t("Dwie różne sieci (uczelnia, hotel, VPN)"), t("Plugin wgrywasz raz ręcznie. Czytnik pokaże kod z 8 znaków, który wpisujesz tutaj; kod idzie przez serwer autora koligilo."), []],
+  ].filter(Boolean);
+  const ids = defs.map(x => x[0]);
+  const onkey = ev => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+    if (!d) return;
+    ev.preventDefault();
+    setWay(ids[(ids.indexOf(cur) + d + ids.length) % ids.length]);
+  };
+  return h("div", { class: "ways", role: "radiogroup", "aria-label": t("Sposób połączenia czytnika") },
+    defs.map(([id, name, desc, pts]) => {
+      const on = cur === id;
+      return h("button", { type: "button", role: "radio", id: "addr-way-" + id, "aria-checked": String(on), tabindex: on ? "0" : "-1",
+        class: "option way" + (on ? " selected" : ""), onclick: () => setWay(id), onkeydown: onkey },
+        h("h3", {}, h("span", { class: "wmark", "aria-hidden": "true" }, on ? "◉" : "○"), name),
+        h("p", { class: "for" }, desc),
+        pts.length > 0 && h("ul", {}, pts.map(x => h("li", {}, x))));
+    }));
 }
 
-// Krok 1: kabel USB (tylko aplikacja na komputerze) albo ręcznie. Kabel robi też krok 2, stąd zdanie i brak „Dalej”.
+// Krok 1: wybór sposobu, pod nim to, co trzeba zrobić przy wybranym. Kabel robi też krok 2, stąd zdanie i brak „Dalej: połącz”.
 function addStep1() {
-  const st = addState(), desk = S.mode === "desktop";
-  const seg = desk && h("div", { class: "seg addr-seg", role: "group", "aria-label": t("Jak wgrać plugin") },
-    [[false, t("Kablem USB")], [true, t("Ręcznie, bez kabla")]].map(([hand, label]) => h("button", {
-      type: "button", "aria-pressed": String(st.hand === hand), id: "addr-seg-" + (hand ? "hand" : "usb"),
-      onclick: () => Promise.resolve(setAdd({ hand })).then(() => usbWanted() && refresh()) }, label)));
-  const manual = [
+  const way = addState().way, desk = S.mode === "desktop";
+  return [
+    h("p", { class: "muted small", style: "margin-top:0" }, t("Jak czytnik ma się połączyć z tym komputerem? Wybierz jeden sposób.")),
+    wayCards(),
+    !desk && h("p", { class: "muted small" }, t("Kabel USB jest dostępny tylko w aplikacji koligilo na komputerze.")),
+    h("div", { class: "way-detail", id: "addr-detail", "aria-live": "polite" }, way === "usb" ? [
+      usbBody(),
+      h("p", { class: "muted small" }, t("Z kablem krok 2 odpada: czytnik dostaje adres serwera i łączy się sam — na czytniku zostaje potwierdzić pierwszą synchronizację.")),
+    ] : manualPlugin()),
+  ];
+}
+
+// Ręczna instalacja pluginu (ta sama sieć i dwie sieci): adres z przyciskiem „Kopiuj”.
+function manualPlugin() {
+  const url = serverURL() + "/koligilo.koplugin.zip", cp = addState().copied;
+  return [
     h("ol", { class: "steps" },
-      h("li", {}, t("Otwórz w przeglądarce czytnika "), h("code", {}, serverURL() + "/koligilo.koplugin.zip"),
-        t(", rozpakuj do "), h("code", {}, "koreader/plugins/"), t(" (na Androidzie: "), h("code", {}, "/sdcard/koreader/plugins/"), ")."),
+      h("li", {}, t("W przeglądarce czytnika otwórz ten adres:"),
+        h("div", { class: "copyrow" },
+          h("code", { class: "plugurl", id: "addr-url" }, url),
+          h("button", { type: "button", id: "addr-copy", onclick: () => copyPluginURL(url) }, t("Kopiuj")),
+          h("span", { class: "muted small", role: "status" },
+            cp === "ok" ? t("Skopiowano") : cp === "fail" ? t("Nie udało się skopiować — zaznacz adres i skopiuj ręcznie.") : ""))),
+      h("li", {}, t("Rozpakuj pobrany plik do "), h("code", {}, "koreader/plugins/"), t(" (na Androidzie: "), h("code", {}, "/sdcard/koreader/plugins/"), ")."),
       h("li", {}, t("Uruchom KOReader ponownie."))),
     h("p", { class: "muted small" }, t("Plugin koligilo instalujesz na czytniku raz. Potem krok 2 łączy go z tym panelem.")),
   ];
-  return [seg, !desk || st.hand ? manual : [
-    usbBody(),
-    h("p", { class: "muted small" }, t("Z kablem krok 2 odpada: czytnik dostaje adres serwera i łączy się sam — na czytniku zostaje potwierdzić pierwszą synchronizację.")),
-  ]];
+}
+async function copyPluginURL(url) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; }
+  catch {
+    try { // zapasowo, gdy panel stoi na http poza localhostem (Clipboard API wymaga bezpiecznego kontekstu)
+      const ta = h("textarea", { "aria-hidden": "true", style: "position:fixed;left:-9999px;top:0" });
+      ta.value = url; document.body.append(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+    } catch { ok = false; }
+  }
+  setAdd({ copied: ok ? "ok" : "fail" });
+  setTimeout(() => { if (S.addReader && S.addReader.copied) { S.addReader.copied = null; render(); } }, 3000);
 }
 
-// Krok 2: czytnik ma plugin i się zgłasza. Prośba z state.pending to ta sama prośba co w banerze;
-// zatwierdzenie dalej tylko ręczne, po porównaniu kodu z ekranem czytnika.
+// Krok 2: czytnik ma plugin i się zgłasza. Kolumny A i B obok siebie, ale tylko te, które dotyczą wybranego sposobu
+// (z kabla — obie). Prośba z state.pending w kolumnie A to ta sama prośba co w oknie; zatwierdzenie dalej tylko ręczne,
+// po porównaniu kodu z ekranem czytnika.
 function addStep2() {
-  // TASK-74: dwie drogi to gałęzie A/B jednego kroku, nie kolejne kroki 2 i 3. Oczekiwanie na prośbę
-  // i sama prośba stoją przy gałęzi A, nota o punkcie kontaktowym przy gałęzi B (dotyczy tylko kodu).
-  const pend = S.state.pending;
+  const st = addState(), pend = S.state.pending;
+  const showA = st.both || st.way === "lan", showB = st.both || st.way === "code", two = showA && showB;
+  const colA = h("section", { class: "branch", "aria-labelledby": "br-a" },
+    h("h3", { id: "br-a" }, h("span", { class: "bmark", "aria-hidden": "true" }, "A"), t("Ta sama sieć Wi-Fi")),
+    h("p", { class: "muted small" }, t("Czytnik sam znajdzie ten komputer. Prośba z czterocyfrowym kodem do porównania pojawi się tutaj.")),
+    pend.length ? pend.map(p => pairBanner(p, "h4"))
+      : h("p", { class: "addr-wait", role: "status" }, h("span", { class: "pend pulse", "aria-hidden": "true" }), t("Czekam na zgłoszenie czytnika…")));
+  const colB = h("section", { class: "branch", "aria-labelledby": "br-b" },
+    h("h3", { id: "br-b" }, h("span", { class: "bmark", "aria-hidden": "true" }, "B"), t("Dwie różne sieci (uczelnia, hotel, VPN)")),
+    h("p", { class: "muted small" }, t("Czytnik pokaże kod z 8 znaków. Wpisz go tutaj:")),
+    codeForm(),
+    contactNote());
   return [
     h("ol", { class: "steps" },
       h("li", {}, t("Na czytniku: "), h("b", {}, MENU_PATH_PAIR)),
-      h("li", {}, t("Czytnik połączy się jedną z dwóch dróg:"),
-        h("div", { class: "branch" },
-          h("h3", {}, h("span", { class: "bmark", "aria-hidden": "true" }, "A"), t("Ta sama sieć Wi-Fi")),
-          h("p", { class: "muted small" }, t("Czytnik sam znajdzie ten komputer. Prośba z czterocyfrowym kodem do porównania pojawi się tutaj.")),
-          pend.length ? pend.map(p => pairBanner(p, "h4"))
-            : h("p", { class: "addr-wait", role: "status" }, h("span", { class: "pend pulse", "aria-hidden": "true" }), t("Czekam na zgłoszenie czytnika…"))),
-        h("div", { class: "branch" },
-          h("h3", {}, h("span", { class: "bmark", "aria-hidden": "true" }, "B"), t("Inna sieć (uczelnia, hotel, VPN)")),
-          h("p", { class: "muted small" }, t("Czytnik pokaże kod z 8 znaków. Wpisz go tutaj:")),
-          codeForm(),
-          h("p", { class: "muted small" },
-            t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")))),
+      two && h("li", {}, t("Czytnik połączy się jedną z dwóch dróg:"))),
+    h("div", { class: "branches" + (two ? " two" : "") }, showA && colA, showB && colB),
+    h("ol", { class: "steps", style: "counter-reset: s " + (two ? 2 : 1) },
       h("li", {}, t("Na czytniku potwierdź pierwszą synchronizację. Gotowe."))),
   ];
+}
+// Nota o punkcie kontaktowym: jedno zdanie, pełny tekst po kliknięciu (TASK-78).
+function contactNote() {
+  const open = addState().privOpen;
+  return h("div", { class: "cnote" },
+    h("p", { class: "muted small" }, t("Kod idzie przez serwer autora koligilo, najwyżej 10 minut, tylko w pamięci."), " ",
+      h("button", { type: "button", class: "linkbtn", id: "addr-priv", "aria-expanded": String(open), "aria-controls": "addr-priv-more",
+        onclick: () => setAdd({ privOpen: !open }) }, open ? t("Co dokładnie? ▾") : t("Co dokładnie? ▸"))),
+    h("p", { class: "muted small", id: "addr-priv-more", hidden: !open },
+      t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")));
 }
 // Jedna ścieżka do menu wtyczki na czytniku (TASK-73): dalsze kroki doklejamy do niej, zamiast pisać
 // w każdym napisie własny skrót („menu koligilo”, „Narzędzia → koligilo”).
@@ -1276,23 +1422,18 @@ const MENU_PATH = t("Menu → Narzędzia → koligilo — synchronizacja ustawie
 const MENU_PATH_PAIR = MENU_PATH + " → " + t("Połącz z komputerem…");
 
 function addBody() {
-  const cur = addState().step;
-  return [
-    cur === 1 && addPending(), // w kroku 2 prośba stoi przy gałęzi A
-    h("div", { id: "addr-panel-" + cur, role: "tabpanel", "aria-labelledby": "addr-tab-" + cur }, cur === 1 ? addStep1() : addStep2()),
-  ];
+  return h("div", { id: "addr-panel-" + addState().step, class: "addr-panel" }, addState().step === 1 ? addStep1() : addStep2());
 }
 function addFoot(sheet) {
-  const cur = addState().step, st = addState();
-  const usb = S.mode === "desktop" && !st.hand;
+  const st = addState();
   const close = sheet && h("button", { type: "button", id: "addr-close2", onclick: closeAddReader }, t("Zamknij"));
+  // z kabla „Dalej” pokazuje obie drogi (czytnik z pluginem wgranym wcześniej łączy się właśnie przez krok 2)
   const next = h("button", { type: "button", class: "primary", id: "addr-next",
-    onclick: () => Promise.resolve(setAdd({ step: 2 })).then(() => document.getElementById("f-rvcode")?.focus()) }, t("Dalej: połącz →"));
-  const back = h("button", { type: "button", id: "addr-back", onclick: () => Promise.resolve(setAdd({ step: 1 })).then(() => usbWanted() && refresh()) }, t("← Wstecz"));
-  // „Dalej” w obu trybach (TASK-74): z kablem krok 2 zwykle odpada, ale czytnik z pluginem wgranym
-  // wcześniej łączy się właśnie przez krok 2
-  if (usb) next.textContent = t("Plugin już jest: połącz bez kabla →");
-  return cur === 1 ? [close, next] : [back, close];
+    onclick: () => Promise.resolve(setAdd({ step: 2, both: st.way === "usb" }))
+      .then(() => document.getElementById(st.way === "lan" ? "addr-back" : "f-rvc-0")?.focus()) },
+    st.way === "usb" ? t("Plugin już jest: połącz bez kabla →") : t("Dalej: połącz →"));
+  const back = h("button", { type: "button", id: "addr-back", onclick: () => Promise.resolve(setAdd({ step: 1, both: false })).then(() => usbWanted() && refresh()) }, t("← Wstecz"));
+  return st.step === 1 ? [close, next] : [back, close];
 }
 
 function addReaderSheet() {
@@ -1301,7 +1442,7 @@ function addReaderSheet() {
       h("header", { class: "sheet-head" },
         h("h2", { id: "addr-title" }, t("Dodaj czytnik")),
         h("button", { type: "button", id: "addr-close", "aria-label": t("Zamknij"), onclick: closeAddReader }, "×")),
-      addStepTabs(addState().step),
+      addStages(),
       h("div", { class: "sheet-body" }, addBody()),
       h("footer", { class: "sheet-foot addr-foot" }, h("div", { class: "row" }, addFoot(true)))));
 }
@@ -1311,13 +1452,14 @@ function addReaderInline() {
   return h("section", { class: "card addr-inline", style: "margin-bottom:var(--card-gap)" },
     h("h2", { style: "margin-top:0" }, t("Połącz pierwszy czytnik")),
     h("p", { class: "muted small", style: "margin-top:0" }, t("Każdy czytnik po połączeniu z Wi-Fi sam wysyła swoje zmiany i odbiera zmiany z pozostałych.")),
-    addStepTabs(addState().step),
+    addStages(),
     addBody(),
     h("div", { class: "row addr-foot" }, addFoot(false)));
 }
 
 // Po połączeniu pierwszego czytnika karta pustego stanu znika, więc wynik („Połączono …”) pokazujemy
-// jednym zdaniem nad listą, dopóki go nie zamkniesz.
+// jednym zdaniem nad listą, dopóki go nie zamkniesz. Po połączeniu z listą arkusz zamyka się sam (TASK-78),
+// a nowy czytnik stoi na liście jako karta „nowy · czeka na pierwszą synchronizację”.
 function addDoneNote() {
   const m = [S.rvMsg, S.usbMsg].find(x => x && x.ok);
   if (!m || addSheetOpen() || addInline()) return null;
@@ -1325,53 +1467,108 @@ function addDoneNote() {
     h("button", { type: "button", class: "linkbtn", onclick: () => { S.rvMsg = null; S.usbMsg = null; render(); } }, "OK"));
 }
 
+// Kod z czytnika: 8 znaków w kratkach 4+4 (cyfry 2–9 i litery bez I, L, O) albo — ze starszego punktu kontaktowego —
+// 6 cyfr. Panel sam sprawdza kod po ósmym znaku (6 cyfr: po wklejeniu albo Enterem — przy wpisywaniu nie wiadomo, czy
+// to już cały kod). S.rvCode jest zawsze znormalizowany (wielkie litery, bez odstępów, ciągły, do 8 znaków); kratki
+// tylko go pokazują. Wpisywanie nie woła render() (zgubiłby fokus), chyba że znika karta czytnika albo komunikat.
+const RV_LEN = 8;
 function codeForm() {
+  const code = rvNorm();
+  const box = i => h("input", {
+    type: "text", id: "f-rvc-" + i, class: "rvbox", inputmode: "text", autocomplete: "off", autocapitalize: "characters",
+    spellcheck: "false", maxlength: "1", "aria-label": t("Znak %1 z %2", i + 1, RV_LEN), value: code[i] || "",
+    oninput: ev => rvBoxInput(i, ev), onkeydown: ev => rvBoxKey(i, ev), onpaste: ev => rvBoxPaste(i, ev), onfocus: ev => ev.target.select() });
+  const idx = [0, 1, 2, 3, 4, 5, 6, 7];
   return h("div", { class: "codeform" },
-    h("form", { class: "row", onsubmit: ev => { ev.preventDefault(); rvLookup(); } },
-      h("input", { type: "text", id: "f-rvcode", inputmode: "text", autocomplete: "off", "aria-label": t("Kod z czytnika"),
-        autocapitalize: "characters", spellcheck: "false", maxlength: "12",
-        // podpowiedź zwykłym, mniejszym krojem (TASK-73): „ABCD 2345” tym samym krojem co kod wyglądało jak wpisany kod
-        placeholder: t("8 znaków z ekranu czytnika"), class: "rvcode",
-        value: S.rvCode, oninput: ev => { S.rvCode = ev.target.value; } }),
-      h("button", { type: "submit", disabled: S.rvBusy }, t("Sprawdź kod"))),
-    S.rvFound && h("div", { class: "row", style: "margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--accent-soft)" },
+    h("div", { class: "rvboxes", role: "group", "aria-labelledby": "rv-lbl" },
+      h("span", { id: "rv-lbl", class: "sr" }, t("Kod z czytnika")),
+      idx.slice(0, 4).map(box), h("span", { class: "rvsep", "aria-hidden": "true" }, "–"), idx.slice(4).map(box),
+      S.rvBusy && h("span", { class: "muted small", role: "status" }, t("Sprawdzam…"))),
+    h("p", { class: "muted small" }, t("Kod sprawdzę sam po ósmym znaku. Starszy, sześciocyfrowy kod: wklej go albo naciśnij Enter.")),
+    S.rvFound && h("div", { class: "row rvfound" },
       h("div", { style: "flex:1" }, t("Czytnik: "), h("b", {}, S.rvFound.name || S.rvFound.model || "?"),
         h("span", { class: "muted small" }, " · ", [S.rvFound.platform, S.rvFound.ko_version && "KOReader " + S.rvFound.ko_version].filter(Boolean).join(" · "))),
-      h("button", { class: "primary", disabled: S.rvBusy, onclick: rvClaim }, S.rvBusy ? t("Łączę…") : t("To mój czytnik, połącz")),
-      h("button", { onclick: () => { S.rvFound = null; S.rvCode = ""; render(); } }, t("Anuluj"))),
-    S.rvMsg && h("p", { class: S.rvMsg.ok ? "" : "err" }, S.rvMsg.text));
+      h("button", { class: "primary", id: "f-rvclaim", disabled: S.rvBusy, onclick: rvClaim }, S.rvBusy ? t("Łączę…") : t("To mój czytnik, połącz")),
+      h("button", { onclick: () => { S.rvFound = null; S.rvCode = ""; render(); document.getElementById("f-rvc-0")?.focus(); } }, t("Anuluj"))),
+    S.rvMsg && h("p", { class: S.rvMsg.ok ? "" : "err", role: S.rvMsg.ok ? "status" : "alert" }, S.rvMsg.text));
 }
 
-// Kod z czytnika: 8 znaków (cyfry 2–9 i litery bez I, L, O) albo — ze starszego punktu kontaktowego — 6 cyfr.
-// Wielkość liter i odstępy nie mają znaczenia; mylone znaki (0/O, 1/I/L) odrzuca walidacja.
 function rvNorm() { return S.rvCode.toUpperCase().replace(/[^0-9A-Z]/g, ""); }
 function rvValid(c) { return /^\d{6}$/.test(c) || /^[2-9A-HJKMNP-Z]{8}$/.test(c); }
 
+// Zapis kodu i fokus; fromPaste: wklejony sześciocyfrowy kod sprawdzamy od razu (ósmy znak nie nadejdzie).
+function rvApply(raw, focusAt, fromPaste) {
+  const code = raw.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, RV_LEN);
+  const changed = code !== S.rvCode, stale = !!(S.rvFound || S.rvMsg);
+  S.rvCode = code;
+  if (changed) { S.rvFound = null; S.rvMsg = null; }
+  if (changed && stale) render(); // karta czytnika i komunikat dotyczyły poprzedniego kodu; fokus wraca po id kratki
+  else for (let k = 0; k < RV_LEN; k++) { const el = document.getElementById("f-rvc-" + k); if (el) el.value = code[k] || ""; }
+  document.getElementById("f-rvc-" + Math.max(0, Math.min(RV_LEN - 1, focusAt)))?.focus();
+  if (code.length === RV_LEN || (fromPaste && /^\d{6}$/.test(code))) rvLookup();
+}
+function rvBoxInput(i, ev) {
+  const v = ev.target.value, chars = v.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  const j = Math.min(i, S.rvCode.length); // kratki wypełniamy po kolei, bez dziur
+  if (!chars) return rvApply(v === "" ? S.rvCode.slice(0, j) + S.rvCode.slice(j + 1) : S.rvCode, j, false); // skasowano albo znak spoza kodu
+  rvApply(S.rvCode.slice(0, j) + chars + S.rvCode.slice(j + chars.length), j + chars.length, false);
+}
+function rvBoxKey(i, ev) {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const go = k => document.getElementById("f-rvc-" + Math.max(0, Math.min(RV_LEN - 1, k)))?.focus();
+  if (ev.key === "Backspace") {
+    ev.preventDefault();
+    const j = i < S.rvCode.length ? i : S.rvCode.length - 1; // pusta kratka: kasuje poprzedni znak
+    if (j >= 0) rvApply(S.rvCode.slice(0, j) + S.rvCode.slice(j + 1), j, false);
+  } else if (ev.key === "ArrowLeft") { ev.preventDefault(); go(i - 1); }
+  else if (ev.key === "ArrowRight") { ev.preventDefault(); go(i + 1); }
+  else if (ev.key === "Enter") { ev.preventDefault(); rvLookup(); }
+}
+function rvBoxPaste(i, ev) {
+  ev.preventDefault();
+  const txt = ((ev.clipboardData || window.clipboardData)?.getData("text") || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
+  if (!txt) return;
+  // cały kod (6 lub 8 znaków) zawsze od początku; krótszy fragment dopisuje się od bieżącej kratki
+  const code = txt.length >= 6 || i === 0 ? txt : S.rvCode.slice(0, Math.min(i, S.rvCode.length)) + txt;
+  rvApply(code, Math.min(code.length, RV_LEN - 1), true);
+}
+
 async function rvLookup() {
+  if (S.rvBusy) return;
   const code = rvNorm();
   if (!rvValid(code)) { S.rvMsg = { ok: false, text: t("Kod ma osiem znaków (litery i cyfry, bez 0, 1, I, L, O) albo sześć cyfr.") }; return render(); }
   S.rvBusy = true; S.rvMsg = null; render();
-  try { S.rvFound = await api("GET", `/api/admin/rv/${code}`); }
-  catch (e) { S.rvFound = null; S.rvMsg = { ok: false, text: e.message }; }
-  S.rvBusy = false; render();
+  let found = null, msg = null;
+  try { found = await api("GET", `/api/admin/rv/${code}`); }
+  catch (e) { msg = { ok: false, text: e.message }; }
+  S.rvBusy = false;
+  if (rvNorm() === code) { S.rvFound = found; S.rvMsg = msg; } // kod mógł się zmienić w trakcie pytania
+  render();
+  if (S.rvFound) document.getElementById("f-rvclaim")?.focus();
+  const now = rvNorm();
+  if (now !== code && now.length === RV_LEN) return rvLookup();
 }
 
 async function rvClaim() {
   const code = rvNorm();
   S.rvBusy = true; render();
+  let closed = false;
   try {
     await api("POST", `/api/admin/rv/${code}/claim`);
-    S.rvMsg = { ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", S.rvFound.name || t("czytnik")) };
+    closed = addSheetOpen();
+    pairedDone({ ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", S.rvFound.name || t("czytnik")) });
     S.rvFound = null; S.rvCode = "";
   } catch (e) { S.rvMsg = { ok: false, text: e.message }; }
-  S.rvBusy = false; refresh();
+  S.rvBusy = false;
+  await refresh();
+  if (closed) document.getElementById("b-add-reader")?.focus();
 }
 
 function usbBody() {
   const readers = S.usb?.readers || [];
   return h("div", { class: "usb" },
     h("p", { class: "muted small", style: "margin-top:0" },
-      t("Najprostsza droga: podłącz czytnik do tego komputera kablem USB. koligilo wgra plugin i zapisze na czytniku adres serwera — na czytniku zostaje tylko potwierdzić pierwszą synchronizację. Działa w każdej sieci, także uczelnianej.")),
+      t("Podłącz czytnik do tego komputera kablem USB. koligilo wgra plugin i zapisze na czytniku adres serwera — na czytniku zostaje tylko potwierdzić pierwszą synchronizację. Działa w każdej sieci, także uczelnianej.")),
     !S.usb ? h("p", { class: "muted" }, t("Szukam podłączonych czytników…"))
       : readers.length === 0
         // brak czytnika to stan oczekiwania, nie błąd (TASK-74): to pierwsze, co widzi nowy użytkownik
@@ -1391,20 +1588,25 @@ function usbBody() {
 async function pairUSB(r) {
   if (r.paired && !await askConfirm(t("„%1” ma już konfigurację koligilo. Połączyć go od nowa? Powstanie nowy wpis urządzenia — stary możesz potem zapomnieć.", r.label), t("Połącz od nowa"))) return;
   S.usbBusy = r.id; S.usbMsg = null; render();
+  let closed = false;
   try {
     const out = await api("POST", "/api/local/usb/pair", { id: r.id });
+    closed = addSheetOpen();
     S.usbMsg = { ok: true, text: out.message };
+    if (closed) S.addReader = null; // jak po kodzie: arkusz się zamyka, nad listą zostaje „✓ …” i nowa karta czytnika (TASK-78)
   } catch (e) {
     S.usbMsg = { ok: false, text: e.message };
   }
   S.usbBusy = null;
-  refresh();
+  await refresh();
+  if (closed) document.getElementById("b-add-reader")?.focus();
 }
 
 // Stan synchronizacji czytnika (TASK-29): „cicho” = ostatnia synchronizacja starsza niż QUIET_DAYS.
 // Czytnik leżący w szufladzie przez weekend nie ma świecić, stąd tydzień. Korzysta z danych,
 // które serwer już zwraca (last_sync), więc nie dochodzi żadne pole.
 const QUIET_DAYS = 7;
+const FRESH_DAYS = 7; // tyle dni od połączenia czytnik bez synchronizacji uchodzi za „nowy” (TASK-78)
 function syncHealth(d) {
   const ls = d.last_sync;
   // TASK-50: bezpiecznik wtyczki wstrzymał synchronizację; znika po pierwszej udanej (serwer czyści zgłoszenie)
@@ -1552,7 +1754,9 @@ function deviceCard(d) {
     type: "button", role: "menuitem", class: cls || "", id: `f-dev-${d.id}-${mode}`,
     "aria-label": `${label} ${d.name}`, onclick: () => devEditStart(d, mode),
   }, label);
-  return h("article", { class: "dcard", "aria-label": d.name },
+  // TASK-78: czytnik połączony niedawno, który jeszcze się nie synchronizował: przerywana ramka, plakietka i droga dalej
+  const hs = syncHealth(d), fresh = hs.k === "na" && Date.now() - new Date(d.paired_at) < FRESH_DAYS * 86400000;
+  return h("article", { class: "dcard" + (fresh ? " fresh" : ""), "aria-label": d.name },
     h("div", { class: "dc-h" },
       h("h2", { class: "dn" }, d.name),
       h("span", { class: "chip-ko" }, "KOReader " + (d.ko_version || "?")),
@@ -1565,7 +1769,10 @@ function deviceCard(d) {
         open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Operacje na urządzeniu %1", d.name), onkeydown: devMenuKey },
           item("rename", t("Zmień nazwę")), item("forget", t("Zapomnij"), "danger")))),
     meta && h("div", { class: "muted small" }, meta),
-    h("div", {}, healthCell(d)),
+    fresh ? h("div", { class: "dfresh" },
+      h("span", { class: "badge fresh-b", title: hs.title }, "○ ", t("nowy · czeka na pierwszą synchronizację")),
+      h("button", { type: "button", class: "linkbtn", onclick: () => showTab("grupy") }, t("Wybierz, co synchronizować ›")))
+      : h("div", {}, healthCell(d)),
     h("div", { class: "small" }, koligiloVer(d)),
     h("div", { class: "muted small", title: t("Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”.") }, deviceScope(d)),
     E && deviceEditBar(d));
@@ -3815,7 +4022,7 @@ const HOW_TOPICS = [
   ["why", t("Po co to jest"), t("Po co"), () => [
     h("p", {}, t("KOReader każe wpisywać adresy i hasła na każdym urządzeniu osobno, a gesty, stopka i słowniki w ogóle się nie przenoszą. koligilo rozwozi je za Ciebie."))]],
   ["pair", t("Jak dodać czytnik"), t("Nowy czytnik"), () => [
-    h("p", {}, t("Plugin koligilo instalujesz na czytniku raz, a potem łączysz go z tym panelem kodem: "),
+    h("p", {}, t("Najprościej kablem USB: plugin wgra się sam. Bez kabla wgraj plugin na czytnik raz ręcznie, a potem połącz go z tym panelem — w tej samej sieci Wi-Fi albo kodem z innej sieci: "),
       h("b", {}, MENU_PATH_PAIR), t(". Wszystkie kroki są w "),
       h("button", { type: "button", class: "linkbtn", onclick: () => showTab("urzadzenia") }, t("Urządzenia → Dodaj czytnik")), ".")]],
   ["flow", t("Jak przebiega synchronizacja"), t("Przebieg"), () => {
@@ -6144,7 +6351,7 @@ document.addEventListener("keydown", ev => {
     const w = S.dictLangOpen; S.dictLangOpen = null; render(); document.getElementById("f-dict-" + w)?.focus();
     return;
   }
-  if (dsheet || asheet || (S.addSheet && S.tab === "wtyczki")) {
+  if (!document.querySelector("dialog[open]") && (dsheet || asheet || (S.addSheet && S.tab === "wtyczki"))) {
     if (ev.key === "Escape" && (dsheet || asheet || !S.addSheet.busy)) { ev.preventDefault(); if (asheet) closeAddReader(); else if (dsheet) closeDictSheet(); else closeAddSheet(); return; }
     if (ev.key === "Tab") {
       const sheet = document.querySelector(".sheet");

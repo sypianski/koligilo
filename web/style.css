@@ -1180,11 +1180,37 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 .sugg > div.on { background: var(--accent-soft); font-weight: 600; }
 .dsheet-tabs { margin: 4px 18px 8px; align-self: flex-start; flex: none; } /* .tabs ma overflow:hidden, więc w kolumnie flex bez tego kurczyło się do 12 px przy długiej liście (TASK-60) */
 /* TASK-59: arkusz „Dodaj czytnik” (dwa kroki) i karta pustego stanu */
-.addr-tabs { margin: 4px 16px 8px; align-self: flex-start; }
-.addr-inline .addr-tabs { margin: 10px 0 14px; }
-.addr-tabs .stepn { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 4px; border-radius: 50%;
-  border: 1.5px solid currentColor; font-size: 0.75rem; font-weight: 700; line-height: 1; }
-.addr-seg { margin: 2px 0 10px; }
+/* TASK-78: pasek etapów (nieklikalny), wybór sposobu połączenia, kolumny A | B, nota, okno prośby, karta nowego czytnika.
+   Stan niesie kształt znaku i podkreślenie, nie sam kolor. */
+.stages { display: flex; flex-wrap: wrap; gap: 4px 0; list-style: none; margin: 4px 16px 10px; padding: 0; font-size: 0.8125rem; font-weight: 600; color: var(--subtext); }
+.addr-inline .stages { margin: 10px 0 14px; }
+.stages li { display: flex; align-items: center; gap: 6px; }
+.stages li + li::before { content: "›"; margin: 0 10px; color: var(--hair); font-weight: 400; }
+.stages .done, .stages .cur { color: var(--text); }
+.stages .cur .stgl { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 10px; margin: 8px 0; }
+.option.way { padding: 10px 12px; }
+.option.way h3 { display: flex; gap: 6px; align-items: baseline; font-size: 0.9375rem; }
+.way .wmark { flex: none; }
+.way li::before { content: "–"; position: absolute; left: 3px; color: var(--subtext); }
+.way-detail { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 2px; }
+.plugurl { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; user-select: all; padding: 6px 10px; border: 1.5px solid var(--hair); border-radius: 8px; background: var(--field); font-size: 0.8125rem; }
+.branches { display: grid; gap: 10px; margin: 8px 0 4px; }
+.branches.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.branches .branch { margin: 0; }
+@media (max-width: 560px) { .branches.two { grid-template-columns: 1fr; } }
+.cnote p { margin: 4px 0 0; }
+.pair-dialog { text-align: center; width: min(460px, calc(100% - 32px)); }
+.pair-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.pair-dialog .pd-meta { margin: -4px 0 0; }
+.pd-code { display: inline-block; margin: 10px 0 6px; padding: .08em .3em; border-radius: 10px; background: var(--tint); color: var(--ink);
+  font: 700 clamp(2.25rem, 14vw, 3.5rem)/1.2 var(--mono); letter-spacing: .22em; text-indent: .22em; }
+.pd-ask { margin: 4px 0 0; font-weight: 600; }
+.pair-dialog .cf-acts.pd-acts { justify-content: center; }
+.dfresh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.dcard.fresh { border-style: dashed; }
+.badge.fresh-b { margin-left: 0; vertical-align: baseline; background: var(--tint); color: var(--text); }
 .addr .pair, .addr-inline .pair { margin: 0 0 12px; }
 .addr-wait { margin: 10px 0 6px; }
 .addr-foot { justify-content: flex-end; }
@@ -1272,12 +1298,15 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 /* Wtyczki bez żadnej wtyczki w panelu (TASK-73): jedno zdanie na górze zamiast paska filtrów */
 .plug-empty { margin: 0 0 var(--card-gap); font-size: 0.9375rem; max-width: 70ch; }
 
-/* kod parowania (TASK-73): wpisany kod duży i monospace, podpowiedź zwykłym tekstem, żeby nie udawała wartości */
-input.rvcode { max-width: 240px; font: 600 1.375rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
-input.rvcode::placeholder { font: 400 0.9375rem/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
+/* kod parowania (TASK-78): osiem kratek 4 + 4, wielkie litery, monospace — jak na ekranie czytnika */
+.rvboxes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; }
+input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: center; font: 600 1.25rem/1 var(--mono); text-transform: uppercase; border-radius: 6px; }
+.rvsep { width: .6rem; text-align: center; color: var(--subtext); }
+.rvfound { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); }
+@media (pointer: coarse) { input[type=text].rvbox { height: 2.75rem; } }
 
 /* Dodaj czytnik (TASK-74): gałęzie A/B kroku 2 i oczekiwanie ze znakiem życia */
-.branch { margin: 10px 0 4px; padding: 12px 14px; border: 2px solid var(--hair); border-radius: 10px; }
+.branch { margin: 10px 0 4px; padding: 12px 14px; border: 2px solid var(--hair); border-radius: 10px; min-width: 0; }
 .branch h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 0.9375rem; }
 .branch > p { margin: 4px 0; }
 .bmark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 0.75rem; font-weight: 700; flex: none; }
@@ -1289,10 +1318,6 @@ input.rvcode::placeholder { font: 400 0.9375rem/1.2 var(--sans); letter-spacing:
 .addr-wait .pend { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
 /* prośba w gałęzi A: bez drugiej ramki (karta w karcie), tło odróżnia ją od tekstu gałęzi */
 .branch .card.pair { border: 0; background: var(--page); margin: 8px 0 2px; padding: 12px; }
-@media (max-width: 760px) {
-  .branch { padding: 10px 12px; margin-left: -34px; }
-}
-.addr-tabs .tab.selected .stepn { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 /* KOPad w kolumnie „Ustawień czytników” (TASK-74): przy węższej karcie rysunek pada nad listą, żeby listy ról nie były ucięte */
 .padcard { container-type: inline-size; }
 @container (max-width: 820px) {
