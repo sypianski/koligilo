@@ -1,4 +1,4 @@
-.PHONY: all build test e2e dist plugin mac-app release-files release-sums clean koreader-opts
+.PHONY: all build test e2e dist version-guard plugin mac-app release-files release-sums clean koreader-opts
 
 VERSION := $(shell grep -o 'Version = "[^"]*"' main.go | cut -d'"' -f2)
 DIST := dist
@@ -45,7 +45,10 @@ e2e:
 	tests/run_e2e.sh
 
 # binarki na wszystkie systemy (Mac testowany ręcznie, reszta z tego samego kodu)
-dist: plugin
+version-guard:
+	@scripts/version-guard.sh
+
+dist: version-guard plugin
 	@mkdir -p $(DIST)
 	@for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=$$([ $$os = windows ] && echo .exe); \
@@ -91,7 +94,7 @@ release-sums:
 # koligilo.app + .dmg (tylko na macOS: swiftc, lipo, iconutil, hdiutil; Sparkle z scripts/sparkle-fetch.sh).
 # NOTARIZE=1: Developer ID + notaryzacja + appcast (wymaga macapp/sparkle_ed_public.txt); wydanie robi
 # scripts/mac-release.sh. Pozostałe zmienne (VERSION, BUILD, NO_NOTARY, NO_SPARKLE…) opisane w scripts/mac-app.sh.
-mac-app:
+mac-app: version-guard
 	NOTARIZE=$(NOTARIZE) scripts/mac-app.sh
 
 clean:

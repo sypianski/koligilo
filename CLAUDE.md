@@ -14,6 +14,8 @@ make e2e    # tests/run_e2e.sh: świeży serwer + 2 symulowane czytniki (sync.lu
 make dist   # cross-compile 5 platform + zip pluginu
 ```
 
+**Numery wersji są unikalne:** dwa różne buildy nigdy pod jednym numerem. `make version-guard` (wołane też przez `make dist`, `make mac-app` i `scripts/mac-app.sh`, gdy jest `.git`) sprawdza, że main.go, `_meta.lua` i nagłówek „Stan” w docs/ARCHITEKTURA.md mają ten sam numer oraz że kod nie różni się od taga `v<wersja>`; po zmianie kodu podbij wersję przed budową. Build z `git archive` nie ma historii — sprawdź wcześniej w repo.
+
 Po zmianie w `web/` trzeba przebudować binarkę, bo UI jest wbudowane przez `//go:embed web`.
 
 ## Pliki

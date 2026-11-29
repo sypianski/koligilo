@@ -20,6 +20,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 die() { echo "$*" >&2; exit 1; }
+[ ! -e .git ] || scripts/version-guard.sh || exit 1 # bez .git (git archive) sprawdź wcześniej: make version-guard
 GO_VERSION=$(grep -o 'Version = "[^"]*"' main.go | cut -d'"' -f2)
 VERSION=${VERSION:-$GO_VERSION}
 BUILD=${BUILD:-$(date +%Y%m%d%H%M)}
