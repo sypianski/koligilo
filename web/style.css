@@ -436,21 +436,39 @@ button.pmopen { text-decoration: none; text-align: left; font-weight: 400; }
 button.pmopen:hover { text-decoration: underline; }
 .pcell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; border: 0; background: none; padding: 4px 8px; border-radius: 8px; color: inherit; }
 .pcell:hover, .pcell.on { background: var(--accent-soft); }
-.pcell .vv { font: 0.75rem/1.2 var(--mono); color: var(--subtext); white-space: nowrap; }
-.pg { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--ink); font-size: 0.75rem; font-weight: 700; line-height: 1; background: var(--field); flex: none; }
-.pg.ok { background: var(--st-ok); border-color: var(--st-ok); color: var(--paper); }
-.pg.upd { border-color: var(--st-warn); color: var(--st-warn); }
-.pg.wait, .pg.consent, .pg.rm { border-style: dashed; border-color: var(--st-warn); color: var(--st-warn); }
-.pg.rejected, .pg.err { border-color: var(--err); color: var(--err); }
-.pg.manual { border-radius: 4px; border-color: var(--ink-2); color: var(--ink-2); }
-.pg.none { border: 1px dashed var(--hair); color: var(--ink-2); font-weight: 400; }
+.pcell.static:hover { background: none; }
+/* ikony stanów (TASK-77): SVG, obrys 2 px w kolorze stanu; stan niesie kształt, nie kolor */
+.pg { display: inline-flex; width: 1.25rem; height: 1.25rem; flex: none; color: var(--ink); vertical-align: middle; }
+.pg svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.pg .d { stroke-dasharray: 2.6 2.4; stroke-linecap: butt; }
+.pg .dot, .pg .f { fill: currentColor; stroke: none; }
+.pg .k { stroke: var(--paper); }
+.pg.s-ok { color: var(--st-ok); }
+.pg.s-upd, .pg.s-wait, .pg.s-consent, .pg.s-rm { color: var(--st-warn); }
+.pg.s-rejected, .pg.s-err { color: var(--err); }
+.pg.s-manual, .pg.s-none { color: var(--ink-2); }
+/* pusta komórka (nie ma na czytniku): ＋ dopiero po najechaniu albo fokusie; na dotyku (bez hover) blady, ale jest */
+.pcell.none .pg { opacity: 0; }
+.pmx td.cell:hover .pcell.none .pg, .pcell.none:hover .pg, .pcell.none:focus-visible .pg { opacity: 1; }
+@media (hover: none) { .pcell.none .pg { opacity: .4; } }
 .pdstate { margin: 10px 0; }
 .plugdetail { margin-top: var(--card-gap); }
 .plugdetail > * + * { margin-top: 10px; }
+.pdshared { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* szuflada szczegółów (TASK-77): z prawej nad tabelą; top/bottom/right liczy app.js z obszaru treści */
+.plugdrawer { position: fixed; z-index: 20; width: min(360px, 100%); margin: 0; overflow-y: auto; border-radius: 10px 0 0 10px; box-shadow: -8px 0 24px color-mix(in srgb, var(--ink) 18%, transparent); }
+.plugdrawer .matrix-wrap { overflow-x: auto; }
+.plugdrawer table.plugins :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; }
+.plugdrawer table.plugins button { white-space: normal; text-align: left; }
+@media (max-width: 640px) { .plugdrawer { width: 100%; border-radius: 0; } }
 .legend { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 12px 0 0; }
-.legend .pg { width: 16px; height: 16px; font-size: 0.625rem; margin-right: 5px; vertical-align: -3px; }
-.otherplug { margin-top: var(--card-gap); }
-.otherplug summary { cursor: pointer; font-weight: 600; }
+.legend .pg { width: 1rem; height: 1rem; margin-right: 5px; vertical-align: -3px; }
+/* legenda znaków zwinięta za „? Znaczenie znaków” (TASK-77) */
+.legendd { margin: 12px 0 0; }
+.legendd summary { cursor: pointer; font-size: 0.8125rem; color: var(--subtext); width: max-content; }
+.legendd summary:hover { color: var(--text); }
+.legendd .qmark { display: inline-grid; place-items: center; width: 1.1rem; height: 1.1rem; border: 1.5px solid currentColor; border-radius: 50%; font-size: 0.6875rem; font-weight: 700; line-height: 1; vertical-align: 1px; }
+.legendd .legend { margin-top: 8px; }
 
 /* macierz wtyczek, wariant zwarty (TASK-41): znak i wersja w jednej linii, kolumny czytników dzielą resztę szerokości */
 .plugsent { margin: 0 0 8px; color: var(--ink-2); }
@@ -461,11 +479,24 @@ button.pmopen:hover { text-decoration: underline; }
 .pmx.dense .pcell { flex-direction: row; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px; }
 .pmx tr.grp th { text-align: left; font-size: 0.7812rem; font-weight: 700; color: var(--ink-2); background: var(--accent-soft); padding: 4px 8px; }
 /* lista „Ręczne i wbudowane”: szukanie, filtr, kolumny nazw z kropkami */
-.otherbar { gap: 8px; margin: 6px 0; flex-wrap: wrap; }
-.otherbar input { flex: 1 1 14em; max-width: 22em; }
-.othercols { columns: 14em 3; column-gap: 18px; }
-.othercols > div { break-inside: avoid; padding: 2px 0; }
-.dots { letter-spacing: 2px; margin-left: 4px; color: var(--ink); }
+/* cichy pasek, chipy filtrów, szare wiersze „poza koligilo”, przycisk akceptacji w wierszu (TASK-77) */
+.plugbar { align-items: baseline; gap: 6px 14px; }
+.plugbar .spacer { flex: 1; }
+.plugbar input.otherq { width: 14em; max-width: 100%; }
+.plugbar button.chip { align-self: center; }
+button.linkbtn[aria-pressed="true"] { font-weight: 700; text-decoration-thickness: 2px; }
+button.linkbtn.favlink[aria-pressed="true"] { background: var(--accent-soft); border-radius: 4px; padding: 0 4px; }
+.plugfilters { margin: 0 0 10px; gap: 6px 8px; }
+.fchip { display: inline-flex; align-items: center; gap: 6px; }
+.fchip .pg { width: 1rem; height: 1rem; }
+.fchip[aria-pressed="true"] .pg { color: currentColor; }
+.pmx tr.other > * { background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink-2); }
+.pmx tr.other th { font-weight: 400; }
+.pmx tr.other .pg { opacity: .6; }
+.pmx tr.grp .linkbtn { font-size: inherit; color: var(--ink-2); text-decoration: none; }
+.pmx tr.grp .linkbtn:hover { text-decoration: underline; }
+button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
+.takeover { margin: 8px 0 0; max-width: 75ch; }
 
 /* jedna strona „Wtyczki” (TASK-33): pasek akcji, kartka „Trzy kroki”, arkusz „Dodaj wtyczkę” */
 .steps3 { margin: 0 0 var(--card-gap); }
