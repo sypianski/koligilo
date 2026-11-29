@@ -38,6 +38,8 @@ Na Windowsie i Linuksie nie ma jeszcze ikony w zasobniku: panel działa, dopóki
 
 Najwięcej testów przeszło na macOS i na czytnikach z Androidem. Uwagi z Windowsa, Linuksa, Kobo, Kindle'a i PocketBooka są szczególnie cenne.
 
+Aby odinstalować wtyczkę na czytniku, otwórz w KOReaderze Plugin management, przytrzymaj „Koligilo” i wybierz „Delete plugin and settings”; usunie to też plik ustawień z tokenem parowania.
+
 ## Ustawiasz raz, w panelu
 
 Zakładka „Ustawienia czytników” pokazuje 30 opcji KOReadera w siedmiu działach (czcionka, układ strony, ustawienia dokumentu, ulepszenia stylu, pasek stanu, przeglądarka plików, statystyki czytania), z jego własnymi nazwami, opisami, presetami i zakresami. Zmiana trafia na każdy czytnik przy jego następnej synchronizacji. Wszystko, czego ta mapa nie zna, da się edytować jako surowe wartości w „Zaawansowane”.

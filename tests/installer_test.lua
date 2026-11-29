@@ -1114,6 +1114,80 @@ do
     package.loaded["socket"].udp = nil
 end
 
+-- odinstalowanie z menedżera wtyczek (PluginLoader: deletePluginSettings / stopPlugin).
+-- Na końcu pliku: stopPlugin ustawia stan procesu (wspólny dla instancji), więc
+-- test „przed zatrzymaniem wszystko działa” musi biec przed nim.
+do
+    local SPATH = DATA .. "/koligilo.lua"
+    local SENTINEL = DATA .. "/inna-wtyczka.txt"
+    local function fake_settings(data)
+        local s = { data = data, file = SPATH }
+        function s:readSetting(k) return self.data[k] end
+        function s:saveSetting(k, v) self.data[k] = v end
+        function s:delSetting(k) self.data[k] = nil end
+        function s:isTrue(k) return self.data[k] == true end
+        function s:nilOrTrue(k) return self.data[k] == nil or self.data[k] == true end
+        function s:makeTrue(k) self.data[k] = true end
+        -- jak LuaSettings: bez pliku (file = nil) flush nic nie zapisuje
+        function s:flush()
+            if self.file then spit(self.file, "return { token = " .. string.format("%q", tostring(self.data.token)) .. " }\n") end
+            return self
+        end
+        return s
+    end
+    local function now_settings()
+        return setmetatable({ settings = fake_settings({ server = "http://srv", token = "tok", last_sync = os.time() - 3600 }) },
+            { __index = Koligilo })
+    end
+
+    -- kontrola: przed zatrzymaniem resume planuje synchronizację (test nie jest pusty)
+    online = true
+    settings_data.last_sync, settings_data.auto_sync = nil, nil
+    local K3 = now_settings()
+    local n0 = #scheduled
+    K3:onResume()
+    check("stop: kontrola przed zatrzymaniem — resume planuje", #scheduled - n0 == 1)
+
+    -- stopPlugin: nic nie wysyła, resume nie planuje
+    check("stop: stopPlugin zwraca true", K3:stopPlugin(false) == true)
+    local nreq = #requested
+    local ns = #scheduled
+    K3:syncRun(true)
+    K3:onResume()
+    K3:onNetworkConnected()
+    check("stop: po stopPlugin synchronizacja nic nie wysyła", #requested == nreq, #requested - nreq)
+    check("stop: po stopPlugin resume nie planuje", #scheduled == ns)
+
+    -- deletePluginSettings: usuwa settings/koligilo.lua i .old, reszta plików zostaje
+    spit(SPATH, "return { token = 'tok' }\n")
+    spit(SPATH .. ".old", "return { token = 'tok' }\n")
+    spit(SENTINEL, "nie ruszać")
+    local K4 = now_settings()
+    check("del: zwraca true", K4:deletePluginSettings() == true)
+    check("del: settings/koligilo.lua usunięty", not sh("test -e " .. q(SPATH)))
+    check("del: koligilo.lua.old usunięty", not sh("test -e " .. q(SPATH .. ".old")))
+    check("del: obcy plik zostaje", slurp(SENTINEL) == "nie ruszać")
+    check("del: pamięć wyzerowana (brak tokenu)", K4.settings:readSetting("token") == nil and next(K4.settings.data) == nil)
+    check("del: flaga ustawiona", K4.settings_deleted == true)
+    K4.settings:flush()
+    K4.settings:saveSetting("token", "znowu")
+    K4.settings:flush()
+    check("del: późniejszy flush nie odtwarza pliku", not sh("test -e " .. q(SPATH)))
+    check("del: menu/resume po usunięciu bez błędów", K4:shouldResumeSync() == false and K4.settings:nilOrTrue("auto_sync") == true
+        and K4.settings:isTrue("plugins_allowed") == false)
+    check("del: resume po usunięciu nie planuje", (function() local n = #scheduled; K4:onResume(); return #scheduled == n end)())
+
+    -- brak plików: nadal true (nie ma czego kasować)
+    check("del: bez plików zwraca true", now_settings():deletePluginSettings() == true)
+
+    -- plik, którego nie da się usunąć (katalog z zawartością): false, nic dalej nie ginie
+    sh("mkdir -p " .. q(SPATH .. ".old") .. " && touch " .. q(SPATH .. ".old/x"))
+    local K5 = now_settings()
+    check("del: nieusuwalny .old daje false", K5:deletePluginSettings() == false)
+    sh("rm -rf " .. q(SPATH .. ".old"))
+    os.remove(SENTINEL)
+end
+
 sh("rm -rf " .. q(TMP))
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)

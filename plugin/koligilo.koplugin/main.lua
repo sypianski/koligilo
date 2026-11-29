@@ -70,8 +70,16 @@ local restart_pending = false
 local first_sync_asked = false
 -- okno potwierdzenia wtyczek naraz tylko jedno (dwie instancje pluginu)
 local plugin_dialog_open = false
+-- KOReader zatrzymał wtyczkę (stopPlugin: odinstalowanie, wyłączenie) albo usunął jej ustawienia
+-- (deletePluginSettings). Wspólne dla wszystkich instancji w tym procesie: żadna synchronizacja
+-- ani cicha synchronizacja po wybudzeniu nie wysyła już nic na serwer.
+local plugin_stopped = false
+-- żywe instancje (menedżer plików i czytnik mają każda własne ustawienia): usunięcie ustawień
+-- musi wyzerować je wszystkie, bo inna instancja zapisałaby token z powrotem do pliku
+local instances = setmetatable({}, { __mode = "k" })
 
 function Koligilo:init()
+    instances[self] = true
     self.settings = LuaSettings:open(DataStorage:getSettingsDir() .. "/koligilo.lua")
     pcall(self.cleanupSelfUpdate, self)
     self.ui.menu:registerToMainMenu(self)
@@ -91,6 +99,39 @@ function Koligilo:askFirstSync()
         cancel_text = _("Później"),
         ok_callback = function() NetworkMgr:runWhenOnline(function() self:sync(false) end) end,
     })
+end
+
+-- Odinstalowanie z menedżera wtyczek KOReadera (długie przytrzymanie → „Delete plugin and settings”).
+-- KOReader najpierw kasuje katalog wtyczki, potem woła to (przez pcall). Kasujemy WYŁĄCZNIE
+-- własne pliki ustawień: settings/koligilo.lua i .old. Czcionek, słowników ani wtyczek
+-- zarządzanych przez koligilo nie ruszamy. Pamięć: data = {} gasi token, a file = nil sprawia,
+-- że LuaSettings:flush nic nie zapisuje, więc późniejszy zapis nie odtworzy pliku.
+function Koligilo:deletePluginSettings()
+    plugin_stopped = true
+    instances[self] = true
+    local path = DataStorage:getSettingsDir() .. "/koligilo.lua"
+    local ok = true
+    for _, p in ipairs({ path, path .. ".old" }) do
+        if lfs.attributes(p, "mode") and not os.remove(p) then
+            ok = false
+            logger.warn("koligilo: nie udało się usunąć ustawień", p)
+        end
+    end
+    for inst in pairs(instances) do
+        inst.settings_deleted = true
+        if inst.settings then
+            inst.settings.data = {}
+            inst.settings.file = nil
+        end
+    end
+    return ok
+end
+
+-- KOReader woła to po odinstalowaniu i przy wyłączeniu wtyczki. Nie ładujemy tu niczego
+-- z katalogu wtyczki (może już nie istnieć); flaga blokuje każdą kolejną synchronizację.
+function Koligilo:stopPlugin(force)
+    plugin_stopped = true
+    return true
 end
 
 ---------------------------------------------------------------- HTTP
@@ -1975,6 +2016,8 @@ function Koligilo:sync(silent, after_move, allow_remote_deletes)
 end
 
 function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
+    -- wtyczka zatrzymana albo usunięta (stopPlugin / deletePluginSettings): nic nie wysyłamy
+    if plugin_stopped then return end
     -- po samoaktualizacji pliki na dysku są nowe, a w pamięci stare: nic nie robimy do restartu
     if restart_pending then
         if not silent then UIManager:askForRestart(_("koligilo zostało zaktualizowane. KOReader musi się uruchomić ponownie.")) end
@@ -2290,7 +2333,7 @@ function Koligilo:wallabagAfterSync(changed)
 end
 
 function Koligilo:onNetworkConnected()
-    if not self:isPaired() or not self.settings:nilOrTrue("auto_sync") then return end
+    if plugin_stopped or not self:isPaired() or not self.settings:nilOrTrue("auto_sync") then return end
     -- pierwsza synchronizacja tylko ręcznie (askFirstSync / menu), nie po cichu
     if not self.settings:readSetting("last_sync") then return end
     local last = self.settings:readSetting("last_sync") or 0
@@ -2302,6 +2345,7 @@ end
 -- Cicha synchronizacja po wybudzeniu (TASK-44): tylko gdy sieć JUŻ jest — nigdy nie
 -- włączamy Wi-Fi ani nie otwieramy okien (poza oknem podejrzanej synchronizacji).
 function Koligilo:shouldResumeSync()
+    if plugin_stopped then return false end
     return Sync.shouldSyncOnResume(self:isPaired(), self.settings:nilOrTrue("auto_sync"), NetworkMgr:isOnline(),
         self.settings:readSetting("last_sync"), os.time(), AUTO_SYNC_MIN_INTERVAL)
 end

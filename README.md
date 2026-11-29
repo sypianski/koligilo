@@ -43,6 +43,8 @@ Most testing so far happened on macOS and on Android readers. Reports from Windo
 
 Before the first sync, back up `settings.reader.lua` and the `settings/` folder from your KOReader directory.
 
+To uninstall the e-reader plugin, open Plugin management in KOReader, press and hold “Koligilo”, and choose “Delete plugin and settings”; that also removes its settings file, which holds the pairing token.
+
 ## What it does
 
 ### Set up once, in the panel
