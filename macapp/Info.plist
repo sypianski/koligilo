@@ -18,6 +18,12 @@
 	<!-- panel to http://127.0.0.1 — bez tego ATS blokuje ładowanie w WKWebView -->
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<!-- Sparkle (TASK-76, etap 2). SUFeedURL i SUPublicEDKey dopisuje scripts/mac-app.sh (PlistBuddy) tylko wtedy,
+	     gdy jest klucz publiczny (macapp/sparkle_ed_public.txt); bez nich aplikacja nie uruchamia Sparkle i nie
+	     ustawia KOLIGILO_UPDATES, więc działa baner z panelu. Zgoda na instalację jest zawsze jawna. -->
+	<key>SUEnableAutomaticChecks</key><true/>
+	<key>SUAutomaticallyUpdate</key><false/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
 	<!-- czytniki w tej samej sieci: API :7210 i discovery UDP :47470 -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>koligilo odpowiada czytnikom w tej samej sieci Wi-Fi, żeby mogły się z nim połączyć bez wpisywania adresu.</string>

@@ -131,6 +131,7 @@ window.I18N_EN = {
   "Sprawdzaj nowe wersje aplikacji": "Check for new versions of the app",
   "Aplikacja pyta GitHub o najnowsze wydanie (stały adres, nie częściej niż co 6 godzin, bez wysyłania Twoich danych). Pobranie zawsze wymaga Twojego kliknięcia; plik trafia do katalogu Pobrane i niczego nie instaluje.": "The app asks GitHub for the latest release (a fixed address, at most every 6 hours, without sending any of your data). Downloading always needs your click; the file goes to your Downloads folder and installs nothing.",
   "Sprawdź teraz": "Check now",
+  "Aktualizacje obsługuje aplikacja (Sparkle). Sprawdzisz je w menu koligilo → „Sprawdź aktualizacje…”; tam też włączysz lub wyłączysz automatyczne sprawdzanie. Instalacja zawsze wymaga Twojej zgody.": "Updates are handled by the app (Sparkle). Check for them in the koligilo menu → “Check for Updates…”; you can also turn automatic checking on or off there. Installing always needs your permission.",
   "Połączono z %1": "Connected to %1",
   " · token administratora jest zapamiętany tylko w tej przeglądarce": " · the admin token is remembered only in this browser",
   "Zapomnij token": "Forget token",

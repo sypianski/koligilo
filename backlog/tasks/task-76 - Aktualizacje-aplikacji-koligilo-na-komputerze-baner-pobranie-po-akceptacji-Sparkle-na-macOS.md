@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-11-29 15:26'
-updated_date: '2026-11-29 15:34'
+updated_date: '2026-11-29 17:20'
 labels:
   - app
   - aktualizacje
@@ -45,5 +45,19 @@ Stan: `koligilo.app` bez sandboxa; `CFBundleVersion` = znacznik czasu (rośnie, 
 6. **Testy.** Build A (0.11.1, Developer ID, `NO_NOTARY=1`, feed `http://127.0.0.1:8000`) i B (0.11.2-test, klucz testowy) → aktualizacja A→B; po niej: stary proces Go zniknął, porty wolne, dane bez zmian, login item i zoom zachowane, `codesign --verify --deep --strict`, `spctl -a -vv`. Negatywne: zmieniony bajt DMG, zły klucz, niższa wersja, feed HTML/404, uruchomienie z DMG/Pobranych (translocation). Sprawdzić okno Sparkle w trybie `.accessory` (gentle reminders). Pełny łańcuch dopiero przy 0.12.0 → 0.12.1.
 7. **Ryzyka.** Notaryzacja zagnieżdżonych binariów (każdy Mach-O własny podpis + hardened runtime + timestamp); ad hoc + hardened runtime + library validation; stary proces Go przy panelu uruchomionym z terminala; cache Cloudflare na appcast.xml; ewentualne włączenie sandboxa zmienia plan.
 8. **Wymaga człowieka.** Numer wersji i hosting appcastu; `generate_keys` + zapis w 1Password; odblokowanie `SIGN_KEYCHAIN`, `make mac-app NOTARIZE=1`; ocena okien Sparkle; „yes” przy publikacji. Agent może sam: Go/JS/i18n/testy, skrypty, Makefile, Swift/plist, CLAUDE.md, nienotaryzowane buildy testowe na MacBooku.
+
+### Etap 2 — kod i skrypty gotowe, bez klucza produkcyjnego (2026-11-29)
+
+Zrobione (drzewo robocze, commit lokalny): tryb „managed” Updatera (env `KOLIGILO_UPDATES=sparkle`: status bez GitHuba, `/check` `/download` `/settings` → 409, `NoUpdateCheck` ignorowane), panel bez banera i z tekstem w ustawieniach, napisy EN, testy Go; Swift (`SPUStandardUpdaterController` tylko gdy w plist są `SUFeedURL` i `SUPublicEDKey`, menu „Sprawdź aktualizacje…” i przełącznik automatycznego sprawdzania, `panel.stop()` przed relaunchem, env dla procesu Go, łagodne przypomnienia w trybie `.accessory`); `scripts/sparkle-fetch.sh` (Sparkle 2.10.1, sha256 przypięte), `scripts/mac-app.sh` (linkowanie, ditto, podpis od środka, `NO_NOTARY`, `NO_SPARKLE`, `VERSION`/`BUILD` z env, appcast po staplerze, przy `NOTARIZE=1` odmowa bez `macapp/sparkle_ed_public.txt`), `scripts/appcast.sh`, `scripts/mac-release.sh`, `make release-sums` → `dist/release/SHA256SUMS`, `macapp/appcast.xml` (pusty kanał), licencja MIT Sparkle w `THIRD_PARTY_LICENSES`, bullet w CLAUDE.md.
+
+Weryfikacja na MacBooku (kopia w `~/build/koligilo-sparkle`): `go vet` + `go test ./...` zielone; `make test` ma tylko znane 23 błędy Lua instalatora, reszta (Lua sync/i18n, node, linter i18n, `--check` kluczy) zielona. Build ad hoc ze Sparkle przechodzi (linkowanie `@rpath`, rpath `@executable_path/../Frameworks`, podpis od środka, `codesign --verify --deep --strict` ok, uniwersalny).
+
+Wyniki punktów „do sprawdzenia na Macu”:
+- **ad hoc + hardened runtime + library validation: NIE DZIAŁA.** dyld odmawia wczytania Sparkle („different Team IDs”). Dlatego ad hoc buduje się BEZ `--options runtime` (runtime tylko przy Developer ID, gdzie Team ID się zgadza); sonda ze Sparkle w tak podpisanym pakiecie ładuje się poprawnie. Developer ID + runtime: niesprawdzone (brak odblokowanego pęku).
+- **generate_appcast zachowuje stare itemy** (przy istniejącym appcast.xml dopisuje nowy, „removed 0 old”), ale bierze adres z `SUFeedURL`/nazwy pliku (u nas asset to `koligilo.dmg` pod tagiem), więc kanał dopisuje `scripts/appcast.sh`, a nie generate_appcast.
+- Format klucza `sign_update --ed-key-file` (base64 96 bajtów) sprawdzony na kluczu jednorazowym (podpis zweryfikowany openssl); klucz usunięty, produkcyjnego nie generowano.
+- Odmowy: `NOTARIZE=1` bez klucza publicznego, z `NO_SPARKLE=1`, zły klucz; appcast.sh odrzuca duplikat wersji, nazwę DMG bez wersji; XML poprawny.
+
+Zostaje dla człowieka: (1) `generate_keys --account koligilo` w Terminal.app, eksport do `~/.config/koligilo/sparkle_ed_private.txt` (chmod 600), kopia w 1Password (vault `robot`), klucz publiczny do `macapp/sparkle_ed_public.txt`; (2) numer wersji (proponowane 0.12.0) i `KOLIGILO_VPS` (scripts/release.env); (3) odblokowanie `SIGN_KEYCHAIN`, `NOTARIZE=1` (w tym sprawdzenie Developer ID + runtime + notaryzacji zagnieżdżonych binariów); (4) testy aktualizacji A→B z planu pkt 6 (okna Sparkle w trybie `.accessory`, translocation, negatywne) — wymagają uruchomienia aplikacji, a port 47471 zajmuje działająca aplikacja użytkownika; (5) `scripts/mac-release.sh` z „yes” — nic z tego nie uruchomiono.
 
 <!-- SECTION:NOTES:END -->

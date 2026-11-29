@@ -10,9 +10,26 @@
 import AppKit
 import ServiceManagement
 import WebKit
+#if SPARKLE
+import Sparkle // scripts/mac-app.sh dokłada -DSPARKLE i framework z scripts/sparkle-fetch.sh (TASK-76, etap 2)
+#endif
 
 let panelPort = 47471
 let panelURL = URL(string: "http://127.0.0.1:\(panelPort)/")!
+
+/// Czy aktualizacjami zajmuje się Sparkle: framework jest w programie ORAZ plist ma adres kanału i klucz
+/// publiczny (dopisuje je mac-app.sh tylko przy wydaniu albo jawnym buildzie testowym). Bez tego aplikacja
+/// działa jak dawniej, a baner z panelu (Go) zostaje jedyną ścieżką.
+func sparkleConfigured() -> Bool {
+    #if SPARKLE
+    func has(_ k: String) -> Bool {
+        ((Bundle.main.object(forInfoDictionaryKey: k) as? String) ?? "").isEmpty == false
+    }
+    return has("SUFeedURL") && has("SUPublicEDKey")
+    #else
+    return false
+    #endif
+}
 
 // MARK: - proces panelu
 
@@ -36,6 +53,10 @@ final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głó
         return (resp as? HTTPURLResponse)?.statusCode == 200
     }
 
+    /// Czy proces Go ma wiedzieć, że aktualizacje obsługuje Sparkle (KOLIGILO_UPDATES=sparkle):
+    /// ustawiane tylko, gdy Sparkle faktycznie wystartował (patrz AppDelegate.setupUpdater).
+    var sparkleManaged = false
+
     func start() async throws {
         if await Self.isUp() { return }
         guard let bin = Bundle.main.url(forResource: "koligilo", withExtension: nil) else {
@@ -44,6 +65,10 @@ final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głó
         let p = Process()
         p.executableURL = bin
         p.arguments = ["--no-browser", "--port", String(panelPort)]
+        var env = ProcessInfo.processInfo.environment
+        env.removeValue(forKey: "KOLIGILO_UPDATES") // zmienna z otoczenia nie może udawać Sparkle
+        if sparkleManaged { env["KOLIGILO_UPDATES"] = "sparkle" }
+        p.environment = env
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
         let log = try FileHandle(forWritingTo: logURL)
         log.seekToEndOfFile()
@@ -279,8 +304,11 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
 
 // MARK: - aplikacja
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     let panel = PanelProcess()
+    #if SPARKLE
+    var updater: SPUStandardUpdaterController? // nil, gdy Sparkle nie jest skonfigurowany (sparkleConfigured)
+    #endif
     var status: NSStatusItem!
     var window: PanelWindow?
     var stateItem: NSMenuItem!
@@ -288,6 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var failure: String?
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        setupUpdater() // przed menu (pozycje aktualizacji) i przed startem procesu Go (env)
         buildMainMenu()
         buildStatusItem()
         panel.onExit = { [weak self] code in
@@ -328,6 +357,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window?.showWindow(nil)
         window?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: aktualizacje (Sparkle)
+
+    private func setupUpdater() {
+        #if SPARKLE
+        guard sparkleConfigured() else { return }
+        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+        panel.sparkleManaged = true
+        #endif
+    }
+
+    /// Pozycje menu aktualizacji (puste, gdy Sparkle nie działa).
+    private func updateMenuItems() -> [NSMenuItem] {
+        #if SPARKLE
+        guard let u = updater else { return [] }
+        let check = NSMenuItem(title: "Sprawdź aktualizacje…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
+        check.target = u
+        let auto = NSMenuItem(title: "Sprawdzaj aktualizacje automatycznie", action: #selector(toggleAutoUpdates), keyEquivalent: "")
+        auto.target = self
+        return [check, auto]
+        #else
+        return []
+        #endif
+    }
+
+    @objc func toggleAutoUpdates() {
+        #if SPARKLE
+        guard let u = updater?.updater else { return }
+        u.automaticallyChecksForUpdates.toggle()
+        #endif
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        #if SPARKLE
+        if item.action == #selector(toggleAutoUpdates) {
+            item.state = (updater?.updater.automaticallyChecksForUpdates ?? false) ? .on : .off
+        }
+        #endif
+        return true
     }
 
     @objc func openInBrowser() { NSWorkspace.shared.open(panelURL) }
@@ -382,9 +451,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(loginItem)
         m.addItem(withTitle: "Uruchom panel ponownie", action: #selector(restartPanel), keyEquivalent: "")
         m.addItem(withTitle: "Pokaż log", action: #selector(showLog), keyEquivalent: "")
+        let upd = updateMenuItems()
+        if !upd.isEmpty {
+            m.addItem(.separator())
+            upd.forEach { m.addItem($0) }
+        }
         m.addItem(.separator())
         m.addItem(withTitle: "Zakończ koligilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for i in m.items where i.action != nil && i.action != #selector(NSApplication.terminate(_:)) { i.target = self }
+        for i in m.items where i.action != nil && i.action != #selector(NSApplication.terminate(_:)) && i.target == nil { i.target = self }
         status.menu = m
         refreshMenu()
     }
@@ -407,6 +481,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appItem = NSMenuItem()
         let app = NSMenu()
         app.addItem(withTitle: "O koligilo", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let upd = updateMenuItems()
+        if !upd.isEmpty {
+            app.addItem(.separator())
+            upd.forEach { app.addItem($0) }
+        }
         app.addItem(.separator())
         app.addItem(withTitle: "Ukryj koligilo", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Zakończ koligilo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -472,6 +551,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func zoomReset() { setZoom(1.0) }
 }
+
+#if SPARKLE
+// MARK: - Sparkle: delegat i „łagodne” przypomnienia
+//
+// Aplikacja bywa w trybie .accessory (tylko ikona w pasku menu), a wtedy okno Sparkle z zaplanowanego
+// sprawdzenia mogłoby pojawić się za innymi albo bez fokusu. Dlatego deklarujemy obsługę łagodnych
+// przypomnień i na czas okna Sparkle przechodzimy na .regular, a po zamknięciu wracamy do .accessory
+// (jeśli panel jest zamknięty). Instalacja nigdy nie rusza sama: SUAutomaticallyUpdate=NO w Info.plist.
+extension AppDelegate: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+    // Okna nie pokazujemy za plecami użytkownika: tuż przed relaunchem zatrzymujemy proces Go
+    // (porty 47471 i 7210 muszą być wolne, gdy wystartuje nowa wersja; stan zapisuje się atomowo).
+    func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        panel.stop()
+    }
+
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        guard handleShowingUpdate else { return }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        if window == nil { NSApp.setActivationPolicy(.accessory) }
+    }
+}
+#endif
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

@@ -1,4 +1,4 @@
-.PHONY: all build test e2e dist plugin mac-app release-files clean koreader-opts
+.PHONY: all build test e2e dist plugin mac-app release-files release-sums clean koreader-opts
 
 VERSION := $(shell grep -o 'Version = "[^"]*"' main.go | cut -d'"' -f2)
 DIST := dist
@@ -77,8 +77,20 @@ release-files: dist
 	cp $(DIST)/koligilo-$(VERSION)-linux-arm64 $(DIST)/release/koligilo-linux-arm64
 	cp $(DIST)/koligilo.koplugin-$(VERSION).zip $(DIST)/release/koligilo.koplugin.zip
 	@test -f $(DIST)/koligilo-$(VERSION).dmg && cp $(DIST)/koligilo-$(VERSION).dmg $(DIST)/release/koligilo.dmg || echo "  brak $(DIST)/koligilo-$(VERSION).dmg — zbuduj na Macu: make mac-app NOTARIZE=1"
+	@$(MAKE) --no-print-directory release-sums
 
-# koligilo.app + .dmg (tylko na macOS: swiftc, lipo, iconutil, hdiutil)
+# sumy sha256 wszystkich plików wydania (format sha256sum: "<hex>  <nazwa>"), dokładnie to, co czyta
+# parseSums w selfupdate.go przy pobieraniu aktualizacji. Generowane z tego, co leży w dist/release,
+# więc DMG musi tam być (make mac-app NOTARIZE=1 przed release-files), inaczej plik go nie zawiera.
+release-sums:
+	@cd $(DIST)/release && rm -f SHA256SUMS && \
+	files=$$(ls -1 | LC_ALL=C sort) && \
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum $$files; else shasum -a 256 $$files; fi > SHA256SUMS && \
+	echo "  $(DIST)/release/SHA256SUMS ($$(wc -l < SHA256SUMS | tr -d ' ') plików)"
+
+# koligilo.app + .dmg (tylko na macOS: swiftc, lipo, iconutil, hdiutil; Sparkle z scripts/sparkle-fetch.sh).
+# NOTARIZE=1: Developer ID + notaryzacja + appcast (wymaga macapp/sparkle_ed_public.txt); wydanie robi
+# scripts/mac-release.sh. Pozostałe zmienne (VERSION, BUILD, NO_NOTARY, NO_SPARKLE…) opisane w scripts/mac-app.sh.
 mac-app:
 	NOTARIZE=$(NOTARIZE) scripts/mac-app.sh
 

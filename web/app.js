@@ -801,7 +801,7 @@ async function updDownload() {
 
 function updBanner() {
   const u = S.upd;
-  if (S.mode !== "desktop" || needsWizard() || !u || !u.enabled || !u.available) return null;
+  if (S.mode !== "desktop" || needsWizard() || !u || u.managed || !u.enabled || !u.available) return null; // managed: baner zastępuje Sparkle
   const dl = u.download && u.download.version === u.version ? u.download : {};
   if (!dl.state && updLater(u.version)) return null;
   const link = u.url && u.url.startsWith(UPD_PAGE)
@@ -839,6 +839,11 @@ function updBanner() {
 // Sekcja w Aplikacja → Panel: włączenie/wyłączenie sprawdzania i ręczne „Sprawdź teraz”.
 function updSettings() {
   const u = S.upd;
+  if (u && u.managed) { // macOS: Sparkle w aplikacji (menu „Sprawdź aktualizacje…”); panel niczego nie proponuje
+    return h("section", { class: "appsec" },
+      h("h3", {}, t("Aktualizacje")),
+      h("p", { class: "muted small" }, t("Aktualizacje obsługuje aplikacja (Sparkle). Sprawdzisz je w menu koligilo → „Sprawdź aktualizacje…”; tam też włączysz lub wyłączysz automatyczne sprawdzanie. Instalacja zawsze wymaga Twojej zgody.")));
+  }
   const on = !u || u.enabled;
   let line;
   if (!u) line = t("Jeszcze nie sprawdzono.");

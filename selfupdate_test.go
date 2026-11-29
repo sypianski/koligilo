@@ -765,3 +765,102 @@ func TestUpdateStatusEnglishErrors(t *testing.T) {
 		t.Errorf("błąd po angielsku: %v", out["error"])
 	}
 }
+
+// ---- Sparkle (macOS, TASK-76 etap 2): aktualizacjami zarządza aplikacja ----
+
+func TestNewUpdaterManagedFromEnv(t *testing.T) {
+	t.Setenv("KOLIGILO_UPDATES", "sparkle")
+	if got := NewUpdater().managed; got != "sparkle" {
+		t.Errorf("KOLIGILO_UPDATES=sparkle → managed %q", got)
+	}
+	for _, v := range []string{"", "off", "Sparkle", "1", "sparkle "} { // tylko dokładna wartość
+		t.Setenv("KOLIGILO_UPDATES", v)
+		if got := NewUpdater().managed; got != "" {
+			t.Errorf("KOLIGILO_UPDATES=%q → managed %q, chcę puste", v, got)
+		}
+	}
+}
+
+func TestManagedUpdaterNeverTouchesNetwork(t *testing.T) {
+	body := []byte("dmg")
+	g := newFakeGitHub(t,
+		releaseJSON("0.12.0", assetJSON("koligilo.dmg", len(body), shaHex(body))),
+		map[string][]byte{"v0.12.0/koligilo.dmg": body})
+	up := g.updater(t, "0.11.1")
+	up.managed = updManagedSparkle
+	up.goos, up.goarch = "darwin", "arm64"
+
+	for _, c := range []struct{ enabled, check, force bool }{{true, true, false}, {true, true, true}, {false, false, false}} {
+		st := up.Status(t.Context(), c.enabled, c.check, c.force)
+		if st.Managed != "sparkle" || st.Available || st.Enabled || st.Error != "" || st.Current != "0.11.1" {
+			t.Errorf("Status(%+v) = %+v", c, st)
+		}
+	}
+	if _, _, err := up.Check(t.Context(), true); err != errUpdManaged {
+		t.Errorf("Check: %v", err)
+	}
+	if err := up.StartDownload("0.12.0", true); err != errUpdManaged {
+		t.Errorf("StartDownload: %v", err)
+	}
+	if g.apiHits.Load() != 0 || g.fileHits.Load() != 0 {
+		t.Errorf("managed nie może nic pobierać: api %d, pliki %d", g.apiHits.Load(), g.fileHits.Load())
+	}
+}
+
+func TestManagedUpdateRoutes(t *testing.T) {
+	g := newFakeGitHub(t, releaseJSON("0.12.0", assetJSON("koligilo.dmg", 3, shaHex([]byte("dmg")))), nil)
+	dk := newUpdDesktop(t, g)
+	dk.upd.managed = updManagedSparkle
+	dk.upd.goos, dk.upd.goarch = "darwin", "arm64"
+
+	// NoUpdateCheck nie ma znaczenia: GET zawsze daje „managed”, bez zapytań
+	for _, off := range []bool{false, true} {
+		if err := dk.update(func(c *LocalConfig) { c.NoUpdateCheck = off }); err != nil {
+			t.Fatal(err)
+		}
+		code, st := panelDo(t, dk, "GET", "/api/local/update", nil)
+		if code != 200 || st["managed"] != "sparkle" || st["available"] == true || st["enabled"] == true {
+			t.Errorf("GET (NoUpdateCheck=%v): %d %v", off, code, st)
+		}
+	}
+	if err := dk.update(func(c *LocalConfig) { c.NoUpdateCheck = false }); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path string
+		body any
+	}{
+		{"/api/local/update/check", nil},
+		{"/api/local/update/download", map[string]any{"version": "0.12.0", "allow_unverified": true}},
+		{"/api/local/update/settings", map[string]bool{"enabled": false}},
+	} {
+		code, st := panelDo(t, dk, "POST", c.path, c.body)
+		if code != 409 || st["error"] == "" {
+			t.Errorf("POST %s: %d %v, chcę 409 z komunikatem", c.path, code, st)
+		}
+	}
+	if g.apiHits.Load() != 0 || g.fileHits.Load() != 0 {
+		t.Errorf("managed nie może pytać GitHuba: api %d, pliki %d", g.apiHits.Load(), g.fileHits.Load())
+	}
+	// ustawienie z panelu nie zostało zmienione przez zablokowany POST
+	if dk.get().NoUpdateCheck {
+		t.Error("POST settings w trybie managed zmienił konfigurację")
+	}
+}
+
+func TestManagedErrorEnglish(t *testing.T) {
+	dk := newTestDesktop(t)
+	dk.upd.managed = updManagedSparkle
+	req := httptest.NewRequest("POST", "/api/local/update/check", nil)
+	req.Host = fmt.Sprintf("127.0.0.1:%d", DesktopPort)
+	req.Header.Set(guardHeader, "1")
+	req.Header.Set("Origin", fmt.Sprintf("http://127.0.0.1:%d", DesktopPort))
+	req.Header.Set(langHeader, "en")
+	rec := httptest.NewRecorder()
+	withLang(guard(DesktopPort, dk.Routes())).ServeHTTP(rec, req)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	if rec.Code != 409 || out["error"] != "Updates are handled by the app (Sparkle) — use the “Check for Updates…” menu item" {
+		t.Errorf("%d %v", rec.Code, out)
+	}
+}

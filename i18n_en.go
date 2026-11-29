@@ -450,4 +450,6 @@ var enCatalog = map[string]string{
 	"GitHub odpowiedział nieoczekiwanie (HTTP %d)":                                 "GitHub responded unexpectedly (HTTP %d)",
 	"nie mogę zapisać pliku w katalogu Pobrane (%v)":                               "I can't save the file in the Downloads folder (%v)",
 	"nie udało się odczytać sumy kontrolnej tego pliku z wydania — plik odrzucony": "Could not read this file's checksum from the release — file discarded",
+	// etap 2: Sparkle w koligilo.app
+	"aktualizacjami zarządza aplikacja (Sparkle) — użyj menu „Sprawdź aktualizacje…”": "Updates are handled by the app (Sparkle) — use the “Check for Updates…” menu item",
 }

@@ -140,7 +140,7 @@ koligilo is free. If it is useful to you, you can [buy me a coffee on Ko-fi](htt
 
 koligilo is licensed under the GNU Affero General Public License v3.0, see [LICENSE](LICENSE).
 
-[KOReader](https://github.com/koreader/koreader) (AGPL-3.0): the option names, descriptions and presets in the panel are generated from its source and translations. The panel uses [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) (SIL OFL 1.1). The only third-party Go module is [klauspost/compress](https://github.com/klauspost/compress) (BSD-3-Clause and others, for zstd dictionaries). Full licence texts: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
+[KOReader](https://github.com/koreader/koreader) (AGPL-3.0): the option names, descriptions and presets in the panel are generated from its source and translations. The panel uses [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) (SIL OFL 1.1). The only third-party Go module is [klauspost/compress](https://github.com/klauspost/compress) (BSD-3-Clause and others, for zstd dictionaries). The macOS app embeds [Sparkle](https://github.com/sparkle-project/Sparkle) (MIT) for updates. Full licence texts: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES).
 
 ---
 

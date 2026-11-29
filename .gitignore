@@ -1,5 +1,6 @@
 koligilo
 dist/
+.cache/
 koligilo-data/
 koligilo.bak-*
 koligilo.prev-*
@@ -14,3 +15,4 @@ koligilo.exe
 .env.*
 state.json
 *.pre-import-*
+/scripts/release.env

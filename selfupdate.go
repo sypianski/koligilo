@@ -35,6 +35,11 @@ import (
 //     bez sumy pobranie wymaga jawnego potwierdzenia w panelu;
 //   - nic się nie instaluje ani nie uruchamia: plik ląduje w katalogu Pobrane i tyle.
 // Sprawdzanie działa tylko w trybie komputera (trasy /api/local/update*); `koligilo serve` ich nie ma.
+//
+// Etap 2 (macOS): aplikacja koligilo.app ma własnego updatera (Sparkle) i ustawia dla tego procesu
+// KOLIGILO_UPDATES=sparkle, ale tylko gdy Sparkle faktycznie wystartował. Wtedy Updater jest „managed”:
+// nie pyta GitHuba, nie pobiera, ustawienie NoUpdateCheck jest ignorowane, a panel nie pokazuje banera
+// (inaczej użytkownik dostawałby dwie różne propozycje tej samej aktualizacji).
 
 const (
 	updRepo     = "sypianski/koligilo"
@@ -81,7 +86,11 @@ var (
 	errUpdSumMiss   = errors.New("nie udało się odczytać sumy kontrolnej tego pliku z wydania — plik odrzucony")
 	errUpdTooMany   = errors.New("za dużo przekierowań")
 	errUpdDownload  = errors.New("pobieranie nie powiodło się (brak połączenia z GitHubem)")
+	errUpdManaged   = errors.New("aktualizacjami zarządza aplikacja (Sparkle) — użyj menu „Sprawdź aktualizacje…”")
 )
+
+// updManagedSparkle: wartość KOLIGILO_UPDATES, którą ustawia koligilo.app ze Sparkle.
+const updManagedSparkle = "sparkle"
 
 // System i architektura tej binarki (zmienne, żeby testy mogły udawać inne).
 var (
@@ -246,11 +255,19 @@ type Updater struct {
 	goarch    string
 	version   string
 	now       func() time.Time
+
+	// managed != "": aktualizacjami zajmuje się coś innego (dziś tylko Sparkle w koligilo.app);
+	// Updater nie robi wtedy żadnych zapytań sieciowych. Ustawiane przy tworzeniu z env.
+	managed string
 }
 
 func NewUpdater() *Updater {
-	return &Updater{apiURL: updAPIURL, dlBase: updDLBase, policy: dictDialPolicy, dirFn: downloadsDir,
+	up := &Updater{apiURL: updAPIURL, dlBase: updDLBase, policy: dictDialPolicy, dirFn: downloadsDir,
 		goos: goosNow, goarch: goarchNow, version: Version, now: time.Now}
+	if os.Getenv("KOLIGILO_UPDATES") == updManagedSparkle { // tylko znana wartość; inne env nic nie zmieniają
+		up.managed = updManagedSparkle
+	}
+	return up
 }
 
 func (up *Updater) hostOK(u *url.URL, hosts map[string]bool) bool {
@@ -307,6 +324,9 @@ func (up *Updater) get(ctx context.Context, raw string, hosts map[string]bool, t
 // Check zwraca ostatnio znane wydanie. Bez force korzysta z cache (6 h; po błędzie 30 min);
 // z force odpytuje GitHub, ale nie częściej niż co updForceGap.
 func (up *Updater) Check(ctx context.Context, force bool) (*updRelease, time.Time, error) {
+	if up.managed != "" {
+		return nil, time.Time{}, errUpdManaged
+	}
 	up.fetchMu.Lock()
 	defer up.fetchMu.Unlock()
 	now := up.now()
@@ -365,6 +385,7 @@ func (up *Updater) fetchRelease(ctx context.Context) (updRelease, error) {
 
 // updStatus: to, co widzi panel.
 type updStatus struct {
+	Managed   string      `json:"managed,omitempty"` // "sparkle": aktualizacje obsługuje aplikacja, panel nic nie proponuje
 	Enabled   bool        `json:"enabled"`
 	Current   string      `json:"current"`
 	Available bool        `json:"available"`
@@ -382,6 +403,11 @@ type updStatus struct {
 
 // Status składa odpowiedź z tego, co jest w cache (po ewentualnym sprawdzeniu).
 func (up *Updater) Status(ctx context.Context, enabled, check, force bool) updStatus {
+	if up.managed != "" {
+		// Ani zapytania, ani cache: ustawienie „sprawdzaj” nie ma tu znaczenia (Enabled=false
+		// zatrzymuje też odpytywanie z panelu).
+		return updStatus{Managed: up.managed, Current: up.version}
+	}
 	st := updStatus{Enabled: enabled, Current: up.version}
 	var rel *updRelease
 	var at time.Time
@@ -429,6 +455,9 @@ func updHasSums(rel *updRelease) bool {
 // StartDownload rusza pobieranie w tle. `version` to wersja, którą użytkownik widział w banerze
 // (musi być nadal tą z cache); bez sumy kontrolnej wymaga allowUnverified.
 func (up *Updater) StartDownload(version string, allowUnverified bool) error {
+	if up.managed != "" {
+		return errUpdManaged
+	}
 	up.mu.Lock()
 	defer up.mu.Unlock()
 	if up.dl.State == "running" {
@@ -649,9 +678,17 @@ func (dk *Desktop) updateRoutes(m *http.ServeMux) {
 	// „Sprawdź teraz”: świadome żądanie użytkownika, więc działa także przy wyłączonym
 	// automatycznym sprawdzaniu (ustawienie dotyczy tylko sprawdzania w tle).
 	m.HandleFunc("POST /api/local/update/check", func(w http.ResponseWriter, r *http.Request) {
+		if dk.upd.managed != "" {
+			writeJSON(w, 409, map[string]string{"error": errUpdManaged.Error()})
+			return
+		}
 		writeJSON(w, 200, dk.upd.Status(r.Context(), dk.updateEnabled(), true, true))
 	})
 	m.HandleFunc("POST /api/local/update/settings", func(w http.ResponseWriter, r *http.Request) {
+		if dk.upd.managed != "" { // ustawienie nie ma znaczenia, gdy zajmuje się tym Sparkle
+			writeJSON(w, 409, map[string]string{"error": errUpdManaged.Error()})
+			return
+		}
 		var in struct {
 			Enabled bool `json:"enabled"`
 		}
@@ -666,6 +703,10 @@ func (dk *Desktop) updateRoutes(m *http.ServeMux) {
 	})
 	// Pobranie po akceptacji: każdy klik w panelu to jedno pobranie jednej, widzianej wersji.
 	m.HandleFunc("POST /api/local/update/download", func(w http.ResponseWriter, r *http.Request) {
+		if dk.upd.managed != "" {
+			writeJSON(w, 409, map[string]string{"error": errUpdManaged.Error()})
+			return
+		}
 		var in struct {
 			Version         string `json:"version"`
 			AllowUnverified bool   `json:"allow_unverified"`
