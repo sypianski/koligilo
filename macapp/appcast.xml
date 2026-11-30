@@ -10,6 +10,21 @@
         <link>https://sypian.ski/koligilo/appcast.xml</link>
         <language>en</language>
         <item>
+            <title>0.12.3</title>
+            <description><![CDATA[
+                <ul>
+                    <li>The reader&#x27;s card in the panel now shows the address it connects to, and warns when it is a Tailscale address (100.x) that a reader without Tailscale cannot reach — the usual cause of &quot;Sync failed: timeout&quot;.</li>
+                    <li>On Windows the panel now hints at Windows Firewall when a reader finds the computer but never syncs, with ready-to-paste commands to open the sync ports.</li>
+                    <li>The koligilo plugin can now be removed from KOReader&#x27;s plugin manager: long-press &quot;Koligilo&quot; and choose &quot;Delete plugin and settings&quot;.</li>
+                </ul>
+            ]]></description>
+            <pubDate>Mon, 30 Nov 2026 09:13:10 +0100</pubDate>
+            <sparkle:version>202611300912</sparkle:version>
+            <sparkle:shortVersionString>0.12.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/sypianski/koligilo/releases/download/v0.12.3/koligilo.dmg" sparkle:edSignature="dfp716JYgQengGFNKcFYlsrXg6Fo8rgqX27G6Rv6iUxBjv0ygFsmikg63ziqxddL9HvZV68RPwaMGu0OGH7BDA==" length="11209867" type="application/octet-stream"/>
+        </item>
+        <item>
             <title>0.12.2</title>
             <description><![CDATA[
                 <ul>
