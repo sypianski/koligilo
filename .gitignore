@@ -16,3 +16,4 @@ koligilo.exe
 state.json
 *.pre-import-*
 /scripts/release.env
+__pycache__/
