@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!-- Okładka koligilo do zajawek linków (og:image) i do wklejania w mediach społecznościowych.
+     Płótno 1200×630 (1.91:1); języki: ?lang=en|pl|eo. Obrazy robi render.mjs.
+     Styl = strona sypian.ski/koligilo: e-ink, rozkładówka, Jacquard 12 + Alegreya. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>koligilo — okładka</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+Sans:wght@400;500;700&family=Jacquard+12&display=swap">
+<style>
+:root { --page: #e6e6e2; --paper: #f7f7f4; --ink: #161616; --ink-2: #45453f; --hair: #8f8f88; --tint: #d9d9d3; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1200px; height: 630px; overflow: hidden; background: var(--page); color: var(--ink); }
+.book {
+  position: absolute; inset: 26px; display: grid; grid-template-columns: 556px 1fr;
+  background: var(--paper); border: 3px solid var(--ink); border-radius: 18px; overflow: hidden;
+}
+.l { border-right: 2px solid var(--hair); box-shadow: inset -44px 0 36px -36px rgba(0,0,0,.18); padding: 36px 40px 32px 52px; display: flex; flex-direction: column; }
+.r { box-shadow: inset 44px 0 36px -36px rgba(0,0,0,.18); position: relative; }
+.title { display: flex; align-items: center; gap: 22px; }
+.title svg { width: 86px; height: 86px; flex: none; }
+h1 { font: 400 134px/.9 "Jacquard 12", serif; letter-spacing: .01em; padding-bottom: 8px; }
+.lead { font: 500 54px/1.12 "Alegreya", serif; margin-top: 26px; letter-spacing: -.008em; }
+.lead span { display: block; text-wrap: balance; }
+.lead span + span { color: var(--ink-2); font-style: italic; font-weight: 400; margin-top: 12px; font-size: 40px; }
+.foot { margin-top: auto; border-top: 3px solid var(--ink); padding-top: 14px; }
+.foot p { font: 500 29px/1.3 "Alegreya Sans", sans-serif; color: var(--ink-2); }
+.foot b { display: block; font: 700 34px/1.3 "Alegreya Sans", sans-serif; color: var(--ink); }
+.art { display: block; width: 100%; height: 100%; }
+.ear { position: absolute; right: 0; bottom: 0; width: 52px; height: 52px; border-top-left-radius: 7px;
+  background: linear-gradient(to top left, var(--page) 0 50%, var(--tint) 50% 100%); box-shadow: -2px -2px 6px rgba(0,0,0,.16); }
+</style>
+</head>
+<body>
+<main class="book">
+  <section class="l">
+    <div class="title">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="12" fill="#f7f7f4" stroke="#161616" stroke-width="3"/><g fill="none" stroke-width="4.4"><circle stroke="#161616" cx="25.5" cy="32" r="11.5"/><circle stroke="#161616" cx="38.5" cy="32" r="11.5"/><path stroke="#f7f7f4" d="M34.92 38.6A11.5 11.5 0 0 1 27.5 43.33" stroke-width="8"/><path stroke="#161616" d="M35.46 37.75A11.5 11.5 0 0 1 26.5 43.46"/></g></svg>
+      <h1>koligilo</h1>
+    </div>
+    <p class="lead"><span id="a"></span><span id="b"></span></p>
+    <div class="foot">
+      <p id="meta"></p>
+      <b>sypian.ski/koligilo</b>
+    </div>
+  </section>
+  <section class="r">
+    <svg class="art" id="art" viewBox="0 0 586 572" aria-hidden="true"></svg>
+    <div class="ear"></div>
+  </section>
+</main>
+<script>
+const T = {
+  en: { a: "Set up KOReader once.", b: "All your e-readers get it.", meta: "macOS · Windows · Linux · no cloud" },
+  pl: { a: "Ustaw KOReadera raz.", b: "Dostaną to wszystkie Twoje czytniki.", meta: "macOS · Windows · Linux · bez chmury" },
+  eo: { a: "Agordu KOReader unufoje.", b: "Ĉiuj viaj legiloj ricevos tion.", meta: "macOS · Windows · Linukso · sen nubo" },
+};
+const lang = new URLSearchParams(location.search).get("lang") in T ? new URLSearchParams(location.search).get("lang") : "en";
+document.documentElement.lang = lang;
+for (const k of ["a", "b", "meta"]) document.getElementById(k).textContent = T[lang][k];
+
+/* ---------- rycina: komputer, splecione sznury, trzy czytniki z tą samą stronicą ---------- */
+const INK = "#161616", PAPER = "#f7f7f4", HAIR = "#8f8f88", TINT = "#d9d9d3";
+const art = document.getElementById("art");
+const el = (tag, attrs, parent = art) => {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  parent.appendChild(n);
+  return n;
+};
+
+/* sznur: dwie żyły przesunięte w fazie wokół krzywej Béziera; na co drugim skrzyżowaniu
+   druga żyła idzie wierzchem (halo w kolorze papieru), co daje wrażenie splotu */
+function cord(p0, p1, p2, p3, twists) {
+  const N = 240;
+  const at = t => {
+    const u = 1 - t;
+    const f = i => u*u*u*p0[i] + 3*u*u*t*p1[i] + 3*u*t*t*p2[i] + t*t*t*p3[i];
+    const d = i => 3*u*u*(p1[i]-p0[i]) + 6*u*t*(p2[i]-p1[i]) + 3*t*t*(p3[i]-p2[i]);
+    const len = Math.hypot(d(0), d(1));
+    return { x: f(0), y: f(1), nx: -d(1)/len, ny: d(0)/len };
+  };
+  const strand = (sign, from, to) => {
+    let s = "";
+    for (let i = from; i <= to; i++) {
+      const t = i / N, p = at(t), o = sign * 9 * Math.sin(Math.PI * twists * t);
+      s += (i === from ? "M" : "L") + (p.x + p.nx*o).toFixed(1) + " " + (p.y + p.ny*o).toFixed(1);
+    }
+    return s;
+  };
+  const line = (d, stroke, width, cap = "round") => el("path", { d, fill: "none", stroke, "stroke-width": width, "stroke-linecap": cap });
+  line(strand(1, 0, N), INK, 4.6);
+  line(strand(-1, 0, N), HAIR, 4.6);
+  for (let k = 1; k < twists; k++) {
+    const mid = Math.round(N * k / twists), half = Math.round(N / twists / 4);
+    const sign = k % 2 ? 1 : -1;
+    const d = strand(sign, mid - half, mid + half);
+    line(d, PAPER, 11, "butt");
+    line(d, sign === 1 ? INK : HAIR, 4.6);
+  }
+}
+
+cord([232, 220], [232, 290], [108, 262], [108, 330], 6);
+cord([293, 220], [293, 250], [293, 262], [293, 296], 4);
+cord([354, 220], [354, 290], [478, 262], [478, 330], 6);
+
+/* laptop z ikoną na ekranie */
+const pc = el("g", { fill: PAPER, stroke: INK, "stroke-width": 4, "stroke-linejoin": "round" });
+el("rect", { x: 173, y: 48, width: 240, height: 154, rx: 12 }, pc);
+el("rect", { x: 187, y: 62, width: 212, height: 126, rx: 3, fill: TINT, stroke: HAIR, "stroke-width": 2 }, pc);
+el("path", { d: "M143 222 L443 222 L425 202 L161 202 Z" }, pc);
+const rings = el("g", { transform: "translate(293 125) scale(2.5)", fill: "none", stroke: INK, "stroke-width": 4.4 });
+el("circle", { cx: -6.5, cy: 0, r: 11.5 }, rings);
+el("circle", { cx: 6.5, cy: 0, r: 11.5 }, rings);
+el("path", { d: "M2.92 6.6A11.5 11.5 0 0 1 -4.5 11.33", stroke: TINT, "stroke-width": 8 }, rings);
+el("path", { d: "M3.46 5.75A11.5 11.5 0 0 1 -5.5 11.46" }, rings);
+
+/* czytnik: różne obudowy, ale ta sama stronica (te same marginesy, krój i stopka) */
+function reader(x, y, w, h, buttons) {
+  const side = buttons ? 30 : 0;
+  el("rect", { x, y, width: w + side, height: h, rx: 14, fill: PAPER, stroke: INK, "stroke-width": 4 });
+  const sx = x + 11, sy = y + 11, sw = w - 22, sh = h - (buttons ? 22 : 36);
+  el("rect", { x: sx, y: sy, width: sw, height: sh, rx: 3, fill: "#ffffff", stroke: HAIR, "stroke-width": 2 });
+  const m = sw * .11, tx = sx + m, tw = sw - 2*m, step = (sh - 56) / 9;
+  const cap = el("text", { x: tx - 1, y: sy + 18 + step * 1.75, fill: INK, "font-family": "Alegreya, serif", "font-weight": 700, "font-size": step * 2.5 });
+  cap.textContent = "K";
+  [1, 1, 1, 1, 1, .62, 1, 1, .8].forEach((len, i) => {
+    const indent = i < 2 ? step * 2.1 : 0;
+    el("rect", { x: tx + indent, y: sy + 20 + i * step, width: (tw - indent) * len, height: 5, rx: 2.5, fill: INK });
+  });
+  const by = sy + sh - 18;
+  el("rect", { x: tx, y: by, width: tw, height: 8, rx: 2, fill: PAPER, stroke: INK, "stroke-width": 1.8 });
+  el("rect", { x: tx, y: by, width: tw * .42, height: 8, rx: 2, fill: INK });
+  if (buttons) for (const dy of [.3, .56]) el("rect", { x: x + w - 1, y: y + h * dy, width: 18, height: h * .16, rx: 6, fill: TINT, stroke: INK, "stroke-width": 2.5 });
+  else el("line", { x1: x + w/2 - 14, y1: y + h - 13, x2: x + w/2 + 14, y2: y + h - 13, stroke: INK, "stroke-width": 3.5, "stroke-linecap": "round" });
+}
+reader(42, 330, 132, 188, false);
+reader(206, 296, 174, 238, false);
+reader(410, 330, 118, 188, true);
+</script>
+</body>
+</html>
