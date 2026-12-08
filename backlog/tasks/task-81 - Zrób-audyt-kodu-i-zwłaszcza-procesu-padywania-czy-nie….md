@@ -6,7 +6,7 @@ title: >-
 status: Done
 assignee: []
 created_date: '2026-12-08 16:12'
-updated_date: '2026-12-08 16:31'
+updated_date: '2026-12-08 16:37'
 labels:
   - tiketilo
 dependencies: []
@@ -62,4 +62,6 @@ Nie wydane: zmiany są w kodzie bez podbicia wersji (0.12.3 w plikach) — przed
 Odłożone do decyzji: TASK-83 (sieroty: ponowne wydanie tokenu, anulowanie prośby, kolejność potwierdzenia adresu), TASK-84 (adres serwera: zmiana po sparowaniu, jedna reguła walidacji, nasłuch 7210, kabel w trybie „Mój serwer”, `serve` bez `--rendezvous`), TASK-85 (kabel, odpytywanie, drobne).
 
 Nie objęte audytem: `transfer.go`, `plugins.go`, `fonts.go`, `dicts.go`, `gallery.go` (poza tym, co dotyka parowania) oraz zachowanie na fizycznych urządzeniach.
+
+2026-12-08: user potwierdził, że „padywania” = parowania; audyt KOPad niepotrzebny.
 <!-- SECTION:NOTES:END -->
