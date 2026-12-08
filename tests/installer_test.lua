@@ -1082,6 +1082,55 @@ do
     check("84: LAN bez połączenia — okno z kodem jako wyjściem", fw and fw.kind == "confirm" and fw.ok_text == "Połącz kodem"
         and tostring(fw.text):find("7210", 1, true), fw and fw.text)
 
+    -- TASK-85: nowe połączenie i „Odłącz” czyszczą stan poprzedniego serwera
+    for _i, k in ipairs({ "sync_blocked", "plugin_results", "plugin_pending_dirs", "plugin_rejected_key", "self_update_rejected" }) do
+        settings_data[k] = { stare = true }
+    end
+    settings_data.plugins_allowed = true
+    K:saveConnection("http://192.168.1.8:7210", "T8", "D8")
+    check("85: saveConnection czyści stan poprzedniego serwera", settings_data.sync_blocked == nil and settings_data.plugin_results == nil
+        and settings_data.plugin_pending_dirs == nil and settings_data.plugin_rejected_key == nil and settings_data.self_update_rejected == nil)
+    check("85: saveConnection zostawia zgody", settings_data.plugins_allowed == true)
+    settings_data.sync_blocked, settings_data.plugin_results = { at = 1, deleted = 5 }, { x = 1 }
+    shown = {}
+    K:unpair()
+    shown[#shown].ok_callback()
+    check("85: Odłącz czyści stan serwera i token", settings_data.sync_blocked == nil and settings_data.plugin_results == nil
+        and settings_data.token == nil)
+    settings_data.plugins_allowed = nil
+
+    -- TASK-85: POST nie idzie za przekierowaniem — komunikat z adresem docelowym
+    route("POST", "http://192.168.1.5:7210/api/v1/pair", {}, 301, { location = "https://nowy.example:8443/api/v1/pair" })
+    shown, scheduled, requested = {}, {}, {}
+    K:startPairing("http://192.168.1.5:7210")
+    check("85: przekierowanie POST → komunikat z adresem", shown[#shown] and shown[#shown].kind == "info"
+        and tostring(shown[#shown].text):find("przekierowuje", 1, true) and tostring(shown[#shown].text):find("https://nowy.example:8443", 1, true)
+        and not saw("POST https://nowy.example"), shown[#shown] and shown[#shown].text)
+    -- GET idzie za 308 (ten sam host: z tokenem)
+    route("GET", "http://192.168.1.11:7210/api/v1/ping", {}, 308, { location = "/x/api/v1/ping" })
+    route("GET", "http://192.168.1.11:7210/x/api/v1/ping", { koligilo = "0.12.3" })
+    requested = {}
+    check("85: GET idzie za 308", K:resolveManualServer("http://192.168.1.11:7210") == "http://192.168.1.11:7210"
+        and saw("GET http://192.168.1.11:7210/x/api/v1/ping"), table.concat(requested, " "))
+
+    -- TASK-85: odpytywanie bez sieci — po terminie komunikat o Wi-Fi zamiast samego „wygasł”
+    route("POST", "http://192.168.1.5:7210/api/v1/pair", { code = "123456", id = "p9", expires_in = 30 })
+    shown, scheduled, requested = {}, {}, {}
+    K:startPairing("http://192.168.1.5:7210")
+    local req_net = http_mod.request
+    http_mod.request = function(req)
+        if (req.method or "GET") == "GET" then return nil, "timeout" end
+        return req_net(req)
+    end
+    for _i = 1, 3 do run_scheduled() end
+    local real_time = os.time
+    os.time = function(...) return real_time(...) + 100 end
+    run_scheduled()
+    os.time = real_time
+    http_mod.request = req_net
+    check("85: po terminie bez sieci — podpowiedź o Wi-Fi", shown[#shown] and tostring(shown[#shown].text):find("Wi-Fi", 1, true),
+        shown[#shown] and shown[#shown].text)
+
     settings_data.server, settings_data.token, settings_data.rendezvous = saved_server, saved_token, nil
     settings_data.device_id, settings_data.base, settings_data.last_sync = nil, nil, nil
 
@@ -1249,6 +1298,11 @@ do
     K3:onNetworkConnected()
     check("stop: po stopPlugin synchronizacja nic nie wysyła", #requested == nreq, #requested - nreq)
     check("stop: po stopPlugin resume nie planuje", #scheduled == ns)
+    -- TASK-85: ręczna synchronizacja po zatrzymaniu mówi, co zrobić; nadal nic nie wysyła
+    local nsh = #shown
+    K3:syncRun(false)
+    check("85 stop: ręczna synchronizacja pokazuje komunikat", #shown == nsh + 1 and tostring(shown[#shown].text):find("zatrzymane", 1, true)
+        and #requested == nreq, shown[#shown] and shown[#shown].text)
 
     -- deletePluginSettings: usuwa settings/koligilo.lua i .old, reszta plików zostaje
     spit(SPATH, "return { token = 'tok' }\n")

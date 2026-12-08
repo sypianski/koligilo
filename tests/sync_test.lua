@@ -802,5 +802,18 @@ do
     check("84: ręczny goła nazwa hosta", same(MC("macbook:7210"), { "https://macbook:7210" }))
 end
 
+-- TASK-85: przekierowania i odpytywanie parowania -----------------------------------
+do
+    check("85: 308 na liście przekierowań", Sync.REDIRECT_CODES[308] and Sync.REDIRECT_CODES[301] and not Sync.REDIRECT_CODES[304])
+    check("85: redirectLabel — host i schemat bez ścieżki",
+        Sync.redirectLabel("http://a.test/x", "https://b.test:8443/api/v1/pair?q=1") == "https://b.test:8443")
+    check("85: redirectLabel — adres względny", Sync.redirectLabel("http://a.test:7210/api/x", "/inne") == "http://a.test:7210")
+    check("85: redirectLabel — bez loginu", Sync.redirectLabel("http://a.test/", "https://user:pw@b.test/") == "https://b.test")
+    check("85: redirectLabel — znaki sterujące i śmieci", Sync.redirectLabel("http://a.test/", "https://b.test/\n") == nil
+        and Sync.redirectLabel("http://a.test/", "") == nil and Sync.redirectLabel("http://a.test/", 5) == nil)
+    check("85: redirectLabel — przycięty do 80 znaków", #Sync.redirectLabel("http://a.test/", "https://" .. string.rep("b", 200) .. ".test/") == 80)
+    check("85: netDown", Sync.netDown(3) and Sync.netDown(10) and not Sync.netDown(2) and not Sync.netDown(nil))
+end
+
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -423,7 +423,16 @@ async function loadLocal() {
   try { S.local = await (await fetch("/api/local/config", { headers: { [HDR]: "1", ...LANGH() } })).json(); } catch { /* zostaje poprzedni */ }
 }
 
+// Odświeżanie w tle nie nakłada się na trwające (TASK-85): na „Urządzeniach” z kablem jedno
+// przejście czeka na adb, a setInterval co 3 s nie czeka na poprzednie.
+let refreshBusy = 0;
 async function refresh(opt = {}) {
+  if (opt.background && refreshBusy) return;
+  refreshBusy++;
+  try { return await refreshNow(opt); } finally { refreshBusy--; }
+}
+
+async function refreshNow(opt = {}) {
   if (S.mode === "desktop") await loadLocal();
   if (needsWizard()) return render();
   if (S.mode === "serve" && !adminToken()) return render();
@@ -1199,13 +1208,26 @@ function syncPairDialog() {
   const key = list.map(p => p.id + ":" + p.code).join("|") + "|" + (S.pairErr || "");
   if (d.open && d.dataset.key === key) return;
   const hadFocus = d.open && d.contains(document.activeElement);
+  // okno wyskakuje, gdy ktoś pisze w polu (TASK-85): przez chwilę Enter i spacja nie klikają przycisków okna
+  const ae = document.activeElement;
+  const typing = !d.open && ae && (ae.tagName === "TEXTAREA" || (ae.tagName === "INPUT" && !["checkbox", "radio", "button", "submit"].includes(ae.type)));
   d.dataset.key = key;
   d.replaceChildren(...pairDialogBody(list).filter(Boolean)); // replaceChildren zamieniłoby false i null na napisy
+  if (typing) d.dataset.guardUntil = String(Date.now() + PAIR_KEY_GUARD_MS);
   if (!d.open) { d.showModal(); document.getElementById("pd-reject")?.focus(); }
   else if (hadFocus) document.getElementById("pd-reject")?.focus();
 }
+const PAIR_KEY_GUARD_MS = 700;
 {
   const d = document.getElementById("pair-dialog");
+  // Enter klika na keydown, spacja na keyup — wstrzymujemy oba w oknie ochronnym
+  const guard = ev => {
+    if ((ev.key === "Enter" || ev.key === " ") && Date.now() < Number(d.dataset.guardUntil || 0)) {
+      ev.preventDefault(); ev.stopPropagation();
+    }
+  };
+  d?.addEventListener("keydown", guard, true);
+  d?.addEventListener("keyup", guard, true);
   d?.addEventListener("close", () => {
     if (d.dataset.quiet) { delete d.dataset.quiet; return; } // zamknięte przez panel (prośba rozstrzygnięta albo jest w arkuszu)
     if (!S.state) return;
@@ -1631,14 +1653,16 @@ function usbBody() {
                 : t("Android (Bigme, Boox, telefon): włącz debugowanie USB w opcjach programisty i zainstaluj na komputerze adb (Android platform-tools).")))]
         : readers.map(r => h("div", { class: "row", style: "justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)" },
             h("div", {}, h("b", {}, r.label), h("div", { class: "muted small" },
-              r.kind === "android" ? t("Android, przez adb") : t("dysk USB"), r.paired ? t(" · już ma konfigurację koligilo") : "")),
-            h("button", { class: r.paired ? "" : "primary", disabled: !!S.usbBusy, onclick: () => pairUSB(r) },
+              r.unauthorized ? t("Android, przez adb · potwierdź debugowanie USB na ekranie urządzenia")
+                : [r.kind === "android" ? t("Android, przez adb") : t("dysk USB"), r.paired ? t(" · już ma konfigurację koligilo") : ""])),
+            // urządzenie bez zgody na debugowanie USB (TASK-85): sama podpowiedź, bez parowania
+            !r.unauthorized && h("button", { class: r.paired ? "" : "primary", disabled: !!S.usbBusy, onclick: () => pairUSB(r) },
               S.usbBusy === r.id ? t("Łączę…") : r.paired ? t("Połącz ponownie") : t("Połącz ten czytnik")))),
     S.usbMsg && h("p", { class: S.usbMsg.ok ? "" : "err" }, S.usbMsg.text));
 }
 
 async function pairUSB(r) {
-  if (r.paired && !await askConfirm(t("„%1” ma już konfigurację koligilo. Połączyć go od nowa? Powstanie nowy wpis urządzenia — stary możesz potem zapomnieć.", r.label), t("Połącz od nowa"))) return;
+  if (r.paired && !await askConfirm(t("„%1” ma już konfigurację koligilo. Połączyć go od nowa? Powstanie nowy wpis urządzenia — stary możesz potem zapomnieć. Zgody na czytniku trzeba będzie dać ponownie; automatyczna synchronizacja i punkt kontaktowy zostają.", r.label), t("Połącz od nowa"))) return;
   S.usbBusy = r.id; S.usbMsg = null; render();
   let closed = false;
   try {

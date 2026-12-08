@@ -11,9 +11,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,6 +34,9 @@ type Reader struct {
 	Label    string `json:"label"`    // np. "Bigme HiBreak", "Kobo (KOBOeReader)"
 	Platform string `json:"platform"` // Android / Kobo / Kindle / PocketBook
 	Paired   bool   `json:"paired"`   // na czytniku jest już konfiguracja koligilo
+	// Unauthorized: urządzenie adb czeka na zgodę na debugowanie USB na swoim ekranie
+	// (TASK-85) — pokazujemy je z podpowiedzią, ale nie da się go sparować.
+	Unauthorized bool `json:"unauthorized,omitempty"`
 }
 
 var androidKOReaderPackages = []string{"org.koreader.launcher", "org.koreader.launcher.fdroid"}
@@ -67,13 +72,51 @@ func adb(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// Wyniki findReaders (TASK-85): panel pyta co 3 s, a jedno przejście to `adb devices`
+// i kilka `adb shell` z limitem 60 s — bez zamka zawieszone adb mnożyło procesy.
+// Jedno skanowanie naraz; czekający dostają świeży wynik z pamięci podręcznej.
+var (
+	readersMu  sync.Mutex
+	readersAt  time.Time
+	readersVal []Reader
+)
+
+// readersTTL: jak długo wynik skanowania jest świeży. Zmienna na potrzeby testów.
+var readersTTL = 2500 * time.Millisecond
+
+// scanReaders: właściwe skanowanie; zmienna, żeby test mógł je podmienić.
+var scanReaders = scanReadersNow
+
 // findReaders zwraca czytniki z KOReaderem podłączone kablem.
 func findReaders() []Reader {
+	readersMu.Lock()
+	defer readersMu.Unlock()
+	if !readersAt.IsZero() && time.Since(readersAt) < readersTTL {
+		return readersVal
+	}
+	readersVal = scanReaders()
+	readersAt = time.Now()
+	return readersVal
+}
+
+// forgetReaders: po parowaniu stan „już ma konfigurację” się zmienił.
+func forgetReaders() {
+	readersMu.Lock()
+	readersAt = time.Time{}
+	readersMu.Unlock()
+}
+
+func scanReadersNow() []Reader {
 	var out []Reader
 	if adbPath() != "" {
 		list, _ := adb("devices")
 		for _, line := range strings.Split(list, "\n")[1:] {
 			f := strings.Fields(line)
+			if len(f) >= 2 && f[1] == "unauthorized" {
+				out = append(out, Reader{ID: f[0], Kind: "android", Label: "Android (" + f[0] + ")",
+					Platform: "Android", Unauthorized: true})
+				continue
+			}
 			if len(f) < 2 || f[1] != "device" {
 				continue
 			}
@@ -122,6 +165,26 @@ func volumeRoots() []string {
 		m, _ := filepath.Glob(g)
 		out = append(out, m...)
 	}
+	return dedupRoots(out)
+}
+
+// dedupRoots: ten sam dysk pod kilkoma ścieżkami (dowiązania, /media/<user>/X i /media/X
+// przy pustym $USER) pokazujemy raz (TASK-85). Porównanie po ścieżce kanonicznej.
+func dedupRoots(in []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range in {
+		key := p
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			key = r
+		}
+		key = filepath.Clean(key)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, p)
+	}
 	return out
 }
 
@@ -133,11 +196,43 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// Lokalne wybory czytnika, które ponowne parowanie kablem zachowuje (TASK-85). Zgody
+// i baza NIE — to połączenie z (być może) innym serwerem. Czytamy je z istniejącego pliku
+// LuaSettings wyłącznie wzorcem dla wartości prostych (bool / bezpieczny napis), na
+// poziomie głównej tabeli (4 spacje wcięcia, jak pisze KOReader i koligiloSettings).
+var keepBoolRe = regexp.MustCompile(`(?m)^    \["(auto_sync|consents_hint_shown)"\] = (true|false),?\r?$`)
+var keepRVRe = regexp.MustCompile(`(?m)^    \["rendezvous"\] = "(https?://[A-Za-z0-9.:/_~-]{1,200})",?\r?$`)
+
+type keptSettings struct {
+	bools      map[string]bool
+	rendezvous string
+}
+
+func readKeptSettings(cfg []byte) keptSettings {
+	k := keptSettings{bools: map[string]bool{}}
+	for _, m := range keepBoolRe.FindAllSubmatch(cfg, -1) {
+		k.bools[string(m[1])] = string(m[2]) == "true"
+	}
+	if m := keepRVRe.FindSubmatch(cfg); m != nil {
+		k.rendezvous = string(m[1])
+	}
+	return k
+}
+
 // koligiloSettings: plik settings/koligilo.lua w formacie LuaSettings (dofile).
-func koligiloSettings(server, token, deviceID string) []byte {
+func koligiloSettings(server, token, deviceID string, keep keptSettings) []byte {
 	// literał Lua — nie JSON: LuaJIT nie rozumie ucieczek \uXXXX
 	q := func(s string) string {
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`).Replace(s) + `"`
+	}
+	var extra strings.Builder
+	for _, key := range []string{"auto_sync", "consents_hint_shown"} {
+		if v, ok := keep.bools[key]; ok {
+			fmt.Fprintf(&extra, "    [%q] = %t,\n", key, v)
+		}
+	}
+	if keep.rendezvous != "" {
+		fmt.Fprintf(&extra, "    [\"rendezvous\"] = %s,\n", q(keep.rendezvous))
 	}
 	return []byte(fmt.Sprintf(`-- zapisane przez koligilo (parowanie kablem)
 return {
@@ -145,17 +240,88 @@ return {
     ["device_id"] = %s,
     ["server"] = %s,
     ["token"] = %s,
-}
-`, q(deviceID), q(server), q(token)))
+%s}
+`, q(deviceID), q(server), q(token), extra.String()))
 }
 
-// writePlugin zapisuje wbudowany plugin do katalogu docelowego (…/plugins).
-func writePlugin(pluginsDir string) error {
-	return fs.WalkDir(pluginFS, "plugin", func(p string, d fs.DirEntry, err error) error {
+// writeFileAtomic: plik tymczasowy w tym samym katalogu, fsync, rename (TASK-85).
+// Odłączenie kabla w trakcie zostawia stary plik albo nowy, nigdy ucięty.
+func writeFileAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".koligilo-tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
+}
+
+// Katalogi robocze wymiany wtyczki — NIE mogą kończyć się na .koplugin (PluginLoader
+// wczytałby je jako drugą kopię; ten sam wzorzec co instalator w pluginie).
+const (
+	usbPluginNew = ".koligilo-new-koligilo"
+	usbPluginOld = ".koligilo-old-koligilo"
+	usbPluginDir = "koligilo.koplugin"
+)
+
+// installPluginDir wymienia plugin w katalogu …/plugins (TASK-85): nowa wersja trafia
+// najpierw do .koligilo-new-koligilo, potem zamiana katalogów. Nowy katalog ma tylko
+// pliki z nowej wersji (pliki usunięte w nowszej wersji znikają). Błąd zamiany przywraca
+// starą wersję.
+func installPluginDir(pluginsDir string) error {
+	newDir := filepath.Join(pluginsDir, usbPluginNew)
+	oldDir := filepath.Join(pluginsDir, usbPluginOld)
+	dst := filepath.Join(pluginsDir, usbPluginDir)
+	os.RemoveAll(newDir)
+	os.RemoveAll(oldDir) // pozostałość po przerwanej wymianie
+	if err := writePluginTo(newDir); err != nil {
+		os.RemoveAll(newDir)
+		return err
+	}
+	hadOld := false
+	if _, err := os.Stat(dst); err == nil {
+		if err := os.Rename(dst, oldDir); err != nil {
+			os.RemoveAll(newDir)
+			return err
+		}
+		hadOld = true
+	}
+	if err := pluginRename(newDir, dst); err != nil {
+		if hadOld {
+			os.Rename(oldDir, dst)
+		}
+		os.RemoveAll(newDir)
+		return err
+	}
+	os.RemoveAll(oldDir)
+	return nil
+}
+
+// pluginRename: zmienna, żeby test mógł zasymulować błąd zamiany katalogów.
+var pluginRename = os.Rename
+
+// writePluginTo zapisuje pliki wbudowanego pluginu wprost do katalogu dir
+// (zawartość koligilo.koplugin, bez samego katalogu).
+func writePluginTo(dir string) error {
+	return fs.WalkDir(pluginFS, "plugin/"+usbPluginDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		dst := filepath.Join(pluginsDir, filepath.FromSlash(strings.TrimPrefix(p, "plugin/")))
+		dst := filepath.Join(dir, filepath.FromSlash(strings.TrimPrefix(p, "plugin/"+usbPluginDir+"/")))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}
@@ -249,22 +415,22 @@ func (dk *Desktop) usbTarget() (usbTarget, error) {
 // pairUSB: serwer → plugin → konfiguracja na czytniku. Przy błędzie kopiowania
 // wycofuje urządzenie z serwera, żeby nie zostawić „martwego” wpisu.
 func pairUSB(t usbTarget, r Reader) (string, error) {
+	if r.Unauthorized {
+		return "", errors.New("potwierdź debugowanie USB na ekranie urządzenia, potem spróbuj ponownie")
+	}
+	if r.Kind != "android" && r.Kind != "dysk" {
+		return "", errors.New("nieznany rodzaj czytnika")
+	}
 	id, token, err := t.add(r)
 	if err != nil {
 		return "", err
 	}
-	cfg := koligiloSettings(t.server, token, id)
+	defer forgetReaders() // stan „już ma konfigurację” się zmienił
 	switch r.Kind {
 	case "android":
-		err = pairAndroid(r.ID, cfg)
+		err = pairAndroid(r.ID, t.server, token, id)
 	case "dysk":
-		err = writePlugin(filepath.Join(r.ID, "plugins"))
-		if err == nil {
-			os.MkdirAll(filepath.Join(r.ID, "settings"), 0o755)
-			err = os.WriteFile(filepath.Join(r.ID, "settings", "koligilo.lua"), cfg, 0o644)
-		}
-	default:
-		err = errors.New("nieznany rodzaj czytnika")
+		err = pairDisk(r.ID, t.server, token, id)
 	}
 	if err != nil {
 		t.undo(id)
@@ -273,45 +439,77 @@ func pairUSB(t usbTarget, r Reader) (string, error) {
 	if r.Kind == "android" {
 		return "Gotowe. KOReader na czytniku uruchomił się ponownie i zapyta o pierwszą synchronizację.", nil
 	}
-	return "Gotowe. Odłącz czytnik (bezpiecznie wysuń dysk) — po starcie KOReader zapyta o pierwszą synchronizację.", nil
+	return "Gotowe. Wysuń czytnik i uruchom KOReadera ponownie (jeśli był włączony), żeby wczytał nowe połączenie — zapyta wtedy o pierwszą synchronizację.", nil
 }
 
-func pairAndroid(serial string, cfg []byte) error {
+// pairDisk: czytnik jako dysk USB. Plugin przez wymianę katalogów, konfiguracja przez
+// plik tymczasowy i rename; lokalne wybory z poprzedniej konfiguracji zostają.
+func pairDisk(dir, server, token, id string) error {
+	cfgPath := filepath.Join(dir, "settings", "koligilo.lua")
+	old, _ := os.ReadFile(cfgPath)
+	if err := installPluginDir(filepath.Join(dir, "plugins")); err != nil {
+		return err
+	}
+	return writeFileAtomic(cfgPath, koligiloSettings(server, token, id, readKeptSettings(old)))
+}
+
+func pairAndroid(serial, server, token, id string) error {
 	tmp, err := os.MkdirTemp("", "koligilo-usb")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	if err := writePlugin(tmp); err != nil {
-		return err
-	}
-	cfgPath := filepath.Join(tmp, "koligilo.lua")
-	if err := os.WriteFile(cfgPath, cfg, 0o644); err != nil {
+	localPlugin := filepath.Join(tmp, usbPluginNew)
+	if err := writePluginTo(localPlugin); err != nil {
 		return err
 	}
 	// KOReader trzyma koligilo.lua w pamięci — zatrzymujemy go, żeby przy
 	// wyjściu nie nadpisał nowej konfiguracji starą.
-	running := ""
+	installed := "" // pakiet KOReadera zainstalowany na urządzeniu (nie: uruchomiony)
 	for _, pkg := range androidKOReaderPackages {
 		if out, _ := adb("-s", serial, "shell", "pm", "path", pkg); strings.HasPrefix(out, "package:") {
-			running = pkg
+			installed = pkg
 			adb("-s", serial, "shell", "am", "force-stop", pkg)
 		}
 	}
-	if out, err := adb("-s", serial, "push", filepath.Join(tmp, "koligilo.koplugin"), androidKOReaderDir+"/plugins/"); err != nil {
+	// stara konfiguracja czytana dopiero po zatrzymaniu KOReadera (mógł ją właśnie zapisać)
+	oldCfg, _ := adb("-s", serial, "shell", "cat", androidKOReaderDir+"/settings/koligilo.lua")
+	cfgPath := filepath.Join(tmp, "koligilo.lua")
+	if err := os.WriteFile(cfgPath, koligiloSettings(server, token, id, readKeptSettings([]byte(oldCfg))), 0o644); err != nil {
+		return err
+	}
+	// Wymiana jak na dysku (TASK-85): wgranie do katalogu roboczego (nazwa bez .koplugin),
+	// potem zamiana katalogów jednym poleceniem powłoki; przy błędzie stara wersja wraca.
+	plugins := androidKOReaderDir + "/plugins"
+	adb("-s", serial, "shell", "mkdir", "-p", plugins)
+	adb("-s", serial, "shell", "rm", "-rf", plugins+"/"+usbPluginNew, plugins+"/"+usbPluginOld)
+	if out, err := adb("-s", serial, "push", localPlugin, plugins+"/"+usbPluginNew); err != nil {
+		adb("-s", serial, "shell", "rm", "-rf", plugins+"/"+usbPluginNew)
 		return fmt.Errorf("nie udało się wgrać pluginu: %s", out)
 	}
+	swap := fmt.Sprintf("cd %s && { [ ! -e %s ] || mv %s %s; } && { mv %s %s || { [ ! -e %s ] || mv %s %s; false; }; } && rm -rf %s && echo koligilo-ok",
+		plugins, usbPluginDir, usbPluginDir, usbPluginOld, usbPluginNew, usbPluginDir, usbPluginOld, usbPluginOld, usbPluginDir, usbPluginOld)
+	if out, _ := adb("-s", serial, "shell", swap); !strings.Contains(out, "koligilo-ok") {
+		adb("-s", serial, "shell", "rm", "-rf", plugins+"/"+usbPluginNew)
+		return fmt.Errorf("nie udało się podmienić pluginu: %s", out)
+	}
 	adb("-s", serial, "shell", "mkdir", "-p", androidKOReaderDir+"/settings")
-	if out, err := adb("-s", serial, "push", cfgPath, androidKOReaderDir+"/settings/koligilo.lua"); err != nil {
+	tmpCfg := androidKOReaderDir + "/settings/koligilo.lua.koligilo-tmp"
+	if out, err := adb("-s", serial, "push", cfgPath, tmpCfg); err != nil {
 		return fmt.Errorf("nie udało się zapisać konfiguracji: %s", out)
 	}
-	if running != "" {
-		adb("-s", serial, "shell", "monkey", "-p", running, "-c", "android.intent.category.LAUNCHER", "1")
+	if out, _ := adb("-s", serial, "shell", "mv -f "+tmpCfg+" "+androidKOReaderDir+"/settings/koligilo.lua && echo koligilo-ok"); !strings.Contains(out, "koligilo-ok") {
+		return fmt.Errorf("nie udało się zapisać konfiguracji: %s", out)
+	}
+	if installed != "" {
+		adb("-s", serial, "shell", "monkey", "-p", installed, "-c", "android.intent.category.LAUNCHER", "1")
 	}
 	return nil
 }
 
 // --- HTTP (tylko tryb desktopowy) ---
+
+var usbPairMu sync.Mutex
 
 func (dk *Desktop) usbRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/local/usb", func(w http.ResponseWriter, r *http.Request) {
@@ -324,6 +522,12 @@ func (dk *Desktop) usbRoutes(m *http.ServeMux) {
 		if !readJSON(w, r, &in) {
 			return
 		}
+		// jedno parowanie kablem naraz (TASK-85): dwie karty panelu = dwa urządzenia, jedno sierota
+		if !usbPairMu.TryLock() {
+			writeJSON(w, 409, map[string]string{"error": "parowanie kablem już trwa — poczekaj na jego koniec"})
+			return
+		}
+		defer usbPairMu.Unlock()
 		t, err := dk.usbTarget()
 		if err != nil {
 			writeJSON(w, 409, map[string]string{"error": err.Error()})

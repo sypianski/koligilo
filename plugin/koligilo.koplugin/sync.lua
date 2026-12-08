@@ -1172,6 +1172,21 @@ end
 --- Dokąd prowadzi przekierowanie `location` z adresu `url` i czy wolno tam wysłać token.
 -- Token idzie dalej tylko na ten sam host (i port) bez zjazdu z https na http. Zwraca
 -- nowy adres, może_token — albo nil dla śmieci (znaki sterujące, inny schemat).
+-- Kody przekierowań, za którymi idzie GET (TASK-85: także 308).
+Sync.REDIRECT_CODES = { [301] = true, [302] = true, [303] = true, [307] = true, [308] = true }
+
+--- Adres docelowy przekierowania do pokazania człowiekowi (TASK-85): schemat i host[:port]
+-- bez ścieżki, bez znaków sterujących, najwyżej 80 znaków; nil, gdy nie da się go ustalić.
+function Sync.redirectLabel(url, location)
+    local new = Sync.redirectURL(url, location)
+    if not new then return nil end
+    local scheme, hostport = new:match("^(https?)://([^/?#]+)")
+    if not scheme then return nil end
+    hostport = hostport:gsub("[%c%s]", ""):gsub("^.*@", "")
+    if hostport == "" then return nil end
+    return (scheme .. "://" .. hostport):sub(1, 80)
+end
+
 function Sync.redirectURL(url, location)
     if type(url) ~= "string" or type(location) ~= "string" or location:find("%c") or location == "" then return nil end
     local scheme, hostport, path = url:match("^(https?)://([^/?#]+)(.*)$")
@@ -1310,6 +1325,11 @@ function Sync.shouldSyncOnResume(paired, auto_sync, online, last_sync, now, min_
     if not paired or not auto_sync or not online then return false end
     if type(last_sync) ~= "number" or type(now) ~= "number" then return false end
     return Sync.intervalPassed(last_sync, now, min_interval)
+end
+
+--- Odpytywanie parowania: czy tyle błędów sieci z rzędu znaczy „czytnik nie ma sieci” (TASK-85).
+function Sync.netDown(fails)
+    return type(fails) == "number" and fails >= 3
 end
 
 --- Czy od ostatniej synchronizacji minął próg. Zegar cofnięty w przeszłość (now <

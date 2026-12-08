@@ -93,7 +93,7 @@ end
 
 function Koligilo:askFirstSync()
     UIManager:show(ConfirmBox:new{
-        text = T(_("Ten czytnik został połączony z koligilo na komputerze (%1).\n\nZsynchronizować teraz? W grupach wybranych w panelu (np. gesty, stopka, konta) wspólne ustawienia zastąpią lokalne; ustawienia, których inne urządzenia jeszcze nie mają, zostaną wysłane."),
+        text = T(_("Ten czytnik został połączony z koligilo na komputerze (%1).\n\nZsynchronizować teraz? W grupach wybranych w panelu (np. gesty, stopka, konta) przy różnicach wygrywa wersja z serwera. Ustawienia, których serwer nie ma, zostaną wysłane — także te, które usunięto już na innych czytnikach, jeśli ten czytnik wciąż je ma."),
             self.settings:readSetting("server")),
         ok_text = _("Synchronizuj"),
         cancel_text = _("Później"),
@@ -136,7 +136,7 @@ end
 
 ---------------------------------------------------------------- HTTP
 
--- Zwraca code, data, neterr, redirected. Przekierowania GET (301/302/303/307) idą ręcznie,
+-- Zwraca code, data, neterr, redirected. Przekierowania GET (301/302/303/307/308) idą ręcznie,
 -- żeby (a) nie wysłać tokenu na inny host ani przez zjazd https→http (Sync.redirectURL)
 -- i (b) wiedzieć, że odpowiedź przyszła spod innego adresu (Sync.tokenRevoked).
 -- Odpowiedź ma twardy limit rozmiaru (Sync.RESPONSE_MAX).
@@ -167,11 +167,17 @@ local function request(method, url, token, body, timeouts)
         if headers == nil then
             return nil, nil, tostring(status or code)
         end
-        if method == "GET" and (code == 301 or code == 302 or code == 303 or code == 307) and headers.location then
-            local new, keep = Sync.redirectURL(url, headers.location)
+        local loc = headers.location
+        if method == "GET" and Sync.REDIRECT_CODES[code] and loc then
+            local new, keep = Sync.redirectURL(url, loc)
             if not new then return nil, nil, _("serwer przekierował na nieprawidłowy adres") end
             if not keep then send_token = nil end
             url, redirected = new, true
+        elseif method ~= "GET" and Sync.REDIRECT_CODES[code] and loc then
+            -- POST/DELETE za przekierowaniem nie idą (ciało z danymi, TASK-85): czytelny komunikat
+            -- zamiast „błąd HTTP 301” — zwykle to http→https albo stary adres serwera
+            return code, { error = T(_("Serwer przekierowuje pod inny adres (%1) — wpisz ten adres w koligilo."),
+                Sync.redirectLabel(url, loc) or "?") }, nil, redirected
         else
             local ok, data = pcall(JSON.decode, table.concat(chunks))
             if not ok or type(data) ~= "table" then data = nil end
@@ -553,12 +559,21 @@ function Koligilo:pair()
     self:startRendezvous()
 end
 
+-- Stan jednego serwera (TASK-85): zgłoszenie wstrzymania, wyniki i plan operacji na wtyczkach,
+-- odrzucone propozycje. Po połączeniu z innym serwerem albo odłączeniu nie mogą tam trafić.
+local SERVER_STATE_KEYS = { "sync_blocked", "plugin_results", "plugin_pending_dirs", "plugin_rejected_key", "self_update_rejected" }
+
+function Koligilo:clearServerState()
+    for _i, k in ipairs(SERVER_STATE_KEYS) do self.settings:delSetting(k) end
+end
+
 function Koligilo:saveConnection(server, token, device_id)
     self.settings:saveSetting("server", server)
     self.settings:saveSetting("token", token)
     self.settings:saveSetting("device_id", device_id)
     self.settings:saveSetting("base", {})
     self.settings:delSetting("last_sync")
+    self:clearServerState()
     self.settings:flush()
 end
 
@@ -602,6 +617,10 @@ end
 
 -- Wycofanie prośby na serwerze (TASK-83): zamknięte okno z kodem albo minął termin.
 -- Krótkie żądanie po zamknięciu okna, wynik ignorowany — prośba i tak wygaśnie sama.
+-- Odpytywanie parowania (TASK-85): krótkie limity, żeby zerwana sieć nie zamrażała czytnika
+-- na kilkadziesiąt sekund przy każdym odpytaniu co 2–3 s.
+local POLL_TIMEOUTS = { 5, 8 }
+
 local function cancelRemote(url)
     UIManager:scheduleIn(0.1, function() pcall(request, "DELETE", url, nil, nil, { 3, 5 }) end)
 end
@@ -626,6 +645,7 @@ function Koligilo:startRendezvous()
     local pretty = Sync.prettyCode(data.code)
     local cancelled, done = false, false
     local session_url = rv .. "/api/v1/rv/" .. data.id
+    local net_fails = 0
     local waiting
     waiting = InfoMessage:new{
         text = T(_("Kod parowania:\n\n%1\n\nNa komputerze otwórz panel koligilo, kliknij „Dodaj czytnik”, wybierz „Dwie różne sieci” i wpisz ten kod.\n\nKod jest ważny 10 minut. Stuknij tutaj, aby anulować.\n\nKod przechodzi przez punkt kontaktowy %2%3: na czas parowania trafia tam model czytnika, a z komputera adres serwera i klucz dla tego czytnika. Ustawień ani książek ten serwer nie widzi."), pretty, rv,
@@ -647,9 +667,11 @@ function Koligilo:startRendezvous()
         if cancelled then return end
         if os.time() > deadline then
             cancelRemote(session_url)
-            return finish(_("Kod wygasł. Wybierz „Połącz z komputerem” ponownie."))
+            return finish(Sync.netDown(net_fails) and _("Kod wygasł, a czytnik od dłuższej chwili nie ma połączenia z siecią — sprawdź Wi-Fi i wybierz „Połącz z komputerem” ponownie.")
+                or _("Kod wygasł. Wybierz „Połącz z komputerem” ponownie."))
         end
-        local c, d = request("GET", session_url)
+        local c, d = request("GET", session_url, nil, nil, POLL_TIMEOUTS)
+        net_fails = c and 0 or net_fails + 1
         if c == 200 and d and d.status == "ready" and type(d.token) == "string" and d.server then
             finish()
             -- adres serwera przychodzi z zewnątrz: te same reguły co przy przenosinach
@@ -799,6 +821,7 @@ function Koligilo:startPairing(server, from_discovery)
     end
     local cancelled, done = false, false
     local req_url = server .. "/api/v1/pair/" .. data.id
+    local net_fails = 0
     local waiting
     waiting = InfoMessage:new{
         text = T(_("Kod parowania:\n\n%1\n\nW panelu koligilo na komputerze pojawiła się prośba o połączenie z tym samym kodem. Sprawdź, czy kody się zgadzają, i kliknij tam „Kody się zgadzają, połącz”.\n\nStuknij tutaj, aby anulować."), data.code),
@@ -818,9 +841,11 @@ function Koligilo:startPairing(server, from_discovery)
         if cancelled then return end
         if os.time() > deadline then
             cancelRemote(req_url)
-            return finish(_("Kod wygasł. Spróbuj połączyć ponownie."))
+            return finish(Sync.netDown(net_fails) and _("Kod wygasł, a czytnik od dłuższej chwili nie ma połączenia z siecią — sprawdź Wi-Fi i spróbuj połączyć ponownie.")
+                or _("Kod wygasł. Spróbuj połączyć ponownie."))
         end
-        local c, d = request("GET", req_url)
+        local c, d = request("GET", req_url, nil, nil, POLL_TIMEOUTS)
+        net_fails = c and 0 or net_fails + 1
         if c == 200 and d and d.status == "approved" and type(d.token) == "string" then
             finish()
             self:saveConnection(server, d.token, d.device_id)
@@ -844,6 +869,7 @@ function Koligilo:unpair()
             for _i, k in ipairs({ "token", "device_id", "base", "last_sync" }) do
                 self.settings:delSetting(k)
             end
+            self:clearServerState()
             self.settings:flush()
         end,
     })
@@ -2170,8 +2196,12 @@ function Koligilo:sync(silent, after_move, allow_remote_deletes)
 end
 
 function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
-    -- wtyczka zatrzymana albo usunięta (stopPlugin / deletePluginSettings): nic nie wysyłamy
-    if plugin_stopped then return end
+    -- wtyczka zatrzymana albo usunięta (stopPlugin / deletePluginSettings): nic nie wysyłamy;
+    -- ręczna synchronizacja mówi to wprost (TASK-85), cicha milczy
+    if plugin_stopped then
+        if not silent then UIManager:show(InfoMessage:new{ text = _("koligilo jest zatrzymane — uruchom KOReadera ponownie.") }) end
+        return
+    end
     -- po samoaktualizacji pliki na dysku są nowe, a w pamięci stare: nic nie robimy do restartu
     if restart_pending then
         if not silent then UIManager:askForRestart(_("koligilo zostało zaktualizowane. KOReader musi się uruchomić ponownie.")) end
