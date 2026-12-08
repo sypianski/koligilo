@@ -1193,6 +1193,7 @@ function syncPairDialog() {
   const list = ready ? pairPending() : [];
   if (!list.length || pairInSheet()) {
     if (d.open) { d.dataset.quiet = "1"; d.close(); }
+    if (!list.length) S.pairErr = null; // błąd dotyczył prośby, której już nie ma
     return;
   }
   const key = list.map(p => p.id + ":" + p.code).join("|") + "|" + (S.pairErr || "");
@@ -1225,11 +1226,36 @@ function pairNotice(pending) {
     h("button", { type: "button", class: "linkbtn", id: "pair-show", onclick: () => { S.pairDismissed = []; render(); } }, t("Pokaż kod")));
 }
 
+// Prośby o połączenie muszą dojść także wtedy, gdy pełne odświeżanie w tle stoi (TASK-81): fokus w polu
+// tekstowym — a kratka kodu dostaje go sama — albo zakładka „Konta” / „Wtyczki”. Bez tego czytnik
+// pokazywał kod, a panel do końca ważności prośby „czekał na zgłoszenie”.
+let pendBusy = false;
+async function pollPending() {
+  if (pendBusy || pairBusy || !S.state || needsWizard() || (S.mode === "serve" && !adminToken())) return;
+  pendBusy = true;
+  try {
+    const st = await api("GET", "/api/admin/state");
+    const key = l => (l || []).map(p => p.id + ":" + p.code).join("|");
+    if (!S.state || key(st.pending) === key(S.state.pending)) return;
+    S.state.pending = st.pending || [];
+    if (!pairInSheet()) return syncPairDialog();
+    // prośba stoi w kolumnie A arkusza: przerysowanie z zachowaniem fokusu (stan pól jest w S)
+    const a = document.activeElement, id = a && a.id;
+    const sel = a && a.tagName === "INPUT" && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+    render();
+    const b = id && document.getElementById(id);
+    if (b && b !== document.activeElement) {
+      b.focus();
+      if (sel) { try { b.setSelectionRange(sel[0], sel[1]); } catch { /* pole bez zaznaczenia */ } }
+    }
+  } catch { /* brak sieci: następna próba za 3 s */ } finally { pendBusy = false; }
+}
+
 async function decide(id, approve) {
   if (pairBusy) return;
   pairBusy = true; S.pairErr = null;
   const p = S.state.pending.find(x => x.id === id);
-  let closed = false;
+  let closed = false, err = null;
   try {
     await api("POST", `/api/admin/pair/${id}`, { approve });
     if (approve) {
@@ -1238,9 +1264,12 @@ async function decide(id, approve) {
       closed = addSheetOpen();
       pairedDone({ ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", (p && (p.name || p.model)) || t("czytnik")) });
     }
-  } catch (e) { S.error = e.message; S.pairErr = e.message; }
-  pairBusy = false;
-  await refresh();
+  } catch (e) { err = e.message; S.error = e.message; S.pairErr = e.message; }
+  // blokada do końca odświeżenia (TASK-81): okno pokazuje rozstrzygniętą prośbę, dopóki nie
+  // przyjdzie nowy stan, a drugi klik dawał 409 i błąd, który zostawał na następną prośbę
+  try { await refresh(); } finally { pairBusy = false; }
+  // refresh() kasuje S.error, a wygasła prośba znika z listy razem z oknem — bez tego klik kończył się bez słowa
+  if (err && !S.error) { S.error = err; render(); }
   if (closed) document.getElementById("b-add-reader")?.focus();
 }
 // po połączeniu arkusz się zamyka, a nad listą zostaje „✓ Połączono …” (addDoneNote) i nowa karta czytnika
@@ -1551,12 +1580,13 @@ async function rvLookup() {
 
 async function rvClaim() {
   const code = rvNorm();
+  const name = S.rvFound && S.rvFound.name; // zmiana znaku w kratce w trakcie żądania zeruje S.rvFound (TASK-81)
   S.rvBusy = true; render();
   let closed = false;
   try {
     await api("POST", `/api/admin/rv/${code}/claim`);
     closed = addSheetOpen();
-    pairedDone({ ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", S.rvFound.name || t("czytnik")) });
+    pairedDone({ ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", name || t("czytnik")) });
     S.rvFound = null; S.rvCode = "";
   } catch (e) { S.rvMsg = { ok: false, text: e.message }; }
   S.rvBusy = false;
@@ -6448,5 +6478,6 @@ document.addEventListener("keydown", ev => {
     const focusedCtl = S.tab === "wspolne" && document.activeElement !== app && app.contains(document.activeElement);
     if (!typing && !focusedCtl && !S.busy && !S.srvBusy && !S.pad.busy
       && S.tab !== "konta" && S.tab !== "wtyczki") refresh({ background: true });
+    else pollPending();
   }, 3000);
 })();

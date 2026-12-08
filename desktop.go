@@ -764,6 +764,10 @@ func (dk *Desktop) discovery() {
 	for {
 		n, addr, err := pc.ReadFrom(buf)
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			time.Sleep(200 * time.Millisecond) // trwały błąd gniazda nie może kręcić pętli na 100% procesora
 			continue
 		}
 		if strings.TrimSpace(string(buf[:n])) != discoveryAsk {

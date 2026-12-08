@@ -208,10 +208,12 @@ end
 --- Rozbija ID na (plik, ścieżka-segmenty, surowy klucz, true dla wpisu Prefix) — nil dla śmieci.
 function Sync.parseID(id)
     if type(id) ~= "string" then return nil end
-    local f, k = id:match("^(.-)|(.+)$")
-    if f then return f, split(k), k, false end
-    f, k = id:match("^(.-)#(.+)$")
-    if f then return f, { k }, k, true end
+    -- rozstrzyga PIERWSZY separator po nazwie pliku (TASK-81): wpis Prefix o nazwie
+    -- z kreską („plik#a|b”) był brany za wpis Key pliku „plik#a” i po cichu pomijany
+    local f, sep, k = id:match("^([^|#]*)([|#])(.+)$")
+    if not f then return nil end
+    if sep == "|" then return f, split(k), k, false end
+    return f, { k }, k, true
 end
 
 --- Biała lista plików ustawień (TASK-68.1). Nazwa pliku ląduje w KOReaderze w nagłówku
@@ -1246,7 +1248,7 @@ function Sync.movedURL(old, new)
     if new == old then return nil end
     if scheme == "http" then
         local old_scheme = type(old) == "string" and old:match("^(https?)://")
-        if old_scheme ~= "http" and not private_host(host) then return nil end
+        if old_scheme ~= "http" and not private_host(host:lower()) then return nil end
     end
     return new
 end
@@ -1281,7 +1283,31 @@ end
 function Sync.shouldSyncOnResume(paired, auto_sync, online, last_sync, now, min_interval)
     if not paired or not auto_sync or not online then return false end
     if type(last_sync) ~= "number" or type(now) ~= "number" then return false end
-    return now - last_sync >= (min_interval or 0)
+    return Sync.intervalPassed(last_sync, now, min_interval)
+end
+
+--- Czy od ostatniej synchronizacji minął próg. Zegar cofnięty w przeszłość (now <
+-- last_sync: rozładowana bateria, poprawiona data) liczy się jako „minął” — inaczej
+-- automat milczałby, aż zegar dogoni starą datę (TASK-81).
+function Sync.intervalPassed(last_sync, now, min_interval)
+    if type(last_sync) ~= "number" or type(now) ~= "number" then return false end
+    local d = now - last_sync
+    return d < 0 or d >= (min_interval or 0)
+end
+
+--- Odpowiedź na start parowania (POST /api/v1/pair albo /api/v1/rv): id i kod muszą
+-- być niepustymi napisami — idą potem do adresu odpytywania i do okna z kodem.
+function Sync.pairStartOK(data)
+    return type(data) == "table" and type(data.id) == "string" and data.id:match("^[%w%-_]+$") ~= nil
+        and #data.id <= 128 and type(data.code) == "string" and data.code ~= "" and #data.code <= 32
+        and not data.code:find("%c")
+end
+
+--- Czas ważności kodu z odpowiedzi serwera w sekundach; śmieci → 600, zakres 30 s – 1 h.
+function Sync.pairTTL(v)
+    v = tonumber(v)
+    if not v or v ~= v then return 600 end
+    return math.max(30, math.min(3600, math.floor(v)))
 end
 
 --- Wskazanie aktualizacji od serwera (remote.self_update) → {version, sha256, url,

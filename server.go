@@ -130,6 +130,16 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "zły JSON"})
 		return
 	}
+	// Przenosiny (TASK-81): świeżo sparowany czytnik dostałby przy pierwszej
+	// synchronizacji 410 i poszedł na serwer, który jego tokenu nie zna.
+	if s.st.Moving() {
+		writeJSON(w, 503, map[string]string{"error": "koligilo przenosi dane — spróbuj za chwilę"})
+		return
+	}
+	if moved := s.st.MovedTo(); moved != "" {
+		writeJSON(w, 409, map[string]string{"error": "koligilo przeniesiono na " + moved})
+		return
+	}
 	in.Name, in.Model, in.Platform, in.KOVersion = raw["name"], raw["model"], raw["platform"], raw["ko_version"]
 	if in.Name == "" {
 		in.Name = in.Model
@@ -185,14 +195,9 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	entries := []Entry{}
-	groups := []string{}
-	for _, g := range Catalog {
-		if d.GroupOn(&g) {
-			entries = append(entries, g.Entries...)
-			groups = append(groups, g.ID)
-		}
-	}
+	// Pod zamkiem (TASK-81): SetGroup pisze do d.Groups z panelu; odczyt mapy
+	// bez zamka w tej samej chwili kończy proces („concurrent map read and map write”).
+	entries, groups := s.st.DeviceEntries(d)
 	// Usunięcia osobną listą, bez JSON null — dekodery Lua bywają różne
 	// (rapidjson.null vs nil), a zgubiony nagrobek wskrzesiłby ustawienie.
 	vals, deleted := map[string]string{}, []string{}

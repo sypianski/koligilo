@@ -178,7 +178,7 @@ end
 
 local function error_text(code, data, neterr)
     if not code then return T(_("Brak połączenia z serwerem (%1)."), neterr or "?") end
-    if data and data.error then return data.error end
+    if data and type(data.error) == "string" then return data.error end -- nie-tekst od zepsutego serwera wywróciłby T()
     return T(_("Serwer odpowiedział błędem HTTP %1."), code)
 end
 
@@ -565,7 +565,10 @@ function Koligilo:startRendezvous()
         ko_version = require("version"):getCurrentRevision(),
         code_len = "8", -- dłuższy kod (TASK-71); starszy punkt kontaktowy zignoruje i da 6 cyfr
     })
-    if code ~= 200 or not data or not data.code then
+    -- typy sprawdzamy tutaj (TASK-81): brak id albo kod-tabela dawały wyjątek w pętli
+    -- odpytywania wołanej z UIManager:scheduleIn, czyli wywrócenie KOReadera
+    if code ~= 200 or not data or not Sync.pairStartOK(data) then
+        if code == 200 then code, data = nil, nil; neterr = _("nieczytelna odpowiedź") end
         UIManager:show(InfoMessage:new{ text = T(_("Nie udało się połączyć z punktem kontaktowym koligilo (%1):\n%2\n\nSprawdź internet. Możesz też podłączyć czytnik kablem do komputera z panelem koligilo."),
             rv, error_text(code, data, neterr)) })
         return
@@ -573,12 +576,12 @@ function Koligilo:startRendezvous()
     local pretty = Sync.prettyCode(data.code)
     local cancelled = false
     local waiting = InfoMessage:new{
-        text = T(_("Kod parowania:\n\n%1\n\nNa komputerze otwórz panel koligilo, kliknij „Dodaj czytnik kodem” i wpisz ten kod.\n\nKod jest ważny 10 minut. Stuknij tutaj, aby anulować.\n\nKod przechodzi przez punkt kontaktowy %2%3: na czas parowania trafia tam model czytnika, a z komputera adres serwera i klucz dla tego czytnika. Ustawień ani książek ten serwer nie widzi."), pretty, rv,
+        text = T(_("Kod parowania:\n\n%1\n\nNa komputerze otwórz panel koligilo, kliknij „Dodaj czytnik”, wybierz „Dwie różne sieci” i wpisz ten kod.\n\nKod jest ważny 10 minut. Stuknij tutaj, aby anulować.\n\nKod przechodzi przez punkt kontaktowy %2%3: na czas parowania trafia tam model czytnika, a z komputera adres serwera i klucz dla tego czytnika. Ustawień ani książek ten serwer nie widzi."), pretty, rv,
             rv == DEFAULT_RENDEZVOUS and _(" (serwer autora koligilo)") or ""),
         dismiss_callback = function() cancelled = true end,
     }
     UIManager:show(waiting)
-    local deadline = os.time() + (data.expires_in or 600)
+    local deadline = os.time() + Sync.pairTTL(data.expires_in)
     local function finish(text)
         cancelled = true
         UIManager:close(waiting)
@@ -642,18 +645,19 @@ function Koligilo:startPairing(server, confirm_how)
         name = Device.model, model = Device.model, platform = platform_name(),
         ko_version = require("version"):getCurrentRevision(),
     })
-    if code ~= 200 or not data or not data.code then
+    if code ~= 200 or not data or not Sync.pairStartOK(data) then
+        if code == 200 then code, data = nil, nil; neterr = _("nieczytelna odpowiedź") end
         UIManager:show(InfoMessage:new{ text = T(_("Nie udało się rozpocząć parowania z %1:\n%2"),
             server, error_text(code, data, neterr)) })
         return
     end
     local cancelled = false
     local waiting = InfoMessage:new{
-        text = T(_("Kod parowania:\n\n%1\n\nW panelu koligilo na komputerze pojawiła się prośba o połączenie z tym samym kodem. Sprawdź, czy kody się zgadzają, i kliknij tam „Połącz”.\n\nStuknij tutaj, aby anulować."), data.code),
+        text = T(_("Kod parowania:\n\n%1\n\nW panelu koligilo na komputerze pojawiła się prośba o połączenie z tym samym kodem. Sprawdź, czy kody się zgadzają, i kliknij tam „Kody się zgadzają, połącz”.\n\nStuknij tutaj, aby anulować."), data.code),
         dismiss_callback = function() cancelled = true end,
     }
     UIManager:show(waiting)
-    local deadline = os.time() + (data.expires_in or 600)
+    local deadline = os.time() + Sync.pairTTL(data.expires_in)
     local function finish(text)
         cancelled = true
         UIManager:close(waiting)
@@ -2337,7 +2341,9 @@ function Koligilo:onNetworkConnected()
     -- pierwsza synchronizacja tylko ręcznie (askFirstSync / menu), nie po cichu
     if not self.settings:readSetting("last_sync") then return end
     local last = self.settings:readSetting("last_sync") or 0
-    if os.time() - last < AUTO_SYNC_MIN_INTERVAL then return end
+    -- zegar cofnięty względem ostatniej synchronizacji (rozładowana bateria, korekta daty)
+    -- nie może wyłączać automatu aż do „dogonienia” starej daty (TASK-81)
+    if not Sync.intervalPassed(last, os.time(), AUTO_SYNC_MIN_INTERVAL) then return end
     -- chwila oddechu: sieć dopiero wstała, inne pluginy też się synchronizują
     UIManager:scheduleIn(5, function() self:sync(true) end)
 end

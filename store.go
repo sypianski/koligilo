@@ -619,6 +619,10 @@ func (st *Store) Decide(id string, approve bool) (*Device, error) {
 	st.applySharedLocked(d)
 	st.S.Devices[d.ID] = d
 	p.Status, p.DeviceID, p.token = "approved", d.ID, tok
+	// Termin odbioru liczy się od zatwierdzenia (TASK-81): prośba zatwierdzona tuż
+	// przed końcem TTL wygasała, zanim czytnik odpytał, i zostawało urządzenie,
+	// którego tokenu nikt nie odebrał.
+	p.Created = time.Now()
 	return d, st.saveLocked()
 }
 
@@ -678,6 +682,22 @@ func (d *Device) GroupOn(g *Group) bool {
 		return v
 	}
 	return g.Default
+}
+
+// DeviceEntries: włączone grupy urządzenia i ich wpisy katalogu, liczone pod
+// zamkiem (d.Groups zmienia SetGroup).
+func (st *Store) DeviceEntries(d *Device) ([]Entry, []string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	entries, groups := []Entry{}, []string{}
+	for i := range Catalog {
+		g := &Catalog[i]
+		if d.GroupOn(g) {
+			entries = append(entries, g.Entries...)
+			groups = append(groups, g.ID)
+		}
+	}
+	return entries, groups
 }
 
 // Allowed: czy urządzenie synchronizuje dane ID (grupa istnieje i jest włączona).

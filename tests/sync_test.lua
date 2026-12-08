@@ -715,5 +715,36 @@ do
     end
 end
 
+-- TASK-81: audyt parowania i synchronizacji ---------------------------------------
+do
+    local R81 = Sync.shouldSyncOnResume
+    check("81: zegar cofnięty nie wyłącza automatu po wybudzeniu", R81(true, true, true, 5000, 1000, 900) == true)
+    check("81: intervalPassed — zwykłe przypadki", Sync.intervalPassed(1000, 1900, 900) and not Sync.intervalPassed(1000, 1899, 900))
+    check("81: intervalPassed — zegar cofnięty", Sync.intervalPassed(5000, 1000, 900) == true)
+    check("81: intervalPassed — śmieci", Sync.intervalPassed(nil, 1000, 900) == false and Sync.intervalPassed("x", 1000, 900) == false)
+
+    local f, segs, raw, prefix = Sync.parseID("settings/profiles.lua#a|b")
+    check("81: wpis Prefix z kreską w nazwie", f == "settings/profiles.lua" and prefix == true and raw == "a|b" and #segs == 1 and segs[1] == "a|b")
+    f, segs, raw, prefix = Sync.parseID("settings/profiles.lua#a.b")
+    check("81: wpis Prefix bez zmian", f == "settings/profiles.lua" and prefix == true and raw == "a.b" and #segs == 1)
+    f, segs, raw, prefix = Sync.parseID("settings.reader.lua|a.b#c")
+    check("81: wpis Key z krzyżykiem w kluczu", f == "settings.reader.lua" and prefix == false and raw == "a.b#c" and #segs == 2 and segs[2] == "b#c")
+    check("81: parseID śmieci", Sync.parseID("bezseparatora") == nil and Sync.parseID("plik|") == nil and Sync.parseID(5) == nil)
+
+    local okid = "0123456789abcdef0123456789abcdef"
+    check("81: pairStartOK poprawna odpowiedź", Sync.pairStartOK({ id = okid, code = "1234" }) and Sync.pairStartOK({ id = okid, code = "AB2CD3EF" }))
+    check("81: pairStartOK bez id", not Sync.pairStartOK({ code = "1234" }))
+    check("81: pairStartOK id nie-napis", not Sync.pairStartOK({ id = 5, code = "1234" }) and not Sync.pairStartOK({ id = {}, code = "1234" }))
+    check("81: pairStartOK id ze ścieżką", not Sync.pairStartOK({ id = "../x", code = "1234" }) and not Sync.pairStartOK({ id = "a?b=c", code = "1234" }))
+    check("81: pairStartOK kod nie-napis albo pusty", not Sync.pairStartOK({ id = okid, code = {} }) and not Sync.pairStartOK({ id = okid, code = 1234 })
+        and not Sync.pairStartOK({ id = okid, code = "" }) and not Sync.pairStartOK({ id = okid, code = "12\n34" }))
+    check("81: pairStartOK nie-tabela", not Sync.pairStartOK(nil) and not Sync.pairStartOK("x"))
+    check("81: pairTTL", Sync.pairTTL(600) == 600 and Sync.pairTTL("600") == 600 and Sync.pairTTL(nil) == 600 and Sync.pairTTL({}) == 600
+        and Sync.pairTTL(1) == 30 and Sync.pairTTL(1e9) == 3600 and Sync.pairTTL(0 / 0) == 600)
+
+    check("81: http na .LOCAL wielkimi literami", Sync.pairServerURL("http://Mac.LOCAL:7210") == "http://Mac.LOCAL:7210")
+    check("81: http na host publiczny nadal odrzucone", Sync.pairServerURL("http://Example.COM") == nil)
+end
+
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)

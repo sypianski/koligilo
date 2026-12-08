@@ -385,6 +385,7 @@ func (rv *Rendezvous) claim(ip, code, server, token, devID string) (int, string)
 		return 400, "brak adresu serwera albo klucza"
 	}
 	s.server, s.token, s.deviceID, s.claimed = server, token, devID, true
+	s.created = time.Now() // termin odbioru od przejęcia kodu (TASK-81), jak w Store.Decide
 	return 200, ""
 }
 
@@ -394,6 +395,29 @@ func (rv *Rendezvous) claim(ip, code, server, token, devID string) (int, string)
 // limitu czasu, więc zawieszony punkt (--rendezvous) wieszałby żądanie panelu.
 // Zmienna, żeby test mógł skrócić limit.
 var rvHTTP = &http.Client{Timeout: 15 * time.Second}
+
+// rvDo: żądanie do zdalnego punktu kontaktowego BEZ chodzenia za przekierowaniami
+// (TASK-81) — ciało claim niesie token urządzenia, a 307/308 wysłałoby je na inny
+// host (także z https na http). 3xx to po prostu błędna odpowiedź.
+func rvDo(req *http.Request) (*http.Response, error) {
+	c := *rvHTTP
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c.Do(req)
+}
+
+// rvReply: odpowiedź punktu kontaktowego jako obiekt JSON; ok=false, gdy to nie
+// jest obiekt JSON (strona portalu Wi-Fi, błąd z CDN).
+func rvReply(resp *http.Response) (map[string]any, bool) {
+	var out map[string]any
+	if err := json.NewDecoder(io.LimitReader(resp.Body, rvMaxReply)).Decode(&out); err != nil || out == nil {
+		return nil, false
+	}
+	return out, true
+}
+
+func rvBadReply(status int) string {
+	return fmt.Sprintf("punkt kontaktowy odpowiedział nie tak, jak powinien (HTTP %d) — sprawdź jego adres", status)
+}
 
 // rvMaxReply: odpowiedź punktu kontaktowego to krótki JSON; reszty nie czytamy.
 const rvMaxReply = 64 << 10
@@ -407,13 +431,27 @@ func (c rvClient) lookup(ip, code string) (map[string]string, int) {
 	if c.remote == "" {
 		return c.self.lookup(ip, code)
 	}
-	resp, err := rvHTTP.Get(c.remote + "/api/v1/rv/code/" + normCode(code))
+	req, err := http.NewRequest("GET", c.remote+"/api/v1/rv/code/"+normCode(code), nil)
+	if err != nil {
+		return map[string]string{"error": "punkt kontaktowy nie odpowiada: " + err.Error()}, 502
+	}
+	resp, err := rvDo(req)
 	if err != nil {
 		return map[string]string{"error": "punkt kontaktowy nie odpowiada: " + err.Error()}, 502
 	}
 	defer resp.Body.Close()
-	var out map[string]string
-	json.NewDecoder(io.LimitReader(resp.Body, rvMaxReply)).Decode(&out)
+	raw, ok := rvReply(resp)
+	out := map[string]string{}
+	for k, v := range raw {
+		if s, isStr := v.(string); isStr {
+			out[k] = s
+		}
+	}
+	// 200 bez obiektu JSON (zły adres, portal) dawało „sukces” z pustymi polami,
+	// a potem urządzenie bez nazwy; błąd bez treści dawał panelowi pusty komunikat.
+	if (resp.StatusCode == 200 && !ok) || (resp.StatusCode != 200 && out["error"] == "") {
+		return map[string]string{"error": rvBadReply(resp.StatusCode)}, 502
+	}
 	return out, resp.StatusCode
 }
 
@@ -422,12 +460,25 @@ func (c rvClient) claim(ip, code, server, token, devID string) (int, string) {
 		return c.self.claim(ip, code, server, token, devID)
 	}
 	b, _ := json.Marshal(map[string]string{"server": server, "token": token, "device_id": devID})
-	resp, err := rvHTTP.Post(c.remote+"/api/v1/rv/code/"+normCode(code)+"/claim", "application/json", bytes.NewReader(b))
+	req, err := http.NewRequest("POST", c.remote+"/api/v1/rv/code/"+normCode(code)+"/claim", bytes.NewReader(b))
+	if err != nil {
+		return 502, "punkt kontaktowy nie odpowiada: " + err.Error()
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := rvDo(req)
 	if err != nil {
 		return 502, "punkt kontaktowy nie odpowiada: " + err.Error()
 	}
 	defer resp.Body.Close()
-	var out map[string]string
-	json.NewDecoder(io.LimitReader(resp.Body, rvMaxReply)).Decode(&out)
-	return resp.StatusCode, out["error"]
+	out, _ := rvReply(resp)
+	msg, _ := out["error"].(string)
+	// Sukces to wyłącznie 200 z {"ok": true}: sama „dwusetka” (portal, zły adres)
+	// zostawiała w panelu „Połączono”, choć czytnik niczego nie dostał.
+	if okv, _ := out["ok"].(bool); resp.StatusCode == 200 && okv {
+		return 200, ""
+	}
+	if resp.StatusCode == 200 || msg == "" {
+		return 502, rvBadReply(resp.StatusCode)
+	}
+	return resp.StatusCode, msg
 }

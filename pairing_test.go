@@ -677,9 +677,11 @@ func TestRVClientIgnoresOversizedReply(t *testing.T) {
 		w.Write([]byte(`"}`))
 	}))
 	defer remote.Close()
+	// TASK-81: ucięta odpowiedź to nie jest obiekt JSON, więc lookup kończy się 502
+	// (wcześniej „sukces” z pustymi polami i urządzenie bez nazwy).
 	out, status := rvClient{remote: remote.URL}.lookup("1.2.3.4", "123456")
-	if status != 200 {
-		t.Fatalf("status %d", status)
+	if status != 502 || out["error"] == "" {
+		t.Fatalf("status %d %v, chcę 502 z komunikatem", status, out["error"])
 	}
 	if len(out["name"]) != 0 {
 		t.Errorf("odczytano %d bajtów nazwy z przerośniętej odpowiedzi", len(out["name"]))
