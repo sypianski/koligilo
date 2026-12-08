@@ -140,7 +140,8 @@ end
 -- żeby (a) nie wysłać tokenu na inny host ani przez zjazd https→http (Sync.redirectURL)
 -- i (b) wiedzieć, że odpowiedź przyszła spod innego adresu (Sync.tokenRevoked).
 -- Odpowiedź ma twardy limit rozmiaru (Sync.RESPONSE_MAX).
-local function request(method, url, token, body)
+-- timeouts: opcjonalnie { blok, całość } w sekundach (krótkie żądania w tle); domyślnie duże limity KOReadera.
+local function request(method, url, token, body, timeouts)
     local b, send_token = nil, token
     if body then b = JSON.encode(body) end
     local redirected = false
@@ -156,7 +157,11 @@ local function request(method, url, token, body)
             req.headers["Content-Type"] = "application/json"
             req.headers["Content-Length"] = tostring(#b)
         end
-        socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
+        if timeouts then
+            socketutil:set_timeout(timeouts[1], timeouts[2])
+        else
+            socketutil:set_timeout(socketutil.LARGE_BLOCK_TIMEOUT, socketutil.LARGE_TOTAL_TIMEOUT)
+        end
         local code, headers, status = socket.skip(1, http.request(req))
         socketutil:reset_timeout()
         if headers == nil then
@@ -523,9 +528,12 @@ function Koligilo:pair()
     local server = discover()
     UIManager:close(msg)
     if server then
-        -- komputer z panelem w tej samej sieci: prośba z kodem wprost na serwerze;
-        -- adres pochodzi od kogokolwiek w sieci, więc przed zapisem pytamy człowieka
-        return self:startPairing(server, _("Ten adres podał panel koligilo znaleziony w tej sieci. Połącz tylko, jeśli to Twój komputer i przed chwilą kliknąłeś „Połącz” w jego panelu."))
+        -- komputer z panelem w tej samej sieci: prośba z kodem wprost na serwerze.
+        -- Adres pochodzi od kogokolwiek w sieci, więc pytamy człowieka PRZED prośbą
+        -- (TASK-83): po zatwierdzeniu w panelu zapis jest od razu, bez okna, które
+        -- można było zamknąć, gubiąc token zatwierdzonego już urządzenia.
+        return self:askConnect(server, _("Ten adres podał panel koligilo znaleziony w tej sieci. Połącz tylko, jeśli to Twój komputer i przed chwilą kliknąłeś „Połącz” w jego panelu."),
+            function() self:startPairing(server) end)
     end
     -- inna sieć, eduroam, VPN…: kod przez punkt kontaktowy
     self:startRendezvous()
@@ -543,17 +551,45 @@ end
 -- Potwierdzenie adresu serwera przed zapisaniem połączenia (TASK-68.1): odpowiedź w LAN
 -- i adres z punktu kontaktowego mogą pochodzić od obcego serwera, który sam zatwierdza
 -- parowanie. Człowiek widzi host:port; bez „Połącz” nic nie zostaje zapisane.
-function Koligilo:confirmConnection(server, token, device_id, how)
+-- Okno z host:port i wyborem „Połącz” / „Anuluj”. on_cancel woła się raz, także przy
+-- zamknięciu okna stuknięciem obok (dismiss_callback).
+function Koligilo:askConnect(server, how, on_ok, on_cancel)
+    local decided = false
+    local function cancel()
+        if decided then return end
+        decided = true
+        if on_cancel then on_cancel() end
+    end
     UIManager:show(ConfirmBox:new{
         text = T(_("Połączyć ten czytnik z serwerem koligilo pod adresem:\n\n%1\n\n%2\n\nJeśli nie znasz tego adresu, wybierz „Anuluj” — nic nie zostanie zapisane."),
             Sync.serverLabel(server), how or ""),
         ok_text = _("Połącz"),
         cancel_text = _("Anuluj"),
         ok_callback = function()
-            self:saveConnection(server, token, device_id)
-            self:askFirstSync()
+            if decided then return end
+            decided = true
+            on_ok()
         end,
+        cancel_callback = cancel,
+        dismiss_callback = cancel,
     })
+end
+
+-- Droga przez punkt kontaktowy: adres jest znany dopiero razem z tokenem, więc pytamy
+-- po odbiorze. Serwer już założył urządzenie — przy „Anuluj” mówimy, co z nim zrobić.
+function Koligilo:confirmConnection(server, token, device_id, how)
+    self:askConnect(server, how, function()
+        self:saveConnection(server, token, device_id)
+        self:askFirstSync()
+    end, function()
+        UIManager:show(InfoMessage:new{ text = _("Nie połączono. W panelu koligilo usuń ten czytnik z listy.") })
+    end)
+end
+
+-- Wycofanie prośby na serwerze (TASK-83): zamknięte okno z kodem albo minął termin.
+-- Krótkie żądanie po zamknięciu okna, wynik ignorowany — prośba i tak wygaśnie sama.
+local function cancelRemote(url)
+    UIManager:scheduleIn(0.1, function() pcall(request, "DELETE", url, nil, nil, { 3, 5 }) end)
 end
 
 -- Parowanie kodem jak w telewizorze: czytnik pokazuje kod, człowiek wpisuje
@@ -574,23 +610,32 @@ function Koligilo:startRendezvous()
         return
     end
     local pretty = Sync.prettyCode(data.code)
-    local cancelled = false
-    local waiting = InfoMessage:new{
+    local cancelled, done = false, false
+    local session_url = rv .. "/api/v1/rv/" .. data.id
+    local waiting
+    waiting = InfoMessage:new{
         text = T(_("Kod parowania:\n\n%1\n\nNa komputerze otwórz panel koligilo, kliknij „Dodaj czytnik”, wybierz „Dwie różne sieci” i wpisz ten kod.\n\nKod jest ważny 10 minut. Stuknij tutaj, aby anulować.\n\nKod przechodzi przez punkt kontaktowy %2%3: na czas parowania trafia tam model czytnika, a z komputera adres serwera i klucz dla tego czytnika. Ustawień ani książek ten serwer nie widzi."), pretty, rv,
             rv == DEFAULT_RENDEZVOUS and _(" (serwer autora koligilo)") or ""),
-        dismiss_callback = function() cancelled = true end,
+        dismiss_callback = function()
+            -- stuknięcie w okno = anulowanie przez człowieka (finish ustawia done przed zamknięciem)
+            if not done and not cancelled then cancelRemote(session_url) end
+            cancelled = true
+        end,
     }
     UIManager:show(waiting)
     local deadline = os.time() + Sync.pairTTL(data.expires_in)
     local function finish(text)
-        cancelled = true
+        done, cancelled = true, true
         UIManager:close(waiting)
         if text then UIManager:show(InfoMessage:new{ text = text }) end
     end
     local function poll()
         if cancelled then return end
-        if os.time() > deadline then return finish(_("Kod wygasł. Wybierz „Połącz z komputerem” ponownie.")) end
-        local c, d = request("GET", rv .. "/api/v1/rv/" .. data.id)
+        if os.time() > deadline then
+            cancelRemote(session_url)
+            return finish(_("Kod wygasł. Wybierz „Połącz z komputerem” ponownie."))
+        end
+        local c, d = request("GET", session_url)
         if c == 200 and d and d.status == "ready" and type(d.token) == "string" and d.server then
             finish()
             -- adres serwera przychodzi z zewnątrz: te same reguły co przy przenosinach
@@ -638,9 +683,9 @@ function Koligilo:askServerAddress()
     dialog:onShowKeyboard()
 end
 
--- confirm_how: napis do okna potwierdzenia (adres z wykrywania w LAN); nil = adres
--- wpisany ręcznie przez człowieka, bez dodatkowego pytania.
-function Koligilo:startPairing(server, confirm_how)
+-- Adres jest już potwierdzony: wpisał go człowiek albo zgodził się na adres z wykrywania
+-- w LAN (askConnect w pair, TASK-83). Po zatwierdzeniu w panelu zapis od razu.
+function Koligilo:startPairing(server)
     local code, data, neterr = request("POST", server .. "/api/v1/pair", nil, {
         name = Device.model, model = Device.model, platform = platform_name(),
         ko_version = require("version"):getCurrentRevision(),
@@ -651,30 +696,34 @@ function Koligilo:startPairing(server, confirm_how)
             server, error_text(code, data, neterr)) })
         return
     end
-    local cancelled = false
-    local waiting = InfoMessage:new{
+    local cancelled, done = false, false
+    local req_url = server .. "/api/v1/pair/" .. data.id
+    local waiting
+    waiting = InfoMessage:new{
         text = T(_("Kod parowania:\n\n%1\n\nW panelu koligilo na komputerze pojawiła się prośba o połączenie z tym samym kodem. Sprawdź, czy kody się zgadzają, i kliknij tam „Kody się zgadzają, połącz”.\n\nStuknij tutaj, aby anulować."), data.code),
-        dismiss_callback = function() cancelled = true end,
+        dismiss_callback = function()
+            if not done and not cancelled then cancelRemote(req_url) end -- prośba nie wisi w panelu (TASK-83)
+            cancelled = true
+        end,
     }
     UIManager:show(waiting)
     local deadline = os.time() + Sync.pairTTL(data.expires_in)
     local function finish(text)
-        cancelled = true
+        done, cancelled = true, true
         UIManager:close(waiting)
         if text then UIManager:show(InfoMessage:new{ text = text }) end
     end
     local function poll()
         if cancelled then return end
-        if os.time() > deadline then return finish(_("Kod wygasł. Spróbuj połączyć ponownie.")) end
-        local c, d = request("GET", server .. "/api/v1/pair/" .. data.id)
+        if os.time() > deadline then
+            cancelRemote(req_url)
+            return finish(_("Kod wygasł. Spróbuj połączyć ponownie."))
+        end
+        local c, d = request("GET", req_url)
         if c == 200 and d and d.status == "approved" and type(d.token) == "string" then
             finish()
-            if confirm_how then
-                self:confirmConnection(server, d.token, d.device_id, confirm_how)
-            else
-                self:saveConnection(server, d.token, d.device_id)
-                self:askFirstSync()
-            end
+            self:saveConnection(server, d.token, d.device_id)
+            self:askFirstSync()
         elseif c == 200 and d and d.status == "rejected" then
             finish(_("Połączenie odrzucono na komputerze."))
         elseif c == 404 then

@@ -246,7 +246,7 @@ type PairRequest struct {
 	Created   time.Time `json:"created"`
 	Status    string    `json:"status"` // pending | approved | rejected
 	DeviceID  string    `json:"device_id,omitempty"`
-	token     string    // tylko w pamięci: odbiera go plugin jednym odpytaniem
+	token     string    // tylko w pamięci: plugin odbiera go odpytaniem (do terminu albo pierwszej synchronizacji)
 	from      string    // tylko w pamięci: klucz adresu czytnika (addrKey), limit pairPerAddr
 }
 
@@ -528,20 +528,35 @@ func (st *Store) NewPairRequestFrom(from, name, model, platform, kover string) (
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.expireLocked()
-	n, mine := 0, 0
+	n := 0
+	var mine []*PairRequest
 	for _, p := range st.S.pending {
 		if p.Status == "pending" {
 			n++
 			if from != "" && p.from == from {
-				mine++
+				mine = append(mine, p)
 			}
 		}
 	}
+	// Ten sam adres ma już komplet oczekujących (TASK-83): nowa prośba zastępuje
+	// najstarszą z tego adresu zamiast 429. Przerwane próby (okno z kodem zamknięte
+	// stuknięciem, starszy plugin bez DELETE) blokowały inaczej parowanie na 10 minut,
+	// a w panelu wisiały prośby ze starymi kodami. Limit per adres dalej obowiązuje,
+	// więc jeden klient nadal nie zajmie wszystkich miejsc; wypchnąć prośbę może tylko
+	// ktoś spod tego samego adresu (ten sam dom / NAT).
+	for len(mine) >= pairPerAddr {
+		old := 0
+		for i, p := range mine {
+			if p.Created.Before(mine[old].Created) {
+				old = i
+			}
+		}
+		delete(st.S.pending, mine[old].ID)
+		mine = append(mine[:old], mine[old+1:]...)
+		n--
+	}
 	if n >= pairMaxPending {
 		return nil, errors.New("za dużo oczekujących próśb o połączenie — zatwierdź albo odrzuć istniejące")
-	}
-	if mine >= pairPerAddr {
-		return nil, errors.New("za dużo oczekujących próśb o połączenie z tego adresu — zatwierdź albo odrzuć je w panelu")
 	}
 	code, _ := rand.Int(rand.Reader, big.NewInt(10000))
 	p := &PairRequest{
@@ -561,7 +576,13 @@ func (st *Store) expireLocked() {
 	}
 }
 
-// PollPair zwraca stan prośby; token urządzenia wydaje dokładnie raz.
+// PollPair zwraca stan prośby. Token zatwierdzonej prośby wydaje przy KAŻDYM
+// odpytaniu do końca terminu odbioru (TASK-83): odpowiedź z tokenem ginęła przy
+// zerwanym Wi-Fi albo uśpieniu, a następne odpytanie dawało 404 — czytnik pisał
+// „wygasło”, w panelu zostawało urządzenie bez właściciela. `id` to 128-bitowy
+// sekret znany tylko czytnikowi, więc ponowne wydanie nikomu innemu go nie daje.
+// Prośbę kasuje termin albo pierwsze uwierzytelnione żądanie urządzenia
+// (DropDelivered). Odrzucona znika po pierwszym odczycie.
 func (st *Store) PollPair(id string) (*PairRequest, string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -571,11 +592,37 @@ func (st *Store) PollPair(id string) (*PairRequest, string) {
 		return nil, ""
 	}
 	tok := p.token
-	if p.Status != "pending" {
+	if p.Status == "rejected" {
 		delete(st.S.pending, id)
 	}
 	cp := *p // kopia: wołający czyta ją już bez zamka, a Decide zmienia oryginał
 	return &cp, tok
+}
+
+// CancelPair: czytnik wycofuje własną, jeszcze nierozpatrzoną prośbę (TASK-83;
+// zamknięte okno z kodem). Zatwierdzonej nie rusza — token czeka na odbiór.
+func (st *Store) CancelPair(id string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	p := st.S.pending[id]
+	if p == nil || p.Status != "pending" {
+		return false
+	}
+	delete(st.S.pending, id)
+	return true
+}
+
+// DropDelivered: urządzenie użyło tokenu, więc zatwierdzona prośba z tym tokenem
+// nie jest już potrzebna (TASK-83). Wołane przy każdym uwierzytelnionym żądaniu;
+// mapa ma najwyżej kilka wpisów.
+func (st *Store) DropDelivered(devID string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for id, p := range st.S.pending {
+		if p.Status == "approved" && p.DeviceID == devID {
+			delete(st.S.pending, id)
+		}
+	}
 }
 
 func (st *Store) Pending() []*PairRequest {
@@ -596,6 +643,10 @@ func (st *Store) Pending() []*PairRequest {
 	return out
 }
 
+// ErrPairGone: prośby nie ma (wygasła, wycofana) albo już ją rozpatrzono — 409 w panelu.
+// Każdy inny błąd Decide to błąd zapisu stanu (500).
+var ErrPairGone = errors.New("prośba wygasła albo została już rozpatrzona")
+
 func (st *Store) Decide(id string, approve bool) (*Device, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -604,7 +655,7 @@ func (st *Store) Decide(id string, approve bool) (*Device, error) {
 	st.expireLocked()
 	p := st.S.pending[id]
 	if p == nil || p.Status != "pending" {
-		return nil, errors.New("prośba wygasła albo została już rozpatrzona")
+		return nil, ErrPairGone
 	}
 	if !approve {
 		p.Status = "rejected"
@@ -618,12 +669,18 @@ func (st *Store) Decide(id string, approve bool) (*Device, error) {
 	}
 	st.applySharedLocked(d)
 	st.S.Devices[d.ID] = d
+	if err := st.saveLocked(); err != nil {
+		// Bez zapisu urządzenie zniknęłoby przy restarcie, a czytnik zdążyłby odebrać
+		// token i potem go stracić (401). Cofamy zmianę; prośba dalej czeka (TASK-83).
+		delete(st.S.Devices, d.ID)
+		return nil, err
+	}
 	p.Status, p.DeviceID, p.token = "approved", d.ID, tok
 	// Termin odbioru liczy się od zatwierdzenia (TASK-81): prośba zatwierdzona tuż
 	// przed końcem TTL wygasała, zanim czytnik odpytał, i zostawało urządzenie,
 	// którego tokenu nikt nie odebrał.
 	p.Created = time.Now()
-	return d, st.saveLocked()
+	return d, nil
 }
 
 // Provision zakłada urządzenie od razu, bez prośby z kodem — dla parowania
@@ -640,7 +697,11 @@ func (st *Store) Provision(name, model, platform, kover string) (*Device, string
 	}
 	st.applySharedLocked(d)
 	st.S.Devices[d.ID] = d
-	return d, tok, st.saveLocked()
+	if err := st.saveLocked(); err != nil {
+		delete(st.S.Devices, d.ID) // bez zapisu nie zostawiamy urządzenia tylko w pamięci (TASK-83)
+		return nil, "", err
+	}
+	return d, tok, nil
 }
 
 // --- urządzenia ---

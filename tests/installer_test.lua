@@ -948,21 +948,52 @@ do
     end
     local saved_server, saved_token = settings_data.server, settings_data.token
 
-    -- A) LAN: poprawny adres, prośba zatwierdzona → okno z adresem, zapis dopiero po „Połącz”
+    -- A) LAN: poprawny adres → okno z adresem PRZED prośbą (TASK-83); po „Połącz” prośba,
+    -- a po zatwierdzeniu w panelu zapis od razu, bez drugiego okna
     dgrams = { "koligilo;http://192.168.1.5:7210/" }
     route("POST", "http://192.168.1.5:7210/api/v1/pair", { code = "123456", id = "p1", expires_in = 600 })
     route("GET", "http://192.168.1.5:7210/api/v1/pair/p1", { status = "approved", token = "T1", device_id = "D1" })
     shown, scheduled, requested = {}, {}, {}
     K:pair()
-    run_scheduled()
     local cb = shown[#shown]
     check("68.1 LAN: okno potwierdzenia z adresem", cb and cb.kind == "confirm" and tostring(cb.text):find("http://192.168.1.5:7210", 1, true)
         and cb.ok_text == "Połącz", cb and cb.text)
-    check("68.1 LAN: przed potwierdzeniem nic nie zapisane", settings_data.server == saved_server and settings_data.token == saved_token)
+    check("83 LAN: przed potwierdzeniem żadnej prośby", not saw("POST http://192.168.1.5:7210/api/v1/pair"), table.concat(requested, " "))
     cb.ok_callback()
-    check("68.1 LAN: po potwierdzeniu zapisane", settings_data.server == "http://192.168.1.5:7210" and settings_data.token == "T1"
+    check("83 LAN: po potwierdzeniu prośba", saw("POST http://192.168.1.5:7210/api/v1/pair"))
+    check("68.1 LAN: przed zatwierdzeniem w panelu nic nie zapisane", settings_data.server == saved_server and settings_data.token == saved_token)
+    run_scheduled()
+    check("68.1 LAN: po zatwierdzeniu zapisane", settings_data.server == "http://192.168.1.5:7210" and settings_data.token == "T1"
         and settings_data.device_id == "D1")
     check("68.1 LAN: potem pytanie o pierwszą synchronizację", shown[#shown].kind == "confirm" and shown[#shown] ~= cb)
+    settings_data.server, settings_data.token = saved_server, saved_token
+
+    -- A2) LAN: „Anuluj” w oknie adresu — żadnej prośby, nic nie zapisane
+    dgrams = { "koligilo;http://192.168.1.5:7210/" }
+    shown, scheduled, requested = {}, {}, {}
+    K:pair()
+    shown[#shown].cancel_callback()
+    run_scheduled()
+    check("83 LAN: anulowane przed prośbą", not saw("POST http://192.168.1.5:7210/api/v1/pair") and settings_data.token == saved_token)
+
+    -- A3) stuknięcie w okno z kodem wycofuje prośbę na serwerze (DELETE); po zatwierdzeniu — nie
+    route("GET", "http://192.168.1.5:7210/api/v1/pair/p1", { status = "pending" })
+    route("DELETE", "http://192.168.1.5:7210/api/v1/pair/p1", { ok = true })
+    shown, scheduled, requested = {}, {}, {}
+    K:startPairing("http://192.168.1.5:7210")
+    local waiting = shown[#shown]
+    waiting.dismiss_callback()
+    run_scheduled()
+    check("83 LAN: anulowanie okna z kodem wysyła DELETE", saw("DELETE http://192.168.1.5:7210/api/v1/pair/p1"), table.concat(requested, " "))
+    check("83 LAN: po anulowaniu bez dalszego odpytywania", not saw("GET http://192.168.1.5:7210/api/v1/pair/p1"), table.concat(requested, " "))
+    route("GET", "http://192.168.1.5:7210/api/v1/pair/p1", { status = "approved", token = "T1", device_id = "D1" })
+    shown, scheduled, requested = {}, {}, {}
+    K:startPairing("http://192.168.1.5:7210")
+    waiting = shown[#shown]
+    run_scheduled()
+    waiting.dismiss_callback() -- zamknięcie okna przez finish() po odbiorze tokenu
+    run_scheduled()
+    check("83 LAN: po odbiorze tokenu bez DELETE", not saw("DELETE ") and settings_data.token == "T1", table.concat(requested, " "))
     settings_data.server, settings_data.token = saved_server, saved_token
 
     -- B) LAN: http na publiczny adres odrzucony → punkt kontaktowy; zły adres z punktu kontaktowego odrzucony
@@ -990,6 +1021,28 @@ do
     check("68.1 RV: bez potwierdzenia nic nie zapisane", settings_data.server == saved_server and settings_data.token == saved_token)
     cb.ok_callback()
     check("68.1 RV: po potwierdzeniu zapisany znormalizowany adres", settings_data.server == "https://srv2.example:8443" and settings_data.token == "T3")
+    settings_data.server, settings_data.token = saved_server, saved_token
+
+    -- C2) punkt kontaktowy: „Anuluj” po odbiorze → komunikat, co zrobić z urządzeniem w panelu
+    shown, scheduled = {}, {}
+    K:startRendezvous()
+    run_scheduled()
+    cb = shown[#shown]
+    cb.cancel_callback()
+    check("83 RV: „Anuluj” → komunikat o usunięciu w panelu", shown[#shown].kind == "info"
+        and tostring(shown[#shown].text):find("usuń ten czytnik", 1, true) and settings_data.token == saved_token, shown[#shown].text)
+    local n_shown = #shown
+    cb.dismiss_callback()
+    check("83 RV: komunikat tylko raz", #shown == n_shown)
+
+    -- C3) stuknięcie w okno z kodem wycofuje sesję w punkcie kontaktowym
+    route("GET", "https://rv.test/api/v1/rv/r1", { status = "waiting" })
+    route("DELETE", "https://rv.test/api/v1/rv/r1", { ok = true })
+    shown, scheduled, requested = {}, {}, {}
+    K:startRendezvous()
+    shown[#shown].dismiss_callback()
+    run_scheduled()
+    check("83 RV: anulowanie okna z kodem wysyła DELETE", saw("DELETE https://rv.test/api/v1/rv/r1"), table.concat(requested, " "))
     settings_data.server, settings_data.token, settings_data.rendezvous = saved_server, saved_token, nil
     settings_data.device_id, settings_data.base, settings_data.last_sync = nil, nil, nil
 

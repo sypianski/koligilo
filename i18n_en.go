@@ -148,11 +148,15 @@ var enCatalog = map[string]string{
 	"Logowanie działa, ale folderu „/%s” nie ma na serwerze.":                        "Login works, but the folder “/%s” does not exist on the server.",
 
 	// serwer: punkt kontaktowy parowania (rendezvous.go)
-	"za dużo błędnych kodów — odczekaj kilka minut":                              "Too many wrong codes — wait a few minutes",
-	"nie ma czytnika z takim kodem — sprawdź znaki albo odśwież kod na czytniku": "No reader with this code — check the characters or refresh the code on the reader",
-	"nie ma czytnika z takim kodem":                                              "No reader with this code",
-	"brak adresu serwera albo klucza":                                            "The server address or key is missing",
-	"punkt kontaktowy nie odpowiada: %s":                                         "The contact point is not responding: %s",
+	"za dużo błędnych kodów — odczekaj kilka minut":                                         "Too many wrong codes — wait a few minutes",
+	"nie ma czytnika z takim kodem — sprawdź znaki albo odśwież kod na czytniku":            "No reader with this code — check the characters or refresh the code on the reader",
+	"nie ma czytnika z takim kodem":                                                         "No reader with this code",
+	"ten kod został już użyty — jeśli czytnik nie jest połączony, poproś na nim o nowy kod": "This code has already been used — if the reader is not connected, ask it for a new code",
+	"punkt kontaktowy odpowiedział nie tak, jak powinien (HTTP %d) — sprawdź jego adres":    "The contact point gave an unexpected reply (HTTP %d) — check its address",
+	"koligilo przenosi dane — spróbuj za chwilę":                                            "koligilo is moving its data — try again in a moment",
+	"koligilo przeniesiono na %s":                                                           "koligilo has moved to %s",
+	"brak adresu serwera albo klucza":                                                       "The server address or key is missing",
+	"punkt kontaktowy nie odpowiada: %s":                                                    "The contact point is not responding: %s",
 
 	// tryb komputera i „Mój serwer” (desktop.go, usb.go)
 	"to nie wygląda na adres serwera":                               "This does not look like a server address",

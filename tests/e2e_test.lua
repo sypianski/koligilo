@@ -41,8 +41,11 @@ local function pair(dev)
     local c3, r = http("GET", "/api/v1/pair/" .. d.id)
     check(dev.name .. ": czytnik odbiera token", c3 == 200 and r.status == "approved" and r.token)
     dev.token, dev.id = r.token, r.device_id
-    local c4 = http("GET", "/api/v1/pair/" .. d.id)
-    check(dev.name .. ": token wydany tylko raz", c4 == 404)
+    -- TASK-83: zgubiona odpowiedź nie gubi tokenu — ten sam do pierwszego użycia
+    local c4, r4 = http("GET", "/api/v1/pair/" .. d.id)
+    check(dev.name .. ": ponowny odbiór daje ten sam token", c4 == 200 and r4.token == r.token)
+    http("GET", "/api/v1/sync", dev.token)
+    check(dev.name .. ": po pierwszym użyciu tokenu prośby już nie ma", (http("GET", "/api/v1/pair/" .. d.id)) == 404)
 end
 
 -- dokładnie ta sama kolejność co Koligilo:sync w main.lua
@@ -154,12 +157,13 @@ local c4 = http("POST", "/api/admin/rv/" .. rvs.code .. "/claim", ADMIN)
 check("panel przejmuje kod", c4 == 200, c4)
 local c5, ready = http("GET", "/api/v1/rv/" .. rvs.id)
 check("czytnik odbiera adres i klucz", c5 == 200 and ready.status == "ready" and ready.token and ready.server:match("^http"), c5)
-check("klucz wydany tylko raz", (http("GET", "/api/v1/rv/" .. rvs.id)) == 404)
+local c5b, ready2 = http("GET", "/api/v1/rv/" .. rvs.id)
+check("ponowny odbiór daje ten sam klucz (TASK-83)", c5b == 200 and ready2.token == ready.token)
 local bigme = Device("Bigme", { [R] = { exists = true, data = { footer = { time = true } } } })
 bigme.token, bigme.id = ready.token, ready.device_id
 local pb = sync(bigme)
 check("czytnik z kodu synchronizuje się kluczem", pb ~= nil)
-check("kod po użyciu nie działa", (http("GET", "/api/admin/rv/" .. rvs.code, ADMIN)) == 404)
+check("kod po użyciu nie działa (409 „użyty”)", (http("GET", "/api/admin/rv/" .. rvs.code, ADMIN)) == 409)
 local blocked = false
 for i = 1, 12 do
     local cc = http("GET", "/api/admin/rv/00000" .. (i % 10), ADMIN)

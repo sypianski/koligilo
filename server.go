@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"mime"
@@ -48,6 +49,7 @@ func (s *Server) Routes() *http.ServeMux {
 	})
 	m.HandleFunc("POST /api/v1/pair", s.pairStart)
 	m.HandleFunc("GET /api/v1/pair/{id}", s.pairPoll)
+	m.HandleFunc("DELETE /api/v1/pair/{id}", s.pairCancel)
 	m.HandleFunc("GET /api/v1/sync", s.device(s.syncGet))
 	m.HandleFunc("POST /api/v1/sync", s.device(s.syncPost))
 	// API panelu
@@ -117,11 +119,28 @@ func (s *Server) device(h devHandler) http.HandlerFunc {
 			return
 		}
 		s.st.SetSeenHost(d.ID, r.Host)
+		s.st.DropDelivered(d.ID) // token odebrany i użyty: prośba z nim nie musi czekać do terminu
 		h(w, r, d)
 	}
 }
 
 // --- parowanie ---
+
+// pairRefused: w trakcie i po przenosinach nie zakładamy nowych urządzeń (TASK-81, TASK-83)
+// — świeżo sparowany czytnik dostałby przy pierwszej synchronizacji 410 i poszedł na
+// serwer, który jego tokenu nie zna (401 kasuje token na czytniku). Dotyczy startu
+// prośby, zatwierdzenia, przejęcia kodu i parowania kablem.
+func (s *Server) pairRefused(w http.ResponseWriter) bool {
+	if s.st.Moving() {
+		writeJSON(w, 503, map[string]string{"error": "koligilo przenosi dane — spróbuj za chwilę"})
+		return true
+	}
+	if moved := s.st.MovedTo(); moved != "" {
+		writeJSON(w, 409, map[string]string{"error": "koligilo przeniesiono na " + moved})
+		return true
+	}
+	return false
+}
 
 func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Name, Model, Platform, KOVersion string }
@@ -130,14 +149,7 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "zły JSON"})
 		return
 	}
-	// Przenosiny (TASK-81): świeżo sparowany czytnik dostałby przy pierwszej
-	// synchronizacji 410 i poszedł na serwer, który jego tokenu nie zna.
-	if s.st.Moving() {
-		writeJSON(w, 503, map[string]string{"error": "koligilo przenosi dane — spróbuj za chwilę"})
-		return
-	}
-	if moved := s.st.MovedTo(); moved != "" {
-		writeJSON(w, 409, map[string]string{"error": "koligilo przeniesiono na " + moved})
+	if s.pairRefused(w) {
 		return
 	}
 	in.Name, in.Model, in.Platform, in.KOVersion = raw["name"], raw["model"], raw["platform"], raw["ko_version"]
@@ -150,6 +162,14 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": p.ID, "code": p.Code, "expires_in": int(pairTTL.Seconds())})
+}
+
+// pairCancel (TASK-83): czytnik wycofuje prośbę, gdy zamknięto okno z kodem albo minął
+// jego termin. Bez tokenu — `id` jest sekretem czytnika. Zawsze 200: wynik nic nie mówi
+// o cudzych prośbach, a czytnik i tak go ignoruje.
+func (s *Server) pairCancel(w http.ResponseWriter, r *http.Request) {
+	s.st.CancelPair(r.PathValue("id"))
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 func (s *Server) pairPoll(w http.ResponseWriter, r *http.Request) {
@@ -425,9 +445,16 @@ func (s *Server) adminDecide(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
+	if in.Approve && s.pairRefused(w) { // odrzucić wolno zawsze
+		return
+	}
 	d, err := s.st.Decide(r.PathValue("id"), in.Approve)
-	if err != nil {
+	if errors.Is(err, ErrPairGone) {
 		writeJSON(w, 409, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil { // błąd zapisu stanu (TASK-83): zmiana cofnięta, prośba dalej czeka
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"device": d})
@@ -441,6 +468,9 @@ func (s *Server) adminRVLookup(w http.ResponseWriter, r *http.Request) {
 // adminRVClaim: czytnik z kodem → nowe urządzenie na tym serwerze → adres
 // i klucz do punktu kontaktowego, skąd odbierze je czytnik.
 func (s *Server) adminRVClaim(w http.ResponseWriter, r *http.Request) {
+	if s.pairRefused(w) {
+		return
+	}
 	pub := s.public()
 	if pub == "" {
 		writeJSON(w, 409, map[string]string{"error": "serwer nie zna swojego publicznego adresu — uruchom go z --public-url"})
@@ -470,6 +500,9 @@ func (s *Server) adminProvision(w http.ResponseWriter, r *http.Request) {
 	var in map[string]string
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil || in["name"] == "" {
 		writeJSON(w, 400, map[string]string{"error": "podaj nazwę urządzenia"})
+		return
+	}
+	if s.pairRefused(w) {
 		return
 	}
 	d, tok, err := s.st.Provision(in["name"], in["model"], in["platform"], in["ko_version"])

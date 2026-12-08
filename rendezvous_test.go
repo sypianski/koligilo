@@ -212,7 +212,9 @@ func TestRendezvousPerSlash64SessionLimit(t *testing.T) {
 }
 
 // /api/v1/pair: jeden adres zajmuje najwyżej pairPerAddr z pairMaxPending
-// miejsc; inny adres dalej może prosić, a rozpatrzenie prośby zwalnia miejsce.
+// miejsc; inny adres dalej może prosić. Od TASK-83 kolejna prośba z tego samego
+// adresu zastępuje najstarszą (zamiast 429), więc limit nadal trzyma, a przerwane
+// próby nie blokują parowania.
 func TestPairPerAddrLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	var first string
@@ -226,15 +228,28 @@ func TestPairPerAddrLimit(t *testing.T) {
 			first = out["id"].(string)
 		}
 	}
+	// najstarsza musi być wyraźnie starsza (kolejność po Created)
+	e.s.st.mu.Lock()
+	e.s.st.S.pending[first].Created = time.Now().Add(-time.Minute)
+	e.s.st.mu.Unlock()
 	c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", "[2001:db8:9:9:abcd::1]:4000")
-	if c != 429 || !strings.Contains(fmt.Sprint(out["error"]), "z tego adresu") {
-		t.Errorf("trzecia z tego samego /64: %d %v, chcę 429 z komunikatem o adresie", c, out)
+	if c != 200 {
+		t.Fatalf("trzecia z tego samego /64: %d %v, chcę 200 (zastępuje najstarszą)", c, out)
+	}
+	mine := 0
+	for _, p := range e.s.st.Pending() {
+		if p.ID == first {
+			t.Error("najstarsza prośba z tego adresu nie została zastąpiona")
+		}
+		mine++
+	}
+	if mine != pairPerAddr {
+		t.Errorf("oczekujących z tego adresu: %d, chcę %d", mine, pairPerAddr)
+	}
+	if c, _ := e.adm("POST", "/api/admin/pair/"+first, map[string]bool{"approve": true}); c != 409 {
+		t.Errorf("zatwierdzenie zastąpionej: %d, chcę 409", c)
 	}
 	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", "198.51.100.30:4000"); c != 200 {
 		t.Errorf("inny adres: %d, chcę 200", c)
-	}
-	e.adm("POST", "/api/admin/pair/"+first, map[string]bool{"approve": false})
-	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", "[2001:db8:9:9::99]:4000"); c != 200 {
-		t.Errorf("po odrzuceniu jednej: %d, chcę 200", c)
 	}
 }

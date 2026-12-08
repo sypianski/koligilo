@@ -208,6 +208,7 @@ window.I18N_EN = {
   "%1 %2 na połączenie": "%1 %2 to connect",
   "Pokaż kod": "Show the code",
   "Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.": "Connected “%1”. The reader will ask about the first sync.",
+  "Zatwierdzono „%1”. Potwierdź połączenie na czytniku — potem zapyta o pierwszą synchronizację.": "Approved “%1”. Confirm the connection on the reader — it will then ask about the first sync.",
   "czytnik": "reader",
   "Sposób i plugin": "Method and plugin",
   "Połączenie": "Connection",

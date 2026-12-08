@@ -227,6 +227,7 @@ func addrKey(ip string) string {
 
 const (
 	rvMsgTooManyKey    = "za dużo błędnych kodów — odczekaj kilka minut"
+	rvMsgUsed          = "ten kod został już użyty — jeśli czytnik nie jest połączony, poproś na nim o nowy kod"
 	rvMsgTooManyGlobal = "punkt kontaktowy chwilowo wstrzymał sprawdzanie kodów (za dużo błędnych prób) — spróbuj za kilka minut"
 )
 
@@ -277,7 +278,7 @@ func (rv *Rendezvous) Routes(m *http.ServeMux) {
 		rv.mu.Lock()
 		defer rv.mu.Unlock()
 		rv.expireLocked()
-		if len(rv.byID) > rvMaxSessions {
+		if len(rv.byID) >= rvMaxSessions {
 			writeJSON(w, 429, map[string]string{"error": "punkt kontaktowy przeciążony — spróbuj za chwilę"})
 			return
 		}
@@ -312,7 +313,20 @@ func (rv *Rendezvous) Routes(m *http.ServeMux) {
 		rv.byID[s.id], rv.byCode[code] = s, s
 		writeJSON(w, 200, map[string]any{"id": s.id, "code": code, "expires_in": int(rvTTL.Seconds())})
 	})
-	// czytnik: odpytywanie; adres i klucz wydawane jeden raz
+	// czytnik: wycofanie sesji, która jeszcze czeka (TASK-83; zamknięte okno z kodem).
+	// Przejętej nie rusza — adres i klucz czekają na odbiór. Zawsze 200.
+	m.HandleFunc("DELETE /api/v1/rv/{id}", func(w http.ResponseWriter, r *http.Request) {
+		rv.mu.Lock()
+		defer rv.mu.Unlock()
+		if s := rv.byID[r.PathValue("id")]; s != nil && !s.claimed {
+			delete(rv.byID, s.id)
+			delete(rv.byCode, s.code)
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
+	})
+	// czytnik: odpytywanie. Adres i klucz wydawane przy każdym odpytaniu do końca terminu
+	// (TASK-83, jak Store.PollPair): zgubiona odpowiedź (zerwane Wi-Fi) nie zostawia
+	// urządzenia bez właściciela. `id` zna tylko czytnik.
 	m.HandleFunc("GET /api/v1/rv/{id}", func(w http.ResponseWriter, r *http.Request) {
 		rv.mu.Lock()
 		defer rv.mu.Unlock()
@@ -326,8 +340,6 @@ func (rv *Rendezvous) Routes(m *http.ServeMux) {
 			writeJSON(w, 200, map[string]string{"status": "waiting"})
 			return
 		}
-		delete(rv.byID, s.id)
-		delete(rv.byCode, s.code)
 		writeJSON(w, 200, map[string]string{"status": "ready", "server": s.server, "token": s.token, "device_id": s.deviceID})
 	})
 	// panel: co to za czytnik pod tym kodem?
@@ -359,7 +371,12 @@ func (rv *Rendezvous) lookup(ip, code string) (map[string]string, int) {
 		return map[string]string{"error": msg}, 429
 	}
 	s := rv.byCode[nc]
-	if s == nil || s.claimed {
+	if s != nil && s.claimed {
+		// Kod trafiony, tylko już użyty (podwójne kliknięcie, drugi panel): to nie
+		// zgadywanie, więc bez fail() (TASK-83). Przejęcia i tak już nie ma.
+		return map[string]string{"error": rvMsgUsed}, 409
+	}
+	if s == nil {
 		rv.fail(key, long)
 		return map[string]string{"error": "nie ma czytnika z takim kodem — sprawdź znaki albo odśwież kod na czytniku"}, 404
 	}
@@ -377,7 +394,10 @@ func (rv *Rendezvous) claim(ip, code, server, token, devID string) (int, string)
 		return 429, msg
 	}
 	s := rv.byCode[nc]
-	if s == nil || s.claimed {
+	if s != nil && s.claimed {
+		return 409, rvMsgUsed
+	}
+	if s == nil {
 		rv.fail(key, long)
 		return 404, "nie ma czytnika z takim kodem"
 	}

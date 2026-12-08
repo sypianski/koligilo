@@ -1586,7 +1586,9 @@ async function rvClaim() {
   try {
     await api("POST", `/api/admin/rv/${code}/claim`);
     closed = addSheetOpen();
-    pairedDone({ ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", name || t("czytnik")) });
+    // przy kodzie czytnik poznaje adres serwera dopiero teraz i musi go jeszcze potwierdzić (TASK-83);
+    // w sieci lokalnej potwierdza adres przed prośbą, więc tam „Połączono” jest od razu prawdą
+    pairedDone({ ok: true, text: t("Zatwierdzono „%1”. Potwierdź połączenie na czytniku — potem zapyta o pierwszą synchronizację.", name || t("czytnik")) });
     S.rvFound = null; S.rvCode = "";
   } catch (e) { S.rvMsg = { ok: false, text: e.message }; }
   S.rvBusy = false;

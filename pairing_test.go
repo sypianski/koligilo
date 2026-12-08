@@ -94,7 +94,7 @@ func wrongCode(real string) string {
 
 // --- rendezvous ---
 
-func TestRendezvousFullFlowAndSingleUseToken(t *testing.T) {
+func TestRendezvousFullFlowAndRepeatableDelivery(t *testing.T) {
 	e := newPairEnv(t, "")
 	id, code := e.readerStartsRV("Kobo Libra")
 	if !regexp.MustCompile(`^\d{6}$`).MatchString(code) {
@@ -116,12 +116,23 @@ func TestRendezvousFullFlowAndSingleUseToken(t *testing.T) {
 	if c != 200 || out["status"] != "ready" || out["token"] != "tok-1" || out["server"] != "https://s.test" || out["device_id"] != "dev-1" {
 		t.Fatalf("po claim: %d %v", c, out)
 	}
-	// token wydawany raz: sesja znika razem z kodem
+	// TASK-83: zgubiona odpowiedź nie gubi tokenu — ten sam adres i klucz do końca terminu
+	if c, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); c != 200 || out["status"] != "ready" || out["token"] != "tok-1" {
+		t.Errorf("drugi odbiór: %d %v, chcę ten sam token", c, out)
+	}
+	// kod po przejęciu już nie działa (409 „użyty”, bez doliczania błędu)
+	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipA); c != 409 {
+		t.Errorf("kod po odbiorze: %d, chcę 409", c)
+	}
+	// po terminie sesja znika razem z kodem
+	e.s.rv.mu.Lock()
+	e.s.rv.byID[id].created = time.Now().Add(-2 * rvTTL)
+	e.s.rv.mu.Unlock()
 	if c, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); c != 404 || out["status"] != "expired" {
-		t.Errorf("drugi odbiór: %d %v, chcę 404 expired", c, out)
+		t.Errorf("odbiór po terminie: %d %v, chcę 404 expired", c, out)
 	}
 	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipA); c != 404 {
-		t.Errorf("kod po odbiorze nadal działa: %d", c)
+		t.Errorf("kod po terminie nadal działa: %d", c)
 	}
 }
 
@@ -133,11 +144,22 @@ func TestRendezvousClaimedCodeCannotBeClaimedTwice(t *testing.T) {
 		t.Fatalf("pierwszy claim: %d", c)
 	}
 	claim["token"] = "tok-przejęty"
-	if c, _ := e.do("POST", "/api/v1/rv/code/"+code+"/claim", claim, "", ipA); c != 404 {
-		t.Errorf("drugi claim tego samego kodu: %d, chcę 404", c)
+	if c, _ := e.do("POST", "/api/v1/rv/code/"+code+"/claim", claim, "", ipA); c != 409 {
+		t.Errorf("drugi claim tego samego kodu: %d, chcę 409", c)
 	}
-	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipA); c != 404 {
-		t.Errorf("lookup zajętego kodu: %d, chcę 404", c)
+	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipA); c != 409 {
+		t.Errorf("lookup zajętego kodu: %d, chcę 409", c)
+	}
+	// użyty kod to nie zgadywanie: nie liczy się do blokady (TASK-83)
+	e.s.rv.mu.Lock()
+	fails := len(e.s.rv.failures[addrKey(clientIPHost(ipA))]) + len(e.s.rv.global)
+	tok := e.s.rv.byCode[code].token
+	e.s.rv.mu.Unlock()
+	if fails != 0 {
+		t.Errorf("użyty kod doliczył %d błędów", fails)
+	}
+	if tok != "tok-1" {
+		t.Errorf("drugi claim podmienił token: %q", tok)
 	}
 }
 
@@ -347,7 +369,7 @@ func TestPairPendingLimit(t *testing.T) {
 	}
 }
 
-func TestPairApproveIssuesTokenExactlyOnce(t *testing.T) {
+func TestPairApproveTokenRedeliveredUntilUsed(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "Kobo"}, "", "")
 	id := out["id"].(string)
@@ -369,12 +391,16 @@ func TestPairApproveIssuesTokenExactlyOnce(t *testing.T) {
 	if tok == "" || devID == "" {
 		t.Fatalf("brak tokenu/id: %v", out)
 	}
+	// TASK-83: odpowiedź mogła zginąć — ponowne odpytanie daje ten sam token
+	if c, out := e.do("GET", "/api/v1/pair/"+id, nil, "", ""); c != 200 || out["token"] != tok || out["device_id"] != devID {
+		t.Errorf("ponowny odbiór: %d %v, chcę ten sam token", c, out)
+	}
 	if c, _ := e.do("GET", "/api/v1/sync", nil, tok, ""); c != 200 {
 		t.Errorf("token z parowania nie działa: %d", c)
 	}
-	// drugi odbiór: prośba zniknęła, a token nie wycieka
+	// po pierwszym użyciu tokenu prośba znika, a token nie wycieka
 	if c, out := e.do("GET", "/api/v1/pair/"+id, nil, "", ""); c != 404 || out["token"] != nil {
-		t.Errorf("drugi odbiór: %d %v, chcę 404 bez tokenu", c, out)
+		t.Errorf("odbiór po użyciu tokenu: %d %v, chcę 404 bez tokenu", c, out)
 	}
 	// na dysku tylko hash, i token przeżywa restart
 	raw, err := os.ReadFile(e.s.st.path)
