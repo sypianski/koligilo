@@ -9,12 +9,12 @@ PIDS=()
 trap 'kill "${PIDS[@]}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 go build -o "$TMP/koligilo" .
 
-serve() { # serve NAZWA → uruchamia serwer, ustawia PORT_x i TOKEN_x
+serve() { # serve NAZWA → uruchamia serwer, ustawia PORT_x i TOKEN_x (własny punkt kontaktowy: od TASK-84 domyślny to koligilo.sypian.ski)
   local port=$((20000 + RANDOM % 20000))
   # Token admina: serwer uruchomiony bez terminala nie wypisuje go do logów (TASK-70), więc
   # wydajemy go osobnym poleceniem PRZED startem (katalog danych ma blokadę, patrz niżej).
   "$TMP/koligilo" admin-token --data "$TMP/$1" --out "$TMP/$1.tok" > /dev/null
-  "$TMP/koligilo" serve --listen 127.0.0.1:$port --data "$TMP/$1" --public-url "http://127.0.0.1:$port" > "$TMP/$1.out" 2>&1 &
+  "$TMP/koligilo" serve --listen 127.0.0.1:$port --data "$TMP/$1" --public-url "http://127.0.0.1:$port" --rendezvous self > "$TMP/$1.out" 2>&1 &
   PIDS+=($!)
   for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/api/v1/ping" > /dev/null && break; sleep 0.1; done
   eval "PORT_$1=$port; TOKEN_$1=$(tr -d '\n' < "$TMP/$1.tok")"

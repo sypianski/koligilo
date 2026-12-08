@@ -1347,7 +1347,9 @@ function wayCards() {
       adbMissing ? t("Android (Bigme, Boox, telefon): debugowanie USB i program adb, którego na tym komputerze nie ma.")
         : t("Android (Bigme, Boox, telefon): debugowanie USB i program adb na tym komputerze.")]],
     ["lan", t("Ta sama sieć Wi-Fi"), t("Plugin wgrywasz raz ręcznie. Czytnik sam znajdzie ten komputer i pokaże kod do porównania."), []],
-    ["code", t("Dwie różne sieci (uczelnia, hotel, VPN)"), t("Plugin wgrywasz raz ręcznie. Czytnik pokaże kod z 8 znaków, który wpisujesz tutaj; kod idzie przez serwer autora koligilo."), []],
+    ["code", t("Dwie różne sieci (uczelnia, hotel, VPN)"), rvInfo().kind === "author"
+      ? t("Plugin wgrywasz raz ręcznie. Czytnik pokaże kod z 8 znaków, który wpisujesz tutaj; kod idzie przez serwer autora koligilo.")
+      : t("Plugin wgrywasz raz ręcznie. Czytnik pokaże kod z 8 znaków, który wpisujesz tutaj; kod idzie przez punkt kontaktowy %1.", rvInfo().host), []],
   ].filter(Boolean);
   const ids = defs.map(x => x[0]);
   const onkey = ev => {
@@ -1435,15 +1437,33 @@ function addStep2() {
       h("li", {}, t("Na czytniku potwierdź pierwszą synchronizację. Gotowe."))),
   ];
 }
+// Punkt kontaktowy parowania kodem, tak jak go faktycznie ustawiono na serwerze (TASK-84; pole
+// `rendezvous` stanu: "" = ten serwer). Wtyczka domyślnie używa koligilo.sypian.ski — każdy inny
+// punkt wymaga ustawienia `rendezvous` na czytniku. Starszy serwer pola nie zna: domyślny.
+const DEFAULT_RV_HOST = "koligilo.sypian.ski";
+function rvInfo() {
+  const r = S.state && S.state.rendezvous;
+  const hostOf = u => { try { return new URL(u).host; } catch { return u || ""; } };
+  if (r === undefined || r === null) return { kind: "author", host: DEFAULT_RV_HOST };
+  const url = r === "" ? (S.state.public_url || "") : r;
+  const host = hostOf(url);
+  if (host.toLowerCase() === DEFAULT_RV_HOST) return { kind: "author", host };
+  return { kind: r === "" ? "self" : "own", host: host || t("ten serwer"), url };
+}
 // Nota o punkcie kontaktowym: jedno zdanie, pełny tekst po kliknięciu (TASK-78).
 function contactNote() {
-  const open = addState().privOpen;
+  const open = addState().privOpen, rv = rvInfo();
+  const short = rv.kind === "author" ? t("Kod idzie przez serwer autora koligilo, najwyżej 10 minut, tylko w pamięci.")
+    : rv.kind === "self" ? t("Kod idzie przez ten serwer (%1), najwyżej 10 minut, tylko w pamięci.", rv.host)
+    : t("Kod idzie przez punkt kontaktowy %1, najwyżej 10 minut, tylko w pamięci.", rv.host);
+  const more = rv.kind === "author"
+    ? t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")
+    : t("Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres serwera i klucz dla czytnika. Czytnik musi używać tego samego punktu kontaktowego: w pliku settings/koligilo.lua na czytniku ustaw rendezvous = \"%1\" — bez tego czytnik pokaże kod z serwera autora koligilo i ten panel go nie znajdzie. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.", rv.url || rv.host);
   return h("div", { class: "cnote" },
-    h("p", { class: "muted small" }, t("Kod idzie przez serwer autora koligilo, najwyżej 10 minut, tylko w pamięci."), " ",
+    h("p", { class: "muted small" }, short, " ",
       h("button", { type: "button", class: "linkbtn", id: "addr-priv", "aria-expanded": String(open), "aria-controls": "addr-priv-more",
         onclick: () => setAdd({ privOpen: !open }) }, open ? t("Co dokładnie? ▾") : t("Co dokładnie? ▸"))),
-    h("p", { class: "muted small", id: "addr-priv-more", hidden: !open },
-      t("Kod przechodzi przez punkt kontaktowy koligilo.sypian.ski — serwer autora koligilo. Na czas parowania (najwyżej 10 minut, tylko w pamięci) trafia tam model czytnika oraz adres tego komputera i klucz dla czytnika; po odebraniu przez czytnik są kasowane. Ustawień ani książek ten serwer nie widzi. W tej samej sieci Wi-Fi albo po kablu parowanie go nie używa.")));
+    h("p", { class: "muted small", id: "addr-priv-more", hidden: !open }, more));
 }
 // Jedna ścieżka do menu wtyczki na czytniku (TASK-73): dalsze kroki doklejamy do niej, zamiast pisać
 // w każdym napisie własny skrót („menu koligilo”, „Narzędzia → koligilo”).
@@ -1912,7 +1932,8 @@ function devEditCancel() {
 
 function serverURL() {
   if (S.mode !== "desktop") return S.state?.public_url || location.origin;
-  return S.local?.mode === "local" ? (S.local.public_url || "") : (S.local?.server || "");
+  // „Mój serwer”: adres, pod którym serwer widzi się sam (public_url), nie adres panelu (TASK-84)
+  return S.local?.mode === "local" ? (S.local.public_url || "") : (S.state?.public_url || S.local?.server || "");
 }
 
 async function devRenameSave(d) {

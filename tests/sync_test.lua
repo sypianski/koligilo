@@ -746,5 +746,61 @@ do
     check("81: http na host publiczny nadal odrzucone", Sync.pairServerURL("http://Example.COM") == nil)
 end
 
+-- TASK-84: reguła adresu dla czytników — TE SAME przypadki co readerURLCases w task84_test.go
+do
+    local cases = {
+        { "https://koligilo.sypian.ski", "https://koligilo.sypian.ski" },
+        { "https://koligilo.sypian.ski/", "https://koligilo.sypian.ski" },
+        { "https://x.com:7210/sciezka/", "https://x.com:7210/sciezka" },
+        { "https://x.com/koligilo", "https://x.com/koligilo" },
+        { "https://x.com:443", "https://x.com:443" },
+        { "https://xn--zdz-fxa.pl", "https://xn--zdz-fxa.pl" },
+        { "http://192.168.1.5:7210", "http://192.168.1.5:7210" },
+        { "http://10.0.0.2", "http://10.0.0.2" },
+        { "http://172.16.0.1:7210", "http://172.16.0.1:7210" },
+        { "http://172.32.0.1", false },
+        { "http://100.64.1.2:7210", "http://100.64.1.2:7210" },
+        { "http://100.128.0.1", false },
+        { "http://127.0.0.1:7210", "http://127.0.0.1:7210" },
+        { "http://localhost:7210", "http://localhost:7210" },
+        { "http://mac.local:7210", "http://mac.local:7210" },
+        { "http://Mac.LOCAL:7210", "http://Mac.LOCAL:7210" },
+        { "http://box.tail0000.ts.net:7210", "http://box.tail0000.ts.net:7210" },
+        { "http://example.com", false },
+        { "http://macbook:7210", false },
+        { "http://[fe80::1]:7210", false },
+        { "https://user:pw@x.com", false },
+        { "https://x.com/?a=1", false },
+        { "https://x.com#f", false },
+        { "https://x.com:0", false },
+        { "https://x.com:65536", false },
+        { "https://x.com:", false },
+        { "https://x.com/a b", false },
+        { "https://my_host.com", false },
+        { "ftp://x.com", false },
+        { "HTTPS://x.com", false },
+        { "", false },
+    }
+    for _i, c in ipairs(cases) do
+        local got = Sync.pairServerURL(c[1])
+        check("84: pairServerURL(" .. c[1] .. ")", got == (c[2] or nil), tostring(got))
+    end
+    check("84: privateHost", Sync.privateHost("Mac.LOCAL") and Sync.privateHost("192.168.0.2") and not Sync.privateHost("example.com")
+        and not Sync.privateHost(nil))
+    local MC = Sync.manualCandidates
+    local function same(a, b)
+        if #a ~= #b then return false end
+        for i = 1, #a do if a[i] ~= b[i] then return false end end
+        return true
+    end
+    check("84: ręczny host publiczny — tylko https", same(MC("koligilo.example.org"), { "https://koligilo.example.org" }))
+    check("84: ręczny host prywatny — https, potem http", same(MC(" 192.168.1.20:7210/ "), { "https://192.168.1.20:7210", "http://192.168.1.20:7210" }))
+    check("84: ręczny z protokołem https", same(MC("https://x.com/"), { "https://x.com" }))
+    check("84: ręczny http na hoście publicznym odrzucony", same(MC("http://x.com"), {}))
+    check("84: ręczny http prywatny przyjęty", same(MC("http://mac.local:7210"), { "http://mac.local:7210" }))
+    check("84: ręczny inny protokół", same(MC("ftp://x.com"), {}) and same(MC(""), {}) and same(MC(nil), {}))
+    check("84: ręczny goła nazwa hosta", same(MC("macbook:7210"), { "https://macbook:7210" }))
+end
+
 print(string.format("%d ok, %d fail", passed, failed))
 os.exit(failed == 0 and 0 or 1)

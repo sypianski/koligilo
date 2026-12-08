@@ -214,13 +214,25 @@ func (dk *Desktop) usbTarget() (usbTarget, error) {
 		if c.Server == "" {
 			return usbTarget{}, errors.New("najpierw połącz panel z serwerem")
 		}
-		return usbTarget{server: c.Server,
+		// adres, pod którym serwer widzi się sam (public_url), nie adres panelu (TASK-84)
+		srv, err := dk.remoteReaderURL(c, true)
+		if err != nil {
+			return usbTarget{}, err
+		}
+		return usbTarget{server: srv,
 			add:  func(r Reader) (string, string, error) { return provision(c, r) },
 			undo: func(id string) { forget(c, id) }}, nil
 	}
-	pub := dk.publicURL()
-	if pub == "" {
+	if err := dk.readerListenErr(); err != nil {
+		return usbTarget{}, err
+	}
+	raw := dk.publicURL()
+	if raw == "" {
 		return usbTarget{}, errors.New("nie znam adresu tego komputera w sieci — wpisz go w ustawieniach serwera („Adres dla czytników”)")
+	}
+	pub, err := readerURLOK(raw)
+	if err != nil {
+		return usbTarget{}, readerURLErr(raw, err)
 	}
 	return usbTarget{server: pub,
 		add: func(r Reader) (string, string, error) {

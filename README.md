@@ -73,7 +73,7 @@ After pairing, the reader syncs whenever it connects to Wi-Fi, or when you tap â
 
 #### What passes through the author's server
 
-Only pairing with a code from another network uses a rendezvous point at `koligilo.sypian.ski`, a server run by the author. For at most 10 minutes, in memory only, it holds the reader's model, your server's address and the key for that reader; it deletes them as soon as the reader picks them up. It never sees your settings, accounts or books. Pairing over the same Wi-Fi or by cable does not use it. You can run your own: `koligilo --rendezvous URL` on the computer and the `rendezvous` key in `settings/koligilo.lua` on the reader.
+Only pairing with a code from another network uses a rendezvous point at `koligilo.sypian.ski`, a server run by the author. For at most 10 minutes, in memory only, it holds the reader's model, your server's address and the key for that reader; it deletes them as soon as the reader picks them up. It never sees your settings, accounts or books. Pairing over the same Wi-Fi or by cable does not use it. This applies to `koligilo serve` on your own server too. You can run your own: `koligilo --rendezvous URL` on the computer (`koligilo serve --rendezvous URL`, or `--rendezvous self` to make the server its own rendezvous point) and the `rendezvous` key in `settings/koligilo.lua` on the reader.
 
 ### Also
 

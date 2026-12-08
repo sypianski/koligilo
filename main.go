@@ -29,8 +29,10 @@ const usage = `koligilo %s — synchronizacja ustawień KOReadera
       --listen ADDR        adres nasłuchu (domyślnie 127.0.0.1:7210)
       --data DIR           katalog danych (domyślnie ./koligilo-data)
       --public-url URL     publiczny adres, pod którym widzą go czytniki
-      --rendezvous URL     zewnętrzny punkt kontaktowy do parowania kodem
-                           (domyślnie: ten serwer)
+      --rendezvous URL     punkt kontaktowy do parowania kodem (domyślnie
+                           koligilo.sypian.ski, tak jak we wtyczce; „self” =
+                           ten serwer — wtedy czytniki potrzebują ustawienia
+                           rendezvous w settings/koligilo.lua)
 
   koligilo admin-token      nowy token administratora (stary przestaje działać)
       --data DIR           katalog danych serwera
@@ -81,8 +83,18 @@ func main() {
 			announceFirstAdmin(os.Stdout, newAdmin, *data)
 		}
 		srv := &Server{st: st, publicURL: strings.TrimRight(*public, "/")}
+		if *public != "" {
+			if _, err := readerURLOK(*public); err != nil {
+				log.Printf("UWAGA: --public-url %s: %v — parowanie kodem i kablem będzie odmawiać", *public, err)
+			}
+		}
 		srv.rv = NewRendezvous()
-		srv.rvc = rvClient{self: srv.rv, remote: strings.TrimRight(*rendezvous, "/")}
+		srv.rvc = rvClient{self: srv.rv, remote: serveRendezvous(*rendezvous, *public)}
+		if srv.rvc.remote == "" {
+			log.Printf("koligilo: punkt kontaktowy parowania kodem — ten serwer")
+		} else {
+			log.Printf("koligilo: punkt kontaktowy parowania kodem — %s", srv.rvc.remote)
+		}
 		srv.gal = NewGallery(st)
 		routes := srv.Routes()
 		startGalleryTicker(srv.gal, nil)

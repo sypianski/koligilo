@@ -78,6 +78,12 @@ type Desktop struct {
 	// UDP dociera, a synchronizacja (TCP) nie.
 	discAt   time.Time
 	discPeer string
+	// public_url zewnętrznego serwera w trybie „Mój serwer” (TASK-84), pamiętany na
+	// potrzeby odpowiedzi na wykrywanie w LAN (pętla UDP nie może czekać na sieć)
+	remPub     string
+	remPubFor  string
+	remPubAt   time.Time
+	remPubBusy bool
 }
 
 func configPath() string {
@@ -147,8 +153,8 @@ func NewDesktop(data, devListen, rendezvous string) (*Desktop, error) {
 		rendezvous = DefaultRendezvous // tam czytniki otwierają sesje parowania kodem
 	}
 	rvc := rvClient{self: rv, remote: strings.TrimRight(rendezvous, "/")}
-	local := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL, trustAdmin: true}
-	dev := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL}
+	local := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL, pubErr: dk.readerListenErr, trustAdmin: true}
+	dev := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL, pubErr: dk.readerListenErr}
 	dk.adminMux = local.Routes()
 	dk.devMux = dk.deviceOnly(dev.Routes())
 	if _, p, err := net.SplitHostPort(devListen); err == nil {
@@ -210,6 +216,80 @@ func (dk *Desktop) startDevices() {
 	dk.devPort = ln.Addr().(*net.TCPAddr).Port
 	log.Printf("koligilo: API czytników na %s", ln.Addr())
 	go newHTTPServer(dk.devMux).Serve(ln)
+}
+
+// readerListenErr (TASK-84): nasłuch czytników próbował wystartować i nie wstał
+// (port zajęty itd.). Adres z publicURL wskazywałby wtedy port, pod którym słucha
+// ktoś inny — a obcy koligilo odpowie 401 i czytnik skasuje token.
+func (dk *Desktop) readerListenErr() error {
+	dk.mu.Lock()
+	defer dk.mu.Unlock()
+	if dk.cfg.Mode != ModeLocal || dk.devUp || dk.devErr == "" {
+		return nil
+	}
+	return errors.New("nasłuch dla czytników nie działa: " + dk.devErr)
+}
+
+// remoteReaderURL (tryb „Mój serwer”, TASK-84): adres serwera dla czytnika. Czytnik
+// ma dostać public_url serwera — adres, pod którym serwer widzi się sam — a nie
+// adres, którym łączy się z nim panel (Tailscale, tunel, localhost); c.Server tylko,
+// gdy serwer public_url nie zna. fresh=true pyta serwer od razu (kabel); inaczej
+// bierze pamięć podręczną i odświeża ją w tle (wykrywanie w LAN).
+func (dk *Desktop) remoteReaderURL(c LocalConfig, fresh bool) (string, error) {
+	dk.mu.Lock()
+	same := dk.remPubFor == c.Server
+	pub, known := dk.remPub, same && time.Since(dk.remPubAt) < remotePublicCacheTTL
+	busy := dk.remPubBusy
+	dk.mu.Unlock()
+	if !same {
+		pub = "" // pamięć dotyczy innego serwera
+	}
+	switch {
+	case fresh:
+		if p, ok := dk.refreshRemotePublic(c); ok {
+			pub = p
+		}
+	case !known && !busy:
+		go dk.refreshRemotePublic(c) // do czasu odpowiedzi: ostatnia znana wartość albo c.Server
+	}
+	cand := pub
+	if cand == "" {
+		cand = c.Server
+	}
+	u, err := readerURLOK(cand)
+	if err != nil {
+		return "", readerURLErr(cand, err)
+	}
+	return u, nil
+}
+
+// refreshRemotePublic pobiera public_url z /api/admin/state zewnętrznego serwera
+// (krótki limit czasu, bez przekierowań — niesie token admina) i zapamiętuje go.
+func (dk *Desktop) refreshRemotePublic(c LocalConfig) (string, bool) {
+	dk.mu.Lock()
+	dk.remPubBusy = true
+	dk.mu.Unlock()
+	pub := ""
+	ok := false
+	if req, err := http.NewRequest("GET", c.Server+"/api/admin/state", nil); err == nil {
+		req.Header.Set("Authorization", "Bearer "+c.AdminToken)
+		if resp, err := adminHTTPClient(10 * time.Second).Do(req); err == nil {
+			var st struct {
+				PublicURL string `json:"public_url"`
+			}
+			if resp.StatusCode == 200 && json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&st) == nil {
+				pub, ok = strings.TrimSpace(st.PublicURL), true
+			}
+			resp.Body.Close()
+		}
+	}
+	dk.mu.Lock()
+	dk.remPubBusy = false
+	if ok {
+		dk.remPub, dk.remPubFor, dk.remPubAt = pub, c.Server, time.Now()
+	}
+	dk.mu.Unlock()
+	return pub, ok
 }
 
 // publicURL: adres wbudowanego serwera dla czytników — nadpisany w panelu
@@ -526,7 +606,9 @@ func (dk *Desktop) Routes() *http.ServeMux {
 		u := ""
 		if strings.TrimSpace(in.URL) != "" {
 			var err error
-			if u, err = checkMoveURL(in.URL); err != nil {
+			// ta sama reguła co we wtyczce (TASK-84): adresu, którego czytnik nie przyjmie,
+			// nie zapisujemy — inaczej parowanie kończyłoby się sierotą
+			if u, err = readerURLOK(in.URL); err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
 			}
@@ -791,21 +873,46 @@ func (dk *Desktop) noteDiscovery(addr net.Addr) {
 	dk.mu.Unlock()
 }
 
+// discoveryAnswer: adres do odpowiedzi na wykrywanie w LAN albo "" (bez odpowiedzi —
+// czytnik przejdzie na kod). Odpowiadamy tylko adresem, który wtyczka przyjmie
+// (readerURLOK), i nie odpowiadamy, gdy nasłuch czytników nie działa (TASK-84).
 func (dk *Desktop) discoveryAnswer(addr net.Addr) string {
 	c := dk.get()
+	var u string
 	switch {
 	case c.Mode == ModeRemote:
-		return c.Server
+		r, err := dk.remoteReaderURL(c, false)
+		if err != nil {
+			log.Printf("wykrywanie w LAN: bez odpowiedzi — %v", err)
+			return ""
+		}
+		return r
 	case dk.st.MovedTo() != "":
-		return dk.st.MovedTo()
-	case c.PublicURL != "":
-		return c.PublicURL
+		u = dk.st.MovedTo()
+	default:
+		if err := dk.readerListenErr(); err != nil {
+			log.Printf("wykrywanie w LAN: bez odpowiedzi — %v", err)
+			return ""
+		}
+		if c.PublicURL != "" {
+			u = c.PublicURL
+		} else {
+			var peer net.IP
+			if ua, ok := addr.(*net.UDPAddr); ok {
+				peer = ua.IP
+			}
+			u = dk.urlFor(lanIP(peer))
+		}
 	}
-	var peer net.IP
-	if ua, ok := addr.(*net.UDPAddr); ok {
-		peer = ua.IP
+	if u == "" {
+		return ""
 	}
-	return dk.urlFor(lanIP(peer))
+	r, err := readerURLOK(u)
+	if err != nil {
+		log.Printf("wykrywanie w LAN: bez odpowiedzi — %v", readerURLErr(u, err))
+		return ""
+	}
+	return r
 }
 
 type desktopOpts struct {

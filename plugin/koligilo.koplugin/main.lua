@@ -478,6 +478,20 @@ function Koligilo:addToMainMenu(menu_items)
                     text = _("Wyślij wtyczkę na serwer…"),
                     sub_item_table_func = function() return self:sendPluginMenu() end,
                 })
+                -- TASK-84: komputer z panelem dostał nowy adres w sieci — bez rozłączania
+                table.insert(items, {
+                    text = _("Zmień adres serwera…"),
+                    sub_item_table = {
+                        {
+                            text = _("Znajdź panel w tej sieci"),
+                            callback = function() NetworkMgr:runWhenOnline(function() self:changeServerDiscover() end) end,
+                        },
+                        {
+                            text = _("Wpisz adres"),
+                            callback = function() NetworkMgr:runWhenOnline(function() self:changeServerManual() end) end,
+                        },
+                    },
+                })
                 table.insert(items, {
                     text = _("Odłącz to urządzenie"),
                     keep_menu_open = true,
@@ -533,7 +547,7 @@ function Koligilo:pair()
         -- (TASK-83): po zatwierdzeniu w panelu zapis jest od razu, bez okna, które
         -- można było zamknąć, gubiąc token zatwierdzonego już urządzenia.
         return self:askConnect(server, _("Ten adres podał panel koligilo znaleziony w tej sieci. Połącz tylko, jeśli to Twój komputer i przed chwilą kliknąłeś „Połącz” w jego panelu."),
-            function() self:startPairing(server) end)
+            function() self:startPairing(server, true) end)
     end
     -- inna sieć, eduroam, VPN…: kod przez punkt kontaktowy
     self:startRendezvous()
@@ -657,6 +671,86 @@ function Koligilo:startRendezvous()
     UIManager:scheduleIn(3, poll)
 end
 
+-- Czy pod adresem odpowiada serwer koligilo (GET /api/v1/ping → 200 z polem koligilo).
+local function pingKoligilo(url)
+    local code, data, neterr = request("GET", url .. "/api/v1/ping", nil, nil, { 5, 10 })
+    if code == 200 and data and type(data.koligilo) == "string" then return true end
+    if code == 200 then return false, _("pod tym adresem odpowiada coś innego niż serwer koligilo") end
+    return false, error_text(code, data, neterr)
+end
+
+-- Adres wpisany ręcznie (TASK-84): kandydaci z Sync.manualCandidates (http tylko dla hosta
+-- prywatnego), pierwszy, pod którym odpowiada koligilo. Zwraca adres albo nil i komunikat.
+function Koligilo:resolveManualServer(input)
+    local cands = Sync.manualCandidates(input)
+    if #cands == 0 then
+        return nil, _("Tego adresu nie mogę przyjąć.\n\nAdres musi zaczynać się od https:// (http:// tylko w sieci domowej albo w Tailscale) i nie może zawierać loginu ani zapytania.")
+    end
+    local last
+    for _i, u in ipairs(cands) do
+        local ok, why = pingKoligilo(u)
+        if ok then return u end
+        last = u .. ": " .. tostring(why)
+    end
+    if #cands == 1 and cands[1]:match("^https://") and not input:match("://") then
+        -- host publiczny bez protokołu: http nie wchodzi w grę
+        last = last .. "\n\n" .. _("Serwer w internecie musi odpowiadać przez https:// — http:// jest dozwolone tylko w sieci domowej albo w Tailscale.")
+    end
+    return nil, T(_("Nie znalazłem serwera koligilo.\n\n%1"), last)
+end
+
+-- Zmiana adresu sparowanego czytnika (TASK-84): token, urządzenie i baza zostają, zmienia się
+-- tylko „server”. Adres musi odpowiadać jak koligilo, a zapis jest po potwierdzeniu host:port.
+function Koligilo:changeServerTo(server, how)
+    if server == self.settings:readSetting("server") then
+        return UIManager:show(InfoMessage:new{ text = T(_("Ten czytnik już łączy się z %1."), Sync.serverLabel(server)) })
+    end
+    local ok, why = pingKoligilo(server)
+    if not ok then
+        return UIManager:show(InfoMessage:new{ text = T(_("Pod adresem %1 nie odpowiada serwer koligilo (%2). Nic nie zostało zmienione."), Sync.serverLabel(server), why) })
+    end
+    self:askConnect(server, how, function()
+        self.settings:saveSetting("server", server)
+        self.settings:flush()
+        UIManager:show(InfoMessage:new{ text = T(_("Zapisano nowy adres serwera: %1.\n\nTen czytnik zostaje połączony — wybierz „Synchronizuj teraz”, żeby sprawdzić."), Sync.serverLabel(server)) })
+    end)
+end
+
+function Koligilo:changeServerDiscover()
+    local msg = InfoMessage:new{ text = _("Szukam panelu koligilo…") }
+    UIManager:show(msg)
+    UIManager:forceRePaint()
+    local server = discover()
+    UIManager:close(msg)
+    if not server then
+        return UIManager:show(InfoMessage:new{ text = _("Nie znalazłem panelu koligilo w tej sieci. Sprawdź, czy aplikacja koligilo działa na komputerze, albo wpisz adres ręcznie.") })
+    end
+    self:changeServerTo(server, _("Ten adres podał panel koligilo znaleziony w tej sieci. Zmień tylko, jeśli to Twój komputer z panelem koligilo."))
+end
+
+function Koligilo:changeServerManual()
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Nowy adres serwera koligilo"),
+        description = _("Token i ustawienia zostają — zmienia się tylko adres, pod którym czytnik szuka serwera."),
+        input = self.settings:readSetting("server") or "",
+        input_hint = _("np. 192.168.1.20:7210"),
+        buttons = { {
+            { text = _("Anuluj"), id = "close", callback = function() UIManager:close(dialog) end },
+            { text = _("Zapisz"), is_enter_default = true, callback = function()
+                local input = dialog:getInputText()
+                UIManager:close(dialog)
+                if input:gsub("%s", "") == "" then return end
+                local s, err = self:resolveManualServer(input)
+                if not s then return UIManager:show(InfoMessage:new{ text = err }) end
+                self:changeServerTo(s, _("Ten adres wpisałeś ręcznie."))
+            end },
+        } },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
 function Koligilo:askServerAddress()
     local dialog
     dialog = InputDialog:new{
@@ -667,14 +761,11 @@ function Koligilo:askServerAddress()
         buttons = { {
             { text = _("Anuluj"), id = "close", callback = function() UIManager:close(dialog) end },
             { text = _("Połącz"), is_enter_default = true, callback = function()
-                local s = dialog:getInputText():gsub("%s", ""):gsub("/+$", "")
+                local input = dialog:getInputText()
                 UIManager:close(dialog)
-                if s == "" then return end
-                if not s:match("^https?://") then
-                    -- bez protokołu: https, a gdy serwer nie odpowiada jak koligilo — http
-                    local code = request("GET", "https://" .. s .. "/api/v1/ping")
-                    s = (code == 200 and "https://" or "http://") .. s
-                end
+                if input:gsub("%s", "") == "" then return end
+                local s, err = self:resolveManualServer(input)
+                if not s then return UIManager:show(InfoMessage:new{ text = err }) end
                 self:startPairing(s)
             end },
         } },
@@ -685,11 +776,21 @@ end
 
 -- Adres jest już potwierdzony: wpisał go człowiek albo zgodził się na adres z wykrywania
 -- w LAN (askConnect w pair, TASK-83). Po zatwierdzeniu w panelu zapis od razu.
-function Koligilo:startPairing(server)
+-- from_discovery: adres podał panel znaleziony w tej sieci (UDP dotarło) — gdy prośba (TCP)
+-- nie przechodzi, winna jest zwykle zapora komputera; proponujemy kod (TASK-84).
+function Koligilo:startPairing(server, from_discovery)
     local code, data, neterr = request("POST", server .. "/api/v1/pair", nil, {
         name = Device.model, model = Device.model, platform = platform_name(),
         ko_version = require("version"):getCurrentRevision(),
     })
+    if not code and from_discovery then
+        return UIManager:show(ConfirmBox:new{
+            text = T(_("Panel koligilo odpowiedział z adresu %1, ale nie mogę się z nim połączyć (%2).\n\nZwykle blokuje to zapora na komputerze: zezwól aplikacji koligilo na połączenia przychodzące (port 7210) w sieci prywatnej.\n\nMożesz też połączyć się kodem."),
+                Sync.serverLabel(server), neterr or "?"),
+            ok_text = _("Połącz kodem"),
+            ok_callback = function() self:startRendezvous() end,
+        })
+    end
     if code ~= 200 or not data or not Sync.pairStartOK(data) then
         if code == 200 then code, data = nil, nil; neterr = _("nieczytelna odpowiedź") end
         UIManager:show(InfoMessage:new{ text = T(_("Nie udało się rozpocząć parowania z %1:\n%2"),
@@ -2129,6 +2230,9 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         return self:sync(silent, true, allow_remote_deletes)
     end
     if Sync.tokenRevoked(code, remote, redirected) then
+        -- TASK-84: przy cichej synchronizacji nikt nie zobaczy komunikatu — ślad w crash.log,
+        -- bo to bywa też obcy koligilo pod starym adresem komputera, który zmienił adres w sieci
+        logger.warn("koligilo: UWAGA — serwer", server, "odpowiedział 401 (urządzenie nieznane); token skasowany. Jeśli komputer z panelem zmienił adres w sieci, połącz czytnik ponownie.")
         self.settings:delSetting("token")
         self.settings:flush()
         return fail(_("To urządzenie zostało odłączone w panelu koligilo. Połącz je ponownie z menu koligilo."))
@@ -2138,7 +2242,11 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         return fail(_("Odpowiedź 401 nie pochodzi z serwera koligilo (portal Wi-Fi? przekierowanie?). Token zostaje — spróbuj ponownie w innej sieci."))
     end
     if code ~= 200 then
-        return fail(T(_("Synchronizacja nie powiodła się: %1"), error_text(code, remote, neterr)))
+        local text = T(_("Synchronizacja nie powiodła się: %1"), error_text(code, remote, neterr))
+        if not code then -- brak połączenia (nie odpowiedź serwera): może komputer zmienił adres (TASK-84)
+            text = text .. "\n\n" .. _("Jeśli komputer z panelem zmienił adres w sieci: menu koligilo → Zmień adres serwera…")
+        end
+        return fail(text)
     end
     local rok, rerr = Sync.remoteOK(remote)
     if not rok then

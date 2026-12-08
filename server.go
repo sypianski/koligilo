@@ -28,6 +28,9 @@ type Server struct {
 	// pubFn (tryb komputera): adres dla czytników liczony na bieżąco
 	// (interfejs LAN/Tailscale albo nadpisany w panelu); nil = publicURL.
 	pubFn func() string
+	// pubErr (tryb komputera, TASK-84): błąd, gdy nasłuch czytników nie działa —
+	// wtedy adres z pubFn wskazuje port, pod którym słucha ktoś inny.
+	pubErr func() error
 	// trustAdmin: tylko instancja za panelem lokalnym (127.0.0.1 + guard) —
 	// tam dostęp do panelu = bycie na tej maszynie, token nie istnieje.
 	// Nasłuch urządzeń używa ZAWSZE osobnej instancji bez tego pola.
@@ -314,10 +317,12 @@ type valueView struct {
 
 func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 	devs, vals := s.adminSnapshot()
+	// rendezvous: punkt kontaktowy parowania kodem, "" = ten serwer (TASK-84; panel mówi, dokąd idzie kod)
 	writeJSON(w, 200, map[string]any{
 		"version":               Version,
 		"server_plugin_version": embeddedPluginVersion(),
 		"public_url":            s.public(),
+		"rendezvous":            s.rvc.remote,
 		"moved_to":              s.st.MovedTo(),
 		"devices":               devs,
 		"pending":               s.st.Pending(),
@@ -471,9 +476,11 @@ func (s *Server) adminRVClaim(w http.ResponseWriter, r *http.Request) {
 	if s.pairRefused(w) {
 		return
 	}
-	pub := s.public()
-	if pub == "" {
-		writeJSON(w, 409, map[string]string{"error": "serwer nie zna swojego publicznego adresu — uruchom go z --public-url"})
+	// Ta sama reguła adresu co we wtyczce (TASK-84), sprawdzona PRZED założeniem
+	// urządzenia: adres, którego czytnik nie przyjmie, zostawiłby sierotę.
+	pub, err := s.readerURL()
+	if err != nil {
+		writeJSON(w, 409, map[string]string{"error": err.Error()})
 		return
 	}
 	code := r.PathValue("code")

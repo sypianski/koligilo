@@ -1210,6 +1210,32 @@ local function private_host(host)
         or (a == 100 and b >= 64 and b <= 127)
 end
 
+--- Host prywatny / Tailscale / mDNS (bez względu na wielkość liter), gdzie http jest dopuszczalne.
+-- Lustro w Go: readerPrivateHost (readerurl.go, TASK-84).
+function Sync.privateHost(host)
+    return type(host) == "string" and private_host(host:lower()) or false
+end
+
+--- Adresy do wypróbowania dla adresu wpisanego ręcznie (TASK-84), w kolejności:
+-- z protokołem — tylko on, jeśli przechodzi Sync.pairServerURL; bez protokołu — najpierw
+-- https, a http wyłącznie dla hosta prywatnego (inaczej awaria https przerzucałaby token
+-- i całą synchronizację na otwarty tekst do internetu). Pusta lista = adres niedopuszczalny.
+function Sync.manualCandidates(input)
+    if type(input) ~= "string" then return {} end
+    local s = input:gsub("%s", ""):gsub("/+$", "")
+    if s == "" then return {} end
+    local out = {}
+    if s:match("^[%a][%w+.-]*://") then
+        out[1] = Sync.pairServerURL(s)
+        return out
+    end
+    for _i, scheme in ipairs({ "https://", "http://" }) do
+        local u = Sync.pairServerURL(scheme .. s)
+        if u then out[#out + 1] = u end
+    end
+    return out
+end
+
 --- Adres serwera do zapisania przy parowaniu (TASK-68.1): z odpowiedzi w LAN
 -- („koligilo;<adres>”) albo z punktu kontaktowego. Reguły jak w Sync.movedURL bez
 -- starego adresu: http(s)://host[:port][/ścieżka], bez loginu, zapytań i fragmentów,

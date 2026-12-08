@@ -1043,6 +1043,45 @@ do
     shown[#shown].dismiss_callback()
     run_scheduled()
     check("83 RV: anulowanie okna z kodem wysyła DELETE", saw("DELETE https://rv.test/api/v1/rv/r1"), table.concat(requested, " "))
+    -- TASK-84: zmiana adresu sparowanego czytnika — tylko „server”, token i baza zostają
+    settings_data.server, settings_data.token, settings_data.base = "http://192.168.1.5:7210", "T0", { a = "1" }
+    route("GET", "http://192.168.1.6:7210/api/v1/ping", { koligilo = "0.12.3" })
+    shown, scheduled, requested = {}, {}, {}
+    K:changeServerTo("http://192.168.1.6:7210", "test")
+    local box84 = shown[#shown]
+    check("84: zmiana adresu pyta z host:port", box84 and box84.kind == "confirm" and tostring(box84.text):find("http://192.168.1.6:7210", 1, true), box84 and box84.text)
+    check("84: przed potwierdzeniem nic nie zapisane", settings_data.server == "http://192.168.1.5:7210")
+    box84.ok_callback()
+    check("84: po potwierdzeniu nowy adres, token i baza zostają", settings_data.server == "http://192.168.1.6:7210"
+        and settings_data.token == "T0" and settings_data.base and settings_data.base.a == "1")
+    shown, requested = {}, {}
+    K:changeServerTo("http://192.168.1.9:7210", "test") -- brak trasy → 404, nie koligilo
+    check("84: adres bez serwera koligilo — bez zmian, komunikat", settings_data.server == "http://192.168.1.6:7210"
+        and #shown == 1 and shown[1].kind == "info", shown[1] and shown[1].text)
+    shown, requested = {}, {}
+    K:changeServerTo("http://192.168.1.6:7210", "test")
+    check("84: ten sam adres — tylko informacja, bez żądań", #shown == 1 and shown[1].kind == "info" and #requested == 0)
+    -- adres ręczny: host publiczny bez protokołu — tylko https, bez spadku na http
+    requested = {}
+    local u84, e84 = K:resolveManualServer("koligilo.example.org")
+    check("84: host publiczny bez https — odmowa", u84 == nil and tostring(e84):find("https://", 1, true), e84)
+    check("84: host publiczny — bez próby po http", saw("GET https://koligilo.example.org/api/v1/ping") and not saw("GET http://koligilo.example.org"),
+        table.concat(requested, " "))
+    route("GET", "http://192.168.1.7:7210/api/v1/ping", { koligilo = "0.12.3" })
+    u84 = K:resolveManualServer("192.168.1.7:7210")
+    check("84: host prywatny — spadek na http", u84 == "http://192.168.1.7:7210", u84)
+    u84, e84 = K:resolveManualServer("http://koligilo.example.org")
+    check("84: jawne http na hoście publicznym — odmowa bez żądania", u84 == nil and e84, e84)
+    -- panel znaleziony w LAN, ale prośba (TCP) nie dochodzi → podpowiedź o zaporze i kod
+    local req_saved = http_mod.request
+    http_mod.request = function() return nil, "connection refused" end
+    shown = {}
+    K:startPairing("http://192.168.1.5:7210", true)
+    http_mod.request = req_saved
+    local fw = shown[#shown]
+    check("84: LAN bez połączenia — okno z kodem jako wyjściem", fw and fw.kind == "confirm" and fw.ok_text == "Połącz kodem"
+        and tostring(fw.text):find("7210", 1, true), fw and fw.text)
+
     settings_data.server, settings_data.token, settings_data.rendezvous = saved_server, saved_token, nil
     settings_data.device_id, settings_data.base, settings_data.last_sync = nil, nil, nil
 
