@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-08 17:30'
-updated_date: '2026-12-08 17:46'
+updated_date: '2026-12-08 18:19'
 labels: []
 dependencies: []
 ordinal: 98000
@@ -31,4 +31,6 @@ Do rozstrzygnięcia: czy odłożone słowniki mają się pobierać same po zamkn
 2026-12-08: po odpowiedzi użytkownika („na otwartej książce ma działać”) słowniki przy otwartej książce pobierają się w tle (proces potomny), manifest słowników i czcionek zapisywany po każdej operacji, konflikt nazw widoczny w oknie synchronizacji. Wersja 0.12.4, testy Lua przechodzą (instalator, scalanie, i18n). Nieuruchomione: testy Go. Nie sprawdzone na czytniku, nie wdrożone. Otwarte: foldery już osierocone usuwa się ręcznie.
 
 2026-12-08 wieczór: za zgodą użytkownika testy Go (przeszły) i budowa na maszynie budującej, serwer podmieniony na 0.12.4 i zrestartowany; serwowana wtyczka zgodna z repo. Pierwsza podmiana miała jeszcze stary numer 0.12.3 (bump wypadł z commita) i została od razu zastąpiona; w tym czasie żaden czytnik nie łączył się z serwerem. Czeka: próba na czytniku.
+
+2026-12-08: wydane publicznie jako 0.12.4 (GitHub Release, kanał aktualizacji aplikacji, numer na stronie). DMG notaryzowany; testy Go, e2e, Lua i JS przeszły. Nadal czeka próba na czytniku.
 <!-- SECTION:NOTES:END -->
