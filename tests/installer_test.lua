@@ -690,7 +690,7 @@ settings_data.plugins_allowed = nil
 shown = {}
 citems[4].callback(nil)
 check("słowniki menu: włączenie pyta oknem, nic samo się nie włącza", #shown == 1 and shown[1].kind == "confirm" and not settings_data.dicts_allowed
-    and tostring(shown[1].text):find("sha256", 1, true) and tostring(shown[1].text):find(".lua", 1, true) and tostring(shown[1].text):find("poza książką", 1, true))
+    and tostring(shown[1].text):find("sha256", 1, true) and tostring(shown[1].text):find(".lua", 1, true) and tostring(shown[1].text):find("w tle", 1, true))
 shown[1].ok_callback()
 check("słowniki menu: po potwierdzeniu zapisane", settings_data.dicts_allowed == true)
 citems[4].callback(nil)
@@ -906,6 +906,65 @@ package.loaded["socket.http"].request = function() return nil, "timeout" end
 res = K:handleDicts({ dx, dy }, true)
 package.loaded["socket.http"].request = real_request
 check("handleDicts: brak sieci — jedna próba, reszta czeka", res.n == 0 and #res.failures == 1 and res.deferred == 1, #res.failures .. "/" .. res.deferred)
+
+-- TASK-88: słowniki przy otwartej książce w tle, manifest po każdej operacji ----------------------
+do
+    local fu = require("ffi/util")
+    local um = require("ui/uimanager")
+    local child, done, pipe, killed = nil, false, "", false
+    fu.runInSubProcess = function(f) child, done, pipe, killed = f, false, "", false; return 4242, 7 end
+    fu.writeToFD = function(_, data) pipe = data; return true end
+    fu.readAllFromFD = function() return pipe end
+    fu.isSubProcessDone = function() return done end
+    fu.terminateSubProcess = function() killed, done = true, true end
+    local standby = 0
+    um.preventStandby = function() standby = standby + 1 end
+    um.allowStandby = function() standby = standby - 1 end
+    local function run_child() child(4242, 8); done = true end
+    local function poll() local x = scheduled; scheduled = {}; for _i, t in ipairs(x) do t.f() end end
+
+    sh("rm -rf " .. q(DICTROOT))
+    local ta, tb = make_dict("Gamma", "g"), make_dict("Delta", "d")
+    reader_ui.instance = true
+    requested, shown, scheduled = {}, {}, {}
+    local r = K:syncDicts({ ta, tb }, false)
+    check("88: w książce start w tle, nic nie pobrane na pierwszym planie", r.background == 2 and #requested == 0 and standby == 1, r.background)
+    check("88: komunikat mówi o tle, nie „aktualne”", (K:dictStatusText(r) or ""):find("w tle", 1, true))
+    check("88: druga synchronizacja nie startuje drugiego pobrania", K:syncDicts({ ta, tb }, false).running == true)
+    poll()
+    check("88: póki trwa — cisza i dalsze odpytywanie", #shown == 0 and #scheduled == 1)
+
+    -- manifest po pierwszym słowniku, zanim ruszy drugi (przerwanie nie osierocą katalogu)
+    local http_mod = require("socket.http")
+    local real_req, seen = http_mod.request, nil
+    http_mod.request = function(req)
+        if #requested == 1 then seen = (K:dictState()) end
+        return real_req(req)
+    end
+    run_child()
+    http_mod.request = real_req
+    check("88: manifest zapisany po każdym słowniku", seen and next(seen) ~= nil)
+    poll()
+    check("88: po zakończeniu okno z wynikiem, czuwanie oddane", shown[#shown] and tostring(shown[#shown].text):find("Zmieniono słowniki: 2", 1, true) and standby == 0, shown[#shown] and shown[#shown].text)
+    check("88: oba słowniki zainstalowane", #K:dictInventory() == 2)
+
+    sh("rm -rf " .. q(DICTROOT))
+    shown, scheduled = {}, {}
+    K:syncDicts({ ta }, true)
+    K:stopDictJob()
+    poll()
+    check("88: przerwanie ubija proces i nic nie pokazuje", killed and #shown == 0 and standby == 0 and not K:syncDicts({}, true).running)
+
+    sh("mkdir -p " .. q(DICTROOT .. "/Gamma"))
+    r = K:syncDicts({ ta }, false)
+    check("88: obcy folder o tej nazwie jest zgłaszany", r.conflicts == 1 and (K:dictStatusText(r) or ""):find("pominięte", 1, true))
+
+    sh("rm -rf " .. q(DICTROOT))
+    fu.runInSubProcess = function() return false, "fork" end
+    r = K:syncDicts({ ta }, false)
+    check("88: bez procesu potomnego mówi, co zrobić", r.waiting == 1 and (K:dictStatusText(r) or ""):find("wyjdź z książki", 1, true))
+    fu.runInSubProcess, reader_ui.instance, scheduled = nil, nil, {}
+end
 
 -- TASK-68.1: parowanie z potwierdzeniem adresu, loadFiles z białą listą, bezpiecznik nagrobków ------
 do

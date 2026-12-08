@@ -74,6 +74,10 @@ local plugin_dialog_open = false
 -- (deletePluginSettings). Wspólne dla wszystkich instancji w tym procesie: żadna synchronizacja
 -- ani cicha synchronizacja po wybudzeniu nie wysyła już nic na serwer.
 local plugin_stopped = false
+-- pobieranie słowników w procesie potomnym, gdy otwarta jest książka (TASK-88): jedno naraz,
+-- wspólne dla instancji w menedżerze plików i w czytniku
+local dict_job = nil
+local DICT_POLL = 3 -- s
 -- żywe instancje (menedżer plików i czytnik mają każda własne ustawienia): usunięcie ustawień
 -- musi wyzerować je wszystkie, bo inna instancja zapisałaby token z powrotem do pliku
 local instances = setmetatable({}, { __mode = "k" })
@@ -108,6 +112,7 @@ end
 -- że LuaSettings:flush nic nie zapisuje, więc późniejszy zapis nie odtworzy pliku.
 function Koligilo:deletePluginSettings()
     plugin_stopped = true
+    self:stopDictJob()
     instances[self] = true
     local path = DataStorage:getSettingsDir() .. "/koligilo.lua"
     local ok = true
@@ -131,6 +136,7 @@ end
 -- z katalogu wtyczki (może już nie istnieć); flaga blokuje każdą kolejną synchronizację.
 function Koligilo:stopPlugin(force)
     plugin_stopped = true
+    self:stopDictJob()
     return true
 end
 
@@ -334,7 +340,7 @@ function Koligilo:consentItems()
         end,
     })
     -- Słowniki (TASK-55, PC-020): jak czcionki — dane, jedna zgoda, bez pytania o każdy;
-    -- ale duże (do 300 MB), więc pobieranie rusza tylko poza książką, a okno zgody to mówi.
+    -- ale duże (do 300 MB): przy otwartej książce pobierają się w tle (TASK-88), a okno zgody to mówi.
     table.insert(items, {
         text = _("Synchronizuj słowniki"),
         checked_func = function() return self.settings:isTrue("dicts_allowed") end,
@@ -348,11 +354,12 @@ function Koligilo:consentItems()
             if self.settings:isTrue("dicts_allowed") then
                 self.settings:delSetting("dicts_allowed")
                 self.settings:flush()
+                self:stopDictJob()
                 tell_server(true)
                 return
             end
             UIManager:show(ConfirmBox:new{
-                text = _("Pozwolić koligilo pobierać słowniki z serwera do katalogu data/dict/koligilo i usuwać stamtąd te, które zniknęły z panelu?\n\nSłowniki instalują się bez pytania o każdy, ale bywają duże (nawet kilkaset MB) — najlepiej na Wi-Fi i z wolnym miejscem. Pobieranie rusza tylko poza książką. Pliki są sprawdzane sumą sha256, nie instalujemy plików .lua, a koligilo nigdy nie rusza słowników dodanych ręcznie."),
+                text = _("Pozwolić koligilo pobierać słowniki z serwera do katalogu data/dict/koligilo i usuwać stamtąd te, które zniknęły z panelu?\n\nSłowniki instalują się bez pytania o każdy, ale bywają duże (nawet kilkaset MB) — najlepiej na Wi-Fi i z wolnym miejscem. W trakcie czytania pobierają się w tle. Pliki są sprawdzane sumą sha256, nie instalujemy plików .lua, a koligilo nigdy nie rusza słowników dodanych ręcznie."),
                 ok_text = _("Pozwól"),
                 ok_callback = function()
                     self.settings:makeTrue("dicts_allowed")
@@ -531,7 +538,7 @@ Wtyczki: gdy włączysz „Pozwól instalować wtyczki”, koligilo zainstaluje 
 
 Czcionki: gdy włączysz „Synchronizuj czcionki”, koligilo pobierze czcionki z panelu do katalogu fonts/koligilo (bez pytania o każdą). Pojawią się w menu czcionek po ponownym uruchomieniu KOReadera.
 
-Słowniki: gdy włączysz „Synchronizuj słowniki”, koligilo pobierze słowniki z panelu do katalogu data/dict/koligilo (poza książką, bez pytania o każdy). Pojawią się w KOReaderze po ponownym otwarciu książki.]]) })
+Słowniki: gdy włączysz „Synchronizuj słowniki”, koligilo pobierze słowniki z panelu do katalogu data/dict/koligilo (bez pytania o każdy; w trakcie czytania w tle). Pojawią się w KOReaderze po ponownym otwarciu książki.]]) })
                 end,
             })
             return items
@@ -564,6 +571,7 @@ end
 local SERVER_STATE_KEYS = { "sync_blocked", "plugin_results", "plugin_pending_dirs", "plugin_rejected_key", "self_update_rejected" }
 
 function Koligilo:clearServerState()
+    self:stopDictJob() -- pobieranie ze starego serwera nie ma czego kończyć
     for _i, k in ipairs(SERVER_STATE_KEYS) do self.settings:delSetting(k) end
 end
 
@@ -968,6 +976,15 @@ local function write_file(p, s)
     local cok, cerr = f:close()
     if not ok or not cok then return nil, werr or cerr end
     return true
+end
+
+-- manifest czyta też proces główny, gdy potomny go zapisuje (TASK-88): podmiana przez rename,
+-- a gdzie system plików na to nie pozwala — zwykły zapis
+local function write_file_swap(p, s)
+    local tmp = p .. ".new"
+    if write_file(tmp, s) and os.rename(tmp, p) then return true end
+    os.remove(tmp)
+    return write_file(p, s)
 end
 
 local function purge(p)
@@ -1848,7 +1865,7 @@ end
 function Koligilo:saveFontManifest(managed)
     local dir = self:fontDir()
     util.makePath(dir)
-    return write_file(dir .. "/" .. Sync.FONT_MANIFEST, Sync.fontManifestEncode(managed))
+    return write_file_swap(dir .. "/" .. Sync.FONT_MANIFEST, Sync.fontManifestEncode(managed))
 end
 
 -- Jedna operacja planu. Zwraca true albo nil, komunikat; manifest zapisuje wołający.
@@ -1900,6 +1917,7 @@ function Koligilo:handleFonts(target)
             if not okc then ok, err = nil, tostring(ok) end
             if ok then
                 res.n = res.n + 1
+                self:saveFontManifest(managed) -- od razu: przerwanie nie może osierocić pliku (TASK-88)
             else
                 res.failures[#res.failures + 1] = f.file .. ": " .. tostring(err)
                 logger.warn("koligilo: czcionka", action, f.file, err)
@@ -2013,7 +2031,7 @@ end
 function Koligilo:saveDictManifest(managed)
     local dir = self:dictDir()
     util.makePath(dir)
-    return write_file(dir .. "/" .. Sync.DICT_MANIFEST, Sync.dictManifestEncode(managed))
+    return write_file_swap(dir .. "/" .. Sync.DICT_MANIFEST, Sync.dictManifestEncode(managed))
 end
 
 -- Pobiera do pliku (bez buforowania w pamięci — słownik ma do 300 MB) i liczy sha256
@@ -2135,13 +2153,14 @@ function Koligilo:applyDictOp(action, f, managed)
 end
 
 --- Etap słowników po synchronizacji ustawień. Bez pytania (zgoda jest w menu).
--- Zwraca { n = ile zmieniono, failures = { … }, deferred = ile czeka na następny raz }.
+-- Zwraca { n = ile zmieniono, failures = { … }, deferred = ile czeka na następny raz,
+-- conflicts = ile blokuje obcy katalog o tej samej nazwie }.
 function Koligilo:handleDicts(target, silent)
     local managed, present = self:dictState()
     local plan = Sync.dictPlan(target, managed, present)
     for _i, p in ipairs(plan.conflict) do logger.warn("koligilo: słownik", p.name, p.error) end
     for _i, p in ipairs(plan.invalid) do logger.warn("koligilo: słownik", p.name, p.error) end
-    local res = { n = 0, failures = {}, deferred = #plan.deferred }
+    local res = { n = 0, failures = {}, deferred = #plan.deferred, conflicts = #plan.conflict }
     if Sync.dictPlanEmpty(plan) then return res end
     for _i, p in ipairs(plan.forget) do managed[p.name] = nil end
     local total = #plan.remove + #plan.update + #plan.install
@@ -2163,6 +2182,9 @@ function Koligilo:handleDicts(target, silent)
                 if msg then UIManager:close(msg) end
                 if ok then
                     res.n = res.n + 1
+                    -- od razu, nie po całej paczce: przerwanie w połowie zostawiłoby
+                    -- zainstalowane katalogi poza manifestem, czyli na zawsze „obce” (TASK-88)
+                    self:saveDictManifest(managed)
                 else
                     res.failures[#res.failures + 1] = f.name .. ": " .. tostring(err)
                     logger.warn("koligilo: słownik", action, f.name, err)
@@ -2176,6 +2198,117 @@ function Koligilo:handleDicts(target, silent)
         res.failures[#res.failures + 1] = T(_("manifest: %1"), tostring(err))
         logger.warn("koligilo: manifest słowników", err)
     end
+    return res
+end
+
+---------------------------------------------------------------- słowniki przy otwartej książce (TASK-88)
+-- KOReader ma jeden wątek: pobranie na pierwszym planie zamroziłoby czytanie. Przy otwartej
+-- książce idzie więc w procesie potomnym; wynik wraca krótkim tekstem przez potok.
+
+local function encode_dict_result(res)
+    local lines = { string.format("%d %d", res.n, res.deferred) }
+    for i = 1, math.min(#res.failures, 5) do -- całość musi zmieścić się w buforze potoku
+        lines[#lines + 1] = (tostring(res.failures[i]):gsub("[\r\n]", " ")):sub(1, 200)
+    end
+    return table.concat(lines, "\n")
+end
+
+local function decode_dict_result(data)
+    local n, deferred = tostring(data or ""):match("^(%d+) (%d+)")
+    if not n then return { n = 0, deferred = 0, failures = { _("pobieranie w tle zostało przerwane") } } end
+    local res = { n = tonumber(n), deferred = tonumber(deferred), failures = {} }
+    for line in data:gmatch("\n([^\n]+)") do res.failures[#res.failures + 1] = line end
+    return res
+end
+
+--- Tekst o słownikach do okna po synchronizacji; nil = nie ma o czym mówić.
+function Koligilo:dictStatusText(res)
+    local parts = {}
+    local function later()
+        return res.deferred > 0 and (" " .. T(_("Kolejne (%1) pobiorą się przy następnej synchronizacji."), res.deferred)) or ""
+    end
+    if res.running then
+        parts[#parts + 1] = _("Słowniki wciąż pobierają się w tle.")
+    elseif res.background and res.background > 0 then
+        parts[#parts + 1] = T(_("Słowniki (%1) pobierają się w tle — możesz czytać dalej."), res.background) .. later()
+    elseif res.waiting and res.waiting > 0 then
+        parts[#parts + 1] = T(_("Słowniki (%1) czekają: wyjdź z książki i wybierz „Synchronizuj teraz”."), res.waiting + res.deferred)
+    elseif res.n > 0 or #res.failures > 0 then
+        local text = T(_("Zmieniono słowniki: %1. Pojawią się w KOReaderze po ponownym otwarciu książki."), res.n) .. later()
+        if #res.failures > 0 then text = text .. "\n\n" .. _("Nie udało się:") .. "\n" .. table.concat(res.failures, "\n") end
+        parts[#parts + 1] = text
+    end
+    if res.conflicts and res.conflicts > 0 then
+        parts[#parts + 1] = T(_("Słowniki pominięte (%1): w data/dict/koligilo leżą już foldery o tych nazwach, których koligilo nie dodało. Usuń je, żeby pobrać."), res.conflicts)
+    end
+    return #parts > 0 and table.concat(parts, "\n\n") or nil
+end
+
+--- Zwraca true, gdy proces potomny ruszył; nil, gdy się nie da (słowniki poczekają).
+function Koligilo:startDictJob(target, silent)
+    if type(ffiutil.runInSubProcess) ~= "function" then return nil end
+    local pid, fd = ffiutil.runInSubProcess(function(_pid, write_fd)
+        local ok, res = pcall(self.handleDicts, self, target, true)
+        if not ok then res = { n = 0, deferred = 0, failures = { tostring(res) } } end
+        ffiutil.writeToFD(write_fd, encode_dict_result(res), true)
+    end, true)
+    if not pid then
+        logger.warn("koligilo: słowniki w tle", fd)
+        return nil
+    end
+    dict_job = { pid = pid, fd = fd, silent = silent }
+    if UIManager.preventStandby then UIManager:preventStandby() end
+    UIManager:scheduleIn(DICT_POLL, function() self:pollDictJob() end)
+    return true
+end
+
+function Koligilo:pollDictJob()
+    local job = dict_job
+    if not job then return end
+    if not ffiutil.isSubProcessDone(job.pid) then
+        UIManager:scheduleIn(DICT_POLL, function() self:pollDictJob() end)
+        return
+    end
+    dict_job = nil
+    local data = ffiutil.readAllFromFD(job.fd)
+    if UIManager.allowStandby then UIManager:allowStandby() end
+    if job.cancelled or plugin_stopped then return end
+    local res = decode_dict_result(data)
+    for _i, f in ipairs(res.failures) do logger.warn("koligilo: słownik w tle", f) end
+    local text = self:dictStatusText(res)
+    if not text then return end
+    if not job.silent then
+        UIManager:show(InfoMessage:new{ text = text })
+    elseif res.n > 0 then
+        -- po cichej synchronizacji tylko dymek, który nie przerywa czytania
+        local ok, Notification = pcall(require, "ui/widget/notification")
+        if ok then UIManager:show(Notification:new{ text = T(_("Słowniki pobrane: %1"), res.n) }) end
+    end
+end
+
+-- Przerwanie (cofnięta zgoda, odłączenie, wyłączenie wtyczki). Sprząta dopiero pollDictJob;
+-- niedokończony staging skasuje następna operacja.
+function Koligilo:stopDictJob()
+    if not dict_job then return end
+    dict_job.cancelled = true
+    pcall(ffiutil.terminateSubProcess, dict_job.pid)
+end
+
+--- Słowniki w synchronizacji: poza książką od razu (z postępem), przy otwartej książce w tle.
+function Koligilo:syncDicts(target, silent)
+    local res = { n = 0, failures = {}, deferred = 0, conflicts = 0 }
+    if dict_job then
+        res.running = true
+        return res
+    end
+    if not self:isReading() then return self:handleDicts(target, silent) end
+    local managed, present = self:dictState()
+    local plan = Sync.dictPlan(target, managed, present)
+    res.conflicts = #plan.conflict
+    if Sync.dictPlanEmpty(plan) then return res end
+    res.deferred = #plan.deferred
+    local pending = #plan.install + #plan.update
+    if self:startDictJob(target, silent) then res.background = pending else res.waiting = pending end
     return res
 end
 
@@ -2400,23 +2533,15 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         end
     end
 
-    -- Słowniki: duże pobrania nie ruszają w trakcie czytania — wtedy wszystko czeka na następny raz.
+    -- Słowniki: przy otwartej książce w tle (TASK-88).
     local dict_res
     if dicts_allowed and type(remote.dicts) == "table" then
-        if self:isReading() then
-            local okd, managed, present = pcall(self.dictState, self)
-            local plan = okd and Sync.dictPlan(remote.dicts, managed, present)
-            if plan and not Sync.dictPlanEmpty(plan) then
-                dict_res = { n = 0, failures = {}, deferred = #plan.install + #plan.update, reading = true }
-            end
+        local okd, res = pcall(self.syncDicts, self, remote.dicts, silent)
+        if okd then
+            dict_res = res
         else
-            local okd, res = pcall(self.handleDicts, self, remote.dicts, silent)
-            if okd then
-                dict_res = res
-            else
-                logger.warn("koligilo: słowniki", res)
-                dict_res = { n = 0, failures = { tostring(res):sub(1, 200) }, deferred = 0 }
-            end
+            logger.warn("koligilo: słowniki", res)
+            dict_res = { n = 0, failures = { tostring(res):sub(1, 200) }, deferred = 0 }
         end
     end
 
@@ -2444,10 +2569,8 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         if font_res.deferred > 0 then font_text = font_text .. " " .. T(_("Kolejne (%1) pobiorą się przy następnej synchronizacji."), font_res.deferred) end
         if #font_res.failures > 0 then font_text = font_text .. "\n\n" .. _("Nie udało się:") .. "\n" .. table.concat(font_res.failures, "\n") end
     end
-    if dict_res and not dict_res.reading and (dict_res.n > 0 or #dict_res.failures > 0) then
-        local dict_text = T(_("Zmieniono słowniki: %1. Pojawią się w KOReaderze po ponownym otwarciu książki."), dict_res.n)
-        if dict_res.deferred > 0 then dict_text = dict_text .. " " .. T(_("Kolejne (%1) pobiorą się przy następnej synchronizacji."), dict_res.deferred) end
-        if #dict_res.failures > 0 then dict_text = dict_text .. "\n\n" .. _("Nie udało się:") .. "\n" .. table.concat(dict_res.failures, "\n") end
+    local dict_text = dict_res and self:dictStatusText(dict_res)
+    if dict_text then
         font_text = font_text and (font_text .. "\n\n" .. dict_text) or dict_text
     end
     -- Wspólne bazy (statystyki, słowniczek): zdarzenia bez argumentu = ciche scalanie KOReadera.
@@ -2455,6 +2578,9 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     self:wallabagAfterSync(changed)
 
     if changed > 0 then
+        if dict_job then
+            font_text = (font_text and (font_text .. "\n\n") or "") .. _("Z ponownym uruchomieniem poczekaj, aż słowniki się pobiorą.")
+        end
         UIManager:askForRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed)
             .. (font_text and ("\n\n" .. font_text) or ""))
     elseif font_text and not silent then
