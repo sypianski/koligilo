@@ -30,7 +30,7 @@ Z audytu TASK-81. Wszystko dotyczy tego, jaki adres serwera dostaje czytnik i co
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Wykonane 2026-12-08 (commit ff2af71), wszystkie 7 punktów.
+Wykonane 2026-12-08 (commit 10ff4c1), wszystkie 7 punktów.
 
 1. Wtyczka: „Zmień adres serwera…” (tylko dla sparowanego): „Znajdź panel w tej sieci” albo „Wpisz adres”; adres → reguła + `GET /api/v1/ping` (200 z polem koligilo) + potwierdzenie host:port; zapisuje tylko `server` (token, device_id, base, last_sync zostają). Ręczna synchronizacja z błędem sieci dopisuje podpowiedź o zmianie adresu; przy 401 (token kasowany jak dotąd) wyraźne ostrzeżenie w crash.log.
 2. `readerurl.go`: `readerURLOK` = lustro `Sync.pairServerURL`; wspólna tabela przypadków (`readerURLCases` w task84_test.go = tabela w tests/sync_test.lua). Używana przy zapisie „Adresu dla czytników” (400), przy starcie serve z `--public-url` (ostrzeżenie w logu), w `adminRVClaim` przed `Provision` (409), w `usbTarget` i `discoveryAnswer` (zły adres = brak odpowiedzi).

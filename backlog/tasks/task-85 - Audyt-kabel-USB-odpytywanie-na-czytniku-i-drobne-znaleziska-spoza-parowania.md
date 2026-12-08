@@ -36,7 +36,7 @@ Panel:
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Wykonane 2026-12-08 (commit a17f5a4), wszystkie 10 punktów.
+Wykonane 2026-12-08 (commit 4c5515c), wszystkie 10 punktów.
 
 Kabel (usb.go):
 1. findReaders: zamek (jedno skanowanie naraz, czekający dostają ten sam wynik) + pamięć podręczna 2,5 s (`readersTTL`, `forgetReaders` po parowaniu). `POST /api/local/usb/pair`: `usbPairMu.TryLock`, drugie równoległe → 409. Panel: `refresh({background})` nie startuje, gdy poprzednie trwa (`refreshBusy`); `pollPending` bez zmian.
