@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-08 17:04'
-updated_date: '2026-12-08 17:07'
+updated_date: '2026-12-08 17:17'
 labels:
   - tiketilo
 dependencies: []
@@ -49,4 +49,6 @@ Czeka na akceptację usera (publikacja na żywej stronie). Po zgodzie, w ~/www/s
 2. w index.html przenieść og:image (dziś icon.png) do bloków meta:en / meta:pl / meta:eo, dodać og:image:width=1200, og:image:height=630 i twitter:card=summary_large_image,
 3. sprawdzić /, /pl/, /eo/ (nginx przełącza bloki po markerach, snippets/app-langs.conf).
 Komunikatory trzymają starą zajawkę w pamięci podręcznej.
+
+2026-12-08: user ocenił treść pierwszej okładki jako „AI slop”. Wybór wariantów w serii Aspektilo koligilo-okladka-ux (zdanie, dopisek, rysunek, stopka, układ, szata); po wyborze przerobić docs/okladka/okladka.html i dopiero potem wpinać na stronę.
 <!-- SECTION:NOTES:END -->
