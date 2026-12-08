@@ -128,6 +128,7 @@ var enCatalog = map[string]string{
 	"prośba wygasła albo została już rozpatrzona":                           "This request has expired or was already handled",
 	"za dużo oczekujących próśb o połączenie — zatwierdź albo odrzuć istniejące":                        "Too many pending connection requests — approve or reject the existing ones",
 	"za dużo oczekujących próśb o połączenie z tego adresu — dokończ albo anuluj parowanie na czytniku": "Too many pending connection requests from this address — finish or cancel pairing on the reader",
+	"na czytniku %s jest dowiązaniem, a nie zwykłym katalogiem albo plikiem — nie zapisuję":             "On the reader, %s is a symbolic link, not a regular folder or file — not writing",
 	"%s nie należy do żadnej grupy":              "%s does not belong to any group",
 	"najpierw zapisz %s":                         "Save the %s first",
 	"konto kosync":                               "kosync account",

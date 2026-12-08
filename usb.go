@@ -251,7 +251,10 @@ func writeFileAtomic(path string, data []byte) error {
 		return err
 	}
 	tmp := path + ".koligilo-tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	// Plik tymczasowy zawsze świeży: os.Remove usuwa dowiązanie, nie jego cel, a O_EXCL
+	// nie idzie za dowiązaniem podłożonym na dysku czytnika (zapis poza dysk).
+	os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
@@ -444,7 +447,28 @@ func pairUSB(t usbTarget, r Reader) (string, error) {
 
 // pairDisk: czytnik jako dysk USB. Plugin przez wymianę katalogów, konfiguracja przez
 // plik tymczasowy i rename; lokalne wybory z poprzedniej konfiguracji zostają.
+// diskNoSymlinks: na dysku czytnika (który mógł przygotować ktoś inny) żaden z katalogów,
+// do których piszemy, ani sam plik konfiguracji nie może być dowiązaniem — inaczej zapis
+// i odczyt poszłyby poza dysk, np. do katalogu domowego na komputerze. Sprawdzamy też
+// katalog nadrzędny w układach Kobo (.adds/koreader) i PocketBook (applications/koreader).
+func diskNoSymlinks(dir string) error {
+	paths := []string{dir, filepath.Join(dir, "settings"), filepath.Join(dir, "plugins"),
+		filepath.Join(dir, "settings", "koligilo.lua")}
+	if b := filepath.Base(filepath.Dir(dir)); b == ".adds" || b == "applications" {
+		paths = append(paths, filepath.Dir(dir))
+	}
+	for _, p := range paths {
+		if st, err := os.Lstat(p); err == nil && st.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("na czytniku %s jest dowiązaniem, a nie zwykłym katalogiem albo plikiem — nie zapisuję", p)
+		}
+	}
+	return nil
+}
+
 func pairDisk(dir, server, token, id string) error {
+	if err := diskNoSymlinks(dir); err != nil {
+		return err
+	}
 	cfgPath := filepath.Join(dir, "settings", "koligilo.lua")
 	old, _ := os.ReadFile(cfgPath)
 	if err := installPluginDir(filepath.Join(dir, "plugins")); err != nil {

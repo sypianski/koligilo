@@ -227,3 +227,58 @@ func TestDedupRoots(t *testing.T) {
 		t.Errorf("dedupRoots: %v", got)
 	}
 }
+
+// Dysk czytnika z podłożonymi dowiązaniami: zapis nie może wyjść poza dysk (uwaga
+// z automatycznego przeglądu bezpieczeństwa do TASK-85).
+func TestPairDiskRefusesSymlinks(t *testing.T) {
+	outside := t.TempDir()
+	victim := filepath.Join(outside, "ofiara.txt")
+	if err := os.WriteFile(victim, []byte("nietknięte"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, link, target string }{
+		{"settings", "settings", outside},
+		{"plugins", "plugins", outside},
+		{"plik konfiguracji", "settings/koligilo.lua", victim},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "koreader")
+			os.MkdirAll(filepath.Join(dir, "settings"), 0o755)
+			os.MkdirAll(filepath.Join(dir, "plugins"), 0o755)
+			l := filepath.Join(dir, filepath.FromSlash(tc.link))
+			os.RemoveAll(l)
+			if err := os.Symlink(tc.target, l); err != nil {
+				t.Skip("system bez dowiązań:", err)
+			}
+			if err := pairDisk(dir, "http://192.168.1.9:7210", "dev-x", "id"); err == nil {
+				t.Fatal("pairDisk zapisał mimo dowiązania")
+			}
+			if b, _ := os.ReadFile(victim); string(b) != "nietknięte" {
+				t.Errorf("plik poza dyskiem zmieniony: %q", b)
+			}
+			if ents, _ := os.ReadDir(outside); len(ents) != 1 {
+				t.Errorf("poza dyskiem pojawiły się pliki: %d wpisów", len(ents))
+			}
+		})
+	}
+}
+
+// Podłożone dowiązanie w miejscu pliku tymczasowego jest usuwane, a nie śledzone.
+func TestWriteFileAtomicIgnoresTmpSymlink(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "ofiara.txt")
+	os.WriteFile(outside, []byte("nietknięte"), 0o644)
+	dir := t.TempDir()
+	p := filepath.Join(dir, "koligilo.lua")
+	if err := os.Symlink(outside, p+".koligilo-tmp"); err != nil {
+		t.Skip("system bez dowiązań:", err)
+	}
+	if err := writeFileAtomic(p, []byte("nowe")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(outside); string(b) != "nietknięte" {
+		t.Errorf("zapis poszedł za dowiązaniem: %q", b)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "nowe" {
+		t.Errorf("plik docelowy: %q", b)
+	}
+}
