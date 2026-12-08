@@ -4,7 +4,7 @@ title: 'Onyx Note Air 3C: diagnoza braku synchronizacji ustawień, czcionek i s�
 status: In Progress
 assignee: []
 created_date: '2026-12-08 17:25'
-updated_date: '2026-12-08 17:30'
+updated_date: '2026-12-08 17:46'
 labels:
   - tiketilo
 dependencies: []
@@ -44,4 +44,6 @@ Diagnoza 2026-12-08 (stan serwera + dziennik żądań; kodu nie zmieniano).
 - Poboczne: drugi Onyx (Go6) pobrał trzy słowniki 3 grudnia i nie zgłasza żadnego — prawdopodobnie paczka przerwana przed zapisem manifestu (TASK-88, punkt 2). Niesprawdzone na urządzeniu.
 
 Czeka: próba na czytniku (synchronizacja poza książką) — potwierdzenie, że słowniki dochodzą.
+
+Poprawka słowników (TASK-88, 0.12.4) wdrożona na serwer 2026-12-08. Czeka: aktualizacja wtyczki na czytniku i sprawdzenie, czy słowniki dochodzą przy otwartej książce.
 <!-- SECTION:NOTES:END -->
