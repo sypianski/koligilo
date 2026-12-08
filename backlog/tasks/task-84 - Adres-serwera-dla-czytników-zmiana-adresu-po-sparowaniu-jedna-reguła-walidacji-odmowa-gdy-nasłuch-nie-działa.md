@@ -3,9 +3,10 @@ id: TASK-84
 title: >-
   Adres serwera dla czytników: zmiana adresu po sparowaniu, jedna reguła
   walidacji, odmowa gdy nasłuch nie działa
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-08 16:30'
+updated_date: '2026-12-08 17:11'
 labels:
   - audyt
 dependencies: []
@@ -25,3 +26,21 @@ Z audytu TASK-81. Wszystko dotyczy tego, jaki adres serwera dostaje czytnik i co
 6. **Ręczny adres bez protokołu** spada na `http://` przy każdej porażce `https://` (`askServerAddress`), także dla hosta publicznego — token i synchronizacja idą wtedy otwartym tekstem. Propozycja: spadek na http tylko dla hosta prywatnego.
 7. Drobne: w aplikacji na komputerze brak adresu przy przejęciu kodu daje komunikat „uruchom go z --public-url” zamiast odesłania do „Adres dla czytników”; wykrycie panelu w sieci przy niedostępnym porcie kończy się „Nie udało się rozpocząć parowania” bez podpowiedzi o zaporze i bez przejścia na kod.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Wykonane 2026-12-08 (commit ff2af71), wszystkie 7 punktów.
+
+1. Wtyczka: „Zmień adres serwera…” (tylko dla sparowanego): „Znajdź panel w tej sieci” albo „Wpisz adres”; adres → reguła + `GET /api/v1/ping` (200 z polem koligilo) + potwierdzenie host:port; zapisuje tylko `server` (token, device_id, base, last_sync zostają). Ręczna synchronizacja z błędem sieci dopisuje podpowiedź o zmianie adresu; przy 401 (token kasowany jak dotąd) wyraźne ostrzeżenie w crash.log.
+2. `readerurl.go`: `readerURLOK` = lustro `Sync.pairServerURL`; wspólna tabela przypadków (`readerURLCases` w task84_test.go = tabela w tests/sync_test.lua). Używana przy zapisie „Adresu dla czytników” (400), przy starcie serve z `--public-url` (ostrzeżenie w logu), w `adminRVClaim` przed `Provision` (409), w `usbTarget` i `discoveryAnswer` (zły adres = brak odpowiedzi).
+3. Nasłuch czytników nie wstał (`devErr`): `Server.pubErr` → `Desktop.readerListenErr`; kabel, przejęcie kodu (tryb komputera) i wykrywanie odmawiają z przyczyną.
+4. Kabel w trybie „Mój serwer”: `public_url` z `/api/admin/state` serwera (`remoteReaderURL`), zwalidowany; `c.Server` tylko, gdy serwer go nie zna. Wykrywanie w LAN bierze tę samą wartość z pamięci (1 min, odświeżanie w tle). Panel: adres ZIP-a wtyczki w trybie zdalnym też z `public_url`.
+5. `koligilo serve`: punkt kontaktowy domyślnie `DefaultRendezvous`, wyjątki: `--public-url` na jego hoście (produkcja koligilo.sypian.ski działa jak dotąd — sprawdzone w deploy/koligilo.service) i `--rendezvous self`. `/api/admin/state` niesie `rendezvous`; panel (`rvInfo`) mówi, dokąd idzie kod, a przy innym punkcie niż domyślny podaje, jakie `rendezvous` ustawić na czytniku. Pomoc w main.go i README zaktualizowane; e2e uruchamia serwery z `--rendezvous self`.
+6. Adres ręczny bez protokołu: najpierw https, http wyłącznie dla hosta prywatnego (`Sync.manualCandidates`, `Sync.privateHost`); jawne `http://` na hoście publicznym odrzucone. To samo w „Zmień adres serwera…”.
+7. Brak adresu przy przejęciu kodu: w trybie komputera odesłanie do „Adres dla czytników”, w serve do `--public-url`. Panel znaleziony w LAN, a prośba nie dochodzi (błąd sieci): okno z podpowiedzią o zaporze / porcie 7210 i przyciskiem „Połącz kodem”.
+
+Testy: na MacBooku `go vet`, `go test ./...`, testy z `-race` (parowanie, desktop, kabel, adres), `make e2e` — zielone. Lokalnie sync_test (501), installer_test (270), i18n_test (1777), testy JS i lint i18n panelu — zielone.
+
+Uwaga zgodności: własny `koligilo serve` po aktualizacji szuka kodów w koligilo.sypian.ski (jak wtyczka); kto używał serwera jako własnego punktu kontaktowego z `rendezvous` ustawionym na czytnikach, musi dodać `--rendezvous self`.
+<!-- SECTION:NOTES:END -->
