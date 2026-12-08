@@ -156,3 +156,49 @@ func TestRendezvousSessionCapExact(t *testing.T) {
 		t.Errorf("przy %d sesjach: %d, chcę 429", rvMaxSessions, c)
 	}
 }
+
+// Wypchnąć można tylko prośbę porzuconą (czytnik jej nie odpytuje): ktoś spod tego
+// samego adresu (dom, NAT) nie może usunąć prośby, na którą inny czytnik czeka.
+func TestPairEvictsOnlyAbandoned(t *testing.T) {
+	e := newPairEnv(t, "")
+	var ids []string
+	for i := 0; i < pairPerAddr; i++ {
+		c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", ipA)
+		if c != 200 {
+			t.Fatalf("prośba %d: %d %v", i+1, c, out)
+		}
+		ids = append(ids, out["id"].(string))
+	}
+	// wszystkie starsze niż próg, ale czytniki je odpytują → żadnej nie wolno wypchnąć
+	e.s.st.mu.Lock()
+	for _, id := range ids {
+		e.s.st.S.pending[id].Created = time.Now().Add(-time.Minute)
+	}
+	e.s.st.mu.Unlock()
+	for _, id := range ids {
+		if c, _ := e.do("GET", "/api/v1/pair/"+id, nil, "", ipA); c != 200 {
+			t.Fatalf("odpytanie %s: %d", id, c)
+		}
+	}
+	if c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "Intruz"}, "", ipA); c != 429 || out["error"] == nil {
+		t.Fatalf("przy żywych prośbach: %d %v, chcę 429", c, out)
+	}
+	for _, id := range ids {
+		if c, out := e.do("GET", "/api/v1/pair/"+id, nil, "", ipA); c != 200 || out["status"] != "pending" {
+			t.Errorf("żywa prośba %s zniknęła: %d %v", id, c, out)
+		}
+	}
+	// pierwsza milknie (czytnik zamknięty) → nowa ją zastępuje
+	e.s.st.mu.Lock()
+	e.s.st.S.pending[ids[0]].polled = time.Now().Add(-2 * pairAbandoned)
+	e.s.st.mu.Unlock()
+	if c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", ipA); c != 200 {
+		t.Fatalf("po porzuceniu: %d %v, chcę 200", c, out)
+	}
+	if c, _ := e.do("GET", "/api/v1/pair/"+ids[0], nil, "", ipA); c != 404 {
+		t.Errorf("porzucona prośba nie została zastąpiona: %d", c)
+	}
+	if c, out := e.do("GET", "/api/v1/pair/"+ids[1], nil, "", ipA); c != 200 || out["status"] != "pending" {
+		t.Errorf("żywa prośba zniknęła: %d %v", c, out)
+	}
+}

@@ -248,6 +248,7 @@ type PairRequest struct {
 	DeviceID  string    `json:"device_id,omitempty"`
 	token     string    // tylko w pamięci: plugin odbiera go odpytaniem (do terminu albo pierwszej synchronizacji)
 	from      string    // tylko w pamięci: klucz adresu czytnika (addrKey), limit pairPerAddr
+	polled    time.Time // tylko w pamięci: ostatnie odpytanie przez czytnik (porzucona = cisza ponad pairAbandoned)
 }
 
 type Value struct {
@@ -539,17 +540,23 @@ func (st *Store) NewPairRequestFrom(from, name, model, platform, kover string) (
 		}
 	}
 	// Ten sam adres ma już komplet oczekujących (TASK-83): nowa prośba zastępuje
-	// najstarszą z tego adresu zamiast 429. Przerwane próby (okno z kodem zamknięte
-	// stuknięciem, starszy plugin bez DELETE) blokowały inaczej parowanie na 10 minut,
-	// a w panelu wisiały prośby ze starymi kodami. Limit per adres dalej obowiązuje,
-	// więc jeden klient nadal nie zajmie wszystkich miejsc; wypchnąć prośbę może tylko
-	// ktoś spod tego samego adresu (ten sam dom / NAT).
+	// najstarszą PORZUCONĄ z tego adresu zamiast 429. Przerwane próby (okno z kodem
+	// zamknięte stuknięciem, starszy plugin bez DELETE) blokowały inaczej parowanie
+	// na 10 minut. Porzucona = czytnik nie odpytuje jej od pairAbandoned (żywy pyta
+	// co 2 s) — dzięki temu ktoś spod tego samego adresu (dom, NAT) nie wypchnie
+	// prośby, na którą inny czytnik właśnie czeka; wtedy zostaje 429.
 	for len(mine) >= pairPerAddr {
-		old := 0
+		old := -1
 		for i, p := range mine {
-			if p.Created.Before(mine[old].Created) {
+			if time.Since(p.lastSeen()) < pairAbandoned {
+				continue
+			}
+			if old < 0 || p.Created.Before(mine[old].Created) {
 				old = i
 			}
+		}
+		if old < 0 {
+			return nil, errors.New("za dużo oczekujących próśb o połączenie z tego adresu — dokończ albo anuluj parowanie na czytniku")
 		}
 		delete(st.S.pending, mine[old].ID)
 		mine = append(mine[:old], mine[old+1:]...)
@@ -566,6 +573,18 @@ func (st *Store) NewPairRequestFrom(from, name, model, platform, kover string) (
 	}
 	st.S.pending[p.ID] = p
 	return p, nil
+}
+
+// pairAbandoned: po takiej ciszy (bez odpytania przez czytnik) prośbę może zastąpić
+// nowa spod tego samego adresu. Zmienna na potrzeby testów.
+var pairAbandoned = 15 * time.Second
+
+// lastSeen: ostatnie odpytanie albo, gdy czytnik jeszcze nie pytał, utworzenie.
+func (p *PairRequest) lastSeen() time.Time {
+	if p.polled.After(p.Created) {
+		return p.polled
+	}
+	return p.Created
 }
 
 func (st *Store) expireLocked() {
@@ -591,6 +610,7 @@ func (st *Store) PollPair(id string) (*PairRequest, string) {
 	if p == nil {
 		return nil, ""
 	}
+	p.polled = time.Now()
 	tok := p.token
 	if p.Status == "rejected" {
 		delete(st.S.pending, id)
