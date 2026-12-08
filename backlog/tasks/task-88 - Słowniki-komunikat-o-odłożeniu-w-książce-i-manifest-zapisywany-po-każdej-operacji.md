@@ -3,9 +3,10 @@ id: TASK-88
 title: >-
   Słowniki: komunikat o odłożeniu w książce i manifest zapisywany po każdej
   operacji
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08 17:30'
+updated_date: '2026-12-08 17:42'
 labels: []
 dependencies: []
 ordinal: 98000
@@ -23,3 +24,9 @@ Gotowe, gdy: niecicha synchronizacja w książce mówi, ile słowników czeka i 
 
 Do rozstrzygnięcia: czy odłożone słowniki mają się pobierać same po zamknięciu książki (zmiana zachowania, nie tylko komunikatu); co zrobić z katalogami już osieroconymi na czytnikach.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-08: po odpowiedzi użytkownika („na otwartej książce ma działać”) słowniki przy otwartej książce pobierają się w tle (proces potomny), manifest słowników i czcionek zapisywany po każdej operacji, konflikt nazw widoczny w oknie synchronizacji. Wersja 0.12.4, testy Lua przechodzą (instalator, scalanie, i18n). Nieuruchomione: testy Go. Nie sprawdzone na czytniku, nie wdrożone. Otwarte: foldery już osierocone usuwa się ręcznie.
+<!-- SECTION:NOTES:END -->
