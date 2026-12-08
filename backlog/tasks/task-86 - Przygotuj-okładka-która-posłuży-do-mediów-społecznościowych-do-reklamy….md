@@ -3,10 +3,10 @@ id: TASK-86
 title: >-
   Okładka koligilo (og:image sypian.ski/koligilo i obrazek do mediów
   społecznościowych)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08 17:04'
-updated_date: '2026-12-08 17:17'
+updated_date: '2026-12-08 17:36'
 labels:
   - tiketilo
 dependencies: []
@@ -51,4 +51,6 @@ Czeka na akceptację usera (publikacja na żywej stronie). Po zgodzie, w ~/www/s
 Komunikatory trzymają starą zajawkę w pamięci podręcznej.
 
 2026-12-08: user ocenił treść pierwszej okładki jako „AI slop”. Wybór wariantów w serii Aspektilo koligilo-okladka-ux (zdanie, dopisek, rysunek, stopka, układ, szata); po wyborze przerobić docs/okladka/okladka.html i dopiero potem wpinać na stronę.
+
+2026-12-08: wybór usera z serii wariantów wdrożony (jedno zdanie o edycji na komputerze i synchronizacji, lista, tabela czytników, systemy + adres). Po zgodzie usera wpięte na sypian.ski/koligilo: okladka-{en,pl,eo}.jpg jako og:image + twitter:card (repo ~/www/sypian.ski). Z Maca /, /pl/, /eo/ podają właściwy obrazek. Z VPS Cloudflare daje 403 (strona wyzwania) — podglądu w samych aplikacjach (WhatsApp, X) nie sprawdzono.
 <!-- SECTION:NOTES:END -->
