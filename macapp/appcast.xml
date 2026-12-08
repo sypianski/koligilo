@@ -10,6 +10,26 @@
         <link>https://sypian.ski/koligilo/appcast.xml</link>
         <language>en</language>
         <item>
+            <title>0.12.4</title>
+            <description><![CDATA[
+                <ul>
+                    <li>Dictionaries now download in the background while a book is open. Before, they silently waited until you closed the book, so on a reader that was always inside a book they never arrived.</li>
+                    <li>An interrupted dictionary or font download no longer leaves files that koligilo then refuses to touch. A dictionary folder that blocks a download is now reported in the sync message.</li>
+                    <li>Pairing leaves no ghost readers: an unanswered request is withdrawn, a lost reply can be picked up again, and on a local network you confirm the address before the request is sent.</li>
+                    <li>New in the reader menu: &quot;Change server address…&quot;, for when the computer with the panel gets a new network address. No need to pair again.</li>
+                    <li>The server and the reader now use the same rules for the reader address, and you get a clear message when it is unusable or the sync port is not listening.</li>
+                    <li>USB pairing is safer: the plugin and its settings are replaced in one step and never written through symlinks.</li>
+                    <li>Fixed: a possible server crash when switching setting groups during a sync, auto sync stopping after the device clock went back, and pairing requests not showing while a text field had focus.</li>
+                    <li>If you run your own &quot;koligilo serve&quot;: pairing codes now go through koligilo.sypian.ski by default, as the plugin expects. Add &quot;--rendezvous self&quot; to keep your server as the contact point.</li>
+                </ul>
+            ]]></description>
+            <pubDate>Tue, 08 Dec 2026 19:17:42 +0100</pubDate>
+            <sparkle:version>202612081916</sparkle:version>
+            <sparkle:shortVersionString>0.12.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/sypianski/koligilo/releases/download/v0.12.4/koligilo.dmg" sparkle:edSignature="kvbo5oafWARdgdYrC2+ZrpqKA5+07XrJLLi/eXflQcXB3qgutkk1hDFcRsEAgwsPRKVNKxbjTBjCihJyPIx9BA==" length="11283870" type="application/octet-stream"/>
+        </item>
+        <item>
             <title>0.12.3</title>
             <description><![CDATA[
                 <ul>
