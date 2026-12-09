@@ -7172,10 +7172,12 @@ const DICT_ARCHIVE = /\.(zip|tar|tgz|tar\.gz|tar\.bz2|tar\.zst)$/i;
 
 let langNames = null;
 try { langNames = new Intl.DisplayNames([I18n.lang() === "en" ? "en" : "pl"], { type: "language" }); } catch { /* stare przeglądarki: zostają kody */ }
+// Języki, których przeglądarka nie nazywa (zwraca sam kod): klasyczne, występujące w katalogu słowników.
+const LANG_FALLBACK = { grc: t("starogrecki"), ang: t("staroangielski"), ota: t("osmańsko-turecki") };
 function langName(code) {
   if (!code) return "";
   // Nieznany kod przeglądarka oddaje w postaci kodu (czasem skróconego do 2 liter) — wtedy zostaje nasz.
-  try { const n = langNames && langNames.of(code); return n && !/^[a-z]{2,3}$/i.test(n) ? n : code; } catch { return code; }
+  try { const n = langNames && langNames.of(code); return n && !/^[a-z]{2,3}$/i.test(n) ? n : LANG_FALLBACK[code] || code; } catch { return LANG_FALLBACK[code] || code; }
 }
 const fmtCount = n => Number(n).toLocaleString(I18n.lang() === "en" ? "en" : "pl");
 const hasWords = n => `${fmtCount(n)} ${tp(n, "hasło", "hasła", "haseł")}`;
@@ -7369,19 +7371,30 @@ function dictOtherCell(d) {
   if (l.a === l.b) return h("span", { class: "lo" }, t("jednojęzyczny"));
   return h("span", { class: "l1" }, "→ " + langName(l.b));
 }
-function dictSizeCell(d, maxWords) {
-  const full = [d.words > 0 ? hasWords(d.words) : null, t("%1 (%2 po rozpakowaniu)", fmtSize(d.size), fmtSize(d.unpacked))].filter(Boolean).join(" · ");
-  return h("div", { class: "dnum", title: full },
-    d.words > 0 ? [h("span", { class: "dn1" }, `${Dicts.shortCount(d.words)} ${d.words < 1000 ? tp(d.words, "hasło", "hasła", "haseł") : t("haseł")}`),
-      h("i", { class: "dbar", style: `width:${Dicts.logBar(d.words, maxWords)}%` })] : h("span", { class: "dn1 muted" }, t("— haseł")),
-    h("span", { class: "dn2" }, fmtSize(d.size)));
+// „178 tys. haseł · 8,8 MB” w jednej linii, bez paska (TASK-58); pełne liczby i rozmiar po rozpakowaniu w dymku.
+function dictWordsText(d) {
+  return [d.words > 0 ? `${Dicts.shortCount(d.words)} ${d.words < 1000 ? tp(d.words, "hasło", "hasła", "haseł") : t("haseł")}` : t("— haseł"), fmtSize(d.size)].join(" · ");
 }
+function dictSizeCell(d) {
+  const full = [d.words > 0 ? hasWords(d.words) : null, t("%1 (%2 po rozpakowaniu)", fmtSize(d.size), fmtSize(d.unpacked))].filter(Boolean).join(" · ");
+  return h("span", { class: "dn1" + (d.words > 0 ? "" : " muted"), title: full }, dictWordsText(d));
+}
+// Ta sama informacja jako linia „→ polski · 178 tys. haseł · 8,8 MB” w karcie wąskiego okna.
+function dictLineText(d) {
+  const l = Dicts.dictLangs(d, dictCatById());
+  const lang = !l ? null : l.a === l.b ? t("jednojęzyczny") : "→ " + langName(l.b);
+  return [lang, dictWordsText(d)].filter(Boolean).join(" · ");
+}
+// Nazwa folderu na czytniku trafia do dymku tylko wtedy, gdy naprawdę różni się od tytułu (nie tylko wielkością liter czy interpunkcją).
+const dictNorm = x => String(x || "").toLowerCase().replace(/ł/g, "l").normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "");
+const dictSameName = (a, b) => { const x = dictNorm(a), y = dictNorm(b); return !x || !y || x.includes(y) || y.includes(x); };
 
 function dictLibrary(dicts, active) {
   const list = [...dicts].sort((a, b) => (a.title || a.name).localeCompare(b.title || b.name, "pl"));
-  const devs = S.state.devices || [];
+  const allDevs = S.state.devices || [];
+  // Kolumny mają tylko czytniki ze zgodą (nazwa w jednej linii); reszta jest w zdaniu nad tabelą (TASK-58).
+  const devs = allDevs.filter(d => d.dicts_allowed), noc = allDevs.filter(d => !d.dicts_allowed);
   const sel = list.filter(d => S.dictSel.has(d.sha256));
-  const maxWords = Math.max(0, ...list.map(d => d.words || 0));
   const allOn = list.length > 0 && sel.length === list.length;
   const rerender = id => { render(); document.getElementById(id)?.focus(); };
   const allBox = h("input", { type: "checkbox", id: "dl-all", checked: allOn, "aria-label": t("Zaznacz wszystkie słowniki"),
@@ -7392,26 +7405,27 @@ function dictLibrary(dicts, active) {
     h("th", { scope: "col", class: "dname" }, t("Słownik")),
     h("th", { scope: "col" }, t("Drugi język")),
     h("th", { scope: "col", class: "num" }, t("Hasła / rozmiar")),
-    h("th", { scope: "col", class: "ctr", title: t("Skąd słownik jest w panelu") }, t("Źr.")),
     devs.map(dev => {
       const st = Dicts.deviceState(dev, active);
-      const sub = st.kind === "no-consent" ? t("brak zgody") : st.kind === "waiting" ? t("czeka na synchronizację") : t("%1 z %2", st.have, st.total);
-      return h("th", { scope: "col", class: "ctr dev" }, dev.name, h("div", { class: "muted small", style: "font-weight:400" }, sub));
+      const sub = st.kind === "waiting" ? t("czeka na synchronizację") : t("%1 z %2", st.have, st.total);
+      return h("th", { scope: "col", class: "ctr dev", title: dev.name }, h("span", { class: "dhn" }, dev.name), h("div", { class: "muted small", style: "font-weight:400" }, sub));
     })));
   const row = d => {
     const id = "dl-" + d.sha256.slice(0, 12), isActive = d.active && d.approved;
+    const title = d.title || d.name;
+    const folder = !dictSameName(d.name, title) ? t("Folder: %1", d.name) : null;
+    const warn = d.dropped > 0 && t("Pominięto %1 %2 spoza słownika (m.in. .lua — KOReader wykonuje je jako kod).", d.dropped, tp(d.dropped, "plik", "pliki", "plików"));
     return h("tr", { class: S.dictSel.has(d.sha256) ? "sel" : "", "data-sha": d.sha256 },
-      h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictSel.has(d.sha256), "aria-label": t("Zaznacz: %1", d.title || d.name),
+      h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictSel.has(d.sha256), "aria-label": t("Zaznacz: %1", title),
         onchange: ev => { if (ev.target.checked) S.dictSel.add(d.sha256); else S.dictSel.delete(d.sha256); rerender(id); } })),
-      h("td", { class: "dname", title: [d.added && t("Dodano %1", new Date(d.added).toLocaleDateString(I18n.lang() === "en" ? "en-GB" : "pl")), d.name].filter(Boolean).join(" · ") },
-        h("b", {}, d.title || d.name),
-        d.title && d.title !== d.name && h("div", { class: "muted small" }, d.name),
-        d.dropped > 0 && h("div", { class: "dwarn small" }, t("⚠ Pominięto %1 %2 spoza słownika (m.in. .lua — KOReader wykonuje je jako kod).", d.dropped, tp(d.dropped, "plik", "pliki", "plików")))),
+      h("td", { class: "dname", title: [d.added && t("Dodano %1", new Date(d.added).toLocaleDateString(I18n.lang() === "en" ? "en-GB" : "pl")), folder].filter(Boolean).join(" · ") },
+        h("div", { class: "dnm" }, dictSrcIcon(d.source), h("b", {}, title),
+          warn && h("span", { class: "dwi", role: "img", tabindex: "0", title: warn, "aria-label": warn }, "⚠")),
+        h("div", { class: "dline muted small" }, dictLineText(d))),
       h("td", { class: "dlang" }, dictOtherCell(d)),
-      h("td", { class: "num" }, dictSizeCell(d, maxWords)),
-      h("td", { class: "ctr" }, dictSrcIcon(d.source)),
+      h("td", { class: "num" }, dictSizeCell(d)),
       devs.map(dev => {
-        if (!isActive) return h("td", { class: "cell ctr muted" }, "—");
+        if (!isActive) return h("td", { class: "cell ctr muted", "data-label": dev.name }, "—");
         const [sym, text] = DICT_CELL[Dicts.cellState(dev, d)];
         return h("td", { class: "cell ctr", title: text, "data-label": dev.name }, h("span", { "aria-hidden": "true" }, sym), h("span", { class: "sr" }, text));
       }));
@@ -7419,31 +7433,31 @@ function dictLibrary(dicts, active) {
   // Nagłówki grup wg języka haseł (TASK-61). Dopóki katalog się wczytuje, a w bibliotece są słowniki z katalogu,
   // języków nie znamy — lista idzie płasko, żeby nie mignęła grupa „Bez języka” z całą zawartością.
   const known = !!dictCatById() || !list.some(d => d.source === "katalog");
-  const cols = 4 + devs.length + 1;
+  const cols = 4 + devs.length;
   const body = known
     ? Dicts.groupByLang(list, dictCatById(), langName).flatMap(g => [
         h("tr", { class: "grp" }, h("th", { colspan: cols, scope: "colgroup" }, g.name || t("Bez języka"),
           h("span", {}, `${g.items.length} ${tp(g.items.length, "słownik", "słowniki", "słowników")}`))),
         ...g.items.map(row)])
     : list.map(row);
-  const noc = devs.filter(d => !d.dicts_allowed);
-  return h("section", { class: "card", id: "dict-library" },
+  return h("section", { class: "card" + (sel.length > 0 ? " has-bulk" : ""), id: "dict-library" },
     h("h2", { style: "margin-top:0" }, t("Słowniki w panelu")),
     list.length === 0
       ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. „Dodaj słownik” pobierze go z katalogu albo wgra Twój plik."))
-      : [sel.length > 0 && h("div", { class: "dbulk", id: "dict-bulk", role: "region", "aria-label": t("Zaznaczone słowniki") },
-          h("b", {}, t("Zaznaczono %1", sel.length)),
-          h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictSel.clear(); render(); } }, t("Wyczyść")),
-          h("button", { type: "button", class: "danger", id: "b-dict-del", onclick: () => deleteDicts(sel) }, t("Usuń zaznaczone"))),
+      : [noc.length > 0 && h("p", { class: "muted small dnoc" },
+          t("Bez zgody na słowniki: %1. Zgodę daje się na czytniku: %2 → Zgody → Synchronizuj słowniki.", noc.map(d => d.name).join(", "), MENU_PATH)),
         h("div", { class: "matrix-wrap" },
           labelCells(h("table", { class: "matrix pmx dense dtable dictmx", "aria-label": t("Słowniki w panelu") }, head, h("tbody", {}, body)))),
         h("p", { class: "muted small dlegend" },
           h("span", {}, dictSrcIcon("katalog"), " " + t("z katalogu")), h("span", {}, dictSrcIcon("upload"), " " + t("wgrany z panelu")),
           devs.length > 0 && active.length > 0 && h("span", {}, t("● jest na czytniku · ○ czeka na synchronizację · ↻ starsza wersja · ⊘ brak zgody"))),
-        devs.length === 0 && h("p", { class: "muted small" }, t("Nie połączono jeszcze żadnego czytnika — po połączeniu dostanie wszystkie słowniki z panelu (do 150 MB na jedną synchronizację).")),
-        devs.length > 0 && h("p", { class: "muted small" }, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu (do 150 MB na jedną synchronizację). Niczego tu nie zmieniasz — zgodę daje czytnik.")),
-        noc.length > 0 && h("p", { class: "muted small", style: "margin-bottom:0" },
-          t("Bez zgody: %1. Zgodę daje się na czytniku: %2 → Zgody → Synchronizuj słowniki.", noc.map(d => d.name).join(", "), MENU_PATH))]);
+        allDevs.length === 0 && h("p", { class: "muted small" }, t("Nie połączono jeszcze żadnego czytnika — po połączeniu dostanie wszystkie słowniki z panelu (do 150 MB na jedną synchronizację).")),
+        allDevs.length > 0 && h("p", { class: "muted small", style: "margin-bottom:0" }, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu (do 150 MB na jedną synchronizację). Niczego tu nie zmieniasz — zgodę daje czytnik.")),
+        // Ciemny pasek na dole okna (nakładka, nic się nie przesuwa) mówi też, co się stanie po usunięciu.
+        sel.length > 0 && h("div", { class: "dbulk", id: "dict-bulk", role: "region", "aria-label": t("Zaznaczone słowniki") },
+          h("span", { class: "dbulk-t" }, h("b", {}, t("Zaznaczono %1", sel.length)), " — " + t("czytniki usuną te pliki (tylko od koligilo) przy najbliższej synchronizacji")),
+          h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictSel.clear(); render(); } }, t("Wyczyść")),
+          h("button", { type: "button", class: "danger", id: "b-dict-del", onclick: () => deleteDicts(sel) }, t("Usuń zaznaczone")))]);
 }
 
 // Katalog jako tabela (TASK-60, TASK-61): ☐ · Język (główny pogrubiony, → drugi) · Słownik · Hasła · Źr. (monogram pochodzenia: K = KOReader, W = WikDict,
