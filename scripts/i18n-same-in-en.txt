@@ -18,3 +18,4 @@
 "KOPad: gamepad"
 "GitHub Issues"
 "system: %1"
+"Folder"

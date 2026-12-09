@@ -52,8 +52,11 @@ const S = {
   rvBusy: false,
   acc: null,           // /api/admin/accounts
   dr: {},              // szkice formularzy kont (przeżywają przerysowanie)
-  accOpen: null,       // rozwinięty wiersz widoku „Konta”: "kosync" | "wallabag" | "cloud" | "opds" | "targets" | "rosetta" (TASK-31)
+  accOpen: null,       // usługa z otwartym oknem formularza w widoku „Konta”: "kosync" | "wallabag" | "cloud" | "opds" | "targets" | "rosetta" (TASK-31)
   accMsg: {},          // komunikaty per formularz: {ok, text}
+  accFilter: "all",    // filtr listy usług: "all" | "warn" | "partial" (niezapisywany)
+  accMenu: null,       // otwarte menu ⋯ w tabeli podkont: "cloud:<i>"
+  accDone: null,       // {text}: potwierdzenie zapisu po zamknięciu okna formularza
   accBusy: null,       // który formularz się zapisuje
   accTesting: null,    // ścieżka trwającego „Sprawdź połączenie” (TASK-31)
   valDrafts: {},       // edytory wartości: id -> {type, text, bool, error, isNew}
@@ -206,7 +209,6 @@ function plPl(n, one, few, many) { return tp(n, one, few, many); } // logika w i
 const VIEW_SUB = {
   urzadzenia: st => st.devices.length === 0 ? t("Nie połączono jeszcze żadnego czytnika")
     : `${st.devices.length} ${tp(st.devices.length, "czytnik połączony", "czytniki połączone", "czytników połączonych")}`,
-  konta: st => accountsSub(st),
   wspolne: () => t("Wspólna wersja ustawień. Czytnik bez wpisu zostaje przy własnym."),
   czcionki: st => fontSentence(st.fonts || []),
   slowniki: () => S.dicts ? dictSentence(S.dicts.filter(d => d.active && d.approved)) : "",
@@ -537,6 +539,7 @@ function render() {
   if (gscNew) { gscNew.scrollLeft = gscL; gscNew.scrollTop = gscT; grpShadows(gscNew); }
   focusRestore(focused);
   syncPairDialog(); // okno prośby o połączenie żyje poza #app
+  syncAccDialog(); // okno formularza usługi („Konta”) też
   lastPrint = viewPrint();
   // panel podglądu żyje poza #app (ramki nie przeładowują się co 3 s)
   // TASK-32: w „Ustawieniach czytników” podgląd stoi od początku (na wybranym ustawieniu albo „Rozmiar czcionki”),
@@ -2823,6 +2826,9 @@ function grpMenu(col, cols, catalog) {
 document.addEventListener("click", ev => {
   if (S.grp.menu && !ev.target.closest(".cmenu")) { S.grp.menu = null; if (S.tab === "grupy") render(); }
 });
+document.addEventListener("click", ev => {
+  if (S.accMenu && !ev.target.closest(".cmenu")) { S.accMenu = null; if (S.tab === "konta") render(); }
+});
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && S.grp.menu) {
     const id = "grp-more-" + S.grp.menu; // S.grp.menu to klucz kolumny: „d:<czytnik>” albo „rg:<grupa czytników>”
@@ -3043,30 +3049,17 @@ function accReach(group) {
   return { n: on.length, total: devs.length, on, off };
 }
 
-function reachBadge(a, conf) {
-  if (!conf) return null; // TASK-69: „nie skonfigurowane” mówi już podpis wiersza
+// Zasięg usługi tylko jako wyjątek (TASK-31): gdy trafia na wszystkie czytniki, wiersz milczy; przy częściowym
+// zasięgu stoi „⚠ tylko Kobo, Onyx” i link „zmień” do „Co synchronizować” (zdarzenia klika się, nie pokazuje nic na najechanie).
+function reachNote(a, conf) {
+  if (!conf) return null;
   const r = accReach(a.group);
-  if (!r) return h("span", { class: "badge soon", title: t("Nie sparowano jeszcze żadnego czytnika") }, t("brak czytników"));
-  const title = t("Dostają: %1.", r.on.join(", ") || t("nikt")) + (r.off.length ? " " + t("Grupa wyłączona na: %1 (zakładka „Co synchronizować”).", r.off.join(", ")) : "");
-  if (r.n === 0) return h("span", { class: "badge warn", title }, t("nikt nie dostaje"));
-  if (r.n === r.total) return h("span", { class: "badge soon", title }, t("u wszystkich (%1)", r.n));
-  return h("span", { class: "badge warn", title }, t("u %1 z %2", r.n, r.total));
-}
-
-// Podpis pod nagłówkiem widoku: ile usług jest skonfigurowanych i które nie dochodzą do wszystkich czytników.
-function accountsSub(st) {
-  if (!S.acc) return "";
-  const conf = ACCOUNTS.filter(a => accInfo(a.id).conf);
-  if (!conf.length) return t("Nic jeszcze nie skonfigurowano");
-  const head = t("%1 z %2 usług skonfigurowanych", conf.length, ACCOUNTS.length);
-  const devs = st.devices || [];
-  if (!devs.length) return head + t(" · brak sparowanych czytników");
-  const partial = conf.map(a => ({ a, r: accReach(a.group) })).filter(x => x.r.n < x.r.total);
-  if (!partial.length) return head + t(" · wszystkie trafiają na wszystkie czytniki");
-  const say = ({ a, r }) => r.n === 0
-    ? (a.plural ? t("%1 nie trafiają na żaden czytnik", a.short) : t("%1 nie trafia na żaden czytnik", a.short))
-    : (a.plural ? t("%1 trafiają na %2 z %3 czytników", a.short, r.n, r.total) : t("%1 trafia na %2 z %3 czytników", a.short, r.n, r.total));
-  return head + " · " + partial.slice(0, 2).map(say).join(" · ") + (partial.length > 2 ? t(" · i %1 więcej", partial.length - 2) : "");
+  if (!r || r.n === r.total) return null;
+  const names = r.on.slice(0, 3).join(", ") + (r.on.length > 3 ? " +" + (r.on.length - 3) : "");
+  const title = t("Dostają: %1.", r.on.join(", ") || t("nikt")) + " " + t("Grupa wyłączona na: %1 (zakładka „Co synchronizować”).", r.off.join(", "));
+  return h("span", { class: "reachw", title },
+    h("span", { class: "reachw-t" }, "⚠ ", r.n === 0 ? t("nikt nie dostaje") : t("tylko %1", names)),
+    h("button", { type: "button", class: "linkbtn reachw-ch", onclick: ev => { ev.stopPropagation(); showTab("grupy"); } }, t("zmień")));
 }
 
 // Szkic formularza: przy pierwszym renderze wypełniony z serwera, potem żyje
@@ -3078,7 +3071,7 @@ function draft(name, init) {
 
 function field(d, key, label, o = {}) {
   const id = `f-${o.form || "acc"}-${key}`;
-  return h("label", { class: "field" },
+  return h("label", { class: "field hrow" },
     h("span", {}, label),
     h("input", {
       id, type: o.type || "text", value: d[key] ?? "", placeholder: o.placeholder,
@@ -3097,10 +3090,10 @@ function secretField(d, key, label, o = {}) {
     return h("div", {},
       field(d, key, label, { form: o.form, type: "password", hint: o.hint,
         placeholder: o.saved ? t("wpisz nowe — puste zostawia zapisane") : "" }),
-      o.saved && h("button", { type: "button", class: "linkbtn small", onclick: () => {
+      o.saved && h("button", { type: "button", class: "linkbtn small hindent", onclick: () => {
         d._chg[key] = false; d[key] = ""; render(); } }, t("Anuluj zmianę")));
   }
-  return h("div", { class: "field" },
+  return h("div", { class: "field hrow" },
     h("span", {}, label),
     h("div", { class: "secret-saved" },
       h("span", { class: "dots", role: "img", "aria-label": t("zapisane, ukryte") }, "••••••••"),
@@ -3117,12 +3110,23 @@ function accMsg(name) {
   return m && h("p", { class: m.ok ? "ok" : "err" }, m.text);
 }
 
+// Usługi z jednym formularzem: po udanym zapisie okno się zamyka, a potwierdzenie stoi nad listą (S.accDone).
+// Konta w chmurze i katalogi OPDS to lista podkont — okno zostaje na liście, komunikat jest pod nią.
+const ACC_SINGLE = ["kosync", "wallabag", "rosetta", "targets"];
+function accDone(name, text) {
+  const a = ACCOUNTS.find(x => x.id === name);
+  S.accMsg[name] = null; S.accOpen = null;
+  S.accDone = { text: (a ? a.name : name) + ": " + text };
+}
+
 async function accSave(name, method, path, body, after) {
   S.accBusy = name; S.accMsg[name] = null; render();
   try {
     await api(method, path, body);
     delete S.dr[name];
-    S.accMsg[name] = { ok: true, text: t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.") };
+    const saved = t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.");
+    if (ACC_SINGLE.includes(name)) accDone(name, method === "DELETE" ? t("konto usunięte. Czytniki zauważą to przy najbliższej synchronizacji.") : saved);
+    else S.accMsg[name] = { ok: true, text: saved };
     if (after) after();
   } catch (e) {
     S.accMsg[name] = { ok: false, text: e.message };
@@ -3165,46 +3169,152 @@ function accActions(name, o) {
     } }, t("Usuń konto z czytników")));
 }
 
+// Znak stanu usługi (TASK-31): ✓ skonfigurowana, ⚠ wymaga uwagi, pusty znak (miejsce zostaje) dla nieskonfigurowanej.
+// Stan niesie kształt, nie kolor, a czytnik ekranu dostaje opis.
+function accMark(info) {
+  if (info.warn) return h("span", { class: "amark warn", role: "img", "aria-label": t("wymaga uwagi") }, "⚠");
+  if (info.conf) return h("span", { class: "amark ok", role: "img", "aria-label": t("skonfigurowane") }, "✓");
+  return h("span", { class: "amark", "aria-hidden": "true" });
+}
+
+// Pierwsze uruchomienie: te same wiersze, ale pogrupowane według celu, nie według nazwy technicznej.
+const ACC_SECTIONS = [
+  [t("Książki i postęp czytania"), ["kosync", "cloud", "opds", "wallabag"]],
+  [t("Wspólne dane czytników"), ["targets"]],
+  [t("Tłumaczenie"), ["rosetta"]],
+];
+
+function openAcc(id) {
+  S.accOpen = id; S.accDone = null; S.accMenu = null; render();
+}
+
 function accountsTab() {
   if (!S.acc) return h("p", { class: "loading" }, t("Wczytuję konta…"));
+  const rows = ACCOUNTS.map(a => ({ a, info: accInfo(a.id) }));
+  const anyConf = rows.some(x => x.info.conf);
+  const devs = (S.state.devices || []).length;
+  const partial = x => {
+    const r = x.info.conf && accReach(x.a.group);
+    return !!r && r.n < r.total;
+  };
+  const warn = rows.filter(x => x.info.warn), part = rows.filter(partial);
+  const filters = [["all", t("Wszystkie %1", rows.length), rows],
+    warn.length && ["warn", t("Wymagają uwagi %1", warn.length), warn],
+    part.length && ["partial", t("Nie dochodzą do wszystkich %1", part.length), part]].filter(Boolean);
+  // filtr, który się opróżnił (naprawiona usługa), wraca do „Wszystkich”
+  const cur = filters.find(f => f[0] === S.accFilter) || filters[0];
+  const done = S.accDone && h("p", { class: "ok accdone", role: "status" },
+    h("span", { class: "grow" }, S.accDone.text),
+    h("button", { type: "button", class: "snack-x", "aria-label": t("Zamknij"), onclick: () => { S.accDone = null; render(); } }, "×"));
   return h("section", {},
-    // bez żadnego skonfigurowanego konta kolumna kropek byłaby pustym wcięciem (TASK-69)
-    h("div", { class: "card acclist" + (ACCOUNTS.some(a => accInfo(a.id).conf) ? "" : " nodots") }, ACCOUNTS.map(accRow)),
+    done,
+    warn.length > 0 && h("div", { class: "accwarn", role: "group", "aria-label": t("Wymaga uwagi") },
+      warn.map(({ a }) => h("div", { class: "accwarn-i" },
+        h("span", { class: "grow" }, "⚠ ", t("%1 — wymaga ponownego połączenia", a.name)),
+        h("button", { type: "button", id: "acc-fix-" + a.id, onclick: () => openAcc(a.id) }, t("Napraw"))))),
+    anyConf
+      ? [filters.length > 1 && h("div", { class: "toks accfilt", role: "group", "aria-label": t("Pokaż usługi") },
+          filters.map(([id, text]) => h("button", { type: "button", class: "gtok" + (cur[0] === id ? " on" : ""),
+            "aria-pressed": String(cur[0] === id), onclick: () => { S.accFilter = id; render(); } }, text))),
+        h("div", { class: "card acclist" }, cur[2].map(x => accRow(x.a))),
+        devs === 0 && h("p", { class: "muted small acc-foot" }, t("Nie sparowano jeszcze żadnego czytnika."))]
+      : ACC_SECTIONS.map(([title, ids]) => h("section", { class: "accsec" },
+          h("h2", { class: "accsec-h" }, title),
+          h("div", { class: "card acclist nodots" }, ids.map(id => accRow(ACCOUNTS.find(a => a.id === id)))))),
     h("p", { class: "muted small acc-foot" }, t("Hasła i tokeny nigdy nie wracają do przeglądarki.")));
 }
 
+// Wiersz usługi: dwie linie (nazwa + zasięg tylko jako wyjątek, pod spodem streszczenie), znak stanu z lewej,
+// czasownik z prawej. Klik w cały nagłówek otwiera okno z formularzem (accDialog).
 function accRow(a) {
-  const info = accInfo(a.id), open = S.accOpen === a.id;
-  // TASK-74: cały nagłówek wiersza rozwija formularz (przycisk z nazwą, pole kliknięcia rozciągnięte na wiersz),
-  // strzałka ▸/▾ z lewej jak w „Co synchronizować”; czasownik z prawej tylko podpowiada, co jest w środku
+  const info = accInfo(a.id);
   const verb = info.conf ? t("Edytuj") : a.id === "targets" && (S.acc.cloud || []).length ? t("Ustaw") : t("Dodaj");
-  return h("div", { class: "accrow" + (open ? " open" : ""), "data-acc": a.id },
+  return h("div", { class: "accrow", "data-acc": a.id },
     // klik obsługuje cały nagłówek: Enter/Spacja na przycisku też daje tu zdarzenie click
-    h("div", { class: "acch", onclick: ev => {
-      S.accOpen = open ? null : a.id; render();
-      if (ev.detail === 0) document.getElementById("acc-btn-" + a.id)?.focus(); // z klawiatury fokus zostaje na przycisku
-    } },
-      h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"),
-      h("span", { class: "hdot " + (info.conf ? "ok" : "na"), "aria-hidden": "true" }),
+    h("div", { class: "acch", onclick: () => openAcc(a.id) },
+      accMark(info),
       h("div", { class: "grow" },
-        h("button", { type: "button", class: "acc-tog", id: "acc-btn-" + a.id, "aria-expanded": String(open), "aria-controls": "acc-body-" + a.id }, a.name),
-        reachBadge(a, info.conf),
-        // rozwinięty pusty wiersz: zdanie „po co” powtórzyłby opis w środku
-        !(open && !info.conf && !info.warn) && h("div", { class: "muted small" + (info.warn ? " warnline" : "") }, info.sum)),
-      !open && h("span", { class: "accverb", "aria-hidden": "true" }, verb)),
-    open && h("div", { class: "accb", id: "acc-body-" + a.id },
-      h("p", { class: "muted small" }, a.desc),
-      { kosync: kosyncForm, wallabag: wallabagForm, cloud: cloudBody, opds: opdsBody, targets: targetsBody, rosetta: rosettaForm }[a.id]()));
+        h("button", { type: "button", class: "acc-tog", id: "acc-btn-" + a.id, "aria-haspopup": "dialog" }, a.name),
+        reachNote(a, info.conf),
+        h("div", { class: "muted small" + (info.warn ? " warnline" : "") }, info.sum)),
+      h("span", { class: "accverb", "aria-hidden": "true" }, verb)));
+}
+
+// Okno formularza usługi: natywny <dialog> poza #app (jak „Przenieś na mój serwer”). Wpisane wartości żyją
+// w szkicach S.dr, więc odbudowa zawartości (render() składa DOM od nowa) niczego nie gubi; fokus, zaznaczenie
+// i przewinięcie przywracamy ręcznie. Tło okna go nie zamyka (nie gubimy wpisanego przypadkowym klikiem),
+// Esc i „Zamknij” tak; w trakcie zapisu nic nie zamyka okna.
+function accCloseDialog() {
+  const d = document.getElementById("acc-dialog");
+  if (d && d.open) d.close();
+}
+
+function accDialogBody(a) {
+  return [
+    h("div", { class: "acd-head" },
+      h("h2", { id: "acd-title" }, a.name),
+      h("button", { type: "button", id: "acd-close", class: "acd-x", "aria-label": t("Zamknij"), onclick: accCloseDialog }, "×")),
+    h("p", { class: "muted small acd-desc" }, a.desc),
+    h("div", { class: "acd-body hform", id: "acc-body-" + a.id },
+      { kosync: kosyncForm, wallabag: wallabagForm, cloud: cloudBody, opds: opdsBody, targets: targetsBody, rosetta: rosettaForm }[a.id]()),
+  ];
+}
+
+function syncAccDialog() {
+  let d = document.getElementById("acc-dialog");
+  const a = S.tab === "konta" && S.acc && S.state && ACCOUNTS.find(x => x.id === S.accOpen);
+  if (!a) { if (d && d.open) d.close(); return; }
+  if (!d) {
+    d = h("dialog", { id: "acc-dialog", class: "confirm-dialog acc-dialog", "aria-labelledby": "acd-title" });
+    d.oncancel = ev => {
+      if (S.accBusy) { ev.preventDefault(); return; }
+      if (S.accMenu) { // Esc najpierw zamyka menu ⋯
+        ev.preventDefault();
+        const id = "acc-more-" + S.accMenu.replace(":", "-");
+        S.accMenu = null; render(); document.getElementById(id)?.focus();
+      }
+    };
+    d.onclose = () => {
+      const id = S.accOpen;
+      S.accOpen = null; S.accMenu = null; d.replaceChildren();
+      (id && document.getElementById("acc-btn-" + id) || document.getElementById("view-title"))?.focus?.();
+    };
+    document.body.append(d);
+  }
+  const wasOpen = d.open, same = wasOpen && d.dataset.acc === a.id;
+  const ae = document.activeElement, inside = wasOpen && d.contains(ae);
+  let fk = null;
+  if (inside) {
+    const list = [...d.querySelectorAll(FOCUSABLE)];
+    fk = { id: ae.id, i: list.indexOf(ae), sig: focusSig(ae),
+      s: typeof ae.selectionStart === "number" ? [ae.selectionStart, ae.selectionEnd] : null };
+  }
+  const scroll = d.scrollTop;
+  d.dataset.acc = a.id;
+  d.replaceChildren(...accDialogBody(a).filter(Boolean));
+  if (!wasOpen) d.showModal();
+  if (same) d.scrollTop = scroll;
+  let el = null;
+  if (fk) {
+    const list = [...d.querySelectorAll(FOCUSABLE)];
+    el = (fk.id && document.getElementById(fk.id)) || (list[fk.i] && focusSig(list[fk.i]) === fk.sig ? list[fk.i] : list.find(x => focusSig(x) === fk.sig));
+  } else if (!same) {
+    el = d.querySelector(".acd-body input:not([type=checkbox]), .acd-body select, .acd-body button");
+  }
+  if (el) {
+    el.focus({ preventScroll: true });
+    if (fk && fk.s && el.setSelectionRange && !el.disabled) { try { el.setSelectionRange(fk.s[0], fk.s[1]); } catch {} }
+  }
 }
 
 function checkboxField(d, key, label) {
-  return h("label", { class: "row", style: "font-weight:400" },
+  return h("label", { class: "row hindent", style: "font-weight:400" },
     h("input", { type: "checkbox", checked: !!d[key], onchange: ev => { d[key] = ev.target.checked; } }),
     label);
 }
 
 function selectField(d, key, label, options) {
-  return h("label", { class: "field" },
+  return h("label", { class: "field hrow" },
     h("span", {}, label),
     h("select", { value: String(d[key]), onchange: ev => { d[key] = Number(ev.target.value); } },
       options.map(([val, text]) => h("option", { value: String(val), selected: d[key] === val }, text))));
@@ -3297,28 +3407,54 @@ function wallabagForm() {
 
 const CLOUD_TYPES = { dropbox: "Dropbox", webdav: "WebDAV", ftp: "FTP" };
 
+// Tabela podkont (TASK-31): nazwa · typ · adres · folder · stan, stałe szerokości, adres obcięty wielokropkiem
+// (pełny w podpowiedzi); „Edytuj” i menu ⋯ z „Sprawdź połączenie” i „Usuń”. Test dotyczy wyłącznie zapisanego konta.
+function accMoreMenu(key, label, items) {
+  const open = S.accMenu === key, id = "acc-more-" + key.replace(":", "-");
+  return [
+    h("button", { type: "button", class: "grp-more", id, "aria-haspopup": "menu", "aria-expanded": String(open),
+      "aria-label": t("Więcej: %1", label), title: t("Więcej"),
+      onclick: ev => { ev.stopPropagation(); S.accMenu = open ? null : key; render(); } }, "⋯"),
+    open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Więcej: %1", label) },
+      items.map(([text, fn, cls]) => h("button", { type: "button", role: "menuitem", class: cls || "",
+        onclick: () => { S.accMenu = null; fn(); } }, text))),
+  ];
+}
+
 function cloudBody() {
   const list = S.acc.cloud || [];
   const d = S.dr.cloud;
+  if (d) return h("div", {}, cloudForm(d, list[d.index]), accMsg("cloud"));
+  const testing = S.accTesting && S.accTesting.startsWith("/api/admin/accounts/cloud/");
   return h("div", {},
     S.acc.cloud_error && h("p", { class: "err" }, S.acc.cloud_error),
-    list.length === 0 && !d && h("p", { class: "muted" }, t("Brak kont. Dodaj pierwsze — albo zsynchronizuj czytnik, który już je ma.")),
-    list.map((c, i) => h("div", { class: "cloudrow" },
-      h("div", { class: "what" },
-        h("b", {}, c.name), h("span", { class: "badge" }, CLOUD_TYPES[c.type] || c.type),
-        h("div", { class: "muted small" },
-          c.type === "dropbox" ? t("aplikacja %1", c.app_key || "?") : [c.address, c.username].filter(Boolean).join(" · "),
-          c.folder && t(" · folder %1", c.folder)),
-        c.broken && h("div", { class: "err small" }, t("⚠ Ten czytnik zapisał tylko krótkotrwały token Dropboxa — połącz konto ponownie (Edytuj)."))),
-      !d && h("div", { class: "row" },
-        testBtn("cloud", `/api/admin/accounts/cloud/${i}/test`, c.name, false),
-        h("button", { onclick: () => { S.dr.cloud = cloudDraft(c, i); S.accMsg.cloud = null; render(); } }, t("Edytuj")),
-        h("button", { class: "danger", onclick: async () => {
-          if (await askConfirm(t("Usunąć konto „%1” ze wszystkich czytników?", c.name), t("Usuń"), true)) accSave("cloud", "DELETE", `/api/admin/accounts/cloud/${i}`);
-        } }, t("Usuń"))))),
-    d ? cloudForm(d, list[d.index])
-      : h("div", { class: "row", style: "margin-top:12px" },
-          h("button", { onclick: () => { S.dr.cloud = cloudDraft(null, -1); S.accMsg.cloud = null; render(); } }, t("+ Dodaj konto"))),
+    list.length === 0 && h("p", { class: "muted" }, t("Brak kont. Dodaj pierwsze — albo zsynchronizuj czytnik, który już je ma.")),
+    list.length > 0 && h("div", { class: "acct-wrap" }, labelCells(h("table", { class: "acct" },
+      h("thead", {}, h("tr", {},
+        h("th", {}, t("Nazwa")), h("th", {}, t("Typ")), h("th", {}, t("Adres")), h("th", {}, t("Folder")), h("th", {}, t("Stan")),
+        h("th", {}, h("span", { class: "sr" }, t("Operacje"))))),
+      h("tbody", {}, list.map((c, i) => {
+        const addr = c.type === "dropbox" ? t("aplikacja %1", c.app_key || "?") : c.address || "";
+        const full = [addr, c.type !== "dropbox" && c.username].filter(Boolean).join(" · ");
+        return h("tr", {},
+          h("td", { class: "an" }, h("b", {}, c.name)),
+          h("td", {}, CLOUD_TYPES[c.type] || c.type),
+          h("td", { class: "aa", title: full }, h("span", {}, addr)),
+          h("td", { class: "af", title: c.folder || "/" }, h("span", {}, c.folder || "/")),
+          h("td", { class: "as" }, c.broken
+            ? h("span", { class: "astat warn", title: t("Ten czytnik zapisał tylko krótkotrwały token Dropboxa — połącz konto ponownie (Edytuj).") }, h("span", { "aria-hidden": "true" }, "⚠ "), t("połącz ponownie"))
+            : h("span", { class: "astat" }, h("span", { "aria-hidden": "true" }, "✓ "), t("zapisane"))),
+          h("td", { class: "acta", "data-label": "" },
+            h("button", { type: "button", id: "acc-edit-cloud-" + i, onclick: () => { S.dr.cloud = cloudDraft(c, i); S.accMsg.cloud = null; S.accMenu = null; render(); } }, t("Edytuj")),
+            accMoreMenu("cloud:" + i, c.name, [
+              [t("Sprawdź połączenie"), () => accTest("cloud", `/api/admin/accounts/cloud/${i}/test`, c.name, false)],
+              [t("Usuń"), async () => {
+                if (await askConfirm(t("Usunąć konto „%1” ze wszystkich czytników?", c.name), t("Usuń"), true)) accSave("cloud", "DELETE", `/api/admin/accounts/cloud/${i}`);
+              }, "danger"]])));
+      }))))),
+    testing && h("p", { class: "muted", role: "status" }, t("Sprawdzam…")),
+    h("div", { class: "row", style: "margin-top:12px" },
+      h("button", { type: "button", id: "acc-add-cloud", onclick: () => { S.dr.cloud = cloudDraft(null, -1); S.accMsg.cloud = null; render(); } }, t("+ Dodaj konto"))),
     accMsg("cloud"));
 }
 
@@ -3427,21 +3563,25 @@ function cloudForm(d, cur) {
 function opdsBody() {
   const list = S.acc.opds || [];
   const d = S.dr.opds;
+  if (d) return h("div", {}, opdsForm(d, list[d.index]), accMsg("opds"));
   return h("div", {},
     S.acc.opds_error && h("p", { class: "err" }, S.acc.opds_error),
-    list.length === 0 && !d && h("p", { class: "muted" }, t("Brak katalogów. Dodaj pierwszy — albo zsynchronizuj czytnik, który już je ma.")),
-    list.map((o, i) => h("div", { class: "cloudrow" },
-      h("div", { class: "what" },
-        h("b", {}, o.title),
-        h("div", { class: "muted small" }, [hostOf(o.url), o.username].filter(Boolean).join(" · "))),
-      !d && h("div", { class: "row" },
-        h("button", { onclick: () => { S.dr.opds = opdsDraft(o, i); S.accMsg.opds = null; render(); } }, t("Edytuj")),
-        h("button", { class: "danger", onclick: async () => {
-          if (await askConfirm(t("Usunąć katalog „%1” ze wszystkich czytników?", o.title), t("Usuń"), true)) accSave("opds", "DELETE", `/api/admin/accounts/opds/${i}`);
-        } }, t("Usuń"))))),
-    d ? opdsForm(d, list[d.index])
-      : h("div", { class: "row", style: "margin-top:12px" },
-          h("button", { onclick: () => { S.dr.opds = opdsDraft(null, -1); S.accMsg.opds = null; render(); } }, t("+ Dodaj katalog"))),
+    list.length === 0 && h("p", { class: "muted" }, t("Brak katalogów. Dodaj pierwszy — albo zsynchronizuj czytnik, który już je ma.")),
+    list.length > 0 && h("div", { class: "acct-wrap" }, labelCells(h("table", { class: "acct opds" },
+      h("thead", {}, h("tr", {},
+        h("th", {}, t("Nazwa")), h("th", {}, t("Adres")), h("th", {}, t("Login")),
+        h("th", {}, h("span", { class: "sr" }, t("Operacje"))))),
+      h("tbody", {}, list.map((o, i) => h("tr", {},
+        h("td", { class: "an" }, h("b", {}, o.title)),
+        h("td", { class: "aa", title: o.url }, h("span", {}, hostOf(o.url))),
+        h("td", { class: "af", title: o.username || "" }, h("span", {}, o.username || "—")),
+        h("td", { class: "acta", "data-label": "" },
+          h("button", { type: "button", id: "acc-edit-opds-" + i, onclick: () => { S.dr.opds = opdsDraft(o, i); S.accMsg.opds = null; render(); } }, t("Edytuj")),
+          h("button", { type: "button", class: "danger", onclick: async () => {
+            if (await askConfirm(t("Usunąć katalog „%1” ze wszystkich czytników?", o.title), t("Usuń"), true)) accSave("opds", "DELETE", `/api/admin/accounts/opds/${i}`);
+          } }, t("Usuń"))))))))),
+    h("div", { class: "row", style: "margin-top:12px" },
+      h("button", { type: "button", id: "acc-add-opds", onclick: () => { S.dr.opds = opdsDraft(null, -1); S.accMsg.opds = null; render(); } }, t("+ Dodaj katalog"))),
     accMsg("opds"));
 }
 
@@ -3500,8 +3640,8 @@ async function targetsSave() {
       delete S.dr["t-" + which];
     } catch (e) { errs.push(`${label}: ${e.message}`); }
   }
-  S.accMsg.targets = errs.length ? { ok: false, text: errs.join(" · ") }
-    : { ok: true, text: t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.") };
+  if (errs.length) S.accMsg.targets = { ok: false, text: errs.join(" · ") };
+  else accDone("targets", t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji."));
   S.accBusy = null;
   refresh();
 }
