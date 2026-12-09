@@ -6852,20 +6852,18 @@ function fontTablist(cur, counts) {
   return subTabs(FONT_VIEWS.map(([id, label]) => [id, label, counts[id]]), cur, { label: t("Czcionki"), idp: "fonttab-", panel: "fontpanel", go: showFontView });
 }
 
+// Cienki pasek upuszczania w jednej linii (TASK-38): przerywana ramka, napis, „Wybierz pliki…”, limity. Strefa dalej przyjmuje
+// upuszczone pliki. Pole plików ma id f-font-files, bo klika je też przycisk „Dodaj czcionki” w nagłówku widoku.
 function fontDropzone() {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
-  return h("section", { class: "card" },
-    h("h2", { style: "margin-top:0" }, t("Wgraj czcionkę")),
-    h("div", { class: "dropzone", id: "f-drop",
-      ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
-      ondrop: ev => { over(ev, false); uploadFonts(ev.dataTransfer.files); } },
-      h("p", {}, h("b", {}, S.fontBusy ? t("Wgrywam…") : t("Przeciągnij tu pliki czcionek"))),
-      h("p", { class: "muted small" }, t("albo")),
-      // główna akcja jest w nagłówku widoku („Dodaj czcionki”), tu przycisk drugorzędny (TASK-74: jeden szablon Zawartości)
-      h("button", { type: "button", disabled: S.fontBusy, onclick: () => document.getElementById("f-font-files").click() }, t("Wybierz pliki…")),
-      h("input", { type: "file", id: "f-font-files", accept: ".ttf,.otf,.ttc,.otc", multiple: true, hidden: true, "aria-label": t("Pliki czcionek"),
-        onchange: ev => uploadFonts(ev.target.files) })),
-    h("p", { class: "muted small", style: "margin-bottom:0" }, t("TTF, OTF, TTC, OTC, do 40 MB każdy. Nowy plik o tej samej nazwie zastępuje poprzedni."), " ",
+  return h("div", { class: "fdrop", id: "f-drop", role: "group", "aria-label": t("Wgraj czcionkę"),
+    ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
+    ondrop: ev => { over(ev, false); uploadFonts(ev.dataTransfer.files); } },
+    h("b", {}, S.fontBusy ? t("Wgrywam…") : t("Przeciągnij tu pliki czcionek")),
+    h("button", { type: "button", disabled: S.fontBusy, onclick: () => document.getElementById("f-font-files").click() }, t("Wybierz pliki…")),
+    h("input", { type: "file", id: "f-font-files", accept: ".ttf,.otf,.ttc,.otc", multiple: true, hidden: true, "aria-label": t("Pliki czcionek"),
+      onchange: ev => uploadFonts(ev.target.files) }),
+    h("span", { class: "muted small fdrop-l" }, t("TTF, OTF, TTC, OTC, do 40 MB każdy. Nowy plik o tej samej nazwie zastępuje poprzedni."), " ",
       h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, t("Jak to działa ›"))));
 }
 
@@ -6903,26 +6901,37 @@ function fontSample(g) {
   return el;
 }
 
-// Rodzina jako kafelek (TASK-41): nazwa i odznaka, próbka kroju, meta, „Pliki ▸” i „Usuń”.
-// Otwarty kafelek zajmuje obie kolumny, bo w środku jest lista plików.
-function fontFamilyTile(g) {
+// Styl pliku z jego nazwy („Atkinson-BoldItalic.ttf” → „Bold Italic”); bez myślnika to Regular. Kolejność: Regular, Italic,
+// Bold, Bold Italic, reszta alfabetycznie. To tylko etykieta czipa — rodzinę liczy fontFamily (zgodnie z fontFamilyName w Go).
+function fontStyleOf(f) {
+  const stem = f.file.replace(/\.[^.]+$/, ""), i = stem.lastIndexOf("-");
+  const st = (i >= 0 ? stem.slice(i + 1) : "Regular").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").trim();
+  return st || "Regular";
+}
+const FONT_STYLE_ORDER = ["regular", "italic", "bold", "bold italic"];
+function fontStyleRank(f) { const i = FONT_STYLE_ORDER.indexOf(fontStyleOf(f).toLowerCase()); return i < 0 ? 99 : i; }
+
+// Rodzina w bibliotece (TASK-38): nazwa, odznaka i meta w nagłówku, pod spodem duża próbka kroju. „Pliki” rozwija czipy
+// (styl i rozmiar) z „×”, które usuwa jeden plik po potwierdzeniu; pełna nazwa pliku jest w dymku.
+function fontFamilyItem(g) {
   const open = !!S.fontOpen[g.name], n = g.files.length;
   const badge = g.pending.length ? h("span", { class: "badge warn" }, t("czeka na akceptację"))
     : g.active.length ? h("span", { class: "badge" }, t("na czytnikach"))
       : h("span", { class: "badge soon", title: t("Jest nowsza wersja pliku o tej samej nazwie") }, t("zastąpiona"));
-  return h("div", { class: "ftile" + (open ? " open" : "") },
-    h("div", { class: "row" }, h("b", { class: "grow" }, g.name), badge),
-    fontSample(g),
-    h("div", { class: "muted small" }, `${n} ${tp(n, "plik", "pliki", "plików")} · ${fmtSize(g.size)} · ${g.src}`),
-    h("div", { class: "row" },
+  const files = [...g.files].sort((a, b) => fontStyleRank(a) - fontStyleRank(b) || a.file.localeCompare(b.file));
+  return h("div", { class: "flib" + (open ? " open" : "") },
+    h("div", { class: "flib-h" },
+      h("b", { class: "flib-n" }, g.name), badge,
+      h("span", { class: "muted small flib-m" }, `${n} ${tp(n, "plik", "pliki", "plików")} · ${fmtSize(g.size)} · ${g.src}`),
+      h("span", { class: "grow" }),
       h("button", { type: "button", class: "linkbtn", "aria-expanded": String(open),
         onclick: () => { S.fontOpen[g.name] = !open; render(); } }, open ? t("Pliki ▾") : t("Pliki ▸")),
-      h("span", { class: "grow" }),
       h("button", { type: "button", class: "linkbtn danger", onclick: () => deleteFonts(g.files, g.name) }, n > 1 ? t("Usuń rodzinę") : t("Usuń"))),
-    open && h("ul", { class: "plain fam-files" }, g.files.map(f => h("li", { class: "row" },
-      h("span", { class: "grow" }, h("b", {}, f.file)),
+    fontSample(g),
+    open && h("div", { class: "fchipsrow" }, files.map(f => h("span", { class: "fchip" + (f.approved ? "" : " pend"), title: f.file + (f.approved ? "" : " — " + t("czeka na akceptację")) },
+      h("span", { class: "fchip-s" }, fontStyleOf(f)),
       h("span", { class: "muted small" }, fmtSize(f.size)),
-      h("button", { type: "button", class: "danger", onclick: () => deleteFonts([f], f.file) }, t("Usuń"))))));
+      h("button", { type: "button", class: "fchip-x", "aria-label": t("Usuń plik %1", f.file), onclick: () => deleteFonts([f], f.file) }, "×")))));
 }
 
 function fontLibraryPane(fonts) {
@@ -6933,7 +6942,7 @@ function fontLibraryPane(fonts) {
       h("h2", { style: "margin-top:0" }, t("Czcionki w panelu")),
       groups.length === 0
         ? h("p", { class: "muted" }, t("Nic tu jeszcze nie ma. Wgraj plik, dodaj kroje z katalogu albo wyślij czcionkę z czytnika (%1 → Wyślij czcionkę na serwer…).", MENU_PATH))
-        : h("div", { class: "ftiles" }, groups.map(fontFamilyTile)))];
+        : h("div", { class: "flist" }, groups.map(fontFamilyItem)))];
 }
 
 // Próbka kroju z katalogu (TASK-73): dopiero na kliknięcie. Plik stylu podstawowego bierzemy
@@ -6963,27 +6972,38 @@ async function loadCatalogSample(f) {
   } catch { catSamples[f.id] = "err"; }
   render();
 }
-function catalogSample(f) {
+// W tabeli katalogu próbka zastępuje jednoliniowy opis (po kliknięciu „Próbka”); błąd też mieści się w tej linii.
+function catalogLine(f, withDesc) {
+  const st = f.sample ? catSamples[f.id] : null;
+  if (st === "err") return h("div", { class: "fdesc muted small", title: t("Próbki nie udało się wczytać (brak internetu albo plik się zmienił).") }, t("Próbki nie udało się wczytać (brak internetu albo plik się zmienił)."));
+  if (st && st !== "busy") return h("div", { class: "fdesc fsample", style: `font-family:"${st}", serif`, "aria-hidden": "true" }, FONT_SAMPLE);
+  return withDesc ? h("div", { class: "fdesc muted small", title: f.description }, f.description) : null;
+}
+function catalogSampleBtn(f) {
   if (!f.sample) return null;
   const st = catSamples[f.id];
-  if (st === "err") return h("div", { class: "muted small" }, t("Próbki nie udało się wczytać (brak internetu albo plik się zmienił)."));
-  if (st && st !== "busy") return h("div", { class: "fsample", style: `font-family:"${st}", serif`, "aria-hidden": "true" }, FONT_SAMPLE);
+  if (st && st !== "busy" && st !== "err") return null;
   return h("button", { type: "button", class: "linkbtn small", disabled: st === "busy",
     title: t("Wczytuje jeden plik (%1) do tej przeglądarki: z panelu, jeśli krój już tu jest, inaczej z GitHuba.", f.sample.file),
-    onclick: () => loadCatalogSample(f) }, st === "busy" ? t("Wczytuję próbkę…") : t("Pokaż próbkę"));
+    onclick: () => loadCatalogSample(f) }, st === "busy" ? t("Wczytuję…") : t("Próbka"));
 }
 
-function fontCatalogRow(f, busy, name) {
-  const done = f.have === f.files, working = busy.includes(f.id);
-  return h("li", { class: "row" },
-    h("div", { class: "grow" },
-      h("b", {}, f.name),
-      h("span", { class: "muted small" }, ` · ${f.scripts} · ${fmtSize(f.size)} · `),
-      h("a", { href: f.source, target: "_blank", rel: "noopener noreferrer", class: "small" }, f.license),
-      !name && h("div", { class: "muted small" }, f.description),
-      catalogSample(f)),
-    h("button", { type: "button", disabled: done || busy.length > 0, onclick: () => addCatalogFamilies([f]) },
-      done ? t("Dodana") : working ? t("Pobieram…") : f.have > 0 ? t("Dopełnij") : t("Dodaj")));
+// Katalog polecanych jako tabela (TASK-38): rodzina z opisem w jednej linii, pismo, rozmiar, licencja i akcje w ostatniej kolumnie.
+function fontCatalogTable(list, busy, added) {
+  return h("div", { class: "fcat-wrap" }, labelCells(h("table", { class: "fcat" },
+    h("thead", {}, h("tr", {}, h("th", {}, t("Rodzina")), h("th", {}, t("Pismo")), h("th", {}, t("Rozmiar")), h("th", {}, t("Licencja")),
+      h("th", {}, h("span", { class: "sr" }, t("Operacje"))))),
+    h("tbody", {}, list.map(f => {
+      const done = f.have === f.files, working = busy.includes(f.id);
+      return h("tr", {},
+        h("td", { class: "fn" }, h("b", {}, f.name), catalogLine(f, !added)),
+        h("td", { title: f.scripts }, f.scripts),
+        h("td", {}, fmtSize(f.size)),
+        h("td", {}, h("a", { href: f.source, target: "_blank", rel: "noopener noreferrer", class: "small" }, f.license)),
+        h("td", { class: "acta", "data-label": "" }, catalogSampleBtn(f),
+          h("button", { type: "button", disabled: done || busy.length > 0, onclick: () => addCatalogFamilies([f]) },
+            done ? t("Dodana") : working ? t("Pobieram…") : f.have > 0 ? t("Dopełnij") : t("Dodaj"))));
+    })))));
 }
 
 function fontCatalogPane() {
@@ -7009,22 +7029,46 @@ function fontCatalogPane() {
     added.length > 0 && h("div", {},
       h("button", { type: "button", class: "linkbtn", "aria-expanded": String(!!S.fontAddedOpen), onclick: () => { S.fontAddedOpen = !S.fontAddedOpen; render(); } },
         (S.fontAddedOpen ? "▾" : "▸") + " " + t("Dodane (%1): %2", added.length, added.map(f => f.name).join(", "))),
-      S.fontAddedOpen && h("ul", { class: "plain" }, added.map(f => fontCatalogRow(f, busy, true)))),
+      S.fontAddedOpen && fontCatalogTable(added, busy, true)),
     todo.length === 0 ? h("p", { class: "muted" }, sc === "all" ? t("Wszystko z katalogu jest już dodane.") : t("Wszystko z tego filtra jest już dodane."))
-      : h("ul", { class: "plain" }, todo.map(f => fontCatalogRow(f, busy, false))));
+      : fontCatalogTable(todo, busy, false));
 }
 
-function fontDeviceRow(d, active) {
+// Czytniki jako tabela (TASK-38): zgoda znakiem, pasek „14/18”, uwagi. Instrukcja zgody jest jedna, pod tabelą
+// (zgodę daje wyłącznie czytnik, PC-018), a nie powtórzona w każdym wierszu.
+function fontDeviceInfo(d, active) {
   const inv = new Map((d.font_inventory || []).map(x => [x.file, x.sha256]));
   const have = active.filter(f => inv.get(f.file) === f.sha256).length;
   const reported = d.font_report_at && !d.font_report_at.startsWith("0001");
-  let state, cls = "muted small";
-  if (!d.fonts_allowed) state = t("brak zgody: na czytniku %1 → Synchronizuj czcionki", CONSENT_PATH());
-  else if (!active.length) state = t("zgoda jest, w panelu nie ma jeszcze czcionek");
-  else if (!reported) state = t("zgoda jest, czeka na pierwszą synchronizację");
-  else if (have === active.length) { state = t("wszystkie (%1) zainstalowane", have); cls = "ok small"; }
-  else state = t("zainstalowane %1 z %2 — reszta przy następnej synchronizacji", have, active.length);
-  return h("li", {}, h("b", {}, d.name), " — ", h("span", { class: cls }, state));
+  let note, cls = "muted small";
+  if (!d.fonts_allowed) note = t("brak zgody");
+  else if (!active.length) note = t("w panelu nie ma jeszcze czcionek");
+  else if (!reported) note = t("czeka na pierwszą synchronizację");
+  else if (have === active.length) { note = t("wszystkie zainstalowane"); cls = "ok small"; }
+  else note = t("reszta przy następnej synchronizacji");
+  return { have, reported, note, cls };
+}
+function fontDevicesTable(devs, active) {
+  const noc = devs.some(d => !d.fonts_allowed);
+  return [
+    h("div", { class: "fdev-wrap" }, labelCells(h("table", { class: "fdev" },
+      h("thead", {}, h("tr", {}, h("th", {}, t("Czytnik")), h("th", {}, t("Zgoda")), h("th", {}, t("Zainstalowane")), h("th", {}, t("Uwagi")))),
+      h("tbody", {}, devs.map(d => {
+        const i = fontDeviceInfo(d, active), tot = active.length;
+        const shown = d.fonts_allowed && tot > 0 && i.reported;
+        return h("tr", {},
+          h("td", { class: "fn" }, h("b", {}, d.name)),
+          h("td", {}, d.fonts_allowed
+            ? h("span", { class: "fmark on", title: t("zgoda na czcionki jest") }, "●", h("span", { class: "sr" }, t("zgoda")))
+            : h("span", { class: "fmark off", title: t("brak zgody na czcionki") }, "○", h("span", { class: "sr" }, t("brak zgody")))),
+          h("td", {}, shown
+            ? h("span", { class: "fbar", title: `${i.have}/${tot}` },
+              h("span", { class: "fbar-t", role: "img", "aria-label": `${i.have}/${tot}` }, h("span", { style: `width:${Math.round(100 * i.have / tot)}%` })),
+              h("span", { class: "small" }, `${i.have}/${tot}`))
+            : h("span", { class: "muted" }, "—")),
+          h("td", {}, h("span", { class: i.cls }, i.note)));
+      }))))),
+    noc && h("p", { class: "muted small fdev-help" }, t("Zgodę włącza się tylko na czytniku: %1 → Synchronizuj czcionki.", CONSENT_PATH()))];
 }
 
 // Przydział rodzin do czytników (TASK-38): przełącznik wyłącza rodzinę tylko
@@ -7038,36 +7082,54 @@ async function assignFont(dev, family, on, text) {
   return refresh();
 }
 
+function fontSwitch(checked, label, onchange, part) {
+  const inp = h("input", { type: "checkbox", checked, "aria-label": label, onchange });
+  if (part) inp.indeterminate = true;
+  return h("label", { class: "switch" + (part ? " part" : ""), title: label }, inp, h("span", {}));
+}
+// Gęsta siatka (TASK-38): kolumny równej szerokości (table-layout: fixed), nazwa czytnika w jednej linii z wielokropkiem,
+// pod nią „zgoda” / „brak zgody”, komórki bez zgody to „—”, „Wszystkie” przed czytnikami. Czytniki jednej grupy nie są
+// tu zwijane (czcionki nie zależą od grup). Wąskie okno dostaje karty rodzin (fontMatrixCards).
 function fontMatrix(groups, devs) {
   const on = (d, name) => !(d.fonts_off || []).includes(name);
   const ready = devs.filter(d => d.fonts_allowed);
-  const head = h("thead", {}, h("tr", {},
-    h("th", { scope: "col" }, t("Rodzina")),
-    devs.map(d => h("th", { scope: "col" }, d.name)),
-    ready.length > 1 && h("th", { scope: "col" }, t("Wszystkie"))));
-  const rows = groups.map(g => {
+  const allOf = g => {
     const n = ready.filter(d => on(d, g.name)).length;
-    const all = h("input", { type: "checkbox", checked: n === ready.length,
-      "aria-label": t("%1 na wszystkich czytnikach", g.name),
-      onchange: ev => assignFont("*", g.name, ev.target.checked,
-        ev.target.checked ? t("Włączono „%1” na wszystkich czytnikach.", g.name) : t("Wyłączono „%1” na wszystkich czytnikach.", g.name)) });
-    all.indeterminate = n > 0 && n < ready.length;
+    return { n, checked: ready.length > 0 && n === ready.length, part: n > 0 && n < ready.length };
+  };
+  const allChange = g => ev => assignFont("*", g.name, ev.target.checked,
+    ev.target.checked ? t("Włączono „%1” na wszystkich czytnikach.", g.name) : t("Wyłączono „%1” na wszystkich czytnikach.", g.name));
+  const devChange = (d, g) => ev => assignFont(d.id, g.name, ev.target.checked, ev.target.checked
+    ? t("Włączono „%1” na %2. Pliki trafią na czytnik przy następnej synchronizacji.", g.name, d.name)
+    : t("Wyłączono „%1” na %2. Czytnik usunie jej pliki przy następnej synchronizacji.", g.name, d.name));
+  const head = h("thead", {}, h("tr", {},
+    h("th", { scope: "col", class: "fm-first" }, t("Rodzina")),
+    ready.length > 0 && h("th", { scope: "col", class: "fm-c" }, t("Wszystkie")),
+    devs.map(d => h("th", { scope: "col", class: "fm-c", title: d.name },
+      h("span", { class: "fm-dn" }, d.name),
+      h("span", { class: "fm-ds" + (d.fonts_allowed ? "" : " no") }, d.fonts_allowed ? t("zgoda") : t("brak zgody"))))));
+  const rows = groups.map(g => {
+    const a = allOf(g);
     return h("tr", {},
-      h("th", { scope: "row", class: "gname" }, g.name),
+      h("th", { scope: "row", class: "gname fm-first" }, g.name),
+      ready.length > 0 && h("td", { class: "cell" }, fontSwitch(a.checked, t("%1 na wszystkich czytnikach", g.name), allChange(g), a.part)),
       devs.map(d => h("td", { class: "cell" }, !d.fonts_allowed
-        ? h("span", { class: "cno", title: t("brak zgody na czcionki") }, t("brak"))
-        : h("label", { class: "switch", title: `${g.name} — ${d.name}` },
-          h("input", { type: "checkbox", checked: on(d, g.name), "aria-label": t("%1 na %2", g.name, d.name),
-            onchange: ev => assignFont(d.id, g.name, ev.target.checked, ev.target.checked
-              ? t("Włączono „%1” na %2. Pliki trafią na czytnik przy następnej synchronizacji.", g.name, d.name)
-              : t("Wyłączono „%1” na %2. Czytnik usunie jej pliki przy następnej synchronizacji.", g.name, d.name)) }),
-          h("span", {}))),
-      ),
-      ready.length > 1 && h("td", { class: "cell" },
-        h("label", { class: "switch" + (all.indeterminate ? " part" : ""), title: t("Wszystkie czytniki") }, all, h("span", {}))));
+        ? h("span", { class: "cno", title: t("brak zgody na czcionki") }, "—", h("span", { class: "sr" }, t("brak zgody na czcionki")))
+        : fontSwitch(on(d, g.name), t("%1 na %2", g.name, d.name), devChange(d, g)))));
   });
-  return h("div", { class: "matrix-wrap" },
-    h("table", { class: "matrix", "aria-label": t("Rodziny czcionek na czytnikach") }, head, h("tbody", {}, rows)));
+  const cards = groups.map(g => {
+    const a = allOf(g);
+    return h("div", { class: "fm-card" },
+      h("div", { class: "fm-card-h" }, h("b", { class: "grow" }, g.name),
+        ready.length > 0 && h("label", { class: "fm-all" }, h("span", { class: "small" }, t("wszystkie")), fontSwitch(a.checked, t("%1 na wszystkich czytnikach", g.name), allChange(g), a.part))),
+      devs.map(d => h("div", { class: "fm-row" }, h("span", { class: "fm-rn", title: d.name }, d.name),
+        d.fonts_allowed ? fontSwitch(on(d, g.name), t("%1 na %2", g.name, d.name), devChange(d, g))
+          : h("span", { class: "muted small" }, t("brak zgody")))));
+  });
+  return h("div", { class: "fmatrix" },
+    h("div", { class: "matrix-wrap fm-table" },
+      h("table", { class: "matrix fm", "aria-label": t("Rodziny czcionek na czytnikach") }, head, h("tbody", {}, rows))),
+    h("div", { class: "fm-cards" }, cards));
 }
 
 function fontDevicesPane(active, fonts) {
@@ -7076,7 +7138,7 @@ function fontDevicesPane(active, fonts) {
     h("section", { class: "card" },
       h("h2", { style: "margin-top:0" }, t("Czytniki")),
       devs.length === 0 ? h("p", { class: "muted" }, t("Nie połączono jeszcze żadnego czytnika."))
-        : h("ul", { class: "plain" }, devs.map(d => fontDeviceRow(d, active)))),
+        : fontDevicesTable(devs, active)),
     devs.length > 0 && groups.length > 0 && h("section", { class: "card" },
       h("h2", { style: "margin-top:0" }, t("Co gdzie")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Domyślnie każdy czytnik ze zgodą dostaje wszystkie rodziny. Wyłącz rodzinę tam, gdzie jej nie chcesz.")),
