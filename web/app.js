@@ -7512,29 +7512,26 @@ function dictLibrary(dicts, active) {
           h("button", { type: "button", class: "danger", id: "b-dict-del", onclick: () => deleteDicts(sel) }, t("Usuń zaznaczone")))]);
 }
 
-// Katalog jako zwarta tabela (TASK-60, TASK-61, TASK-58): stała siatka ☐ · Słownik (jedna linia z wielokropkiem i plakietką „pobrany”) · Język · Hasła (liczba bez paska) · Źr. (monogram pochodzenia: K = KOReader, W = WikDict, kd = koreader-dicts; legenda pod tabelą).
+// Katalog jako tabela (TASK-60, TASK-61, TASK-58): wiersze grupowane wg pary języków (nagłówek „łaciński → angielski” jak w „Słowniki w panelu”),
+// w wierszu ☐ · Słownik · Hasła · Źr. (monogram pochodzenia: K = KOReader, W = WikDict, kd = koreader-dicts; legenda pod tabelą).
 // Stan pobierania zostaje pod nazwą, a „pobrany” jest plakietką (po nazwie).
 const ORIGIN_MONO = { koreader: "K", wikdict: "W", "koreader-dicts": "kd" };
-function dictCatalogRow(c, have, job) {
+function dictCatalogRow(c, have, job, maxEntries) {
   const busy = job && job.state !== "błąd", failed = job && job.state === "błąd";
   const origin = (Dicts.ORIGINS.find(o => o[0] === c.origin) || [0, c.origin])[1];
   const id = "dp-" + c.id;
   return h("tr", { class: "dcat" + (S.dictPick.has(c.id) && !busy ? " sel" : ""), "data-dict": c.id },
     h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictPick.has(c.id) && !busy, disabled: busy, "aria-label": t("Zaznacz: %1", c.name),
       onchange: ev => { if (ev.target.checked) S.dictPick.add(c.id); else S.dictPick.delete(c.id); render(); document.getElementById(id)?.focus(); } })),
-    h("td", { class: "dname", title: c.name + (c.license ? " · " + t("Licencja: %1", c.license) : "") },
-      h("div", { class: "dcn" }, h("b", { class: "dcn-t" }, c.name), have && h("span", { class: "badge" }, t("pobrany"))),
+    h("td", { class: "dname", title: c.license ? t("Licencja: %1", c.license) : null },
+      h("b", {}, c.name), have && h("span", { class: "badge" }, " " + t("pobrany")),
       busy && h("div", { class: "small", role: "status" },
         job.state === "pobieranie" && job.total > 0 && h("progress", { max: job.total, value: job.done, "aria-label": t("Pobieranie: %1", c.name), style: "width:10em;margin-right:8px" }),
         Dicts.jobText(job, fmtSize)),
       failed && h("div", { class: "err small", role: "alert" }, t("Nie udało się: %1", job.error) + " ",
-        h("button", { type: "button", class: "linkbtn", onclick: () => startDictJobs([c]) }, t("Spróbuj ponownie"))),
-      // wąskie okno: pod nazwą jedna linia „język · hasła” (kolumny Język i Hasła są wtedy ukryte)
-      h("div", { class: "dline muted small" }, [c.lang_in === c.lang_out ? langName(c.lang_in) : `${langName(c.lang_in)} → ${langName(c.lang_out)}`, c.entries > 0 ? `${Dicts.shortCount(c.entries)} ${c.entries < 1000 ? tp(c.entries, "hasło", "hasła", "haseł") : t("haseł")}` : null].filter(Boolean).join(" · "))),
-    h("td", { class: "dlang" }, h("span", { class: "l1" }, h("b", {}, langName(c.lang_in)),
-      c.lang_in !== c.lang_out && h("span", { class: "in" }, "→ " + langName(c.lang_out)))),
+        h("button", { type: "button", class: "linkbtn", onclick: () => startDictJobs([c]) }, t("Spróbuj ponownie")))),
     h("td", { class: "num" }, c.entries > 0
-      ? h("span", { class: "dn1", title: hasWords(c.entries) }, Dicts.shortCount(c.entries))
+      ? h("div", { class: "dnum", title: hasWords(c.entries) }, h("span", { class: "dn1" }, Dicts.shortCount(c.entries)), h("i", { class: "dbar", style: `width:${Dicts.logBar(c.entries, maxEntries)}%` }))
       : h("span", { class: "muted" }, "—")),
     h("td", { class: "ctr" }, h("span", { class: "mg", title: origin, role: "img", "aria-label": origin }, ORIGIN_MONO[c.origin] || "?")));
 }
@@ -7620,6 +7617,16 @@ function dictFilterBar(cat) {
         t("tylko pobrane"))));
 }
 
+// Grupy wg pary języków (TASK-58): kolejność grup = pierwsze wystąpienie w liście (już posortowanej), w grupie ta sama kolejność.
+function dictPairGroups(list) {
+  const by = new Map();
+  for (const c of list) {
+    const key = c.lang_in + "\u0000" + c.lang_out;
+    if (!by.has(key)) by.set(key, { label: c.lang_in === c.lang_out ? langName(c.lang_in) + " · " + t("jednojęzyczny") : langName(c.lang_in) + " → " + langName(c.lang_out), items: [] });
+    by.get(key).items.push(c);
+  }
+  return [...by.values()];
+}
 // Zaznaczone w katalogu, bez tych, które właśnie się pobierają.
 const dictPicks = () => (S.dictCat || []).filter(c => S.dictPick.has(c.id) && !(S.dictJobs[c.id] && S.dictJobs[c.id].state !== "błąd"));
 
@@ -7631,6 +7638,7 @@ function dictCatalogPane(inSheet) {
   // Bez filtra nie rysujemy 1,7 tys. pozycji w kolejności kodów języków (pierwsze byłyby afarski i abchaski):
   // najpierw wybór języka, potem lista od największego słownika.
   const hits = filtered ? Dicts.sortCatalog(Dicts.filterCatalog(cat, { q: S.dictQ, inL: S.dictIn, outL: S.dictOut, origin: S.dictOrigin, only: S.dictOnly }, haveIds, langName), S.dictSort) : [];
+  const maxEntries = Math.max(0, ...hits.map(c => c.entries || 0));
   const shown = hits.slice(0, S.dictShown);
   const langs = new Set(); for (const c of cat) { langs.add(c.lang_in); langs.add(c.lang_out); }
   return h(inSheet ? "div" : "section", { class: inSheet ? "" : "card" },
@@ -7649,9 +7657,10 @@ function dictCatalogPane(inSheet) {
       : hits.length === 0 ? h("p", { class: "muted" }, t("Nic nie pasuje do filtrów."))
       : [h("div", { class: "matrix-wrap" }, labelCells(h("table", { class: "matrix pmx dense dtable dcattable", "aria-label": t("Katalog słowników") },
           h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "ctr" }, h("span", { class: "sr" }, t("Zaznacz"))), h("th", { scope: "col", class: "dname" }, t("Słownik")),
-            h("th", { scope: "col" }, t("Język")),
             h("th", { scope: "col", class: "num" }, t("Hasła")), h("th", { scope: "col", class: "ctr", title: t("Skąd pochodzi pozycja katalogu") }, t("Źr.")))),
-          h("tbody", {}, shown.map(c => dictCatalogRow(c, haveIds.has(c.id), S.dictJobs[c.id])))))),
+          h("tbody", {}, dictPairGroups(shown).flatMap(g => [
+            h("tr", { class: "grp" }, h("th", { colspan: 4, scope: "colgroup" }, g.label, h("span", {}, `${g.items.length} ${tp(g.items.length, "słownik", "słowniki", "słowników")}`))),
+            ...g.items.map(c => dictCatalogRow(c, haveIds.has(c.id), S.dictJobs[c.id], maxEntries))]))))),
         h("p", { class: "muted small dlegend" }, Dicts.ORIGINS.map(([id, label]) => h("span", {}, h("span", { class: "mg" }, ORIGIN_MONO[id]), " " + label)))],
     hits.length > shown.length && h("p", {},
       h("button", { type: "button", id: "b-dict-more", onclick: () => { S.dictShown += DICT_PAGE; render(); } },
