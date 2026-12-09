@@ -43,6 +43,7 @@ const S = {
   pairDismissed: [],   // id próśb o połączenie odłożonych Esc/kliknięciem w tło okna (TASK-78); wtedy zostaje jedna linia „Pokaż kod”
   pairErr: null,       // błąd zatwierdzenia/odrzucenia prośby, pokazywany w oknie prośby
   devMenu: null,       // id czytnika z otwartym menu „⋯” (TASK-59)
+  howOpen: {},         // rozwinięte „Szczegóły” tematów w „Jak to działa”: id tematu -> bool
   devOpen: {},         // rozwinięte wiersze listy czytników: id -> bool (brak wpisu = otwarty tylko nowy czytnik)
   devEdit: null,       // otwarty pasek pod wierszem czytnika: {id, mode: "rename"|"forget", name, busy, error} (TASK-29)
   rvCode: "",          // wpisywany kod z czytnika
@@ -4528,16 +4529,62 @@ function howNames() {
 function howServerName() {
   return S.mode === "desktop" && S.local?.mode === "local" ? t("Ten komputer") : t("Twój serwer");
 }
+// Tabela „kto co widzi”: znaki ✓ i – (kształt niesie odpowiedź, nie kolor), pierwsza kolumna 40%, trzy równe wyśrodkowane.
+// Dłuższe zdania z komórek to przypisy 1–3 pod tabelą; opis stoi też w dymku komórki i w tekście dla czytnika ekranu.
 function howTable() {
-  const row = (...c) => h("tr", {}, h("th", { scope: "row" }, c[0]), c.slice(1).map(x => h("td", {}, x)));
-  return h("table", { class: "how-table" },
-    h("thead", {}, h("tr", {}, h("th", {}, t("Co")), h("th", {}, t("Czytnik")), h("th", {}, howServerName()), h("th", {}, t("Serwer autora")))),
-    h("tbody", {},
-      row(t("Ustawienia i adresy kont"), h("b", {}, t("tak")), h("b", {}, t("tak")), t("nie")),
-      row(t("Hasła Wallabag i kosync"), h("b", {}, t("tak")), h("b", {}, t("tak, leżą tu")), t("nie")),
-      row(t("Książki"), h("b", {}, t("tak")), t("nie, koligilo ich nie rusza"), t("nie")),
-      row(t("Model czytnika, adres serwera, klucz"), h("b", {}, t("tak")), h("b", {}, t("tak")),
-        h("b", {}, t("do 10 min, w pamięci, tylko przy parowaniu kodem z innej sieci")))));
+  const fn = [], mark = (on, note) => {
+    const n = note ? fn.push(note) : 0;
+    return h("td", { class: "how-sym " + (on ? "yes" : "no"), title: note || (on ? t("tak") : t("nie")) },
+      h("span", { "aria-hidden": "true" }, on ? "✓" : "–"), h("span", { class: "sr" }, on ? t("tak") : t("nie")),
+      n > 0 && h("sup", { class: "how-fnref" }, String(n), h("span", { class: "sr" }, " (", t("przypis %1", n), ": ", note, ")")));
+  };
+  const row = (label, ...c) => h("tr", {}, h("th", { scope: "row" }, label), c);
+  const rows = [
+    row(t("Ustawienia i adresy kont"), mark(true), mark(true), mark(false)),
+    row(t("Hasła Wallabag i kosync"), mark(true), mark(true, S.mode === "desktop" && S.local?.mode === "local" ? t("Hasła leżą na tym komputerze.") : t("Hasła leżą na Twoim serwerze.")), mark(false)),
+    row(t("Książki"), mark(true), mark(false, t("koligilo nie rusza książek.")), mark(false)),
+    row(t("Model czytnika, adres serwera, klucz"), mark(true), mark(true), mark(true, t("Tylko do 10 min, w pamięci, i tylko przy parowaniu kodem z innej sieci."))),
+  ];
+  return [
+    h("table", { class: "how-table sym" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Co")), h("th", { scope: "col" }, t("Czytnik")), h("th", { scope: "col" }, howServerName()), h("th", { scope: "col" }, t("Serwer autora")))),
+      h("tbody", {}, rows)),
+    h("ol", { class: "how-fn small muted" }, fn.map(x => h("li", {}, x))),
+  ];
+}
+// Długi temat: pierwszy akapit (sedno i zgoda na czytniku) zawsze widoczny, reszta w „Szczegóły”.
+// Stan otwarcia żyje w S.howOpen, bo render() wymienia cały DOM.
+function howMore(id, summary, ...body) {
+  return h("details", { class: "how-more", open: !!S.howOpen[id], ontoggle: ev => { S.howOpen[id] = ev.target.open; } }, h("summary", {}, summary), body);
+}
+// Przykład przebiegu synchronizacji jako trzy kroki obok siebie (numer, aktor pogrubiony na początku; na wąskim w kolumnie).
+// Gdy są grupy czytników (TASK-90), przykład pokazuje dwa czytniki z różnych grup: ustawienie z zakresu grupy zapisuje się
+// w wartościach grupy nadawcy (Store.Apply → spaceLocked), więc czytnik z innej grupy go nie dostaje, a ustawienia poza
+// zakresem grup (np. gesty) są wspólne dla wszystkich.
+function howFlow() {
+  const qn = n => t("„%1”", n);
+  const server = S.mode === "desktop" && S.local?.mode === "local" ? t("ten komputer") : t("serwer");
+  const devs = S.state?.devices || [], gs = rgGroups().filter(g => g.scoped.length && devs.some(d => d.reader_group === g.id));
+  const gA = gs[0], A = gA && devs.find(d => d.reader_group === gA.id), B = gA && devs.find(d => d.reader_group !== gA.id);
+  const step = (n, actor, ...text) => h("li", { class: "how-step" }, h("span", { class: "how-n", "aria-hidden": "true" }, String(n)),
+    h("p", {}, h("b", {}, actor), " ", text));
+  if (!gA || !B) {
+    const [a, b] = howNames();
+    return [
+      h("p", {}, t("Przykład: zmieniasz ustawienie stopki na czytniku „%1”.", a)),
+      h("ol", { class: "how-ex how-steps" },
+        step(1, qn(a), t("po połączeniu z Wi-Fi (albo po „Synchronizuj teraz”) wysyła tę zmianę na %1.", server)),
+        step(2, qn(b), t("przy swojej synchronizacji ją pobiera. Nie musi być wtedy włączony ten sam czytnik.")),
+        step(3, qn(b), t("prosi o ponowne uruchomienie KOReadera i dopiero wtedy ma nową stopkę.")))];
+  }
+  const what = rgCatName(gA.scoped[0]), C = devs.find(d => d.reader_group === gA.id && d.id !== A.id), gB = rgGroups().find(g => g.id === B.reader_group);
+  return [
+    h("p", {}, t("Przykład z grupami czytników: zmieniasz ustawienie „%1” na czytniku „%2” z grupy „%3”.", what, A.name || A.model, gA.name)),
+    h("ol", { class: "how-ex how-steps" },
+      step(1, qn(A.name || A.model), t("po połączeniu z Wi-Fi (albo po „Synchronizuj teraz”) wysyła tę zmianę na %1. Zapisuje się w wartościach grupy „%2”, bo ta grupa ma „%3” osobno.", server, gA.name, what)),
+      step(2, qn(B.name || B.model), gB ? t("przy swojej synchronizacji nie dostaje tej zmiany: ma własne wartości „%1” z grupy „%2”. Ustawienia poza grupami, np. gesty, dostaje tak samo jak każdy czytnik.", what, gB.name)
+        : t("przy swojej synchronizacji nie dostaje tej zmiany: nie ma grupy, więc dostaje wartości wspólne. Ustawienia poza grupami, np. gesty, dostaje tak samo jak każdy czytnik.")),
+      step(3, C ? qn(C.name || C.model) : t("Inny czytnik z grupy „%1”", gA.name), t("pobiera tę zmianę przy swojej synchronizacji i prosi o ponowne uruchomienie KOReadera, dopiero wtedy ma nowe ustawienie.")))];
 }
 const HOW_TOPICS = [
   ["why", t("Po co to jest"), t("Po co"), () => [
@@ -4546,15 +4593,7 @@ const HOW_TOPICS = [
     h("p", {}, t("Najprościej kablem USB: plugin wgra się sam. Bez kabla wgraj plugin na czytnik raz ręcznie, a potem połącz go z tym panelem — w tej samej sieci Wi-Fi albo kodem z innej sieci: "),
       h("b", {}, MENU_PATH_PAIR), t(". Wszystkie kroki są w "),
       h("button", { type: "button", class: "linkbtn", onclick: () => showTab("urzadzenia") }, t("Urządzenia → Dodaj czytnik")), ".")]],
-  ["flow", t("Jak przebiega synchronizacja"), t("Przebieg"), () => {
-    const [a, b] = howNames();
-    return [
-      h("p", {}, t("Przykład: zmieniasz ustawienie stopki na czytniku „%1”.", a)),
-      h("ol", { class: "how-ex" },
-        h("li", {}, t("„%1” po połączeniu z Wi-Fi (albo po „Synchronizuj teraz”) wysyła tę zmianę na %2.", a, S.mode === "desktop" && S.local?.mode === "local" ? t("ten komputer") : t("serwer"))),
-        h("li", {}, t("„%1” przy swojej synchronizacji ją pobiera. Nie musi być wtedy włączony ten sam czytnik.", b)),
-        h("li", {}, t("„%1” prosi o ponowne uruchomienie KOReadera i dopiero wtedy ma nową stopkę.", b)))];
-  }],
+  ["flow", t("Jak przebiega synchronizacja"), t("Przebieg"), () => howFlow()],
   ["conf", t("Gdy dwa czytniki zmienią to samo"), t("Konflikty"), () => [
     h("p", {}, t("Jeśli dwa czytniki zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer. Drugi czytnik przy następnej synchronizacji przyjmie wersję wspólną."))]],
   ["books", t("Co z postępem czytania i książkami?"), t("Książki"), () => [
@@ -4562,28 +4601,31 @@ const HOW_TOPICS = [
   ["plug", t("Wtyczki"), t("Wtyczki"), () => [
     h("p", {}, t("W panelu przypisujesz czytnikowi wtyczki, ale instaluje je dopiero sam czytnik. Najpierw włączasz na nim „Pozwól instalować wtyczki”, potem potwierdzasz każdą instalację i aktualizację. Wtyczka to program z pełnym dostępem do czytnika, więc koligilo nigdy nie instaluje jej bez Twojej zgody na czytniku."))]],
   ["fonts", t("Czcionki"), t("Czcionki"), () => [
-    h("p", {}, t("Czcionki to zwykłe pliki (TTF, OTF), więc koligilo rozsyła je jako dane, nie jako kod. Wgrywasz je w panelu albo dodajesz z katalogu polecanych: serwer pobiera je wtedy sam, z przypiętych adresów autorów, i odrzuca plik o innej sumie niż w katalogu.")),
-    h("p", {}, t("Czytnik dostaje czcionki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, CONSENT_PATH() + " → " + t("Synchronizuj czcionki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
-    h("ul", {},
-      h("li", {}, t("Pliki trafiają do katalogu fonts/koligilo i pojawiają się w KOReaderze po jego ponownym uruchomieniu. Czcionek dodanych ręcznie koligilo nie rusza.")),
-      h("li", {}, t("Nowy plik o tej samej nazwie zastępuje poprzedni na czytnikach. Limit to 40 MB na plik i 150 MB pobrań na jedną synchronizację.")),
-      h("li", {}, t("Czcionka wysłana z czytnika czeka na Twoją akceptację w panelu, zanim trafi na inne urządzenia.")),
-      h("li", {}, t("W zakładce „Czytniki” możesz wyłączyć rodzinę na wybranym czytniku. Dostaje ją wtedy tylko reszta, a ten czytnik usuwa jej pliki (tylko te od koligilo) przy następnej synchronizacji.")))]],
+    h("p", {}, t("Czcionki to zwykłe pliki: koligilo rozsyła je jako dane, nie jako kod. Czytnik dostaje je dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, CONSENT_PATH() + " → " + t("Synchronizuj czcionki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
+    howMore("fonts", t("Szczegóły: skąd pliki, limity, czytniki"),
+      h("p", {}, t("Czcionki to zwykłe pliki (TTF, OTF), więc koligilo rozsyła je jako dane, nie jako kod. Wgrywasz je w panelu albo dodajesz z katalogu polecanych: serwer pobiera je wtedy sam, z przypiętych adresów autorów, i odrzuca plik o innej sumie niż w katalogu.")),
+      h("ul", {},
+        h("li", {}, t("Pliki trafiają do katalogu fonts/koligilo i pojawiają się w KOReaderze po jego ponownym uruchomieniu. Czcionek dodanych ręcznie koligilo nie rusza.")),
+        h("li", {}, t("Nowy plik o tej samej nazwie zastępuje poprzedni na czytnikach. Limit to 40 MB na plik i 150 MB pobrań na jedną synchronizację.")),
+        h("li", {}, t("Czcionka wysłana z czytnika czeka na Twoją akceptację w panelu, zanim trafi na inne urządzenia.")),
+        h("li", {}, t("W zakładce „Czytniki” możesz wyłączyć rodzinę na wybranym czytniku. Dostaje ją wtedy tylko reszta, a ten czytnik usuwa jej pliki (tylko te od koligilo) przy następnej synchronizacji."))))]],
   ["dicts", t("Słowniki"), t("Słowniki"), () => [
-    h("p", {}, t("Słowniki StarDict (te, których używa KOReader w oknie tłumaczenia) to zwykłe pliki, więc koligilo rozsyła je jako dane, nie jako kod. Możesz je wgrać (archiwum zip, tar.gz, tar.bz2, tar.zst albo luźne pliki .ifo, .idx i .dict.dz) albo pobrać z katalogu, który pochodzi z listy samego KOReadera.")),
-    h("p", {}, t("Pobiera Twój serwer, w chwili kliknięcia, i robi to w tle (duże słowniki mają dziesiątki MB). Adresy z katalogu często wskazują „najnowsze wydanie”, więc zawartość może się zmienić od ostatniego razu. Serwer sprawdza, że to naprawdę StarDict, a pliki spoza słownika wycina, w tym .lua: KOReader uruchamia je jako kod, a kod koligilo instaluje wyłącznie za potwierdzeniem na czytniku.")),
-    h("p", {}, t("Czytnik dostaje słowniki dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, CONSENT_PATH() + " → " + t("Synchronizuj słowniki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
-    h("ul", {},
-      h("li", {}, t("Słowniki trafiają do katalogu data/dict/koligilo i są widoczne w KOReaderze po jego ponownym uruchomieniu. Słowników dodanych ręcznie koligilo nie rusza.")),
-      h("li", {}, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu. Limit to 300 MB na słownik i 150 MB pobrań na jedną synchronizację, więc duży zestaw dociąga się w kilku.")),
-      h("li", {}, t("Nowa wersja słownika o tej samej nazwie zastępuje starą na czytnikach. „Aktualizuj” w katalogu pobiera go ponownie.")),
-      h("li", {}, t("Kolejność słowników i wyłączone słowniki to osobna grupa „Słowniki” w „Co synchronizować”; ta zakładka dostarcza same pliki.")))]],
+    h("p", {}, t("Słowniki StarDict to zwykłe pliki: koligilo rozsyła je jako dane, nie jako kod. Czytnik dostaje je dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, CONSENT_PATH() + " → " + t("Synchronizuj słowniki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
+    howMore("dicts", t("Szczegóły: skąd pliki, co wycina serwer, limity"),
+      h("p", {}, t("Słowniki StarDict (te, których używa KOReader w oknie tłumaczenia) to zwykłe pliki, więc koligilo rozsyła je jako dane, nie jako kod. Możesz je wgrać (archiwum zip, tar.gz, tar.bz2, tar.zst albo luźne pliki .ifo, .idx i .dict.dz) albo pobrać z katalogu, który pochodzi z listy samego KOReadera.")),
+      h("p", {}, t("Pobiera Twój serwer, w chwili kliknięcia, i robi to w tle (duże słowniki mają dziesiątki MB). Adresy z katalogu często wskazują „najnowsze wydanie”, więc zawartość może się zmienić od ostatniego razu. Serwer sprawdza, że to naprawdę StarDict, a pliki spoza słownika wycina, w tym .lua: KOReader uruchamia je jako kod, a kod koligilo instaluje wyłącznie za potwierdzeniem na czytniku.")),
+      h("ul", {},
+        h("li", {}, t("Słowniki trafiają do katalogu data/dict/koligilo i są widoczne w KOReaderze po jego ponownym uruchomieniu. Słowników dodanych ręcznie koligilo nie rusza.")),
+        h("li", {}, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu. Limit to 300 MB na słownik i 150 MB pobrań na jedną synchronizację, więc duży zestaw dociąga się w kilku.")),
+        h("li", {}, t("Nowa wersja słownika o tej samej nazwie zastępuje starą na czytnikach. „Aktualizuj” w katalogu pobiera go ponownie.")),
+        h("li", {}, t("Kolejność słowników i wyłączone słowniki to osobna grupa „Słowniki” w „Co synchronizować”; ta zakładka dostarcza same pliki."))))]],
   ["kopad", t("Gamepad (KOPad)"), t("KOPad"), () => [
     h("p", {}, t("Zakładka „Przyciski”: wybierz układ pada, który Cię interesuje, i ustaw, jaką rolę pełni każda kontrolka. Role mają nazwy z Xboksa, tak jak w dokumentacji KOPada (np. „A” to dolny przycisk). Zapisujemy tylko różnice względem domyślnego mapowania układu.")),
     h("p", {}, t("Który układ ma pad na danym urządzeniu, wybierasz na nim samym (menu KOPada → „Gamepad layout (this device)”); włączenie KOPada też zostaje lokalne. Krzyżak, drążki, Guide, L3 i R3 nie są przemapowywane.")),
-    h("p", {}, t("Zakładka „Akcje w czytaniu”: tu ustawiasz, co dana rola robi, gdy po prostu czytasz książkę, np. RB może otwierać menu górne (a w nim ustawienia) zamiast przewracać stronę. Akcja należy do roli, nie do konkretnego przycisku, więc zostaje, gdy zmienisz pad albo układ. Pod nazwą roli widać, który przycisk pełni ją na układzie wybranym w zakładce „Przyciski”.")),
-    h("p", {}, t("Zmiana działa tylko w czytaniu, bez otwartego zaznaczenia, słownika i menu. Tam rola robi to samo co zawsze (RB rozszerza zaznaczenie i przełącza kategorie menu, LT/RT zmieniają stronę menu), a kombinacje z X (X + krzyżak, X + LB/RB) zostają bez zmian. W przeglądarce plików przyciski działają jak dotąd.")),
-    h("p", { class: "muted small" }, t("Mapowanie dociera na czytnik tylko wtedy, gdy grupa „KOPad” jest włączona w „Co synchronizować”."))]],
+    howMore("kopad", t("Szczegóły: akcje w czytaniu i działanie na czytniku"),
+      h("p", {}, t("Zakładka „Akcje w czytaniu”: tu ustawiasz, co dana rola robi, gdy po prostu czytasz książkę, np. RB może otwierać menu górne (a w nim ustawienia) zamiast przewracać stronę. Akcja należy do roli, nie do konkretnego przycisku, więc zostaje, gdy zmienisz pad albo układ. Pod nazwą roli widać, który przycisk pełni ją na układzie wybranym w zakładce „Przyciski”.")),
+      h("p", {}, t("Zmiana działa tylko w czytaniu, bez otwartego zaznaczenia, słownika i menu. Tam rola robi to samo co zawsze (RB rozszerza zaznaczenie i przełącza kategorie menu, LT/RT zmieniają stronę menu), a kombinacje z X (X + krzyżak, X + LB/RB) zostają bez zmian. W przeglądarce plików przyciski działają jak dotąd.")),
+      h("p", { class: "muted small" }, t("Mapowanie dociera na czytnik tylko wtedy, gdy grupa „KOPad” jest włączona w „Co synchronizować”.")))]],
   ["sec", t("Bezpieczeństwo"), t("Bezpieczeństwo"), () => [
     h("div", { class: "how-tw" }, howTable()),
     h("ul", {},
@@ -4605,8 +4647,11 @@ function howFacts() {
     : S.mode === "desktop" ? t("Czytniki łączą się z serwerem bezpośrednio, a ten komputer jest tylko panelem.")
       : t("Czytniki łączą się z tym serwerem bezpośrednio.");
   return h("div", { class: "how-facts" },
-    h("p", {}, h("b", {}, head), " · ", addr, " · ", VIEW_SUB.urzadzenia(st),
-      last ? " · " + t("ostatnia synchronizacja %1", ago(last.last_sync.at)) : ""),
+    h("dl", { class: "how-tiles" },
+      h("div", {}, h("dt", {}, t("Gdzie działa")), h("dd", {}, h("b", {}, head))),
+      h("div", {}, h("dt", {}, t("Adres dla czytników")), h("dd", {}, h("code", {}, addr))),
+      h("div", {}, h("dt", {}, t("Czytniki")), h("dd", {}, h("b", {}, VIEW_SUB.urzadzenia(st)),
+        last && h("div", { class: "muted small" }, t("ostatnia synchronizacja %1", ago(last.last_sync.at)))))),
     h("p", { class: "muted small" }, rule));
 }
 // „?” przy nagłówku widoku (TASK-34) otwiera temat „Jak to działa” w oknie nad bieżącym widokiem (TASK-74),
@@ -4652,15 +4697,51 @@ function howTab() {
       el.scrollIntoView({ block: "start" });
     });
   }
-  return h("div", { class: "how-wrap" },
+  const nav = Object.fromEntries(HOW_TOPICS.map(x => [x[0], x[2]]));
+  const wrap = h("div", { class: "how-wrap" },
     h("nav", { class: "how-toc", "aria-label": t("Tematy") },
-      HOW_TOPICS.map(([id, , nav]) => h("button", {
-        type: "button", "aria-current": id === cur ? "true" : null, onclick: () => howGo(id),
-      }, nav))),
+      HOW_GROUPS.map(([label, ids], gi) => h("div", { class: "how-tg", role: "group", "aria-labelledby": "how-tg-" + gi },
+        h("div", { class: "how-tgh", id: "how-tg-" + gi }, label),
+        ids.map(id => h("button", {
+          type: "button", "data-how": id, "aria-current": id === cur ? "true" : null, onclick: () => howGo(id),
+        }, nav[id]))))),
     h("section", { class: "card prose how" },
       howFacts(),
       HOW_TOPICS.map(([id, title, , body], i) => h("div", { class: "how-topic", id: "how-" + id },
         h("h2", i === 0 ? { style: "margin-top:0" } : {}, title), body()))));
+  setTimeout(howTrack, 0); // po wstawieniu do DOM
+  return wrap;
+}
+// Spis tematów w trzech grupach (Podstawy, Funkcje, Bezpieczeństwo); wszystkie id z HOW_TOPICS muszą tu być.
+const HOW_GROUPS = [
+  [t("Podstawy"), ["why", "pair", "flow", "conf", "books"]],
+  [t("Funkcje"), ["plug", "fonts", "dicts", "kopad"]],
+  [t("Bezpieczeństwo"), ["sec", "fail"]],
+];
+// Podświetlenie w spisie idzie za czytanym tematem (IntersectionObserver na przewijanym #app); bez IntersectionObserver
+// podświetla się tylko wybrany ze spisu. Obserwator jest budowany od nowa po każdym render() (DOM jest wymieniany), a znak
+// ustawiamy bezpośrednio na przyciskach, żeby przewijanie nie wołało render().
+let howObs = null;
+function howMark(id) {
+  S.howTopic = id;
+  document.querySelectorAll(".how-toc button[data-how]").forEach(b => {
+    if (b.dataset.how === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  });
+}
+function howTrack() {
+  howObs?.disconnect(); howObs = null;
+  if (S.tab !== "jak" || typeof IntersectionObserver === "undefined") return;
+  const tops = [...app.querySelectorAll(".how-topic")];
+  if (!tops.length) return;
+  // pasek wejścia: od dolnej krawędzi przyklejonego nagłówka do ok. 45% wysokości okna; czytany temat = pierwszy w pasku
+  const top = (document.querySelector(".view-head")?.offsetHeight || 0) + 16, vis = new Set();
+  howObs = new IntersectionObserver(es => {
+    es.forEach(e => e.isIntersecting ? vis.add(e.target.id) : vis.delete(e.target.id));
+    const atEnd = app.scrollTop + app.clientHeight >= app.scrollHeight - 2;
+    const cur = atEnd ? tops[tops.length - 1] : tops.find(el => vis.has(el.id));
+    if (cur) howMark(cur.id.slice(4));
+  }, { root: app, rootMargin: `-${top}px 0px -55% 0px` });
+  tops.forEach(el => howObs.observe(el));
 }
 
 // ------------------------------------------------ zakładka: wtyczki (TASK-11)

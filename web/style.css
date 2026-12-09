@@ -1053,22 +1053,51 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .how-table th, .how-table td { border-bottom: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
 .how-table thead th { font-size: 0.75rem; color: var(--subtext); font-weight: 600; white-space: nowrap; }
 .how-table tbody th { font-weight: 400; }
+/* tabela „kto co widzi”: znaki ✓ i –, pierwsza kolumna 40%, trzy równe wyśrodkowane; przypisy 1–3 pod tabelą */
+.how-table.sym { table-layout: fixed; }
+.how-table.sym th:first-child { width: 40%; }
+.how-table.sym thead th:not(:first-child), .how-table.sym td { width: 20%; text-align: center; vertical-align: middle; }
+.how-table.sym thead th { white-space: normal; }
+.how-sym { font-size: 1.0625rem; font-weight: 700; }
+.how-sym.no { color: var(--ink-2); font-weight: 400; }
+.how-fnref { font-size: 0.7188rem; margin-left: 2px; font-weight: 600; }
+.how-fn { margin: 6px 0 12px; padding-left: 20px; }
+/* przykład przebiegu: trzy kroki obok siebie (numer, aktor pogrubiony na początku), na wąskim w kolumnie */
 .how-ex { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border-radius: 8px; padding: 8px 14px 8px 32px; max-width: 76ch; }
+.how-ex.how-steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0; background: none; box-shadow: none; max-width: none; margin: 6px 0 0; }
+.how-step { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border-radius: 8px; padding: 10px 12px; }
+.how-step p { margin: 0; }
+.how-n { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-bottom: 4px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ctrl-line); font-weight: 700; font-size: 0.75rem; }
+@media (max-width: 760px) { .how-ex.how-steps { grid-template-columns: minmax(0, 1fr); } }
 .how-topic + .how-topic { margin-top: 20px; }
 .how-topic :is(h2, h3) { margin: 0 0 6px; }
+.how-more { margin: 2px 0 8px; }
+.how-more > summary { cursor: pointer; font-weight: 650; list-style: none; display: flex; gap: 6px; padding: 2px 0; }
+.how-more > summary::-webkit-details-marker { display: none; }
+.how-more > summary::before { content: "▸"; flex: none; }
+.how-more[open] > summary::before { content: "▾"; }
+.how-more[open] > summary { margin-bottom: 6px; }
+/* „Twoja konfiguracja”: trzy kafelki z podpisami, zasada pod spodem */
 .how-facts { border-bottom: 1px solid var(--border); margin: 0 0 16px; padding-bottom: 12px; }
 .how-facts p { margin: 0; max-width: none; }
-.how-facts p + p { margin-top: 3px; }
-/* spis tematów z lewej (TASK-34); na wąskim oknie zawija się nad tekst */
+.how-tiles { display: grid; grid-template-columns: 1.2fr 1.5fr 1fr; gap: 6px 20px; margin: 0 0 8px; }
+.how-tiles dt { font-size: 0.75rem; font-weight: 600; color: var(--subtext); }
+.how-tiles dd { margin: 2px 0 0; min-width: 0; overflow-wrap: anywhere; }
+.how-tiles code { padding: 2px 6px; border: 1.5px solid var(--hair); border-radius: 6px; font-size: 0.8125rem; }
+@media (max-width: 560px) { .how-tiles { grid-template-columns: minmax(0, 1fr); } }
+/* spis tematów z lewej (TASK-34) w trzech grupach; na wąskim oknie zawija się nad tekst */
 .how-wrap { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; align-items: start; }
 .how-toc { position: sticky; top: 74px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; display: flex; flex-direction: column; }
-.how-toc button { border: 0; border-radius: 0; background: none; text-align: left; padding: 8px 12px; font-weight: 500; }
-.how-toc button + button { border-top: 1px solid var(--border); }
+.how-tg + .how-tg { border-top: 1px solid var(--border); }
+.how-tgh { padding: 8px 12px 2px; font-size: 0.6875rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--subtext); }
+.how-toc button { display: block; width: 100%; border: 0; border-radius: 0; background: none; text-align: left; padding: 7px 12px; font-weight: 500; }
 .how-toc button[aria-current="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 @media (max-width: 760px) {
   .how-wrap { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .how-toc { position: static; flex-direction: row; flex-wrap: wrap; }
-  .how-toc button + button { border-top: 0; border-left: 1px solid var(--border); }
+  .how-toc { position: static; }
+  .how-tg { display: flex; flex-wrap: wrap; align-items: center; }
+  .how-tgh { flex: 1 1 100%; }
+  .how-toc button { width: auto; }
 }
 /* „?” przy nagłówku widoku → temat w „Jak to działa” (TASK-34) */
 button.help-q { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 0.8125rem; font-weight: 700; line-height: 1; align-self: center; flex: none; }
@@ -1513,3 +1542,4 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .statline.avail .dot { background: var(--ctp-peach, #e08a00); }
 .updinfo summary { cursor: pointer; font-size: 0.8125rem; color: var(--subtext); }
 .updinfo p { margin-top: 6px; }
+.how-step p > b:first-child { display: block; margin-bottom: 2px; }
