@@ -547,13 +547,6 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
 .addsheet .shrow.on { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
 .addsheet .shhead { margin: 10px 0 2px; }
 .addsheet button.linkbtn { padding: 0; border: 0; }
-.shtiles { display: flex; gap: 8px; padding: 4px 16px 10px; flex: none; }
-.addsheet .shtile { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px;
-  padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface); font-weight: 400; }
-.addsheet .shtile b { font-size: 0.8438rem; }
-.addsheet .shtile.on { border-color: var(--ink); background: var(--accent-soft); }
-@media (max-width: 560px) { .addsheet .shtile span { display: none; } .addsheet .shtile { align-items: center; text-align: center; } }
-.shsum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .shcard { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; background: var(--surface); }
 .shcard.bad { border-color: var(--err); }
 .shcard .grow { flex: 1 1 auto; min-width: 0; }
@@ -1846,4 +1839,58 @@ table.matrix.fm td.cell { width: auto; padding: 8px 4px; }
   .dtable.dictmx td.cell::before { content: attr(data-label); max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtext); }
   .dtable.dictmx td.cell.muted { border-style: dashed; }
   .dbulk { bottom: 48px; }
+}
+
+/* TASK-54: arkusz „Dodaj wtyczkę” wg wyboru usera — pole szukania galerii z dwoma linkami do innych źródeł, zwarta lista
+   (jedna linia na wtyczkę), chipy filtrów, czipy wybranych w stopce, tabele czytników i wtyczek z panelu, pasek na .zip. */
+.shsrcs { margin: 6px 0 4px; }
+.shsearch { gap: 8px; flex-wrap: wrap; align-items: center; }
+.addsheet .shsearch .dseg { margin: 0; }
+.addsheet .shsearch .dseg button { border-radius: 0; padding: 3px 10px; }
+.shcode { cursor: help; white-space: nowrap; }
+.addsheet .shfilters { margin: 6px 0 4px; }
+.addsheet .fchips button { border-radius: 999px; padding: 2px 11px; }
+.shlist { border-top: 1px solid var(--hair); }
+.addsheet .shrow.cmp { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-height: 34px; padding: 2px 0; }
+.addsheet .shrow.cmp.on { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+.shrow.cmp .shname { flex: none; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shrow.cmp .badge { flex: none; margin: 0; }
+.shrow.cmp .shdesc1 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtext); }
+.shrow.cmp .shstars { flex: none; min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; }
+.shrow.cmp .shgh { flex: none; text-decoration: none; font-size: 1rem; padding: 0 2px; }
+.shrow.cmp button { flex: none; }
+.shpick { flex-wrap: nowrap; align-items: center; gap: 8px; }
+.shchips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-height: 64px; overflow-y: auto; }
+.shchips .fchip { padding-left: 10px; max-width: 100%; }
+.shchips .fchip-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shcodeline { margin: 0; }
+.shzipwarn { padding: 10px 12px; border-radius: 8px; margin: 10px 0 0; font-size: 0.8125rem; }
+.addsheet .fdrop { margin: 8px 0 0; }
+
+table.shstore, table.shdev { width: 100%; border-collapse: collapse; }
+table.shstore th, table.shdev th { text-align: left; font-weight: 600; color: var(--subtext); font-size: 0.75rem; padding: 4px 8px; border-bottom: 1.5px solid var(--hair); white-space: nowrap; }
+table.shstore td, table.shdev td { padding: 5px 8px; border-bottom: 1px solid var(--hair); vertical-align: middle; }
+table.shstore tr.on > td, table.shdev tr.on > td { background: var(--accent-soft); }
+table.shstore td.acta { text-align: right; white-space: nowrap; }
+table.shstore td.fn, table.shdev td.fn { font-size: 0.875rem; }
+table.shdev td.ctr { width: 1%; text-align: center; }
+table.shdev .shhas { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtext); font-size: 0.75rem; }
+.shdev-wrap .shhead { margin-top: 14px; }
+@media (max-width: 560px) {
+  .addsheet .shrow.cmp { flex-wrap: wrap; padding: 5px 0; }
+  .addsheet .shrow.cmp .shdesc1 { flex: 1 1 100%; order: 9; }
+  .shrow.cmp .shgh { margin-left: auto; }
+  .shrow.cmp .shstars { display: none; }
+  table.shstore thead, table.shdev thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.shstore, table.shstore tbody, table.shstore tr, table.shdev, table.shdev tbody, table.shdev tr { display: block; }
+  table.shstore tr, table.shdev tr { padding: 6px 0; border-bottom: 1px solid var(--hair); }
+  table.shstore td, table.shdev td { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; border: 0; background: none !important; }
+  table.shstore td::before, table.shdev td::before { content: attr(data-label); flex: 0 0 5.5em; color: var(--subtext); font-size: 0.75rem; }
+  table.shdev td:empty { display: none; }
+  table.shstore td.fn, table.shdev td.fn, table.shstore td.acta, table.shdev td.ctr { display: block; }
+  table.shstore td.fn::before, table.shdev td.fn::before, table.shstore td.acta::before, table.shdev td.ctr::before { content: none; }
+  table.shdev td.ctr { position: absolute; right: 0; }
+  table.shdev tr { position: relative; }
+  table.shdev .shhas { max-width: none; white-space: normal; }
+  .shpick { flex-wrap: wrap; }
 }

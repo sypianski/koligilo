@@ -112,6 +112,7 @@ const S = {
   gallery: null,       // /api/admin/gallery → {repos, total, page, updated_at, note, stale}
   galQ: "",
   galSort: "stars",
+  galFilter: "all",     // filtr wyników galerii w arkuszu „Dodaj wtyczkę”: all | author | panel | update
   galPage: 1,
   galBusy: false,
   uploadBusy: false,
@@ -6382,14 +6383,14 @@ function sheetGoStep(n) {
   document.getElementById(n === 2 ? "sh-go" : "sh-next")?.focus();
 }
 
-const SHEET_SRCS = [["galeria", t("Galeria"), t("Szukasz w katalogu na GitHubie.")], ["zip", t("Własny plik .zip"), t("Masz plik .zip z wtyczką.")],
-  ["magazyn", t("Już w panelu"), t("Wtyczka jest już w panelu.")]];
-
-function sheetTiles(sh) {
-  return h("div", { class: "shtiles", role: "group", "aria-label": t("Skąd wziąć wtyczkę") },
-    SHEET_SRCS.map(([id, label, hint]) => h("button", { type: "button", id: "sh-src-" + id, class: "shtile" + (sh.src === id ? " on" : ""),
-      "aria-pressed": String(sh.src === id), disabled: sh.busy, onclick: () => sh.src !== id && sheetSrc(id) },
-      h("b", {}, label), h("span", { class: "muted small" }, hint))));
+// Źródła (TASK-54): najczęstsza droga to galeria, więc arkusz zaczyna się od jej pola szukania, a pozostałe dwa źródła
+// są linkami pod nim. W widoku „.zip” i „z panelu” jedna linia wraca do galerii i pokazuje drugie źródło.
+function sheetSrcLinks(sh) {
+  const link = (id, label) => h("button", { type: "button", id: "sh-src-" + id, class: "linkbtn", disabled: sh.busy, onclick: () => sheetSrc(id) }, label);
+  const zip = link("zip", t("wgraj plik .zip")), store = link("magazyn", t("wybierz z panelu"));
+  return h("p", { class: "muted small shsrcs" },
+    sh.src === "galeria" ? [t("Albo:"), " ", zip, " · ", store]
+      : [link("galeria", t("← Szukaj w galerii")), " · ", sh.src === "zip" ? store : zip]);
 }
 
 function addSheet() {
@@ -6400,9 +6401,8 @@ function addSheet() {
         // otwarty z wiersza czytnika („Wybierz…”, TASK-73): nagłówek mówi, dla którego czytnika
         h("h2", { id: "sheet-title" }, sheetForName(sh) ? t("Dodaj wtyczkę: %1", sheetForName(sh)) : t("Dodaj wtyczkę")),
         h("button", { type: "button", id: "sh-close", "aria-label": t("Zamknij"), disabled: sh.busy, onclick: closeAddSheet }, "×")),
-      !s2 && sheetTiles(sh),
       h("div", { class: "sheet-body" },
-        s2 ? sheetCards(sh) : sh.src === "galeria" ? sheetGallery(sh) : sh.src === "zip" ? sheetZip(sh) : sheetStore(sh)),
+        s2 ? [sheetCards(sh), sheetDevTable(sh)] : sh.src === "galeria" ? sheetGallery(sh) : sh.src === "zip" ? sheetZip(sh) : sheetStore(sh)),
       sheetFoot(sh)));
 }
 
@@ -6412,54 +6412,74 @@ function sheetForName(sh) {
   return d && (!sh.devices || (sh.devices.size === 1 && sh.devices.has(d.id))) ? (d.name || d.model) : null;
 }
 
+// Filtry wyników galerii (TASK-54): chipy z licznikami liczonymi z wyników bieżącej strony; zastępują nagłówki
+// sekcji „Od autora koligilo” i „Społeczność”. Wybór przeżywa szukanie.
+const GAL_FILTERS = [["all", t("Wszystkie")], ["author", t("od autora koligilo")], ["panel", t("w panelu")], ["update", t("nowa wersja")]];
+function galItems(g) {
+  const promo = (g.promoted || []).length > 0 && g.page === 1 ? g.promoted.map(r => ({ r, promoted: true })) : [];
+  return [...promo, ...(g.repos || []).map(r => ({ r, promoted: false }))];
+}
+function galMatch(it, f) {
+  if (f === "author") return it.promoted;
+  const versions = galleryVersionsFor(it.r);
+  if (f === "panel") return versions.length > 0;
+  if (f === "update") return galleryUpdateAvailable(it.r, versions);
+  return true;
+}
+
 function sheetGallery(sh) {
   const g = S.gallery;
+  const items = g ? galItems(g) : [];
+  const flt = GAL_FILTERS.some(([id]) => id === S.galFilter) ? S.galFilter : "all";
+  const shown = items.filter(it => galMatch(it, flt));
   return h("div", {},
-    h("form", { class: "row", onsubmit: ev => { ev.preventDefault(); S.galPage = 1; refresh().then(() => document.getElementById("f-galq")?.focus()); } },
+    h("form", { class: "row shsearch", onsubmit: ev => { ev.preventDefault(); S.galPage = 1; refresh().then(() => document.getElementById("f-galq")?.focus()); } },
       h("input", { type: "search", id: "f-galq", "aria-label": t("Szukaj wtyczek"), "aria-keyshortcuts": "/", value: S.galQ,
         placeholder: t("szukaj po nazwie lub opisie  ( / )"), style: "flex:1;min-width:180px",
         oninput: ev => { S.galQ = ev.target.value; } }),
-      h("select", { "aria-label": t("Sortowanie"), onchange: ev => { S.galSort = ev.target.value; S.galPage = 1; refresh(); } },
-        h("option", { value: "stars", selected: S.galSort === "stars" || undefined }, t("gwiazdki")),
-        h("option", { value: "updated", selected: S.galSort === "updated" || undefined }, t("ostatnia aktualizacja"))),
-      h("button", { type: "submit" }, t("Szukaj"))),
-    h("p", { class: "muted small", style: "margin:8px 0 0" },
-      t("Wtyczki spoza koligilo to cudzy kod. Ostrzeżenie pojawi się przed dodaniem. Możesz wybrać kilka wtyczek naraz — wybór zostaje przy szukaniu i zmianie strony.")),
+      h("span", { class: "dseg", role: "group", "aria-label": t("Sortowanie") },
+        [["stars", t("gwiazdki")], ["updated", t("ostatnia aktualizacja")]].map(([id, label]) => h("button", { type: "button", "aria-pressed": String(S.galSort === id),
+          onclick: () => { if (S.galSort !== id) { S.galSort = id; S.galPage = 1; refresh(); } } }, label))),
+      h("button", { type: "submit" }, t("Szukaj")),
+      h("span", { class: "badge warn shcode", tabindex: "0", title: t("Wtyczki spoza koligilo to cudzy kod. Ostrzeżenie pojawi się przed dodaniem. Możesz wybrać kilka wtyczek naraz — wybór zostaje przy szukaniu i zmianie strony.") }, t("⚠ cudzy kod"))),
+    sheetSrcLinks(sh),
     !g ? h("p", { class: "loading" }, t("Wczytuję galerię…")) : [
       g.note && h("p", { class: "muted small" }, g.note),
       g.stale && h("p", { class: "muted small" }, t("Dane mogą być nieaktualne (starsze niż 24 h)."), " ",
         h("button", { type: "button", class: "linkbtn", disabled: S.galBusy, onclick: refreshGallery }, S.galBusy ? t("Odświeżam…") : t("Odśwież z GitHuba"))),
-      (g.promoted || []).length > 0 && g.page === 1 && h("section", {},
-        h("h3", { class: "shhead" }, t("Od autora koligilo")),
-        (g.promoted || []).map(r => sheetRepoRow(r, true))),
-      h("h3", { class: "shhead" }, (g.promoted || []).length > 0 && g.page === 1 ? t("Społeczność") : t("Wyniki")),
-      (g.repos || []).length === 0
-        ? h("p", { class: "muted" }, (g.promoted || []).length > 0 ? t("Nic więcej nie znaleziono.") : t("Nic nie znaleziono."))
-        : (g.repos || []).map(r => sheetRepoRow(r, false)),
+      h("div", { class: "fchips shfilters", role: "group", "aria-label": t("Filtr wyników") }, GAL_FILTERS.map(([id, label]) => {
+        const n = items.filter(it => galMatch(it, id)).length;
+        if (!n && id !== "all" && flt !== id) return null; // pusty filtr nic nie daje
+        return h("button", { type: "button", "aria-pressed": String(flt === id), onclick: () => { S.galFilter = id; render(); } }, `${label} (${n})`);
+      })),
+      shown.length === 0
+        ? h("p", { class: "muted" }, items.length > 0 ? t("Nic nie pasuje do tego filtra.") : t("Nic nie znaleziono."))
+        : h("div", { class: "shlist" }, shown.map(it => sheetRepoRow(it.r, it.promoted))),
       h("div", { class: "row", style: "margin-top:10px" },
         h("span", { class: "muted small" }, t("Repozytoria: %1, strona %2", g.total, g.page) + (g.updated_at && !g.updated_at.startsWith("0001") ? " · " + t("odświeżono %1", ago(g.updated_at)) : "")),
         S.galPage > 1 && h("button", { type: "button", onclick: () => { S.galPage--; refresh(); } }, t("← Wstecz")),
         g.total > g.page * 30 && h("button", { type: "button", onclick: () => { S.galPage++; refresh(); } }, t("Więcej wyników →")))]);
 }
 
+// Jedna linia na wtyczkę (~34 px): gwiazdka, nazwa, plakietki, opis z elipsą, ★ N, ↗ i „Wybierz”. Repozytorium, aktualizacja
+// i release są w dymku wiersza, pełny opis w dymku opisu.
 function sheetRepoRow(repo, promoted) {
   const sh = S.addSheet, on = sh.picks.some(p => p.repo.full_name === repo.full_name);
   const versions = galleryVersionsFor(repo), update = galleryUpdateAvailable(repo, versions);
   const id = "sh-r-" + repo.full_name.replace(/\W/g, "_");
-  return h("div", { class: "shrow" + (on ? " on" : "") },
+  const tip = t("%1 · ★ %2 · aktualizacja %3", repo.full_name, repo.stars, ago(repo.pushed_at)) + (repo.latest_release ? ` · release ${repo.latest_release}` : "");
+  return h("div", { class: "shrow cmp" + (on ? " on" : ""), title: tip },
     favStar("gh:" + repo.full_name),
-    h("div", { class: "grow" },
-      h("div", {}, h("b", {}, galleryTitle(repo.full_name)),
-        versions.length > 0 && h("span", { class: "badge" }, t("w panelu")),
-        update && h("span", { class: "badge warn" }, t("nowsza wersja"))),
-      h("div", { class: "muted small" },
-        t("%1 · ★ %2 · aktualizacja %3", repo.full_name, repo.stars, ago(repo.pushed_at)) + (repo.latest_release ? ` · release ${repo.latest_release}` : "")),
-      h("div", { class: "small shdesc" }, repo.description || h("span", { class: "muted" }, t("(brak opisu)")))),
-    h("div", { class: "shact" },
-      h("a", { href: repo.html_url || `https://github.com/${repo.full_name}`, target: "_blank", rel: "noopener",
-        "aria-label": t("Repozytorium %1 na GitHubie", repo.full_name) }, "GitHub ↗"),
-      h("button", { type: "button", id, class: on ? "primary" : "", "aria-pressed": String(on), disabled: sh.busy,
-        onclick: () => sheetTogglePick(repo, promoted) }, on ? t("✓ Wybrano") : t("Wybierz"))));
+    h("b", { class: "shname" }, galleryTitle(repo.full_name)),
+    promoted && h("span", { class: "badge soft", title: t("od autora koligilo") }, t("autor")),
+    versions.length > 0 && h("span", { class: "badge" }, t("w panelu")),
+    update && h("span", { class: "badge warn" }, t("nowa wersja")),
+    h("span", { class: "small shdesc1", title: repo.description || "" }, repo.description || h("span", { class: "muted" }, t("(brak opisu)"))),
+    h("span", { class: "small shstars", "aria-label": t("%1 gwiazdek", repo.stars) }, "★ " + repo.stars),
+    h("a", { href: repo.html_url || `https://github.com/${repo.full_name}`, target: "_blank", rel: "noopener", class: "shgh",
+      title: repo.full_name, "aria-label": t("Repozytorium %1 na GitHubie", repo.full_name) }, "↗"),
+    h("button", { type: "button", id, class: on ? "primary" : "", "aria-pressed": String(on), disabled: sh.busy,
+      onclick: () => sheetTogglePick(repo, promoted) }, on ? t("✓ Wybrano") : t("Wybierz")));
 }
 
 function sheetTogglePick(repo, promoted) {
@@ -6470,19 +6490,22 @@ function sheetTogglePick(repo, promoted) {
   render();
 }
 
+// Własny plik .zip (TASK-54): pasek upuszczania w jednej linii (przycisk, limity) i zdanie, że wtyczka to kod z pełnymi
+// uprawnieniami. Plik nadal wgrywa się od razu po wybraniu i przechodzi do wyboru czytników.
 function sheetZip(sh) {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("div", {},
-    h("p", { class: "muted small", style: "margin-top:0" },
-      t("Wgraj plik .zip z jednym katalogiem *.koplugin (do 20 MB). Potem wybierzesz czytniki.")),
-    h("div", { class: "dropzone", id: "f-plugin-drop",
+    sheetSrcLinks(sh),
+    h("div", { class: "fdrop", id: "f-plugin-drop", role: "group", "aria-label": t("Własny plik .zip"),
       ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
       ondrop: ev => { over(ev, false); uploadPlugin(ev.dataTransfer.files); } },
-      h("p", {}, h("b", {}, S.uploadBusy ? t("Wgrywam…") : t("Przeciągnij plik .zip tutaj"))),
-      h("p", { class: "muted small" }, t("albo wybierz plik — wgra się od razu")),
+      h("b", {}, S.uploadBusy ? t("Wgrywam…") : t("Przeciągnij plik .zip tutaj")),
       h("button", { type: "button", id: "f-plugin-pick", class: "primary", disabled: S.uploadBusy, onclick: () => document.getElementById("f-plugin-zip").click() }, t("Wybierz plik…")),
       h("input", { type: "file", id: "f-plugin-zip", accept: ".zip", hidden: true, "aria-label": t("Plik .zip wtyczki"),
-        onchange: ev => uploadPlugin(ev.target.files) })),
+        onchange: ev => uploadPlugin(ev.target.files) }),
+      h("span", { class: "muted small fdrop-l" }, t("Jeden katalog *.koplugin w pliku .zip, do 20 MB. Wgra się od razu, potem wybierzesz czytniki."))),
+    h("p", { class: "plugin-warn shzipwarn", role: "note" }, h("b", {}, t("⚠ Wtyczka to kod z pełnymi uprawnieniami.") + " "),
+      t("Na czytniku ma dostęp do plików, sieci i ustawień. Wgrywaj tylko pliki od ludzi, którym ufasz — czytnik i tak zapyta o zgodę przed instalacją.")),
     S.uploadMsg && h("p", { class: S.uploadMsg.ok ? "ok" : "err", role: "status" }, S.uploadMsg.text));
 }
 
@@ -6501,25 +6524,33 @@ function sheetStoreDirs() {
   return [...by].sort((a, b) => pluginTitle(a[0]).localeCompare(pluginTitle(b[0]), "pl"));
 }
 
+// „Już w panelu” jako tabela (TASK-54): wtyczka, wersja (wiele wersji = jedna kolumna z numerami), źródło, na ilu czytnikach
+// jest ustawiona jako cel („3 z 4”) i wybór. Szczegóły wersji są w szufladzie ekranu Wtyczki.
 function sheetStore(sh) {
-  const dirs = sheetStoreDirs();
+  const dirs = sheetStoreDirs(), devs = S.state.devices;
   if (!S.plugins) return h("p", { class: "loading" }, t("Wczytuję wtyczki z panelu…"));
-  if (dirs.length === 0) return h("p", { class: "muted" }, t("Panel nie ma jeszcze żadnych wtyczek — dodaj wtyczkę z galerii albo wgraj plik .zip."));
+  if (dirs.length === 0) return h("div", {}, sheetSrcLinks(sh), h("p", { class: "muted" }, t("Panel nie ma jeszcze żadnych wtyczek — dodaj wtyczkę z galerii albo wgraj plik .zip.")));
+  const ver = v => v.version || v.sha256.slice(0, 12);
   return h("div", {},
-    h("p", { class: "muted small", style: "margin-top:0" }, t("To wtyczki, które już są w panelu. Wybierz jedną.")),
-    dirs.map(([dir, vs]) => {
-      const cur = vs.find(v => v.sha256 === sh.sha), on = !!cur, id = "sh-s-" + dir.replace(/\W/g, "_");
-      return h("div", { class: "shrow" + (on ? " on" : "") },
-        h("div", { class: "grow" },
-          h("b", {}, pluginLabel(dir)),
-          h("div", { class: "muted small" }, `${vs[0].version || vs[0].sha256.slice(0, 12)} · ${SRC_LABEL[vs[0].source] || vs[0].source}` + (vs.length > 1 ? " · " + t("%1 wersje", vs.length) : "")),
-          on && vs.length > 1 && h("select", { "aria-label": t("Wersja"), onchange: ev => { sh.sha = ev.target.value; render(); } },
-            vs.map(v => h("option", { value: v.sha256, selected: v.sha256 === sh.sha || undefined },
-              `${v.version || v.sha256.slice(0, 12)} · ${SRC_LABEL[v.source] || v.source}${v.source_ref ? " · " + v.source_ref : ""}`)))),
-        h("div", { class: "shact" },
-          h("button", { type: "button", id, class: on ? "primary" : "", "aria-pressed": String(on), disabled: sh.busy,
+    sheetSrcLinks(sh),
+    h("div", { class: "shstore-wrap" }, labelCells(h("table", { class: "shstore" },
+      h("thead", {}, h("tr", {}, h("th", {}, t("Wtyczka")), h("th", {}, t("Wersja")), h("th", {}, t("Źródło")), h("th", {}, t("Na czytnikach")),
+        h("th", {}, h("span", { class: "sr" }, t("Wybór"))))),
+      h("tbody", {}, dirs.map(([dir, vs]) => {
+        const cur = vs.find(v => v.sha256 === sh.sha), on = !!cur, id = "sh-s-" + dir.replace(/\W/g, "_");
+        const have = devs.filter(d => (d.plugins || {})[dir]).length;
+        return h("tr", { class: on ? "on" : "" },
+          h("td", { class: "fn" }, h("b", {}, pluginLabel(dir))),
+          h("td", { title: vs.map(v => `${ver(v)} · ${SRC_LABEL[v.source] || v.source}${v.source_ref ? " · " + v.source_ref : ""}`).join("\n") },
+            on && vs.length > 1
+              ? h("select", { "aria-label": t("Wersja"), onchange: ev => { sh.sha = ev.target.value; render(); } },
+                vs.map(v => h("option", { value: v.sha256, selected: v.sha256 === sh.sha || undefined }, `${ver(v)} · ${SRC_LABEL[v.source] || v.source}`)))
+              : vs.slice(0, 2).map(ver).join(" · ") + (vs.length > 2 ? " …" : "")),
+          h("td", {}, SRC_LABEL[(cur || vs[0]).source] || (cur || vs[0]).source),
+          h("td", {}, devs.length ? t("%1 z %2", have, devs.length) : "—"),
+          h("td", { class: "acta", "data-label": "" }, h("button", { type: "button", id, class: on ? "primary" : "", "aria-pressed": String(on), disabled: sh.busy,
             onclick: () => { sh.sha = on ? null : vs[0].sha256; sh.msg = null; render(); } }, on ? t("✓ Wybrano") : t("Wybierz"))));
-    }));
+      }))))));
 }
 
 // krok 2, lewa część: karty wybranych wtyczek (z galerii: z „×” i, gdy repozytorium ma kilka katalogów *.koplugin, z wyborem katalogu)
@@ -6554,23 +6585,38 @@ function sheetBtnLabel(sh, nPlug, nDev) {
   return w ? t("Dodaj %1 do panelu", w) : t("Dodaj do panelu");
 }
 
-function sheetDevChips(sh) {
+// Krok 2 (TASK-54): czytniki jako tabela — pole wyboru, zgoda, wtyczki, które czytnik już ma jako cel, i uwaga. Czytnik bez zgody
+// też można zaznaczyć (to stan docelowy), ale instalację zatwierdza wyłącznie czytnik (PC-004). „Wspólna” to ostatni wiersz.
+function sheetDevTable(sh) {
   const devs = S.state.devices, chosen = sheetDevices(sh);
-  if (devs.length === 0) return h("p", { class: "muted small", style: "margin:0" }, t("Brak połączonych czytników — wtyczka trafi tylko do panelu."));
-  const toggle = id => { if (chosen.has(id)) chosen.delete(id); else chosen.add(id); render(); };
-  return h("div", {},
-    h("div", { class: "devchips", role: "group", "aria-label": t("Dla których czytników") },
-      h("span", { class: "muted" }, t("Dla których czytników:")),
-      devs.map(d => {
-        const on = sh.shared || chosen.has(d.id);
-        return h("button", { type: "button", class: "devchip" + (on ? " on" : "") + (d.plugins_allowed ? "" : " wait"), "aria-pressed": String(on),
-          disabled: sh.busy || sh.shared, title: d.plugins_allowed ? d.name : CONSENT_SHORT + ". " + PLUG_STATE.consent.hint,
-          onclick: () => toggle(d.id) }, (on ? "✓ " : "") + d.name + (d.plugins_allowed ? "" : " · " + t("brak zgody")));
-      }),
-      h("button", { type: "button", id: "sh-shared", class: "devchip shared" + (sh.shared ? " on" : ""), "aria-pressed": String(sh.shared), disabled: sh.busy,
-        title: t("Dla wszystkich czytników, także przyszłych"), onclick: () => { sh.shared = !sh.shared; render(); } }, (sh.shared ? "✓ " : "") + t("★ wspólna"))),
-    devs.some(d => !d.plugins_allowed) && h("p", { class: "muted small", style: "margin:6px 0 0" },
-      t("Gdzie jest brak zgody, wtyczka trafi na czytnik dopiero wtedy, gdy czytnik sam pozwoli na wtyczki.")));
+  if (devs.length === 0) return h("p", { class: "muted small", style: "margin:8px 0 0" }, t("Brak połączonych czytników — wtyczka trafi tylko do panelu."));
+  const toggle = id => { if (chosen.has(id)) chosen.delete(id); else chosen.add(id); render(); document.getElementById("sh-d-" + id)?.focus(); };
+  const dirs = sh.src === "galeria" ? [] : sheetPicked(sh).map(x => x.v.dir);
+  return h("div", { class: "shdev-wrap" },
+    h("h3", { class: "shhead" }, t("Dla których czytników")),
+    labelCells(h("table", { class: "shdev", "aria-label": t("Dla których czytników") },
+      h("thead", {}, h("tr", {}, h("th", {}, h("span", { class: "sr" }, t("Wybór"))), h("th", {}, t("Czytnik")), h("th", {}, t("Zgoda")), h("th", {}, t("Już ma")), h("th", {}, t("Uwaga")))),
+      h("tbody", {},
+        devs.map(d => {
+          const on = sh.shared || chosen.has(d.id), has = Object.keys(d.plugins || {}).map(pluginTitle);
+          const note = !d.plugins_allowed ? t("trafi tam, gdy czytnik pozwoli")
+            : dirs.some(dir => (d.plugins || {})[dir]) ? t("ma już tę wtyczkę — dostanie wybraną wersję") : "";
+          return h("tr", { class: on ? "on" : "" },
+            h("td", { class: "ctr", "data-label": "" }, h("input", { type: "checkbox", id: "sh-d-" + d.id, checked: on, disabled: sh.busy || sh.shared,
+              "aria-label": t("Dodaj na: %1", d.name), onchange: () => toggle(d.id) })),
+            h("td", { class: "fn" }, h("b", {}, d.name)),
+            h("td", {}, d.plugins_allowed
+              ? h("span", { class: "fmark on", title: CONSENT_SHORT }, "●", h("span", { class: "sr" }, t("zgoda")))
+              : h("span", { class: "fmark off", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, "○", h("span", { class: "sr" }, t("brak zgody")))),
+            h("td", { class: "shhas", title: has.join(", ") }, has.length ? `${has.length}: ${has.join(", ")}` : "—"),
+            h("td", { class: "small" + (d.plugins_allowed ? "" : " muted") }, note));
+        }),
+        h("tr", { class: sh.shared ? "on" : "" },
+          h("td", { class: "ctr", "data-label": "" }, h("input", { type: "checkbox", id: "sh-shared", checked: sh.shared, disabled: sh.busy,
+            "aria-label": t("★ wspólna"), onchange: ev => { sh.shared = ev.target.checked; render(); document.getElementById("sh-shared")?.focus(); } })),
+          h("td", { class: "fn" }, h("b", {}, t("★ wspólna"))),
+          h("td", {}),
+          h("td", { class: "small muted", colspan: "2", "data-label": "" }, t("Dla wszystkich czytników, także przyszłych")))))));
 }
 
 function sheetWarn(sh) {
@@ -6584,23 +6630,29 @@ function sheetWarn(sh) {
       : t("Napisali go ludzie spoza koligilo i KOReadera. Na czytniku mają pełny dostęp do plików, sieci i ustawień. Zajrzyj do repozytoriów, zanim klikniesz „Dodaj”. Czytnik i tak zapyta o zgodę przed instalacją."));
 }
 
+// Zdanie o cudzym kodzie w stopce kroku 1 (TASK-54): ostrzeżenie zostaje widoczne przy wyborze, pełne jest w kroku 2.
+const sheetCodeLine = () => h("p", { class: "small shcodeline" }, h("b", {}, t("⚠ Wtyczki spoza koligilo to cudzy kod.") + " "), t("Pełne ostrzeżenie zobaczysz przed dodaniem."));
+
 function sheetFoot(sh) {
   if (sh.src === "zip") return null;
   const picked = sheetPicked(sh), n = picked.length;
   const msg = sh.msg && h("p", { class: sh.msg.ok ? "ok" : "err", role: "status" }, sh.msg.text);
-  if (n === 0) return h("footer", { class: "sheet-foot" },
+  const code = sh.src === "galeria" && !sheetStep2(sh) && sheetCodeLine();
+  if (n === 0) return h("footer", { class: "sheet-foot" }, code,
     h("p", { class: "muted small" }, sh.src === "galeria" ? t("Kliknij „Wybierz” przy jednej lub kilku wtyczkach.") : t("Kliknij „Wybierz” przy wtyczce.")), msg);
-  if (!sheetStep2(sh)) return h("footer", { class: "sheet-foot" },
-    h("div", { class: "row" },
-      h("span", { class: "grow shsum" }, (n > 1 ? t("Wybrano %1:", n) : t("Wybrano")) + " ", h("b", {}, picked.map(x => x.name).join(", "))),
-      n > 1 && h("button", { type: "button", class: "linkbtn", disabled: sh.busy, onclick: () => { sh.picks = []; render(); } }, t("Wyczyść")),
-      h("button", { type: "button", id: "sh-next", class: "primary", onclick: () => sheetGoStep(2) }, t("Dalej →")),
+  if (!sheetStep2(sh)) return h("footer", { class: "sheet-foot" }, code,
+    h("div", { class: "row shpick" },
+      // wybrane wtyczki jako czipy z „×”: cofnięcie wyboru bez wracania do wiersza na liście
+      h("span", { class: "shchips grow", role: "group", "aria-label": t("Wybrane wtyczki") }, picked.map(x => h("span", { class: "fchip" },
+        h("span", { class: "fchip-s" }, x.name),
+        h("button", { type: "button", class: "fchip-x", "aria-label": t("Usuń „%1” z wyboru", x.name), disabled: sh.busy,
+          onclick: () => { if (x.pk) sheetTogglePick(x.pk.repo, x.pk.promoted); else { sh.sha = null; sh.msg = null; render(); } } }, "×")))),
+      h("button", { type: "button", id: "sh-next", class: "primary", onclick: () => sheetGoStep(2) }, t("Dalej (%1)", n)),
       h("button", { type: "button", disabled: sh.busy, onclick: closeAddSheet }, t("Anuluj"))),
     msg);
   const nDev = S.state.devices.filter(d => sheetDevices(sh).has(d.id)).length;
   return h("footer", { class: "sheet-foot" },
     sheetWarn(sh),
-    sheetDevChips(sh),
     h("div", { class: "row" },
       h("button", { type: "button", disabled: sh.busy, onclick: () => sheetGoStep(1) }, t("← Wstecz")),
       h("button", { type: "button", id: "sh-go", class: "primary", disabled: sh.busy || (sh.src !== "galeria" && nDev === 0 && !sh.shared), onclick: sheetSubmit },
