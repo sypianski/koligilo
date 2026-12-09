@@ -1,9 +1,10 @@
 ---
 id: TASK-93
 title: Formularz uwag wewnątrz aplikacji (panel → fidbekilo)
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-09 15:22'
+updated_date: '2026-12-09 15:58'
 labels: []
 dependencies: []
 ordinal: 103000
