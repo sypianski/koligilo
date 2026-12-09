@@ -7378,12 +7378,12 @@ function dictSentence(active) {
 // Na stronie jest jedno wejście („Dodaj słownik”); wcześniej osobny kafelek na końcu listy dublował przycisk.
 function dictOwnTab() {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
-  return h("div", { id: "addpanel-wlasny", role: "tabpanel", "aria-labelledby": "dtab-wlasny" },
-    h("div", { class: "dropzone", id: "f-dict-drop",
+  return h("div", { id: "addpanel-wlasny" },
+    // pasek upuszczania w jednej linii (TASK-58): napis i przycisk; limity i opis niżej
+    h("div", { class: "fdrop", id: "f-dict-drop", role: "group", "aria-label": t("Własny plik"),
       ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
       ondrop: ev => { over(ev, false); uploadDicts(ev.dataTransfer.files); } },
-      h("p", {}, h("b", {}, S.dictBusy ? t("Wgrywam…") : t("Upuść tu archiwum słownika albo jego pliki"))),
-      h("p", { class: "muted small" }, t("albo")),
+      h("b", {}, S.dictBusy ? t("Wgrywam…") : t("Upuść tu archiwum słownika albo jego pliki")),
       h("button", { type: "button", class: "primary", id: "b-dict-pick", disabled: S.dictBusy, onclick: () => document.getElementById("f-dict-files").click() }, t("Wybierz pliki…")),
       h("input", { type: "file", id: "f-dict-files", multiple: true, hidden: true, "aria-label": t("Pliki słownika"),
         accept: ".zip,.tar,.tgz,.gz,.bz2,.zst,.ifo,.idx,.dict,.dz,.syn,.css",
@@ -7512,8 +7512,9 @@ function dictLibrary(dicts, active) {
           h("button", { type: "button", class: "danger", id: "b-dict-del", onclick: () => deleteDicts(sel) }, t("Usuń zaznaczone")))]);
 }
 
-// Katalog jako tabela (TASK-60, TASK-61): ☐ · Język (główny pogrubiony, → drugi) · Słownik · Hasła · Źr. (monogram pochodzenia: K = KOReader, W = WikDict,
-// kd = koreader-dicts; legenda pod tabelą). Stan pobierania zostaje pod nazwą, a „pobrany” jest plakietką (po nazwie).
+// Katalog jako tabela (TASK-60, TASK-61, TASK-58): wiersze grupowane wg pary języków (nagłówek „łaciński → angielski” jak w „Słowniki w panelu”),
+// w wierszu ☐ · Słownik · Hasła · Źr. (monogram pochodzenia: K = KOReader, W = WikDict, kd = koreader-dicts; legenda pod tabelą).
+// Stan pobierania zostaje pod nazwą, a „pobrany” jest plakietką (po nazwie).
 const ORIGIN_MONO = { koreader: "K", wikdict: "W", "koreader-dicts": "kd" };
 function dictCatalogRow(c, have, job, maxEntries) {
   const busy = job && job.state !== "błąd", failed = job && job.state === "błąd";
@@ -7522,8 +7523,6 @@ function dictCatalogRow(c, have, job, maxEntries) {
   return h("tr", { class: "dcat" + (S.dictPick.has(c.id) && !busy ? " sel" : ""), "data-dict": c.id },
     h("td", { class: "ctr" }, h("input", { type: "checkbox", id, checked: S.dictPick.has(c.id) && !busy, disabled: busy, "aria-label": t("Zaznacz: %1", c.name),
       onchange: ev => { if (ev.target.checked) S.dictPick.add(c.id); else S.dictPick.delete(c.id); render(); document.getElementById(id)?.focus(); } })),
-    h("td", { class: "dlang" }, h("span", { class: "l1" }, h("b", {}, langName(c.lang_in)),
-      c.lang_in !== c.lang_out && h("span", { class: "in" }, "→ " + langName(c.lang_out)))),
     h("td", { class: "dname", title: c.license ? t("Licencja: %1", c.license) : null },
       h("b", {}, c.name), have && h("span", { class: "badge" }, " " + t("pobrany")),
       busy && h("div", { class: "small", role: "status" },
@@ -7601,6 +7600,7 @@ function dictLangField(cat, which) {
 
 function dictFilterBar(cat) {
   return h("div", {},
+    h("div", { class: "row langrow" }, dictLangField(cat, "in"), dictLangField(cat, "out")),
     h("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin:6px 0 10px" },
       h("input", { type: "search", id: "f-dictq", "aria-label": t("Szukaj słownika"), placeholder: t("Szukaj słownika, języka…"), value: S.dictQ, style: "flex:1 1 14em",
         oninput: ev => {
@@ -7614,9 +7614,21 @@ function dictFilterBar(cat) {
         Dicts.ORIGINS.map(([id, label]) => h("option", { value: id, selected: id === S.dictOrigin }, label))),
       h("label", { class: "row", style: "font-weight:400;gap:4px" },
         h("input", { type: "checkbox", id: "f-dict-only", checked: S.dictOnly, onchange: ev => { S.dictOnly = ev.target.checked; S.dictShown = DICT_PAGE; render(); document.getElementById("f-dict-only")?.focus(); } }),
-        t("tylko pobrane"))),
-    h("div", { class: "row langrow" }, dictLangField(cat, "in"), dictLangField(cat, "out")));
+        t("tylko pobrane"))));
 }
+
+// Grupy wg pary języków (TASK-58): kolejność grup = pierwsze wystąpienie w liście (już posortowanej), w grupie ta sama kolejność.
+function dictPairGroups(list) {
+  const by = new Map();
+  for (const c of list) {
+    const key = c.lang_in + "\u0000" + c.lang_out;
+    if (!by.has(key)) by.set(key, { label: c.lang_in === c.lang_out ? langName(c.lang_in) + " · " + t("jednojęzyczny") : langName(c.lang_in) + " → " + langName(c.lang_out), items: [] });
+    by.get(key).items.push(c);
+  }
+  return [...by.values()];
+}
+// Zaznaczone w katalogu, bez tych, które właśnie się pobierają.
+const dictPicks = () => (S.dictCat || []).filter(c => S.dictPick.has(c.id) && !(S.dictJobs[c.id] && S.dictJobs[c.id].state !== "błąd"));
 
 function dictCatalogPane(inSheet) {
   const cat = S.dictCat;
@@ -7628,7 +7640,6 @@ function dictCatalogPane(inSheet) {
   const hits = filtered ? Dicts.sortCatalog(Dicts.filterCatalog(cat, { q: S.dictQ, inL: S.dictIn, outL: S.dictOut, origin: S.dictOrigin, only: S.dictOnly }, haveIds, langName), S.dictSort) : [];
   const maxEntries = Math.max(0, ...hits.map(c => c.entries || 0));
   const shown = hits.slice(0, S.dictShown);
-  const picks = cat.filter(c => S.dictPick.has(c.id) && !(S.dictJobs[c.id] && S.dictJobs[c.id].state !== "błąd"));
   const langs = new Set(); for (const c of cat) { langs.add(c.lang_in); langs.add(c.lang_out); }
   return h(inSheet ? "div" : "section", { class: inSheet ? "" : "card" },
     !inSheet && h("h2", { style: "margin-top:0" }, t("Katalog słowników")),
@@ -7645,18 +7656,15 @@ function dictCatalogPane(inSheet) {
     !filtered ? h("p", { class: "muted", id: "dict-prompt" }, t("Wybierz języki „z” albo „na” (możesz kilka) albo wpisz nazwę — pokażę pasujące słowniki, największe pierwsze."))
       : hits.length === 0 ? h("p", { class: "muted" }, t("Nic nie pasuje do filtrów."))
       : [h("div", { class: "matrix-wrap" }, labelCells(h("table", { class: "matrix pmx dense dtable dcattable", "aria-label": t("Katalog słowników") },
-          h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "ctr" }, h("span", { class: "sr" }, t("Zaznacz"))), h("th", { scope: "col" }, t("Język")), h("th", { scope: "col", class: "dname" }, t("Słownik")),
+          h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "ctr" }, h("span", { class: "sr" }, t("Zaznacz"))), h("th", { scope: "col", class: "dname" }, t("Słownik")),
             h("th", { scope: "col", class: "num" }, t("Hasła")), h("th", { scope: "col", class: "ctr", title: t("Skąd pochodzi pozycja katalogu") }, t("Źr.")))),
-          h("tbody", {}, shown.map(c => dictCatalogRow(c, haveIds.has(c.id), S.dictJobs[c.id], maxEntries)))))),
+          h("tbody", {}, dictPairGroups(shown).flatMap(g => [
+            h("tr", { class: "grp" }, h("th", { colspan: 4, scope: "colgroup" }, g.label, h("span", {}, `${g.items.length} ${tp(g.items.length, "słownik", "słowniki", "słowników")}`))),
+            ...g.items.map(c => dictCatalogRow(c, haveIds.has(c.id), S.dictJobs[c.id], maxEntries))]))))),
         h("p", { class: "muted small dlegend" }, Dicts.ORIGINS.map(([id, label]) => h("span", {}, h("span", { class: "mg" }, ORIGIN_MONO[id]), " " + label)))],
     hits.length > shown.length && h("p", {},
       h("button", { type: "button", id: "b-dict-more", onclick: () => { S.dictShown += DICT_PAGE; render(); } },
-        t("Pokaż więcej (%1 %2)", fmtCount(hits.length - shown.length), tp(hits.length - shown.length, "została", "zostały", "zostało")))),
-    picks.length > 0 && h("div", { class: "dmulti", id: "dict-multi", role: "region", "aria-label": t("Zaznaczone słowniki") },
-      h("b", {}, t("Zaznaczono %1", picks.length)),
-      h("span", { class: "small" }, t("rozmiar poznasz po pobraniu; serwer pobiera po dwa naraz")),
-      h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictPick.clear(); render(); } }, t("Wyczyść")),
-      h("button", { type: "button", class: "primary", id: "b-dict-pick-go", onclick: () => startDictJobs(picks) }, t("Pobierz zaznaczone"))));
+        t("Pokaż więcej (%1 %2)", fmtCount(hits.length - shown.length), tp(hits.length - shown.length, "została", "zostały", "zostało")))));
 }
 
 // Macierz słownik × czytnik (TASK-58): ● jest · ○ czeka na synchronizację · ↻ inna wersja · ⊘ czytnik bez zgody.
@@ -7669,19 +7677,24 @@ const DICT_CELL = {
 // bo arkusz zasłania stronę, a pobieranie startuje właśnie stąd. Zostaje otwarty po „Pobierz zaznaczone”.
 function openDictSheet() { S.dictSheet = true; S.dictTab = "cat"; render(); document.getElementById("f-dictq")?.focus(); }
 function closeDictSheet() { S.dictSheet = false; S.dictLangOpen = null; S.dictTab = "cat"; render(); document.getElementById("b-dict-add")?.focus(); }
-const DICT_TABS = [["cat", t("Z katalogu"), "dtab-cat"], ["wlasny", t("Własny plik"), "dtab-wlasny"]];
-function dictTablist() {
-  const go = (id, focus) => { S.dictTab = id; S.dictLangOpen = null; render(); if (focus) document.getElementById(DICT_TABS.find(tb => tb[0] === id)[2])?.focus(); };
-  return h("div", { class: "tabs dsheet-tabs", role: "tablist", "aria-label": t("Skąd wziąć słownik") },
-    DICT_TABS.map(([id, label, tid], i) => h("button", {
-      type: "button", role: "tab", id: tid, "aria-selected": String(S.dictTab === id), tabindex: S.dictTab === id ? "0" : "-1",
-      class: "tab" + (S.dictTab === id ? " selected" : ""), onclick: () => go(id, false),
-      onkeydown: ev => {
-        const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key], home = ev.key === "Home", end = ev.key === "End";
-        if (d == null && !home && !end) return;
-        ev.preventDefault();
-        go(DICT_TABS[home ? 0 : end ? DICT_TABS.length - 1 : (i + d + DICT_TABS.length) % DICT_TABS.length][0], true);
-      } }, label)));
+// Wybór źródła (TASK-58): dwa kafelki jak dawniej w arkuszu „Dodaj wtyczkę”.
+const DICT_TABS = [["cat", t("Z katalogu"), "dtab-cat", t("Lista słowników z KOReadera.")], ["wlasny", t("Własny plik"), "dtab-wlasny", t("Masz archiwum albo pliki StarDict.")]];
+function dictSrcTiles() {
+  const go = id => { if (S.dictTab === id) return; S.dictTab = id; S.dictLangOpen = null; render(); document.getElementById(DICT_TABS.find(tb => tb[0] === id)[2])?.focus(); };
+  return h("div", { class: "shtiles", role: "group", "aria-label": t("Skąd wziąć słownik") },
+    DICT_TABS.map(([id, label, tid, hint]) => h("button", { type: "button", id: tid, class: "shtile" + (S.dictTab === id ? " on" : ""),
+      "aria-pressed": String(S.dictTab === id), onclick: () => go(id) }, h("b", {}, label), h("span", { class: "muted small" }, hint))));
+}
+// Stała stopka arkusza (TASK-58): „Zaznaczono N · Pobierz zaznaczone (N) · Zamknij” zawsze na dole, lista przewija się sama.
+function dictSheetFoot() {
+  const picks = dictPicks(), n = picks.length;
+  return h("footer", { class: "sheet-foot dsheet-foot", id: "dict-multi" },
+    h("div", { class: "row" },
+      h("span", { class: "grow shsum", role: "status" }, h("b", {}, n > 0 ? t("Zaznaczono %1", n) : t("Nic nie zaznaczono")),
+        h("span", { class: "muted small" }, " · " + (n > 0 ? t("rozmiar poznasz po pobraniu; serwer pobiera po dwa naraz") : t("Zaznacz słowniki na liście."))),
+        n > 0 && [" ", h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictPick.clear(); render(); } }, t("Wyczyść"))]),
+      h("button", { type: "button", class: "primary", id: "b-dict-pick-go", disabled: n === 0, onclick: () => startDictJobs(picks) }, n > 0 ? t("Pobierz zaznaczone (%1)", n) : t("Pobierz zaznaczone")),
+      h("button", { type: "button", onclick: closeDictSheet }, t("Zamknij"))));
 }
 function dictSheet() {
   const bar = dictJobBar(true);
@@ -7691,8 +7704,9 @@ function dictSheet() {
         h("h2", { id: "dsheet-title" }, t("Dodaj słownik")),
         h("button", { type: "button", id: "dsh-close", "aria-label": t("Zamknij"), onclick: closeDictSheet }, "×")),
       bar && h("div", { class: "sheet-src" }, bar),
-      dictTablist(),
-      h("div", { class: "sheet-body" }, S.dictTab === "wlasny" ? dictOwnTab() : dictCatalogPane(true))));
+      dictSrcTiles(),
+      h("div", { class: "sheet-body" }, S.dictTab === "wlasny" ? dictOwnTab() : dictCatalogPane(true)),
+      S.dictTab !== "wlasny" && dictSheetFoot()));
 }
 
 function dictsTab() {
