@@ -466,4 +466,11 @@ var enCatalog = map[string]string{
 	"nie udało się odczytać sumy kontrolnej tego pliku z wydania — plik odrzucony": "Could not read this file's checksum from the release — file discarded",
 	// etap 2: Sparkle w koligilo.app
 	"aktualizacjami zarządza aplikacja (Sparkle) — użyj menu „Sprawdź aktualizacje…”": "Updates are handled by the app (Sparkle) — use the “Check for Updates…” menu item",
+	// grupy czytników (readergroups.go, TASK-90)
+	"podaj nazwę grupy":                  "Enter a group name",
+	"za dużo grup czytników":             "Too many reader groups",
+	"grupa o takiej nazwie już istnieje": "A group with this name already exists",
+	"nieznana grupa czytników":           "Unknown reader group",
+	"nieznana grupa ustawień: %s":        "Unknown settings group: %s",
+	"grupa „%s” zawiera konta albo dane logowania i zostaje wspólna dla wszystkich czytników": "Group “%s” contains accounts or credentials and stays shared by all readers",
 }

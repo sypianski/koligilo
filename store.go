@@ -32,8 +32,10 @@ type Device struct {
 	PairedAt  time.Time       `json:"paired_at"`
 	LastSeen  time.Time       `json:"last_seen"`
 	LastSync  *SyncReport     `json:"last_sync,omitempty"`
-	Groups    map[string]bool `json:"groups"`           // brak klucza = Group.Default
-	Screen    *Screen         `json:"screen,omitempty"` // zgłasza plugin przy synchronizacji (podgląd strony w panelu)
+	Groups    map[string]bool `json:"groups"` // brak klucza = Group.Default
+	// ReaderGroup: grupa czytników (readergroups.go, TASK-90); "" = tylko wartości wspólne.
+	ReaderGroup string  `json:"reader_group,omitempty"`
+	Screen      *Screen `json:"screen,omitempty"` // zgłasza plugin przy synchronizacji (podgląd strony w panelu)
 	// SeenHost: host:port, pod którym czytnik ostatnio dotarł do serwera (nagłówek Host
 	// żądania) albo, przed pierwszą synchronizacją, adres, który dostał przy parowaniu.
 	// Panel pokazuje go na karcie czytnika (stary adres Tailscale to częsta przyczyna timeoutu).
@@ -258,12 +260,14 @@ type Value struct {
 }
 
 type State struct {
-	AdminHash string                    `json:"admin_hash"`
-	Devices   map[string]*Device        `json:"devices"`
-	Values    map[string]*Value         `json:"values"`
-	Plugins   map[string]*PluginVersion `json:"plugins"`         // sha256 → wersja
-	Fonts     map[string]*FontFile      `json:"fonts,omitempty"` // sha256 → plik czcionki (fonts.go)
-	Dicts     map[string]*DictFile      `json:"dicts,omitempty"` // sha256 → słownik StarDict (dicts.go)
+	AdminHash string             `json:"admin_hash"`
+	Devices   map[string]*Device `json:"devices"`
+	Values    map[string]*Value  `json:"values"`
+	// ReaderGroups (TASK-90): grupy czytników z własnymi wartościami wybranych grup katalogu.
+	ReaderGroups map[string]*ReaderGroup   `json:"reader_groups,omitempty"`
+	Plugins      map[string]*PluginVersion `json:"plugins"`         // sha256 → wersja
+	Fonts        map[string]*FontFile      `json:"fonts,omitempty"` // sha256 → plik czcionki (fonts.go)
+	Dicts        map[string]*DictFile      `json:"dicts,omitempty"` // sha256 → słownik StarDict (dicts.go)
 	// Favorites (TASK-20): ulubione wtyczki, wspólne dla panelu na komputerze i
 	// na serwerze — "gh:owner/repo" (galeria) albo "dir:nazwa.koplugin"
 	// (magazyn); prefiks rozróżnia obie przestrzenie nazw. Nie oznacza
@@ -383,6 +387,7 @@ func (st *Store) Moving() bool {
 // (d.Groups[g] = …) panikuje na urządzeniu z `"groups": null`, a adminState —
 // na wartości `null`.
 func fillStateMaps(s *State) {
+	defer fillReaderGroups(s) // po oczyszczeniu urządzeń (wpisy null) poniżej
 	if s.Devices == nil {
 		s.Devices = map[string]*Device{}
 	}
@@ -789,25 +794,35 @@ func (d *Device) Allowed(id string) bool {
 
 // --- wartości ---
 
-// Snapshot zwraca wartości widoczne dla urządzenia (łącznie z nagrobkami).
+// Snapshot zwraca wartości widoczne dla urządzenia (łącznie z nagrobkami): wspólne
+// i, jeśli czytnik jest w grupie czytników, jej własne (readergroups.go).
 func (st *Store) Snapshot(d *Device) map[string]*string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	d.LastSeen = time.Now()
+	rg := st.readerGroupOfLocked(d)
 	out := map[string]*string{}
 	for id, v := range st.S.Values {
-		if d.Allowed(id) {
+		if !st.ownsLocked(rg, id) && d.Allowed(id) {
 			out[id] = v.V
+		}
+	}
+	if g := st.S.ReaderGroups[rg]; g != nil {
+		for id, v := range g.Values {
+			if st.ownsLocked(rg, id) && d.Allowed(id) {
+				out[id] = v.V
+			}
 		}
 	}
 	return out
 }
 
-// Apply zapisuje zmiany od urządzenia (last-writer-wins po kolejności dotarcia).
-// Zwraca ID odrzucone jako spoza włączonych grup.
+// Apply zapisuje zmiany od urządzenia (last-writer-wins po kolejności dotarcia) do
+// przestrzeni jego grupy czytników albo wspólnej. Zwraca ID odrzucone jako spoza włączonych grup.
 func (st *Store) Apply(d *Device, set map[string]*string, received int, note string) ([]string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	rg := st.readerGroupOfLocked(d)
 	rejected := []string{}
 	now := time.Now()
 	for id, v := range set {
@@ -819,7 +834,7 @@ func (st *Store) Apply(d *Device, set map[string]*string, received int, note str
 			rejected = append(rejected, id)
 			continue
 		}
-		st.S.Values[id] = &Value{V: v, T: now, Dev: d.ID}
+		st.spaceLocked(rg, id)[id] = &Value{V: v, T: now, Dev: d.ID}
 	}
 	d.LastSeen = now
 	d.LastSync = &SyncReport{At: now, Sent: len(set) - len(rejected), Received: received, Note: clip(note, 200)}
@@ -833,8 +848,18 @@ const PanelDev = "panel"
 // SetFromPanel zapisuje wartości wpisane w panelu (np. konta). Dla czytnika
 // to zwykła zmiana zdalna, jak z innego urządzenia. nil = usunięcie.
 func (st *Store) SetFromPanel(set map[string]*string) error {
+	return st.SetFromPanelIn("", set)
+}
+
+// SetFromPanelIn: jak SetFromPanel, ale „z punktu widzenia” grupy czytników rg
+// ("" = wspólne). Wartość z grupy katalogu, której grupa rg nie ma osobno, i tak
+// ląduje w przestrzeni wspólnej — czytnik tej grupy widzi ją stamtąd.
+func (st *Store) SetFromPanelIn(rg string, set map[string]*string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if rg != "" && st.S.ReaderGroups[rg] == nil {
+		return errors.New("nieznana grupa czytników")
+	}
 	now := time.Now()
 	for id := range set {
 		if GroupOf(id) == nil {
@@ -842,19 +867,23 @@ func (st *Store) SetFromPanel(set map[string]*string) error {
 		}
 	}
 	for id, v := range set {
-		if v == nil && st.S.Values[id] == nil {
+		space := st.spaceLocked(rg, id)
+		if v == nil && space[id] == nil {
 			continue // nie ma czego usuwać — bez zbędnych nagrobków
 		}
-		st.S.Values[id] = &Value{V: v, T: now, Dev: PanelDev}
+		space[id] = &Value{V: v, T: now, Dev: PanelDev}
 	}
 	return st.saveLocked()
 }
 
-// Get zwraca bieżący literał wartości (nil = brak albo usunięta).
-func (st *Store) Get(id string) *string {
+// Get zwraca bieżący literał wartości wspólnej (nil = brak albo usunięta).
+func (st *Store) Get(id string) *string { return st.GetIn("", id) }
+
+// GetIn: jak Get, z punktu widzenia grupy czytników rg.
+func (st *Store) GetIn(rg, id string) *string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if v := st.S.Values[id]; v != nil {
+	if v := st.spaceLocked(rg, id)[id]; v != nil {
 		return v.V
 	}
 	return nil

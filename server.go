@@ -64,6 +64,7 @@ func (s *Server) Routes() *http.ServeMux {
 	m.HandleFunc("POST /api/admin/devices/{id}/groups", s.admin(s.adminGroups))
 	m.HandleFunc("POST /api/admin/devices/{id}/rename", s.admin(s.adminRename))
 	m.HandleFunc("DELETE /api/admin/devices/{id}", s.admin(s.adminForget))
+	s.readerGroupRoutes(m)
 	s.accountRoutes(m)
 	s.connRoutes(m)
 	s.pluginRoutes(m)
@@ -316,7 +317,7 @@ type valueView struct {
 }
 
 func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
-	devs, vals := s.adminSnapshot()
+	devs, vals, rgs := s.adminSnapshot()
 	// rendezvous: punkt kontaktowy parowania kodem, "" = ten serwer (TASK-84; panel mówi, dokąd idzie kod)
 	writeJSON(w, 200, map[string]any{
 		"version":               Version,
@@ -330,6 +331,7 @@ func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 		"categories":            localizedCategories(langOf(r)),
 		"never":                 localizedNever(langOf(r)),
 		"values":                vals,
+		"reader_groups":         rgs,
 		"favorites":             s.st.Favorites(),
 		"shared_plugins":        s.st.SharedPluginList(),
 		"fonts":                 s.st.ListFonts(),
@@ -338,7 +340,7 @@ func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 
 // adminSnapshot: kopie urządzeń i wartości zrobione pod zamkiem (defer — panika
 // w środku nie zostawi zamka zajętego); serializujemy je już po jego zwolnieniu.
-func (s *Server) adminSnapshot() ([]Device, []valueView) {
+func (s *Server) adminSnapshot() ([]Device, []valueView, []readerGroupView) {
 	s.st.mu.Lock()
 	defer s.st.mu.Unlock()
 	devs := []Device{}
@@ -351,29 +353,8 @@ func (s *Server) adminSnapshot() ([]Device, []valueView) {
 		devs = append(devs, c)
 	}
 	sort.Slice(devs, func(i, j int) bool { return devs[i].PairedAt.Before(devs[j].PairedAt) })
-	vals := []valueView{}
-	for id, v := range s.st.S.Values {
-		g := GroupOf(id)
-		vv := valueView{ID: id, T: v.T, Deleted: v.V == nil}
-		if g != nil {
-			vv.Group = g.ID
-		}
-		if d := s.st.S.Devices[v.Dev]; d != nil {
-			vv.From = d.Name
-		} else if v.Dev == PanelDev {
-			vv.From = "panel"
-		}
-		if v.V != nil {
-			if g != nil && g.Secret {
-				vv.Preview = "•••••• (ukryte — dane logowania)"
-			} else {
-				vv.Preview = clip(*v.V, 400)
-			}
-		}
-		vals = append(vals, vv)
-	}
-	sort.Slice(vals, func(i, j int) bool { return vals[i].ID < vals[j].ID })
-	return devs, vals
+	vals := s.effectiveViewLocked("")
+	return devs, vals, s.readerGroupViewsLocked()
 }
 
 // adminSetValues: panel zapisuje/usuwa wartości wspólne wprost (edytor w
@@ -391,8 +372,15 @@ func (s *Server) adminSetValues(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Set    map[string]string `json:"set"`
 		Delete []string          `json:"delete"`
+		// Group (TASK-90): grupa czytników, z której punktu widzenia panel edytuje ("" = wspólne).
+		// Ustawienia spoza jej osobnego zestawu i tak idą do wspólnych.
+		Group string `json:"group"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if !s.st.validReaderGroup(in.Group) {
+		writeJSON(w, 400, map[string]string{"error": "nieznana grupa czytników"})
 		return
 	}
 	set := map[string]*string{}
@@ -419,7 +407,11 @@ func (s *Server) adminSetValues(w http.ResponseWriter, r *http.Request) {
 		}
 		set[id] = nil
 	}
-	s.saveSet(w, set)
+	if err := s.st.SetFromPanelIn(in.Group, set); err != nil {
+		writeJSON(w, 500, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // adminGetValue: pełny literał jednej wartości (podgląd w adminState jest
@@ -435,7 +427,12 @@ func (s *Server) adminGetValue(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 403, map[string]string{"error": "grupa zawiera dane logowania — treść nie jest oddawana panelowi"})
 		return
 	}
-	v := s.st.Get(id)
+	rg := r.URL.Query().Get("group")
+	if !s.st.validReaderGroup(rg) {
+		writeJSON(w, 400, map[string]string{"error": "nieznana grupa czytników"})
+		return
+	}
+	v := s.st.GetIn(rg, id)
 	if v == nil {
 		writeJSON(w, 404, map[string]string{"error": "brak wartości"})
 		return

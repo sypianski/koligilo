@@ -1366,3 +1366,21 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .fwhint { margin-top: 4px; }
 .fwhint summary { cursor: pointer; }
 .fwhint pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }
+
+/* Grupy czytników (TASK-90) */
+.rgcard h2 { margin: 0 0 4px; }
+.rgcard > p { margin: 0 0 10px; max-width: 80ch; }
+.rglist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.rgrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: 8px; }
+.rgmain { flex: 1; min-width: 220px; }
+.rgname { font-size: 1.0625rem; }
+.rgacts { display: flex; gap: 6px; flex-wrap: wrap; }
+.rgrow .dedit { flex-basis: 100%; margin: 4px -12px -8px; }
+.rgform { margin: 10px 0 0; border-radius: 8px; }
+.rgscope { border: 1.5px solid var(--border); border-radius: 8px; margin: 10px 0; padding: 6px 12px 10px; }
+.rgscope legend { font-weight: 600; padding: 0 6px; }
+.rgcat { margin-top: 6px; }
+.rgchk { display: inline-flex; align-items: center; gap: 4px; margin: 2px 14px 2px 0; }
+.rgsel select { max-width: 100%; }
+.rgshared { margin-left: 8px; white-space: nowrap; }
+.rgbar { align-items: flex-start; }

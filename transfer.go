@@ -290,6 +290,7 @@ func ImportArchive(st *Store, gal *Gallery, r io.Reader, replace bool) (ImportSu
 	st.mu.Lock()
 	st.S.Devices, st.S.Values, st.S.Plugins = s.Devices, s.Values, s.Plugins
 	st.S.Fonts = s.Fonts
+	st.S.ReaderGroups = s.ReaderGroups
 	st.S.Favorites = s.Favorites
 	st.S.SharedPlugins = importedSharedPlugins(s)
 	st.S.MovedTo = ""

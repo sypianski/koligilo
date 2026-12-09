@@ -66,6 +66,8 @@ const S = {
   valOpen: {},         // rozwinięte kategorie/opisy w widoku ustawień: klucz -> true
   valEx: null,         // rozwinięty wiersz ustawienia (id) — jeden naraz (TASK-32)
   valDev: null,        // czytnik wybrany na pasku „Pokaż dla” (id) albo null = wszystkie (TASK-32)
+  rgScope: "",         // grupa czytników, z której punktu widzenia edytuje się „Ustawienia czytników”; "" = wspólne (TASK-90)
+  rg: { edit: null, del: null, busy: false, error: null, msg: null }, // karta „Grupy czytników” w „Urządzeniach” (TASK-90): edit {id|null, name, scoped: [id grup katalogu]}, del = id grupy do usunięcia
   grp: { cats: { wyglad: true }, rows: {}, menu: null, snack: null, never: false, busy: false }, // widok „Co synchronizować” (TASK-30): rozwinięte sekcje i wiersze, otwarte menu „⋯”, pasek „Cofnij”
   ctl: {},             // szkice pól liczbowych/tekstowych kontrolek: id(+część) -> tekst
   pad: { view: "btn", layout: "xbox", drafts: {}, fresh: false, msg: null, busy: false, actDraft: null, actMsg: null, qDraft: null, qMsg: null }, // edytor mapowania gamepada (TASK-25): drafts układ -> {kontrolka: rola}; actDraft (TASK-27) rola -> akcja w czytaniu; qDraft (kopad TASK-26) zestaw -> {kierunek: akcja}
@@ -438,6 +440,7 @@ async function refreshNow(opt = {}) {
   if (S.mode === "serve" && !adminToken()) return render();
   try {
     S.state = await api("GET", "/api/admin/state");
+    rgApplyScope();
     S.error = null;
     if (S.tab === "wspolne") await valLoadFull();
     if (plugSecOpen("pl-kopad")) await padLoadFull(); // pełny padmap (565 znaków) przekracza podgląd 400 znaków
@@ -1311,6 +1314,7 @@ function devicesTab() {
     outdatedStrip(devs),
     addDoneNote(),
     devs.length ? h("div", { class: "dcards" }, devs.map(deviceCard)) : addReaderInline(),
+    devs.length > 0 && readerGroupsCard(),
     consentTable(devs),
     addSheetOpen() && addReaderSheet());
 }
@@ -1752,6 +1756,168 @@ function consentTable(devs) {
         DEV_CONSENTS.map(([k, l]) => h("td", { "data-l": l }, mark(!!d[k]))))))));
 }
 
+// ------------------------------------------------ grupy czytników (TASK-90)
+//
+// Czytniki o podobnym ekranie (małe czytniki, tablet) dostają własne wartości wybranych grup z katalogu — domyślnie
+// „wygląd” (czcionka, marginesy, stopka); reszta ustawień zostaje wspólna dla wszystkich. Nie mylić z grupami
+// „Co synchronizować” (to grupy USTAWIEŃ z katalogu). Karta „Grupy czytników” w „Urządzeniach” zakłada i zmienia
+// grupy, a widok „Ustawienia czytników” ma przełącznik, z czyjego punktu widzenia się edytuje (S.rgScope).
+// Serwer podaje w reader_groups[].values gotową listę „jak widzi to czytnik z tej grupy”, więc panel tylko
+// podmienia nią state.values (rgApplyScope), a zapisy dostają `group` (valuesPost).
+
+const rgGroups = () => S.state?.reader_groups || [];
+const rgCur = () => rgGroups().find(g => g.id === S.rgScope) || null;
+// serwer odmawia grup z kontami i danymi logowania (readerGroupScopable w readergroups.go) — tu ta sama reguła
+const rgScopable = g => !g.secret && g.category !== "konta";
+const rgCatName = id => S.state.catalog.find(g => g.id === id)?.name || id;
+const devName = id => S.state.devices.find(d => d.id === id)?.name;
+
+function rgApplyScope() {
+  const st = S.state;
+  if (!st) return;
+  if (S.rgScope && !rgCur()) S.rgScope = ""; // grupę usunięto (gdzie indziej albo tu)
+  if (S.rgScope) st.values = rgCur().values;
+}
+function valuesPost(body) { return api("POST", "/api/admin/values", S.rgScope ? { ...body, group: S.rgScope } : body); }
+function valuesGet(id) { return api("GET", "/api/admin/values/" + encodeURIComponent(id) + (S.rgScope ? "?group=" + encodeURIComponent(S.rgScope) : "")); }
+
+function rgPick(id) {
+  S.rgScope = id; S.valFull = {}; S.valDrafts = {}; S.valMsg = {};
+  rgApplyScope();
+  render();
+  app.querySelector(`[data-fk="${CSS.escape("rg~" + (id || "all"))}"]`)?.focus();
+}
+
+// Pasek nad ustawieniami: „Ustawienia dla: Wspólne | <grupa> …”. Bez grup go nie ma.
+function rgScopeBar() {
+  const gs = rgGroups();
+  if (!gs.length) return null;
+  const cur = rgCur();
+  const chip = (id, label) => h("button", { type: "button", "aria-pressed": String(S.rgScope === id), "data-fk": "rg~" + (id || "all"), onclick: () => rgPick(id) }, label);
+  const note = cur
+    ? t("Osobne dla tej grupy: %1. Reszta jest wspólna dla wszystkich czytników — zmiana tutaj zmieni ją także tam. Czytniki w grupie: %2.",
+      cur.scoped.map(rgCatName).join(", ") || t("nic"), cur.devices.map(devName).filter(Boolean).join(", ") || t("jeszcze żaden"))
+    : t("Wspólne wartości: czytniki bez grupy i ustawienia, których grupy nie mają osobno. Wybierz grupę, żeby zmienić jej własne.");
+  return h("div", { class: "devbar rgbar" },
+    h("span", { class: "muted small" }, t("Ustawienia dla:")),
+    h("div", { class: "seg", role: "group", "aria-label": t("Ustawienia dla grupy czytników") }, [chip("", t("Wspólne"))].concat(gs.map(g => chip(g.id, g.name)))),
+    h("span", { class: "small muted" }, note));
+}
+
+// W widoku grupy: ustawienie z grupy katalogu, której ta grupa nie ma osobno, jest wspólne dla wszystkich czytników.
+function rgSharedBadge(id) {
+  const g = rgCur();
+  if (!g) return null;
+  const cg = groupOfId(id);
+  return cg && !g.scoped.includes(cg)
+    ? h("span", { class: "small muted rgshared", title: t("Ta grupa nie ma tego ustawienia osobno — zmiana dotyczy wszystkich czytników.") }, t("wspólne dla wszystkich"))
+    : null;
+}
+
+function rgEditStart(g) {
+  S.rg.edit = g ? { id: g.id, name: g.name, scoped: [...g.scoped] } : { id: null, name: "", scoped: S.state.catalog.filter(c => rgScopable(c) && c.category === "wyglad").map(c => c.id) };
+  S.rg.del = null; S.rg.error = null; S.rg.msg = null;
+  render();
+  document.getElementById("f-rgname")?.focus();
+}
+function rgEditCancel() { S.rg.edit = null; S.rg.error = null; render(); }
+
+async function rgSave() {
+  const E = S.rg.edit, name = E.name.trim();
+  if (!name) { S.rg.error = t("Podaj nazwę grupy."); return render(); }
+  S.rg.busy = true; S.rg.error = null; render();
+  try {
+    if (E.id) await api("POST", "/api/admin/reader-groups/" + E.id, { name, scoped: E.scoped });
+    else {
+      const r = await api("POST", "/api/admin/reader-groups", { name, scoped: E.scoped });
+      S.rg.msg = t("Grupa „%1” gotowa. Przypisz do niej czytniki na ich kartach (pole „Grupa”).", r.group.name);
+    }
+    S.rg.edit = null;
+  } catch (e) { S.rg.error = e.message; }
+  S.rg.busy = false;
+  await refresh();
+}
+
+async function rgDelete(g) {
+  S.rg.busy = true; S.rg.error = null; render();
+  try {
+    const r = await api("DELETE", "/api/admin/reader-groups/" + g.id);
+    S.rg.del = null;
+    S.rg.msg = t("Usunięto grupę „%1”.", g.name) + (r.released ? " " + t("Jej czytniki dostają teraz wartości wspólne.") : "");
+  } catch (e) { S.rg.error = e.message; }
+  S.rg.busy = false;
+  await refresh();
+}
+
+async function rgAssign(d, group) {
+  S.rg.error = null;
+  try {
+    await api("POST", `/api/admin/devices/${d.id}/reader-group`, { group });
+    S.rg.msg = group
+      ? t("„%1” jest w grupie „%2”. Przy najbliższej synchronizacji przejmie jej ustawienia.", d.name, rgGroups().find(g => g.id === group)?.name || "")
+      : t("„%1” nie jest już w żadnej grupie. Przy najbliższej synchronizacji dostanie wartości wspólne.", d.name);
+  } catch (e) { S.rg.error = e.message; }
+  await refresh();
+}
+
+function rgEditForm() {
+  const E = S.rg.edit, cats = (S.state.categories || []).map(c => ({ ...c, groups: S.state.catalog.filter(g => g.category === c.id && rgScopable(g)) })).filter(c => c.groups.length);
+  const toggle = (id, on) => { E.scoped = on ? [...new Set([...E.scoped, id])] : E.scoped.filter(x => x !== id); };
+  return h("form", { class: "dedit rgform", onsubmit: ev => { ev.preventDefault(); rgSave(); },
+      onkeydown: ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); rgEditCancel(); } } },
+    h("label", { for: "f-rgname", class: "dlabel" }, t("Nazwa grupy (np. „Małe czytniki”)")),
+    h("input", { type: "text", id: "f-rgname", value: E.name, autocomplete: "off", maxlength: "40", style: "max-width:300px", oninput: ev => { E.name = ev.target.value; } }),
+    h("fieldset", { class: "rgscope" },
+      h("legend", {}, t("Ustawienia osobne dla tej grupy")),
+      h("p", { class: "muted small" }, t("Zaznaczone grupy ustawień mają w tej grupie własne wartości. Reszta zostaje wspólna dla wszystkich czytników. Konta i dane logowania są zawsze wspólne.")),
+      cats.map(c => h("div", { class: "rgcat" }, h("b", { class: "small" }, c.name),
+        c.groups.map(g => h("label", { class: "rgchk" },
+          h("input", { type: "checkbox", checked: E.scoped.includes(g.id), onchange: ev => toggle(g.id, ev.target.checked) }), " ", g.name))))),
+    h("div", { class: "row" },
+      h("button", { type: "submit", class: "primary", disabled: S.rg.busy }, S.rg.busy ? t("Zapisuję…") : t("Zapisz")),
+      h("button", { type: "button", onclick: rgEditCancel }, t("Anuluj"))));
+}
+
+function readerGroupsCard() {
+  const gs = rgGroups(), E = S.rg.edit;
+  const row = g => {
+    const del = S.rg.del === g.id;
+    return h("li", { class: "rgrow" },
+      h("div", { class: "rgmain" },
+        h("b", { class: "rgname" }, g.name), " ",
+        h("span", { class: "muted small" }, g.devices.length
+          ? `${g.devices.length} ${tp(g.devices.length, "czytnik", "czytniki", "czytników")}: ${g.devices.map(devName).filter(Boolean).join(", ")}`
+          : t("żaden czytnik jeszcze tu nie należy")),
+        h("div", { class: "muted small" }, t("Osobne: %1", g.scoped.map(rgCatName).join(", ") || t("nic (grupa niczego nie zmienia)")))),
+      h("div", { class: "rgacts" },
+        h("button", { type: "button", onclick: () => { S.rgScope = g.id; S.valFull = {}; rgApplyScope(); showTab("wspolne"); } }, t("Ustawienia")),
+        h("button", { type: "button", onclick: () => rgEditStart(g) }, t("Zmień")),
+        h("button", { type: "button", class: "danger", onclick: () => { S.rg.del = del ? null : g.id; S.rg.edit = null; render(); } }, t("Usuń…"))),
+      del && h("div", { class: "dedit" },
+        h("div", { class: "row" },
+          h("div", { style: "flex:1;min-width:200px" }, h("b", {}, t("Usunąć grupę „%1”?", g.name)), " ",
+            t("Jej osobne ustawienia przepadną, a czytniki z grupy dostaną wartości wspólne.")),
+          h("button", { type: "button", class: "danger", disabled: S.rg.busy, onclick: () => rgDelete(g) }, S.rg.busy ? t("Usuwam…") : t("Usuń grupę")),
+          h("button", { type: "button", onclick: () => { S.rg.del = null; render(); } }, t("Anuluj")))));
+  };
+  return h("section", { class: "card rgcard", "aria-labelledby": "rg-title" },
+    h("h2", { id: "rg-title" }, t("Grupy czytników")),
+    h("p", { class: "muted small" }, t("Czytniki o podobnym ekranie (np. małe czytniki i tablet) mogą mieć własne marginesy, rozmiar czcionki i resztę wyglądu. Każda grupa ma osobne wartości wybranych ustawień, a czytnik bez grupy dostaje wartości wspólne.")),
+    gs.length > 0 && h("ul", { class: "rglist" }, gs.map(row)),
+    S.rg.msg && h("p", { class: "small", role: "status" }, "✓ ", S.rg.msg),
+    S.rg.error && h("p", { class: "err", role: "alert" }, S.rg.error),
+    E ? rgEditForm() : h("div", { class: "row" }, h("button", { type: "button", id: "f-rgnew", onclick: () => rgEditStart(null) }, gs.length ? t("＋ Nowa grupa") : t("＋ Utwórz pierwszą grupę"))));
+}
+
+// Wybór grupy na karcie czytnika (tylko gdy jakieś grupy istnieją).
+function deviceReaderGroup(d) {
+  const gs = rgGroups();
+  if (!gs.length) return null;
+  return h("label", { class: "small rgsel" }, t("Grupa:"), " ",
+    h("select", { "aria-label": t("Grupa czytników dla %1", d.name), onchange: ev => rgAssign(d, ev.target.value) },
+      [h("option", { value: "", selected: !d.reader_group }, t("bez grupy"))].concat(gs.map(g => h("option", { value: g.id, selected: d.reader_group === g.id }, g.name)))));
+}
+
 // TASK-65: KOReader na czytniku nie wczytuje katalogu, do którego koligilo instaluje wtyczki
 // (extra_plugin_paths ustawione bez katalogu danych). Naprawa wyłącznie na czytniku (PC-004).
 const ROOT_UNLOADED_SHORT = t("wtyczki koligilo nie są wczytywane");
@@ -1851,6 +2017,7 @@ function deviceCard(d) {
       : h("div", {}, healthCell(d)),
     h("div", { class: "small" }, koligiloVer(d)),
     h("div", { class: "muted small", title: t("Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”.") }, deviceScope(d)),
+    deviceReaderGroup(d),
     readerAddrNote(d, hs),
     firewallHint(d, hs),
     E && deviceEditBar(d));
@@ -2914,7 +3081,7 @@ async function valEdit(v) {
   }
   S.valBusy = v.id; render();
   try {
-    const full = await api("GET", "/api/admin/values/" + encodeURIComponent(v.id));
+    const full = await valuesGet(v.id);
     const ty = detectType(full.value);
     let text = full.value;
     let type = ty;
@@ -2945,7 +3112,7 @@ async function valSave(id, d) {
   const literal = draftLiteral(d);
   S.valBusy = id; d.error = null; render();
   try {
-    await api("POST", "/api/admin/values", { set: { [id]: literal } });
+    await valuesPost({ set: { [id]: literal } });
     delete S.valDrafts[id];
     delete S.valNew[groupOfId(id)];
     S.valMsg[id] = { ok: true, text: t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.") };
@@ -2958,7 +3125,7 @@ async function valSave(id, d) {
 async function valDelete(id) {
   if (!await askConfirm(t("Usunąć tę wartość (%1)?\n\nPozostałe urządzenia też ją usuną przy najbliższej synchronizacji.", id), t("Usuń"), true)) return;
   S.valBusy = id; render();
-  try { await api("POST", "/api/admin/values", { delete: [id] }); delete S.valDrafts[id]; }
+  try { await valuesPost({ delete: [id] }); delete S.valDrafts[id]; }
   catch (e) { S.valMsg[id] = { ok: false, text: e.message }; }
   S.valBusy = null; refresh();
 }
@@ -3098,7 +3265,7 @@ const clipped = v => Array.from(v.preview || "").length >= PREVIEW_MAX;
 async function valLoadFor(known) {
   for (const v of S.state.values) {
     if (v.deleted || !known.has(v.id) || !clipped(v) || S.valFull[v.id]?.t === v.t) continue;
-    try { S.valFull[v.id] = { t: v.t, lit: (await api("GET", "/api/admin/values/" + encodeURIComponent(v.id))).value }; }
+    try { S.valFull[v.id] = { t: v.t, lit: (await valuesGet(v.id)).value }; }
     catch { /* zostaje „wczytuję” — spróbujemy przy następnym odświeżeniu */ }
   }
 }
@@ -3130,7 +3297,7 @@ async function ctlSave(id, value, focusKey) {
   try { literal = luaSerialize(value); } catch (e) { S.valMsg[id] = { ok: false, text: e.message }; return render(); }
   S.valBusy = id; render();
   try {
-    await api("POST", "/api/admin/values", { set: { [id]: literal } });
+    await valuesPost({ set: { [id]: literal } });
     const lack = devLacking(id, S.state.devices);
     S.valMsg[id] = { ok: true, text: lack.length
       ? t("Zapisane — ale %1 %2 tego (grupa wyłączona).%3", lack.map(d => d.name).join(", "), lack.length > 1 ? t("nie dostaną") : t("nie dostanie"), lack.length < S.state.devices.length ? t(" Pozostałe czytniki dostaną to przy najbliższej synchronizacji.") : "")
@@ -3148,7 +3315,7 @@ async function ctlSave(id, value, focusKey) {
 async function ctlReset(id, label) {
   if (!await askConfirm(t("Usunąć wspólną wartość „%1”?\n\nCzytniki usuną ją u siebie i wrócą do ustawienia domyślnego KOReadera.", label), t("Usuń"), true)) return;
   S.valBusy = id; render();
-  try { await api("POST", "/api/admin/values", { delete: [id] }); delete S.valMsg[id]; }
+  try { await valuesPost({ delete: [id] }); delete S.valMsg[id]; }
   catch (e) { S.valMsg[id] = { ok: false, text: e.message }; }
   S.valBusy = null; refresh();
 }
@@ -3512,7 +3679,7 @@ function settingRow(o, id, v, secLabel) {
   const cls = "srow" + (S.valSel === id ? " sel" : "") + (set ? "" : " absent") + (wide ? " wide" : "") + (dim ? " dim" : "");
   if (wide) {
     return h("div", { class: cls, "data-id": id, "aria-label": o.label, onfocusin: () => valSelect(id), onclick: () => valSelect(id) },
-      h("div", { class: "sc" }, control(o, id, cv), lackNote(id), settingMeta(o, id, v, cv, def), valMsgFor(id)));
+      h("div", { class: "sc" }, rgSharedBadge(id), control(o, id, cv), lackNote(id), settingMeta(o, id, v, cv, def), valMsgFor(id)));
   }
   const open = S.valEx === id;
   const text = valueText(o, cv) + (set ? "" : t(" (domyślnie)"));
@@ -3555,6 +3722,7 @@ function deviceBar(mapped, byId) {
     h("span", { class: "small " + (k > 0 ? "lack" : "muted") }, note));
 }
 
+      rgSharedBadge(id),
 // ---- szukanie (TASK-32): nazwy i opisy ustawień, poprawki stylu (tytuł, opis, kategoria), flagi paska stanu.
 // Porównanie bez wielkości liter i bez znaków diakrytycznych; każde słowo zapytania musi trafić.
 const searchNorm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
@@ -3730,6 +3898,7 @@ function valuesTab() {
 // Stan zapisanej wartości: {state: "loading"|"absent"|"ok"|"bad", layouts, reason}
 function padSaved() {
   const v = S.state.values.find(x => x.id === Padmap.ID);
+    rgScopeBar(),
   const cv = currentValue(v);
   if (cv.state === "loading") return { state: "loading", layouts: {}, actions: {}, quick: {} };
   if (cv.state === "absent") return { state: "absent", layouts: {}, actions: {}, quick: {} };
@@ -3851,9 +4020,9 @@ async function padSave(layout) {
   P.busy = true; P.msg = null; render();
   try {
     if (lit === null) {
-      if (saved.state !== "absent") await api("POST", "/api/admin/values", { delete: [Padmap.ID] });
+      if (saved.state !== "absent") await valuesPost({ delete: [Padmap.ID] });
     } else {
-      await api("POST", "/api/admin/values", { set: { [Padmap.ID]: lit } });
+      await valuesPost({ set: { [Padmap.ID]: lit } });
     }
     delete P.drafts[layout];
     P.fresh = false;
@@ -3958,9 +4127,9 @@ async function padSaveActions() {
   P.busy = true; P.actMsg = null; render();
   try {
     if (lit === null) {
-      if (saved.state !== "absent") await api("POST", "/api/admin/values", { delete: [Padmap.ID] });
+      if (saved.state !== "absent") await valuesPost({ delete: [Padmap.ID] });
     } else {
-      await api("POST", "/api/admin/values", { set: { [Padmap.ID]: lit } });
+      await valuesPost({ set: { [Padmap.ID]: lit } });
     }
     P.actDraft = null;
     P.fresh = false;
@@ -4034,9 +4203,9 @@ async function padSaveQuick() {
   P.busy = true; P.qMsg = null; render();
   try {
     if (lit === null) {
-      if (saved.state !== "absent") await api("POST", "/api/admin/values", { delete: [Padmap.ID] });
+      if (saved.state !== "absent") await valuesPost({ delete: [Padmap.ID] });
     } else {
-      await api("POST", "/api/admin/values", { set: { [Padmap.ID]: lit } });
+      await valuesPost({ set: { [Padmap.ID]: lit } });
     }
     P.qDraft = null;
     P.fresh = false;

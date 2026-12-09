@@ -27,6 +27,7 @@ z kodu KOReadera przez `make koreader-opts`. Panel po angielsku bierze je z `web
 | stan docelowy wtyczek | Target plugin versions | w panelu (zrozumiałe dla użytkownika); w dokumentacji technicznej „target state”; nie „desired state” (żargon DevOps) |
 | bezpiecznik (przerwana synchronizacja) | safeguard | komunikat: „Sync paused: more than half of the settings would be removed” — „would be”, bo nic jeszcze nie zginęło |
 | grupa ustawień | settings group | |
+| grupa czytników | reader group | czytniki o podobnym ekranie z własnymi wartościami części ustawień; nie mylić z „settings group” (grupa katalogu) |
 | katalog (grup) | catalog | |
 | macierz grup dla urządzeń | settings matrix | |
 | konto | account | kosync, Wallabag, Dropbox, WebDAV, FTP — nazwy własne bez zmian |
