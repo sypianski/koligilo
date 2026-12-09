@@ -13,7 +13,7 @@ local _ = (function()
 end)()
 return {
     name = "koligilo",
-    version = "0.12.4",
+    version = "0.13.0",
     fullname = _("koligilo — synchronizacja ustawień"),
     description = _([[Synchronizuje wybrane ustawienia KOReadera (gesty, stopkę, słowniki, konta Wallabag i kosync…) między Twoimi urządzeniami. Parowanie jednym kodem z panelu koligilo na komputerze.]]),
 }
