@@ -43,6 +43,7 @@ const S = {
   pairDismissed: [],   // id próśb o połączenie odłożonych Esc/kliknięciem w tło okna (TASK-78); wtedy zostaje jedna linia „Pokaż kod”
   pairErr: null,       // błąd zatwierdzenia/odrzucenia prośby, pokazywany w oknie prośby
   devMenu: null,       // id czytnika z otwartym menu „⋯” (TASK-59)
+  devOpen: {},         // rozwinięte wiersze listy czytników: id -> bool (brak wpisu = otwarty tylko nowy czytnik)
   devEdit: null,       // otwarty pasek pod wierszem czytnika: {id, mode: "rename"|"forget", name, busy, error} (TASK-29)
   rvCode: "",          // wpisywany kod z czytnika
   rvFound: null,       // {name, platform, ...} po sprawdzeniu kodu
@@ -211,7 +212,6 @@ const VIEW_SUB = {
 };
 // Główna akcja widoku, z prawej w nagłówku (TASK-69; dawniej każdy widok stawiał ją gdzie indziej).
 const VIEW_ACT = {
-  urzadzenia: st => st.devices.length > 0 && h("button", { type: "button", class: "primary view-act", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik")),
   wtyczki: () => h("button", { type: "button", id: "b-add", class: "primary view-act", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
   czcionki: () => h("button", { type: "button", class: "primary view-act", id: "b-font-add", disabled: S.fontBusy,
     onclick: () => { if (S.fontView !== "lib") { S.fontView = "lib"; render(); } document.getElementById("f-font-files")?.click(); } }, t("＋ Dodaj czcionki")),
@@ -1426,11 +1426,10 @@ function devicesTab() {
   const devs = S.state.devices;
   if (S.devEdit && !devs.some(d => d.id === S.devEdit.id)) S.devEdit = null; // czytnik zniknął (np. zapomniany gdzie indziej)
   if (S.devMenu && !devs.some(d => d.id === S.devMenu)) S.devMenu = null;
+  // bez pasków nad listą: ostrzeżenie stoi na samym czytniku (plakietka „uwaga”), „Dodaj czytnik” na końcu listy
   return h("section", { class: "devs-view" },
-    deviceStrip(devs),
-    outdatedStrip(devs),
     addDoneNote(),
-    devs.length ? h("div", { class: "dcards" }, devs.map(deviceCard)) : addReaderInline(),
+    devs.length ? deviceList(devs) : addReaderInline(),
     devs.length > 0 && readerGroupsCard(),
     consentTable(devs),
     addSheetOpen() && addReaderSheet());
@@ -1842,21 +1841,21 @@ function verOlder(a, b) {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
   return false;
 }
-// TASK-59: urządzenia jako karty (dwie kolumny, jedna poniżej 760 px) zamiast tabeli o siedmiu kolumnach:
-// wiersz tabeli miał 276–300 px, bo wersja wtyczki i zgody siedziały w jednej wąskiej kolumnie.
-// Karta mówi: kto (nazwa, KOReader), czy żyje (stan), jaka wtyczka, na co się zgodził, co dostaje.
-// Zmiana nazwy i „Zapomnij” są w menu „⋯”; pasek potwierdzenia (S.devEdit) rozwija się w karcie,
-// więc stan edycji żyje w S i odświeżanie co 3 s go nie zamyka.
+// TASK-59 → UX „Urządzenia”: czytniki w gęstej tabeli (jedna linia na czytnik: Czytnik, Stan, koligilo, Dostaje, ⋯),
+// bo karty miały 150–180 px i długa nazwa wypychała sąsiednią kartę. Adres, ostrzeżenia i podpowiedzi są w rozwinięciu
+// wiersza (▸); poniżej 760 px wiersz staje się kartą (CSS). Zmiana nazwy i „Zapomnij” są w menu „⋯”;
+// pasek potwierdzenia (S.devEdit) rozwija się pod wierszem, więc stan edycji żyje w S i odświeżanie co 3 s go nie zamyka.
 
-// Zgody czytnika jako sześć żetonów: ciągła ramka i ✓ = pozwolone, kreskowana = nie (kształt niesie stan,
-// nie kolor). Zgodę daje się wyłącznie na czytniku (menu koligilo → Zgody; PC-004, PC-018, PC-019, PC-020) —
-// panel jej nie ustawia, tylko opisuje.
+// Zgody czytnika: ciągła ramka i ✓ = pozwolone, „brak” = nie (kształt niesie stan, nie kolor). Zgodę daje się wyłącznie
+// na czytniku (menu koligilo → Zgody; PC-004, PC-018, PC-019, PC-020) — panel jej nie ustawia, tylko opisuje.
+// Trzeci element = krótki nagłówek kolumny (pełna nazwa w dymku).
 const DEV_CONSENTS = [
-  ["plugins_allowed", t("Wtyczki")], ["fonts_allowed", t("Czcionki")], ["dicts_allowed", t("Słowniki")],
-  ["self_update_allowed", t("Aktualizacja koligilo")], ["merge_after_sync", t("Scalanie statystyk")], ["wallabag_after_sync", "Wallabag"],
+  ["plugins_allowed", t("Wtyczki"), t("Wtyczki")], ["fonts_allowed", t("Czcionki"), t("Czcionki")], ["dicts_allowed", t("Słowniki"), t("Słowniki")],
+  ["self_update_allowed", t("Aktualizacja koligilo"), t("Aktualizacja")], ["merge_after_sync", t("Scalanie statystyk"), t("Statystyki")], ["wallabag_after_sync", "Wallabag", "Wallabag"],
 ];
-// Zgody czytników w jednym miejscu (TASK-73): tabela czytnik × zgoda pod kartami w „Urządzeniach”
-// z jedną ścieżką menu. Wcześniej każda karta powtarzała zdanie o zgodach, a widoki podawały różne ścieżki.
+// Zgody czytników w jednym miejscu (TASK-73): tabela czytnik × zgoda pod listą w „Urządzeniach”
+// z jedną ścieżką menu. Kolumny sztywne: pierwsza 218 px (nazwa obcięta wielokropkiem, pełna w dymku), sześć równych
+// wąskich; poniżej 760 px tylko udzielone zgody jako żetony i szara linia „N brak: …”.
 const CONSENT_PATH = () => MENU_PATH + " → " + t("Zgody");
 function consentTable(devs) {
   if (!devs.length) return null;
@@ -1867,10 +1866,16 @@ function consentTable(devs) {
     h("h2", { id: "cons-title" }, t("Zgody na czytnikach")),
     h("p", { class: "muted small" }, t("Co koligilo wolno robić na danym czytniku. Zgodę daje się wyłącznie na czytniku (%1), panel jej nie włącza.", CONSENT_PATH())),
     h("table", { class: "ctable" },
-      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Czytnik")), DEV_CONSENTS.map(([, l]) => h("th", { scope: "col" }, l)))),
-      h("tbody", {}, devs.map(d => h("tr", {},
-        h("th", { scope: "row" }, d.name || d.model),
-        DEV_CONSENTS.map(([k, l]) => h("td", { "data-l": l }, mark(!!d[k]))))))));
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Czytnik")), DEV_CONSENTS.map(([, l, short]) => h("th", { scope: "col", title: l }, short)))),
+      h("tbody", {}, devs.map(d => {
+        const miss = DEV_CONSENTS.filter(([k]) => !d[k]);
+        return h("tr", {},
+          h("th", { scope: "row", title: d.name || d.model }, d.name || d.model),
+          DEV_CONSENTS.map(([k, l]) => h("td", { class: d[k] ? "g1" : "g0", "data-l": l }, mark(!!d[k]))),
+          // tylko wąskie okno: zamiast sześciu „brak” jedna cicha linia
+          h("td", { class: "cmiss" }, miss.length === DEV_CONSENTS.length ? t("żadnej zgody") + " · " : "",
+            miss.length ? t("%1 brak: %2", miss.length, miss.map(([, l]) => l).join(", ")) : ""));
+      }))));
 }
 
 // ------------------------------------------------ grupy czytników (TASK-90)
@@ -1947,7 +1952,7 @@ async function rgSave() {
     if (E.id) await api("POST", "/api/admin/reader-groups/" + E.id, { name, scoped: E.scoped });
     else {
       const r = await api("POST", "/api/admin/reader-groups", { name, scoped: E.scoped });
-      S.rg.msg = t("Grupa „%1” gotowa. Przypisz do niej czytniki na ich kartach (pole „Grupa”).", r.group.name);
+      S.rg.msg = t("Grupa „%1” gotowa. Przypisz do niej czytniki w menu „⋯” przy czytniku („Przenieś do grupy”) albo w polu „Grupa” po rozwinięciu wiersza.", r.group.name);
     }
     S.rg.edit = null;
   } catch (e) { S.rg.error = e.message; }
@@ -2053,112 +2058,158 @@ function rootUnloadedBadge(d) {
 }
 
 // Wersja wtyczki koligilo na czytniku (TASK-49); stara wtyczka nie zgłasza numeru.
-// TASK-74: plakietka mówi, co zrobić; przy kilku starszych czytnikach wyjaśnienie stoi raz, w pasku nad kartami.
-function outdatedDevs(devs) { const cur = S.state?.server_plugin_version; return devs.filter(d => d.plugin_version && verOlder(d.plugin_version, cur)); }
+// Podpowiedź aktualizacji stoi w rozwinięciu każdego starszego czytnika (nie ma już paska nad listą).
+const devOlder = d => !!d.plugin_version && verOlder(d.plugin_version, S.state?.server_plugin_version);
 function updateHint(d) {
   return d.self_update_allowed ? t("czytnik zaproponuje aktualizację przy następnej synchronizacji")
     : t("aby zaktualizować, na czytniku: %1 → Pozwól aktualizować koligilo", CONSENT_PATH());
 }
-function koligiloVer(d) {
-  const cur = S.state?.server_plugin_version, v = d.plugin_version;
-  if (!v) return h("span", { class: "muted" }, t("koligilo: nieznana wersja (stara wtyczka)"));
-  const old = verOlder(v, cur), many = old && outdatedDevs(S.state.devices).length > 1;
-  return [h("span", {}, "koligilo " + v,
-    old && h("span", { class: "badge warn" }, t("starsza wersja, na serwerze %1", cur)),
-    rootUnloadedBadge(d)),
-    old && !many && h("div", { class: "muted small" }, updateHint(d))];
-}
-function outdatedStrip(devs) {
-  const old = outdatedDevs(devs);
-  if (old.length < 2) return null;
-  const allow = old.filter(d => d.self_update_allowed).length;
-  return h("div", { class: "dstrip", role: "status" },
-    h("span", { class: "hdot warn", "aria-hidden": "true" }),
-    h("span", {}, t("%1 %2 starszą wersję koligilo (na serwerze %3). ", old.length, tp(old.length, "czytnik ma", "czytniki mają", "czytników ma"), S.state.server_plugin_version),
-      allow === old.length ? t("Zaproponują aktualizację przy następnej synchronizacji.")
-        : t("Aby zaktualizować, na każdym z nich: %1 → Pozwól aktualizować koligilo. Potem czytnik sam zaproponuje aktualizację.", CONSENT_PATH())));
-}
 
 // „Co czytnik dostaje” zamiast liczników z ostatniej synchronizacji (dawniej „Wysłał / pobrał 0 / 3”):
 // ile grup z katalogu jest włączonych i ile wtyczek ma przypisanych. Dane już są w /api/admin/state.
+const devScopeNums = d => { const cat = S.state.catalog || []; return { n: cat.filter(g => d.groups[g.id]).length, total: cat.length, np: Object.keys(d.plugins || {}).length }; };
 function deviceScope(d) {
-  const cat = S.state.catalog || [], n = cat.filter(g => d.groups[g.id]).length, np = Object.keys(d.plugins || {}).length;
-  return t("dostaje %1 z %2 %3", n, cat.length, tp(cat.length, "grupy", "grup", "grup")) + " · "
+  const { n, total, np } = devScopeNums(d);
+  return t("dostaje %1 z %2 %3", n, total, tp(total, "grupy", "grup", "grup")) + " · "
     + (np === 0 ? t("bez wtyczek") : `${np} ${tp(np, "wtyczka", "wtyczki", "wtyczek")}`);
 }
-
-// Pasek nad kartami: jedna linia o czytnikach, które się zatrzymały (wstrzymana synchronizacja albo cisza od
-// QUIET_DAYS). Zdrowa lista nie ma paska. Stan liczy syncHealth, więc próg i teksty są w jednym miejscu.
-function deviceStrip(devs) {
-  const items = devs.map(d => [d, syncHealth(d)]).filter(([, x]) => x.k === "stop" || x.k === "warn");
-  if (!items.length) return null;
-  return h("div", { class: "dstrip", role: "status" },
-    h("span", { class: "hdot stop", "aria-hidden": "true" }),
-    h("span", {}, items.map(([d, x], i) => [
-      i > 0 && " · ", h("b", {}, d.name), ": ",
-      x.k === "stop" ? t("synchronizacja wstrzymana (%1)", x.what) : x.text,
-    ])));
+// krótka wersja do kolumny „Dostaje”
+function deviceScopeShort(d) {
+  const { n, total, np } = devScopeNums(d);
+  return t("%1 z %2", n, total) + " " + tp(total, "grupy", "grup", "grup") + " · "
+    + (np === 0 ? t("bez wtyczek") : `${np} ${tp(np, "wtyczka", "wtyczki", "wtyczek")}`);
 }
 
 // surowe id platformy z czytnika („kindle”, „android”) → nazwa dla ludzi (TASK-74)
 const PLATFORM_NAMES = { kindle: "Kindle", kobo: "Kobo", pocketbook: "PocketBook", android: "Android", linux: "Linux",
   macos: "macOS", darwin: "macOS", windows: "Windows", remarkable: "reMarkable", cervantes: "Cervantes", sony: "Sony PRS" };
 function platformName(p) { return p ? PLATFORM_NAMES[String(p).toLowerCase()] || p : null; }
-function deviceCard(d) {
-  const open = S.devMenu === d.id, E = S.devEdit && S.devEdit.id === d.id ? S.devEdit : null;
-  // model pomijamy, gdy powtarza nazwę („Steam Deck” obok „Linux · Steam Deck”)
-  const model = d.model && d.model !== d.name ? d.model : null, plat = platformName(d.platform);
-  const meta = [plat && !(model || d.name || "").toLowerCase().startsWith(plat.toLowerCase()) ? plat : null, model].filter(Boolean).join(" · ");
+
+// Lista czytników: jedna gęsta tabela. Gdy istnieją grupy czytników (TASK-90), wiersze stoją pod nagłówkami grup
+// („Małe czytniki · 3 czytniki” + Zmień), na końcu „Bez grupy”; bez grup jest jeden blok bez nagłówka.
+// Przypisanie do grupy: menu „⋯” → „Przenieś do grupy” albo pole „Grupa” w rozwinięciu wiersza.
+function deviceList(devs) {
+  const gs = rgGroups(), blocks = [];
+  if (gs.length) {
+    const known = new Set(gs.map(g => g.id));
+    gs.forEach(g => { const m = devs.filter(d => d.reader_group === g.id); if (m.length) blocks.push({ g, devs: m }); });
+    const rest = devs.filter(d => !known.has(d.reader_group));
+    if (rest.length) blocks.push({ g: null, devs: rest });
+  } else blocks.push({ g: undefined, devs });
+  const count = n => `${n} ${tp(n, "czytnik", "czytniki", "czytników")}`;
+  const head = b => b.g === undefined ? null : h("tbody", { class: "rdt-g" }, h("tr", {},
+    h("th", { scope: "colgroup", colspan: "5" },
+      h("div", { class: "rdt-gh" },
+        h("b", {}, b.g ? b.g.name : t("Bez grupy")), " ",
+        h("span", { class: "muted small" }, count(b.devs.length), " · ",
+          b.g ? t("osobne: %1", b.g.scoped.map(rgCatName).join(", ") || t("nic")) : t("wartości wspólne")),
+        b.g && h("button", { type: "button", class: "linkbtn", "aria-label": t("Zmień grupę „%1”", b.g.name), onclick: () => rgEditStart(b.g) }, t("Zmień"))))));
+  return h("div", { class: "rdt-box" },
+    h("div", { class: "rdt-wrap" },
+      h("table", { class: "rdt" },
+        h("caption", { class: "sr" }, t("Połączone czytniki")),
+        h("thead", {}, h("tr", {},
+          h("th", { scope: "col", class: "c-nm" }, t("Czytnik")), h("th", { scope: "col", class: "c-st" }, t("Stan")),
+          h("th", { scope: "col", class: "c-ko" }, "koligilo"), h("th", { scope: "col", class: "c-sc" }, t("Dostaje")),
+          h("th", { scope: "col", class: "c-act" }, h("span", { class: "sr" }, t("Operacje")))),
+        ),
+        blocks.map(b => [head(b), b.devs.map(deviceRows)]))),
+    h("button", { type: "button", class: "addtile", id: "b-add-reader", onclick: openAddReader }, t("＋ Dodaj czytnik")));
+}
+
+function deviceMenu(d) {
+  const open = S.devMenu === d.id, gs = rgGroups(), cur = gs.find(g => g.id === d.reader_group);
   const item = (mode, label, cls) => h("button", {
     type: "button", role: "menuitem", class: cls || "", id: `f-dev-${d.id}-${mode}`,
     "aria-label": `${label} ${d.name}`, onclick: () => devEditStart(d, mode),
   }, label);
-  // TASK-78: czytnik połączony niedawno, który jeszcze się nie synchronizował: przerywana ramka, plakietka i droga dalej
+  const assign = (id, label, aria) => h("button", { type: "button", role: "menuitem", id: `f-dev-${d.id}-grp-${id || "none"}`, "aria-label": aria,
+    onclick: async () => { S.devMenu = null; await rgAssign(d, id); document.getElementById(`f-dev-${d.id}-menu`)?.focus(); } }, label);
+  return h("div", { class: "dmenu" },
+    h("button", {
+      type: "button", class: "grp-more", id: `f-dev-${d.id}-menu`, "aria-haspopup": "menu", "aria-expanded": String(open),
+      "aria-label": t("Operacje na urządzeniu %1", d.name), title: t("Operacje na urządzeniu"),
+      onclick: ev => { ev.stopPropagation(); devMenuToggle(d); },
+    }, "⋯"),
+    open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Operacje na urządzeniu %1", d.name), onkeydown: devMenuKey },
+      item("rename", t("Zmień nazwę")),
+      gs.filter(g => g !== cur).map(g => assign(g.id, t("Przenieś do grupy „%1”", g.name), t("Przenieś „%1” do grupy „%2”", d.name, g.name))),
+      cur && assign("", t("Usuń z grupy „%1”", cur.name), t("Usuń „%1” z grupy „%2”", d.name, cur.name)),
+      item("forget", t("Zapomnij"), "danger")));
+}
+
+// Jeden czytnik = jeden <tbody>: wiersz z faktami i (po rozwinięciu) wiersz ze szczegółami.
+// „uwaga” = cokolwiek wymaga wzroku: cisza albo wstrzymana synchronizacja, starsza wersja koligilo, kłopotliwy adres,
+// niewczytywany katalog wtyczek. Nowy czytnik bez synchronizacji (TASK-78) ma przerywane tło i jest domyślnie rozwinięty.
+function deviceRows(d) {
+  const E = S.devEdit && S.devEdit.id === d.id ? S.devEdit : null, did = "dd-" + d.id;
   const hs = syncHealth(d), fresh = hs.k === "na" && Date.now() - new Date(d.paired_at) < FRESH_DAYS * 86400000;
-  return h("article", { class: "dcard" + (fresh ? " fresh" : ""), "aria-label": d.name },
-    h("div", { class: "dc-h" },
-      h("h2", { class: "dn" }, d.name),
-      h("span", { class: "chip-ko" }, "KOReader " + (d.ko_version || "?")),
-      h("div", { class: "dmenu" },
-        h("button", {
-          type: "button", class: "grp-more", id: `f-dev-${d.id}-menu`, "aria-haspopup": "menu", "aria-expanded": String(open),
-          "aria-label": t("Operacje na urządzeniu %1", d.name), title: t("Operacje na urządzeniu"),
-          onclick: ev => { ev.stopPropagation(); devMenuToggle(d); },
-        }, "⋯"),
-        open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Operacje na urządzeniu %1", d.name), onkeydown: devMenuKey },
-          item("rename", t("Zmień nazwę")), item("forget", t("Zapomnij"), "danger")))),
-    meta && h("div", { class: "muted small" }, meta),
-    fresh ? h("div", { class: "dfresh" },
-      h("span", { class: "badge fresh-b", title: hs.title }, "○ ", t("nowy · czeka na pierwszą synchronizację")),
-      h("button", { type: "button", class: "linkbtn", onclick: () => showTab("grupy") }, t("Wybierz, co synchronizować ›")))
-      : h("div", {}, healthCell(d)),
-    h("div", { class: "small" }, koligiloVer(d)),
-    h("div", { class: "muted small", title: t("Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”.") }, deviceScope(d)),
-    deviceReaderGroup(d),
-    readerAddrNote(d, hs),
-    firewallHint(d, hs),
-    E && deviceEditBar(d));
+  const old = devOlder(d), aw = addrWarning(d, hs), cur = S.state.server_plugin_version;
+  const attn = hs.k === "stop" || hs.k === "warn" || old || !!aw || !!d.plugin_root_unloaded;
+  const open = !!E || (S.devOpen[d.id] ?? fresh);
+  // model pomijamy, gdy powtarza nazwę („Steam Deck” obok „Linux · Steam Deck”)
+  const model = d.model && d.model !== d.name ? d.model : null, plat = platformName(d.platform);
+  const meta = [plat && !(model || d.name || "").toLowerCase().startsWith(plat.toLowerCase()) ? plat : null, model, "KOReader " + (d.ko_version || "?")].filter(Boolean).join(" · ");
+  const name = d.name || d.model;
+  const tog = () => { S.devOpen[d.id] = !open; if (!S.devOpen[d.id]) { if (S.devEdit?.id === d.id) S.devEdit = null; } render(); document.getElementById("dt-" + d.id)?.focus(); };
+  const ver = d.plugin_version
+    ? [h("span", { class: "nw" }, d.plugin_version), old && h("span", { class: "badge warn", title: t("starsza wersja, na serwerze %1", cur) }, t("starsza"))]
+    : h("span", { class: "muted", title: t("koligilo: nieznana wersja (stara wtyczka)") }, t("nieznana"));
+  return h("tbody", { class: "rdt-dev" + (open ? " open" : "") },
+    h("tr", { class: "rdt-r" + (fresh ? " fresh" : "") + (attn ? " attn" : "") },
+      h("th", { scope: "row", class: "c-nm" },
+        h("div", { class: "nmw" },
+          h("button", { type: "button", class: "rdt-tog", id: "dt-" + d.id, "aria-expanded": String(open), "aria-controls": open ? did : null,
+            "aria-label": t("Szczegóły czytnika %1", name), onclick: tog }, open ? "▾" : "▸"),
+          h("div", { class: "nm" },
+            h("div", { class: "nm1" }, h("b", { title: name }, name),
+              attn && h("span", { class: "badge warn uw", title: t("Ten czytnik wymaga uwagi. Rozwiń wiersz (▸), żeby zobaczyć szczegóły.") }, t("uwaga"))),
+            h("span", { class: "small muted sub", title: meta }, meta)))),
+      h("td", { class: "c-st", "data-l": t("Stan") },
+        fresh ? [h("span", { class: "badge fresh-b", title: hs.title }, "○ ", t("nowy")), " ", h("span", { class: "small" }, t("czeka na synchronizację"))] : healthCell(d),
+        aw && h("div", { class: "small warnline" }, "⚠ ", aw.short)),
+      h("td", { class: "c-ko", "data-l": "koligilo" }, ver),
+      h("td", { class: "c-sc small", "data-l": t("Dostaje"), title: t("Grupy ustawień włączone na tym czytniku i wtyczki, które mu przypisano. Zmienisz to w „Co synchronizować” i „Wtyczki”.") }, deviceScopeShort(d)),
+      h("td", { class: "c-act" }, deviceMenu(d))),
+    open && h("tr", { class: "rdt-d", id: did },
+      h("td", { colspan: "5" },
+        h("div", { class: "rdt-dd" },
+          fresh && h("div", { class: "dfresh" }, h("button", { type: "button", class: "linkbtn", onclick: () => showTab("grupy") }, t("Wybierz, co synchronizować ›"))),
+          hs.k === "stop" && h("div", { class: "warn-note small", role: "note" }, "⚠ ", hs.title),
+          d.plugin_root_unloaded && h("div", { class: "warn-note small", role: "note" }, "⚠ ", rootUnloadedTitle(d)),
+          old && h("div", { class: "small" }, "↻ ", t("starsza wersja, na serwerze %1", cur), ": ", updateHint(d)),
+          readerAddrNote(d, hs),
+          h("div", { class: "muted small" }, deviceScope(d)),
+          deviceReaderGroup(d),
+          firewallHint(d, hs),
+          E && deviceEditBar(d)))));
 }
 
 // Adres, pod którym czytnik łączy się z serwerem (seen_host z serwera). Stary adres Tailscale (100.x) zapisany
 // na czytniku bez Tailscale to najczęstsza przyczyna „Sync failed: timeout”, więc pokazujemy go wprost.
 const TS_RE = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
-function readerAddrNote(d, hs) {
+function addrWarning(d, hs) {
   const host = d.seen_host;
   if (!host) return null;
   const ip = host.replace(/:\d+$/, "");
   const L = S.mode === "desktop" && S.local && S.local.mode === "local" ? S.local : null;
   const cur = L && L.public_url ? L.public_url.replace(/^https?:\/\//, "") : "";
   const never = hs.k === "na";
-  let warn = null;
   if (TS_RE.test(ip)) {
-    warn = t("To adres Tailscale. Czytnik bez Tailscale tam nie dotrze („Sync failed: timeout”). Sparuj go od nowa (ta wersja podaje adres z sieci lokalnej) albo wpisz właściwy adres w „Adres dla czytników”.");
-  } else if (never && cur && cur !== host) {
-    warn = t("Komputer podaje teraz inny adres (%1). Jeśli synchronizacja się nie udaje, sparuj czytnik od nowa.", cur);
+    return { short: t("adres Tailscale"), long: t("To adres Tailscale. Czytnik bez Tailscale tam nie dotrze („Sync failed: timeout”). Sparuj go od nowa (ta wersja podaje adres z sieci lokalnej) albo wpisz właściwy adres w „Adres dla czytników”.") };
   }
+  if (never && cur && cur !== host) {
+    return { short: t("inny adres komputera"), long: t("Komputer podaje teraz inny adres (%1). Jeśli synchronizacja się nie udaje, sparuj czytnik od nowa.", cur) };
+  }
+  return null;
+}
+function readerAddrNote(d, hs) {
+  const host = d.seen_host;
+  if (!host) return null;
+  const warn = addrWarning(d, hs);
   return h("div", { class: "small " + (warn ? "" : "muted"), title: t("Adres serwera, pod którym ten czytnik ostatnio dotarł do komputera albo który dostał przy parowaniu.") },
     t("Łączy się pod adresem "), h("code", {}, host),
-    warn && h("div", { class: "warn-note", role: "note" }, "⚠ ", warn));
+    warn && h("div", { class: "warn-note", role: "note" }, "⚠ ", warn.long));
 }
 
 // Windows: czytnik odezwał się przez wykrywanie (UDP), ale po parowaniu nigdy się nie zsynchronizował — zwykle zapora
@@ -2223,7 +2274,7 @@ document.addEventListener("keydown", ev => {
 
 // Fokus: przy zapomnieniu ląduje na „Anuluj” (nie na przycisku nieodwracalnym), przy zmianie nazwy w polu.
 function devEditStart(d, mode) {
-  S.devMenu = null;
+  S.devMenu = null; S.devOpen[d.id] = true;
   S.devEdit = { id: d.id, mode, name: d.name, busy: false, error: null };
   render();
   const el = document.getElementById(mode === "rename" ? "f-devname" : "f-devcancel");
