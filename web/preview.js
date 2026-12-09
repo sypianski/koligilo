@@ -276,10 +276,10 @@ p.note-ref-end { text-indent: 0; }`;
 
   // Główny krój, a gdy go brak w przeglądarce — ogólny szeryfowy (nie pierwszy z listy
   // zapasowych, bo tam jest FreeSans). Zapasowe KOReadera dalej łatają brakujące znaki.
-  function fontStack(s) {
+  function fontStack(s, alias) {
     const q = n => `"${n}"`;
-    const main = fontName(val(s, "cre_font")) || KOD?.preview?.default_font || "Noto Serif";
-    const rest = [fontName(val(s, "fallback_font")), ...(KOD?.preview?.fallback_fonts || [])].filter(n => n && n !== main);
+    const main = alias || fontName(val(s, "cre_font")) || KOD?.preview?.default_font || "Noto Serif";
+    const rest = [fontName(val(s, "fallback_font")), ...(KOD?.preview?.fallback_fonts || [])].filter(n => n && n !== main && n !== alias);
     return [q(main), "serif", ...[...new Set(rest)].map(q)].join(", ");
   }
 
@@ -297,7 +297,9 @@ p.note-ref-end { text-indent: 0; }`;
     const gammaShadow = m.gamma > 1 ? `-webkit-text-stroke: ${+(Math.min(0.06, 0.012 * Math.log2(m.gamma))).toFixed(4)}em currentColor;` : "";
     const gammaColor = m.gamma < 1 ? "#3a3a3a" : "#000";
     const contentH = p.h - m.top - m.bottom - m.headerH;
-    const css = `
+    const faceCss = (opt.faces || []).map(f =>
+      `@font-face { font-family: "${fontName(f.family)}"; src: url("${String(f.url).replace(/["\\<>\s]/g, "")}"); font-weight: ${f.weight}; font-style: ${f.style}; }`).join("\n");
+    const css = `${faceCss}
 html { font-size: ${m.fs}px; }
 html, body { margin: 0; padding: 0; background: #fff; }
 body { width: ${p.w}px; height: ${p.h}px; overflow: hidden; position: relative; color: ${gammaColor};
@@ -355,9 +357,10 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     bookmark_count: () => "☆ 3",
     chapter_progress: (pg) => `${pg - 50} / 14`,
   };
+  const footerOrder = () => (KOD?.opts.find(o => o.key === "footer")?.flags || []).map(f => f.k).filter(k => FOOTER_ITEMS[k]);
+  const footerItemKeys = ft => footerOrder().filter(k => ft[k] === true);
   function footerHTML(ft, pg) {
-    const order = (KOD?.opts.find(o => o.key === "footer")?.flags || []).map(f => f.k).filter(k => FOOTER_ITEMS[k]);
-    let items = order.filter(k => ft[k] === true).map(k => FOOTER_ITEMS[k](pg));
+    let items = footerItemKeys(ft).map(k => FOOTER_ITEMS[k](pg));
     if (!ft.all_at_once) items = items.slice(0, 1);
     const esc = x => String(x).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
     const text = items.map(esc).join(ft.items_separator === "bar" ? ' <span class="sep">|</span> ' : "  ");
@@ -370,7 +373,8 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   // ---------------------------------------------------------------- panel (DOM)
 
   const st = { open: false, id: null, key: null, label: "", base: null, cur: null, cand: undefined, hasCand: false,
-    mode: "po", page: 0, pages: 1, prof: null, devices: [], docs: {}, lh: {}, custom: null };
+    mode: "po", page: 0, pages: 1, prof: null, devices: [], docs: {}, lh: {}, custom: null,
+    lib: [], libSig: "", loader: null };
   const PROF_KEY = "koligilo.preview.profile";
   const MODE_KEY = "koligilo.preview.mode";
   const CUSTOM_KEY = "koligilo.preview.custom";
@@ -410,6 +414,43 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       c.font = `40px ${g}`; const a = c.measureText(probe).width;
       c.font = `40px "${name}", ${g}`; return c.measureText(probe).width !== a;
     });
+  }
+
+  // Kroje z biblioteki czcionek koligilo (TASK-89): komputer z panelem zwykle nie ma krojów z czytnika,
+  // więc bez nich zmiana czcionki nie byłaby w podglądzie widoczna. Plik dostajemy od panelu przez
+  // loader (sha → Promise<{name, url}|null>); do ramki idzie jako @font-face z adresu blob:, a rodzina
+  // „name” jest zarejestrowana w oknie panelu (do pomiaru interlinii).
+  const FACES_MAX = 8;
+  const normFam = n => String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  function faceTraits(file) {
+    const n = String(file).toLowerCase();
+    const weight = /thin|hairline/.test(n) ? 100 : /extra-?light|ultra-?light/.test(n) ? 200 : /light/.test(n) ? 300
+      : /semi-?bold|demi-?bold/.test(n) ? 600 : /extra-?bold|ultra-?bold/.test(n) ? 800 : /black|heavy/.test(n) ? 900
+      : /medium/.test(n) ? 500 : /bold/.test(n) ? 700 : 400;
+    return { weight, style: /italic|oblique/.test(n) ? "italic" : "normal" };
+  }
+  const faceCache = new Map(); // sha → { name, url } | null (nie wyszło) | "busy"
+  // Rodziny z biblioteki pasujące do wybranych krojów (główny i zapasowy); zwraca gotowe @font-face
+  // i alias głównego kroju do pomiaru. Brakujące pliki zaczynają się ładować w tle (po załadowaniu rysujemy ponownie).
+  function libFaces(s) {
+    const out = { faces: [], alias: null, main: false };
+    if (!st.loader || !st.lib.length) return out;
+    const names = [...new Set([fontName(val(s, "cre_font")), fontName(val(s, "fallback_font"))].filter(Boolean))];
+    names.forEach((name, ni) => {
+      const files = st.lib.filter(f => normFam(f.family) === normFam(name)).slice(0, FACES_MAX);
+      for (const f of files) {
+        const c = faceCache.get(f.sha256);
+        if (c === undefined) {
+          faceCache.set(f.sha256, "busy");
+          Promise.resolve(st.loader(f)).catch(() => null).then(r => { faceCache.set(f.sha256, r || null); if (st.open) draw(); });
+        } else if (c && c !== "busy") {
+          const tr = faceTraits(f.file);
+          out.faces.push({ family: name, ...tr, url: c.url });
+          if (ni === 0) { out.main = true; if (tr.weight === 400 && tr.style === "normal") out.alias = c.name; else if (!out.alias) out.alias = c.name; }
+        }
+      }
+    });
+    return out;
   }
 
   function settingsFor(which) {
@@ -548,7 +589,8 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       cap.textContent = caption(w);
       cap.title = w === "po" ? t("Najedź na inną wartość albo wpisz własną, żeby zobaczyć ją przed zapisaniem") : "";
       const s = settingsFor(w);
-      const doc = buildDoc(s, p, { normalLH: normalLH(fontStack(s)) });
+      const lf = libFaces(s);
+      const doc = buildDoc(s, p, { normalLH: normalLH(fontStack(s, lf.alias)), faces: lf.faces });
       const fr = f.querySelector("iframe");
       fr._pv = doc;
       fr.style.width = p.w + "px"; fr.style.height = p.h + "px";
@@ -562,7 +604,9 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       " " + t("Marginesy: L %1, P %2, G %3, D %4 px", m.left, m.right, m.top, m.bottom) +
       (m.footerOn && !m.footer.reclaim_height ? " " + t("(w tym pasek stanu %1 px)", m.footerH) : "") + "." +
       " " + t("Interlinia %1 %.", m.lineSpacing) +
-      (hasFont(font) ? "" : " " + t("Kroju „%1” nie ma w tej przeglądarce — podgląd użył zastępczego.", font)) +
+      (m.footerOn && !m.footer.all_at_once && footerItemKeys(m.footer).length > 1
+        ? " " + t("Pasek stanu pokazuje tu jeden element naraz (KOReader przełącza je dotknięciem), więc włączenie kolejnych nie zmienia kartki.") : "") +
+      (hasFont(font) || libFaces(s).main ? "" : " " + t("Kroju „%1” nie ma w tej przeglądarce — podgląd użył zastępczego.", font)) +
       (num(s, "copt_visible_pages") === 2 ? " " + (p.w > p.h ? t("Dwie kolumny KOReader pokazuje w poziomie, ale podgląd rysuje jedną.") : t("Dwie kolumny KOReader pokazuje tylko w poziomie — podgląd jest pionowy.")) : "");
     fit();
   }
@@ -611,7 +655,17 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     if (!stage) return;
     const frames = [...stage.querySelectorAll(".pv-frame")];
     const gap = 12, availW = (stage.clientWidth - gap * (frames.length - 1)) / frames.length;
-    const availH = Math.max(240, window.innerHeight - 250);
+    // Cała kartka (z dolnym marginesem i paskiem stanu) ma się mieścić w panelu bez przewijania (TASK-89):
+    // wysokość = to, co zostaje pod nagłówkiem i paskiem wyboru, minus podpis ramki i nawigacja stron.
+    // Opis wymiarów i zdanie o przybliżeniu przewijają się pod spodem. Poniżej 300 px nie zmniejszamy.
+    let availH = Math.max(240, window.innerHeight - 250);
+    const aside = $("pv");
+    if (aside && aside.clientHeight > 0 && frames.length) {
+      const top = stage.getBoundingClientRect().top - aside.getBoundingClientRect().top + aside.scrollTop;
+      const cap = (frames[0].querySelector("figcaption")?.offsetHeight || 0) + 4;
+      const nav = aside.querySelector(".pv-nav");
+      availH = Math.max(300, aside.clientHeight - top - cap - (nav ? nav.offsetHeight : 0) - 28);
+    }
     const k = Math.max(0.05, Math.min(1, availW / p.w, availH / p.h)); // nigdy powyżej 1:1
     for (const f of frames) {
       const scr = f.querySelector(".pv-screen"), fr = f.querySelector("iframe");
@@ -626,6 +680,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     Object.assign(st, { id: o.id, key: o.key, label: o.label, cur: o.settings });
     if (changed || !st.open) { st.base = o.settings; st.cand = undefined; st.hasCand = false; st.page = 0; }
     st.devices = o.devices || [];
+    setLib(o.fonts);
     if (!st.prof && o.devices) {
       const hit = allProfiles().find(p => p.dev || (p.re && o.devices.some(d => p.re.test(devText(d)))));
       if (hit) st.prof = hit.id;
@@ -645,13 +700,26 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   }
 
   // odświeżenie wspólnych wartości (co 3 s): przerysuj tylko, gdy coś się zmieniło
-  function update(settings, devices) {
+  function update(settings, devices, fonts) {
     if (!st.open) return;
     const sig = x => { try { return LUA.luaSerialize(Object.fromEntries(Object.entries(x || {}).filter(([, v]) => v !== undefined))); } catch { return Math.random(); } };
     st.devices = devices || st.devices;
-    if (sig(settings) === sig(st.cur)) return;
+    const libChanged = setLib(fonts);
+    if (sig(settings) === sig(st.cur)) { if (libChanged) draw(); return; }
     st.cur = settings;
+    // zapisana zmiana przy trybie „Przed” wyglądałaby jak brak reakcji: pokaż „Po” (bez zapamiętywania wyboru)
+    if (st.mode === "przed") st.mode = "po";
     draw();
+  }
+
+  // lista plików z biblioteki (tylko zaakceptowane); true, gdy się zmieniła
+  function setLib(fonts) {
+    if (!Array.isArray(fonts)) return false;
+    const lib = fonts.filter(f => f && f.sha256 && f.approved !== false);
+    const sig = lib.map(f => f.sha256).sort().join();
+    if (sig === st.libSig) return false;
+    st.lib = lib; st.libSig = sig;
+    return true;
   }
 
   // wartość „po” zanim klikniesz (najechanie na preset, wpisywanie); undefined = brak
@@ -665,7 +733,8 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   }
 
   return { PROFILES, deviceProfile, customProfile, scaleBySize, metrics, translateCss, buildDoc, footerHTML, SAMPLE, SAMPLE_EN,
-    open, close, update, candidate, isOpen: () => st.open, current: () => st.id };
+    open, close, update, candidate, setFontLoader: fn => { st.loader = fn; }, faceTraits,
+    isOpen: () => st.open, current: () => st.id };
 })();
 
 if (typeof module !== "undefined") module.exports = Preview;

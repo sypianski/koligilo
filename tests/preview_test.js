@@ -113,6 +113,18 @@ ok("bez stylów wydawcy", !/dropcap \{ float: left/.test(P.buildDoc({ copt_embed
 const evil = P.buildDoc({ cre_font: 'X"; } </style><script>alert(1)</script>' }, prof("bigme-hibreak")).html;
 ok("czcionka oczyszczona", !/<script>/.test(evil) && !/X"; \}/.test(evil));
 
+// kroje z biblioteki czcionek (TASK-89): @font-face z adresu blob:, cechy z nazwy pliku, adres oczyszczony
+const faced = P.buildDoc({ cre_font: "Gentium Plus" }, prof("bigme-hibreak"), { faces: [
+  { family: "Gentium Plus", weight: 700, style: "italic", url: 'blob:http://127.0.0.1:1/a-b"; } </style><script>x</script>' }] }).html;
+ok("biblioteka: @font-face w dokumencie", /@font-face \{ font-family: "Gentium Plus"; src: url\("blob:http:\/\/127\.0\.0\.1:1\/a-b[^"]*"\); font-weight: 700; font-style: italic; \}/.test(faced));
+ok("biblioteka: adres nie wychodzi z CSS", !/<script>/.test(faced) && !/a-b"; \}/.test(faced));
+ok("biblioteka: bez krojów brak @font-face", !/@font-face/.test(P.buildDoc({}, prof("bigme-hibreak")).html));
+for (const [file, w, st] of [["Charis-Regular.ttf", 400, "normal"], ["Charis-Bold.ttf", 700, "normal"], ["Charis-BoldItalic.ttf", 700, "italic"],
+  ["Charis-SemiBold.ttf", 600, "normal"], ["Charis-ExtraBold.ttf", 800, "normal"], ["Charis-LightItalic.ttf", 300, "italic"], ["Charis-Medium.otf", 500, "normal"]]) {
+  const tr = P.faceTraits(file);
+  ok("cechy kroju: " + file, tr.weight === w && tr.style === st);
+}
+
 // pasek stanu: domyślnie jeden element (strona) + pasek postępu
 const f = P.footerHTML(Object.assign({}, KO.preview.footer), 57);
 ok("stopka: numer strony", /57 \/ 312/.test(f));

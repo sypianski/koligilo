@@ -541,7 +541,7 @@ function render() {
     if (S.pvNarrow && (S.tab !== "wspolne" || PV_WIDE.matches)) pvNarrowSet(false, true);
     // sekcje wtyczek (TASK-74) nie zmieniają strony książki, więc podgląd nie stoi obok i nie zabiera miejsca edytorowi
     if (S.tab === "wspolne" && !PLUG_SECS.includes(S.valSec) && S.state && !needsWizard() && pvAvail()) {
-      if (Preview.isOpen()) Preview.update(pvSettings(), S.state.devices); else pvOpenDefault();
+      if (Preview.isOpen()) Preview.update(pvSettings(), S.state.devices, S.state.fonts); else pvOpenDefault();
     } else Preview.close();
   }
 }
@@ -3371,7 +3371,7 @@ function pvOpenDefault() {
   const o = KOMAP.opts.find(x => S.valSel && idFor(x.file, x.key) === S.valSel && PV_SECTIONS.has(x.section))
     || KOMAP.opts.find(x => x.key === "copt_font_size");
   const id = o && idFor(o.file, o.key);
-  if (id) Preview.open({ id, key: o.key, label: o.label, settings: pvSettings(), devices: S.state.devices });
+  if (id) Preview.open({ id, key: o.key, label: o.label, settings: pvSettings(), devices: S.state.devices, fonts: S.state.fonts });
 }
 
 function pvOpen(id) {
@@ -3379,11 +3379,39 @@ function pvOpen(id) {
   const o = KOMAP.opts.find(x => idFor(x.file, x.key) === id);
   if (!o || !PV_SECTIONS.has(o.section)) return;
   if (Preview.isOpen() && Preview.current() === id) return;
-  Preview.open({ id, key: o.key, label: o.label, settings: pvSettings(), devices: S.state.devices });
+  Preview.open({ id, key: o.key, label: o.label, settings: pvSettings(), devices: S.state.devices, fonts: S.state.fonts });
 }
 
+// Kroje z biblioteki czcionek dla podglądu strony (TASK-89): bajty idą przez fetch z nagłówkiem panelu
+// (jak próbki w zakładce „Czcionki”), a przeglądarka dostaje je dwa razy: jako FontFace w oknie panelu
+// (pomiar interlinii) i jako adres blob: dla ramki podglądu (@font-face). Raz na sha.
+const pvFontCache = new Map();
+function pvFontLoad(f) {
+  if (pvFontCache.has(f.sha256)) return pvFontCache.get(f.sha256);
+  const headers = { [HDR]: "1", ...LANGH() };
+  if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
+  const name = "kgpv-" + f.sha256.slice(0, 12);
+  const p = fetch(`/api/admin/fonts/${f.sha256}/file`, { headers })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+    .then(async buf => {
+      const face = await new FontFace(name, buf.slice(0)).load();
+      document.fonts.add(face);
+      return { name, url: URL.createObjectURL(new Blob([buf], { type: "font/ttf" })) };
+    })
+    .catch(() => null);
+  pvFontCache.set(f.sha256, p);
+  return p;
+}
+if (typeof Preview !== "undefined") Preview.setFontLoader(pvFontLoad);
+
 // wartość „po” przed zapisem: najechanie/fokus na preset, wpisywanie; undefined = brak
-function pvCand(id, value) { if (typeof Preview !== "undefined") Preview.candidate(id, value); }
+function pvCand(id, value) {
+  if (typeof Preview === "undefined") return;
+  // najechanie na przełącznik poprawki lub stopki w wierszu, którego podgląd jeszcze nie pokazuje (TASK-89):
+  // przełącz podgląd na to ustawienie, inaczej wartość „po” byłaby po cichu pominięta
+  if (value !== undefined && Preview.isOpen() && Preview.current() !== id) valSelect(id);
+  Preview.candidate(id, value);
+}
 const pvHover = (id, value) => ({ onmouseenter: () => pvCand(id, value), onmouseleave: () => pvCand(id, undefined) });
 
 const fmtNum = (n, unit) => (typeof n === "number" ? String(n).replace(".", ",") : String(n)) + (unit ? " " + unit : "");
@@ -3694,6 +3722,7 @@ function settingRow(o, id, v, secLabel) {
         } },
       h("span", { class: "sdot " + (set ? "on" : "off"), role: "img", "aria-label": set ? t("wspólne") : t("nieustawione") }),
       h("span", { class: "sname" }, o.label),
+      rgSharedBadge(id),
       dim && h("span", { class: "slack" }, t("nie dostaje")),
       h("span", { class: "sval" + (set ? "" : " def") }, text),
       h("span", { class: "chev", "aria-hidden": "true" })),
@@ -3722,7 +3751,6 @@ function deviceBar(mapped, byId) {
     h("span", { class: "small " + (k > 0 ? "lack" : "muted") }, note));
 }
 
-      rgSharedBadge(id),
 // ---- szukanie (TASK-32): nazwy i opisy ustawień, poprawki stylu (tytuł, opis, kategoria), flagi paska stanu.
 // Porównanie bez wielkości liter i bez znaków diakrytycznych; każde słowo zapytania musi trafić.
 const searchNorm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
@@ -3870,6 +3898,7 @@ function valuesTab() {
   const unmapped = values.filter(v => !v.deleted && !mapped.has(v.id)).length;
   const hits = searchHits(S.valQ);
   return h("section", {},
+    rgScopeBar(),
     hasKO && findBar(),
     deviceBar(mapped, byId),
     hits ? searchResults(hits, byId) : sections,
@@ -3898,7 +3927,6 @@ function valuesTab() {
 // Stan zapisanej wartości: {state: "loading"|"absent"|"ok"|"bad", layouts, reason}
 function padSaved() {
   const v = S.state.values.find(x => x.id === Padmap.ID);
-    rgScopeBar(),
   const cv = currentValue(v);
   if (cv.state === "loading") return { state: "loading", layouts: {}, actions: {}, quick: {} };
   if (cv.state === "absent") return { state: "absent", layouts: {}, actions: {}, quick: {} };

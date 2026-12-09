@@ -1429,6 +1429,7 @@ window.I18N_EN = {
   "Kroju „%1” nie ma w tej przeglądarce — podgląd użył zastępczego.": "The font “%1” is not available in this browser — the preview used a fallback.",
   "Dwie kolumny KOReader pokazuje w poziomie, ale podgląd rysuje jedną.": "KOReader shows two columns in landscape, but the preview draws one.",
   "Dwie kolumny KOReader pokazuje tylko w poziomie — podgląd jest pionowy.": "KOReader shows two columns only in landscape — the preview is in portrait.",
+  "Pasek stanu pokazuje tu jeden element naraz (KOReader przełącza je dotknięciem), więc włączenie kolejnych nie zmienia kartki.": "The status bar shows one item at a time here (KOReader cycles through them with a tap), so turning on more does not change the page.",
   "strona %1 z %2": "page %1 of %2",
   // --- dicts.js ---
   "%1 tys.": "%1k",
