@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-10-23 17:24'
-updated_date: '2026-10-23 19:35'
+updated_date: '2026-12-09 15:29'
 labels:
   - ux
   - panel
@@ -28,6 +28,8 @@ Wybór usera (artefakt (adres artefaktu usunięty), wybor/urzadzenia, zatwierdzo
 Wdrożone lokalnie (5 commitów, make test zielone, sprawdzone w Chromium na kopii z symulowanymi czytnikami): tokeny stanu + kropki (próg QUIET_DAYS=7), podpis pod nagłówkiem (VIEW_SUB), zwarty baner, tabela z paskiem w miejscu (S.devEdit), karta „Dodaj czytnik” z zakładkami wg sytuacji (domyślnie Kabel USB). NIE zrobiono: bump wersji, build/wdrożenie na Maca i VPS, test na prawdziwym czytniku i w oknie aplikacji (WKWebView).
 
 Wdrożono 2026-10-23 jako 0.5.10: serwer (usługa zrestartowana, pliki panelu na originie zgodne z HEAD), aplikacja na Macu (zanotaryzowany DMG z wydania v0.5.10, otwarta i uruchomiona), publiczne repo i wydanie GitHub v0.5.10. Cache Cloudflare nie wymagał czyszczenia (publicznie serwowane app.js, style.css, padmap.js były aktualne).
+
+Wdrożono wybór usera z selektora (aspektilo koligilo-urzadzenia-ux), commit 75a7dd5: lista czytników to gęsta tabela (Czytnik, Stan, koligilo, Dostaje, ⋯; długa nazwa obcięta z dymkiem; adres, ostrzeżenia i podpowiedź aktualizacji w rozwinięciu wiersza ▸; poniżej 760 px wiersz = karta ze stanem i wersją w jednej linii); pasków nad listą nie ma, czytnik wymagający uwagi ma plakietkę „uwaga” i pasek z lewej; „＋ Dodaj czytnik” to kreskowany kafel na końcu listy (przycisk z nagłówka usunięty); tabela zgód ma sztywne kolumny (218 px + sześć równych, krótsze nagłówki, ✓ w ramce), w wąskim oknie same udzielone zgody jako żetony i linia „N brak: …”; grupy czytników (TASK-90): karta „Grupy czytników” i pole „Grupa” zostały, doszły nagłówki grup w liście (nazwa · liczba czytników · osobne ustawienia, link Zmień, na końcu „Bez grupy”) i pozycje „Przenieś do grupy” / „Usuń z grupy” w menu ⋯. Pominięte: nic z wyboru; adres w rozwinięciu jest zawsze (nie tylko przy problemie), bo rozwinięcie jest domyślnie zwinięte. Zweryfikowano: node --check, testy i18n/preview/padmap, zrzuty headless z atrapą API (szeroko i 620 px); nie sprawdzano na prawdziwym serwerze.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
