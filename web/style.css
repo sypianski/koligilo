@@ -1232,14 +1232,27 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 .stages li + li::before { content: "›"; margin: 0 10px; color: var(--hair); font-weight: 400; }
 .stages .done, .stages .cur { color: var(--text); }
 .stages .cur .stgl { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 10px; margin: 8px 0; }
-.option.way { padding: 10px 12px; }
-.option.way h3 { display: flex; gap: 6px; align-items: baseline; font-size: 0.9375rem; }
-.way .wmark { flex: none; }
-.way li::before { content: "–"; position: absolute; left: 3px; color: var(--subtext); }
+/* krok 1: sposoby dostarczenia wtyczki jako pionowa lista kart (akordeon) */
+.addsheet.addr { width: min(900px, 100%); font-size: 0.875rem; }
+.waylist { margin: 8px 0; }
+.wayc { border: 2px solid var(--hair); border-radius: 10px; background: var(--surface); margin: 8px 0; }
+.wayc.selected { border-color: var(--border-strong); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.wayc h3 { margin: 0; font-size: 1rem; }
+.addsheet button.wayhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; width: 100%; padding: 10px 12px; border: 0; background: none; text-align: left; font-weight: 400; font-size: inherit; border-radius: 8px; }
+.wayhead .wmark { flex: none; }
+.wayhead .wname { font-weight: 700; font-size: 1rem; }
+.wayhead .badge { margin: 0; vertical-align: baseline; }
+.wayhead .wdesc, .wayhead .wneed { flex: 1 1 100%; padding-left: 24px; color: var(--subtext); }
+.wayhead .wneed { font-size: 0.8125rem; }
+.wayc .way-detail { margin: 0 12px; padding: 8px 0 10px; }
 .way-detail { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--hair); }
 .copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 2px; }
 .plugurl { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; user-select: all; padding: 6px 10px; border: 1.5px solid var(--hair); border-radius: 8px; background: var(--field); font-size: 0.8125rem; }
+/* adres do przepisania na czytniku: duże pismo stałoszerokie, IP i port wyróżnione */
+.plugurl.big { display: block; flex: 1 1 100%; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 10px; font: 600 clamp(1rem, 3.4vw, 1.375rem)/1.45 var(--mono); }
+.plugurl .pu-host, .plugurl .pu-port { background: var(--tint); border-radius: 5px; padding: 0 3px; font-weight: 800; }
+a.btn { display: inline-block; text-decoration: none; padding: 5px 12px; border: 1.5px solid var(--ctrl-line, var(--ink)); border-radius: 6px; color: var(--ink); font-weight: 650; }
+a.btn:hover { background: var(--accent-soft); }
 .branches { display: grid; gap: 10px; margin: 8px 0 4px; }
 .branches.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .branches .branch { margin: 0; }
@@ -1256,7 +1269,27 @@ ul.plain.fam-files { margin: 6px 0 0 18px; }
 .badge.fresh-b { margin-left: 0; vertical-align: baseline; background: var(--tint); color: var(--text); }
 .addr .pair, .addr-inline .pair { margin: 0 0 12px; }
 .addr-wait { margin: 10px 0 6px; }
-.addr-foot { justify-content: flex-end; }
+/* stopka: ciche linki po lewej, po prawej „Potem: …” i duży główny przycisk (ok. 38 px) */
+.addr-foot > .row, .addr-foot.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; width: 100%; }
+.foot-l, .foot-r { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.foot-next { font-size: 0.8125rem; }
+.addsheet button.primary.big { min-height: 38px; padding: 6px 18px; font-size: 0.9688rem; font-weight: 700; }
+.addsheet .addr-foot button.linkbtn { font-size: 0.875rem; }
+/* powitanie pustej listy (pierwszy czytnik): duży tytuł i duże wybory */
+.welcome { text-align: center; padding: 20px 0 12px; }
+.welcome h2 { font-size: 1.75rem; margin: 0 0 6px; }
+.wel-sub { max-width: 60ch; margin: 0 auto 18px; color: var(--subtext); font-size: 1rem; }
+.wel-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 780px; margin: 0 auto; }
+.wel-cards.two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 520px; }
+.wel-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 16px; min-height: 190px; border: 2px solid var(--rule); border-radius: 12px; background: var(--surface); font-weight: 400; }
+.wel-card:hover { background: var(--accent-soft); }
+.wel-word { font: 700 1.75rem/1.1 var(--mono); }
+.wel-name { font-size: 1.0625rem; }
+.wel-name .badge { margin-left: 8px; vertical-align: 2px; }
+.wel-desc { color: var(--subtext); font-size: 0.875rem; flex: 1; }
+.wel-go { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.wel-steps { margin-top: 18px; }
+@media (max-width: 760px) { .wel-cards, .wel-cards.two { grid-template-columns: 1fr; } .wel-card { min-height: 0; } }
 .addr-inline .addr-foot { margin-top: 12px; }
 .view-act { margin-left: auto; align-self: center; }
 .dnote { margin: 0 0 var(--card-gap); padding: 8px 14px; border: 1.5px solid var(--st-ok); border-radius: 8px; background: var(--surface); }

@@ -39,7 +39,7 @@ const S = {
   usb: null,           // {readers, adb} — tylko tryb desktop
   usbBusy: null,       // id czytnika w trakcie parowania
   usbMsg: null,
-  addReader: null,     // dodawanie czytnika (TASK-59, TASK-78): {step: 1|2, way: "usb"|"lan"|"code", both, privOpen, copied, open}; null = zamknięte, domyślny krok 1
+  addReader: null,     // dodawanie czytnika (TASK-59, TASK-78): {step: 1|2, way: "usb"|"url"|"zip" (sposób DOSTARCZENIA wtyczki), picked, privOpen, copied, open}; null = zamknięte, domyślny krok 1
   pairDismissed: [],   // id próśb o połączenie odłożonych Esc/kliknięciem w tło okna (TASK-78); wtedy zostaje jedna linia „Pokaż kod”
   pairErr: null,       // błąd zatwierdzenia/odrzucenia prośby, pokazywany w oknie prośby
   devMenu: null,       // id czytnika z otwartym menu „⋯” (TASK-59)
@@ -1297,7 +1297,7 @@ function pairPending() {
 // prośba siedzi w arkuszu (kolumna A kroku 2), gdy użytkownik właśnie jej tam czeka; wszędzie indziej to okno
 function pairInSheet() {
   const st = addState();
-  return (addSheetOpen() || addInline()) && st.step === 2 && (st.both || st.way === "lan");
+  return (addSheetOpen() || (addInline() && st.picked)) && st.step === 2;
 }
 function pairDialogBody(list) {
   const p = list[0], more = list.length - 1;
@@ -1435,25 +1435,25 @@ function devicesTab() {
     addSheetOpen() && addReaderSheet());
 }
 
-// TASK-78: „Dodaj czytnik” zaczyna się od wyboru sposobu, bo to trzy alternatywy, a nie kolejne kroki:
-// kabel USB, ta sama sieć Wi-Fi albo dwie różne sieci (kod przez serwer autora koligilo). Etapy to pasek
-// (nieklikalny): (1) sposób i plugin, (2) połączenie, (3) pierwsza synchronizacja; z 1 do 2 przechodzi się „Dalej”.
-// Kabel zwykle kończy sprawę już w kroku 1 (czytnik dostaje plugin i adres sam).
-// Dawniej (TASK-59/74): zakładki 1·2 i przełącznik „Kablem USB / Ręcznie” chowały to, że dróg jest kilka.
-// S.addReader: {step: 1|2, way: "usb"|"lan"|"code", both, privOpen, copied, open}; open = arkusz (karta pustego
-// stanu nie ma open); both = krok 2 pokazuje obie drogi (użytkownik przyszedł z kabla przyciskiem „Plugin już jest”).
-function addDefaultWay() { return S.mode === "desktop" ? "usb" : "lan"; }
-function addState() { return S.addReader || { step: 1, way: addDefaultWay(), both: false, privOpen: false, copied: null, open: false }; }
+// TASK-78 → UX „Dodaj czytnik”: dwa kroki o dwóch różnych pytaniach. Krok 1 „Wtyczka na czytnik”: JAK DOSTARCZYĆ paczkę
+// z wtyczką na czytnik (kabel USB robi to sam, adres w przeglądarce czytnika, plik ZIP przeniesiony ręcznie) — sieć nie
+// ma tu znaczenia dla sposobu, tylko dla adresu. Krok 2 „Połącz”: dwie drogi PAROWANIA obok siebie (A: prośba w tej samej
+// sieci, B: kod z 8 znaków przez punkt kontaktowy); kabel kończy sprawę już w kroku 1. Etapy to pasek (nieklikalny):
+// (1) sposób i plugin, (2) połączenie, (3) pierwsza synchronizacja; z 1 do 2 przechodzi się „Dalej”.
+// S.addReader: {step: 1|2, way: "usb"|"url"|"zip", picked, privOpen, copied, open}; open = arkusz (karta pustego stanu
+// nie ma open); picked = użytkownik wybrał sposób na powitaniu pierwszego czytnika (bez tego pusta lista pokazuje powitanie).
+function addDefaultWay() { return S.mode === "desktop" ? "usb" : "url"; }
+function addState() { return S.addReader || { step: 1, way: addDefaultWay(), picked: false, privOpen: false, copied: null, open: false }; }
 function setAdd(patch) { S.addReader = { ...addState(), ...patch }; return render(); }
 function addSheetOpen() { return S.tab === "urzadzenia" && !!S.addReader?.open && S.state.devices.length > 0; }
 function addInline() { return S.tab === "urzadzenia" && S.state.devices.length === 0; }
 function usbWanted() {
   if (S.mode !== "desktop" || S.tab !== "urzadzenia" || S.usbBusy) return false;
-  return (addSheetOpen() || addInline()) && addState().way === "usb" && addState().step === 1;
+  return (addSheetOpen() || (addInline() && addState().picked)) && addState().way === "usb" && addState().step === 1;
 }
 function openAddReader() {
   S.rvMsg = null; S.usbMsg = null; S.rvFound = null; S.rvCode = "";
-  S.addReader = { step: 1, way: addDefaultWay(), both: false, privOpen: false, copied: null, open: true };
+  S.addReader = { step: 1, way: addDefaultWay(), picked: true, privOpen: false, copied: null, open: true };
   const p = usbWanted() ? refresh() : render();
   Promise.resolve(p).then(() => document.getElementById("addr-way-" + addState().way)?.focus());
 }
@@ -1475,68 +1475,90 @@ function addStages() {
     }));
 }
 
-function setWay(way) {
-  Promise.resolve(setAdd({ way })).then(() => usbWanted() ? refresh() : null)
+function setWay(way, picked) {
+  Promise.resolve(setAdd(picked ? { way, picked: true } : { way })).then(() => usbWanted() ? refresh() : null)
     .then(() => document.getElementById("addr-way-" + way)?.focus());
 }
-// Trzy karty-radio (wzorzec .option jak w „Gdzie działa serwer”); kształt znaku ◉/○ i obrys niosą wybór, nie kolor.
-function wayCards() {
-  const desk = S.mode === "desktop", cur = addState().way;
-  const adbMissing = desk && S.usb && !S.usb.adb;
-  const defs = [
-    desk && ["usb", t("Kabel USB — najprostszy"), t("Plugin i adres serwera wgrywają się same, w każdej sieci."), [
-      t("Kobo, Kindle, PocketBook: wystarczy tryb dysku USB."),
-      adbMissing ? t("Android (Bigme, Boox, telefon): debugowanie USB i program adb, którego na tym komputerze nie ma.")
-        : t("Android (Bigme, Boox, telefon): debugowanie USB i program adb na tym komputerze.")]],
-    ["lan", t("Ta sama sieć Wi-Fi"), t("Plugin wgrywasz raz ręcznie. Czytnik sam znajdzie ten komputer i pokaże kod do porównania."), []],
-    ["code", t("Dwie różne sieci (uczelnia, hotel, VPN)"), rvInfo().kind === "author"
-      ? t("Plugin wgrywasz raz ręcznie. Czytnik pokaże kod z 8 znaków, który wpisujesz tutaj; kod idzie przez serwer autora koligilo.")
-      : t("Plugin wgrywasz raz ręcznie. Czytnik pokaże kod z 8 znaków, który wpisujesz tutaj; kod idzie przez punkt kontaktowy %1.", rvInfo().host), []],
+// Sposoby DOSTARCZENIA wtyczki na czytnik (krok 1). [id, nazwa, plakietka, zdanie, „Potrzeba: …”, duże słowo na powitaniu]
+function wayDefs() {
+  const desk = S.mode === "desktop";
+  return [
+    desk && ["usb", t("Kabel USB"), t("najprostszy"), t("Wtyczka i adres serwera wgrywają się same, w każdej sieci."),
+      t("kabel USB (Android: też adb)"), "USB"],
+    ["url", t("Adres w przeglądarce czytnika"), null, t("Wpisujesz adres w przeglądarce czytnika, pobierasz plik i rozpakowujesz go."),
+      t("przeglądarka na czytniku, która sięga tego komputera"), "URL"],
+    ["zip", t("Plik ZIP z komputera"), null, t("Pobierasz plik na komputer i przenosisz go na czytnik sam: kablem, kartą SD albo przez chmurę."),
+      t("sposób na przeniesienie pliku na czytnik"), "ZIP"],
   ].filter(Boolean);
-  const ids = defs.map(x => x[0]);
-  const onkey = ev => {
-    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
-    if (!d) return;
-    ev.preventDefault();
-    setWay(ids[(ids.indexOf(cur) + d + ids.length) % ids.length]);
-  };
-  return h("div", { class: "ways", role: "radiogroup", "aria-label": t("Sposób połączenia czytnika") },
-    defs.map(([id, name, desc, pts]) => {
-      const on = cur === id;
-      return h("button", { type: "button", role: "radio", id: "addr-way-" + id, "aria-checked": String(on), tabindex: on ? "0" : "-1",
-        class: "option way" + (on ? " selected" : ""), onclick: () => setWay(id), onkeydown: onkey },
-        h("h3", {}, h("span", { class: "wmark", "aria-hidden": "true" }, on ? "◉" : "○"), name),
-        h("p", { class: "for" }, desc),
-        pts.length > 0 && h("ul", {}, pts.map(x => h("li", {}, x))));
-    }));
+}
+// Krok 1 jako pionowa lista kart (akordeon): wybrana karta rozwija własne kroki, reszta zostaje zwinięta. Kształt znaku
+// ◉/○ i obrys niosą wybór, nie kolor.
+function wayCards() {
+  const cur = addState().way;
+  return h("div", { class: "waylist" }, wayDefs().map(([id, name, badge, desc, need]) => {
+    const on = cur === id;
+    return h("section", { class: "wayc" + (on ? " selected" : ""), "aria-labelledby": "addr-wayh-" + id },
+      h("h3", { id: "addr-wayh-" + id },
+        h("button", { type: "button", id: "addr-way-" + id, class: "wayhead", "aria-expanded": String(on), "aria-controls": on ? "addr-detail" : null, onclick: () => on || setWay(id) },
+          h("span", { class: "wmark", "aria-hidden": "true" }, on ? "◉" : "○"),
+          h("span", { class: "wname" }, name),
+          badge && h("span", { class: "badge fresh-b" }, badge),
+          h("span", { class: "wdesc" }, desc),
+          h("span", { class: "wneed" }, t("Potrzeba: %1", need)))),
+      on && h("div", { class: "way-detail", id: "addr-detail" }, wayDetail(id)));
+  }));
+}
+function wayDetail(way) {
+  return way === "usb" ? [
+    usbBody(),
+    h("p", { class: "muted small" }, t("Z kablem krok 2 odpada: czytnik dostaje adres serwera i łączy się sam — na czytniku zostaje potwierdzić pierwszą synchronizację.")),
+  ] : way === "url" ? manualPlugin() : zipPlugin();
 }
 
-// Krok 1: wybór sposobu, pod nim to, co trzeba zrobić przy wybranym. Kabel robi też krok 2, stąd zdanie i brak „Dalej: połącz”.
+// Krok 1: sposoby dostarczenia wtyczki jeden pod drugim. Kabel robi też krok 2, stąd zdanie i brak „Dalej: połącz”.
 function addStep1() {
-  const way = addState().way, desk = S.mode === "desktop";
+  const desk = S.mode === "desktop";
   return [
-    h("p", { class: "muted small", style: "margin-top:0" }, t("Jak czytnik ma się połączyć z tym komputerem? Wybierz jeden sposób.")),
+    h("p", { class: "muted", style: "margin-top:0" }, t("Najpierw wtyczka koligilo musi trafić na czytnik. Wybierz, jak ją tam dostarczysz.")),
     wayCards(),
     !desk && h("p", { class: "muted small" }, t("Kabel USB jest dostępny tylko w aplikacji koligilo na komputerze.")),
-    h("div", { class: "way-detail", id: "addr-detail", "aria-live": "polite" }, way === "usb" ? [
-      usbBody(),
-      h("p", { class: "muted small" }, t("Z kablem krok 2 odpada: czytnik dostaje adres serwera i łączy się sam — na czytniku zostaje potwierdzić pierwszą synchronizację.")),
-    ] : manualPlugin()),
   ];
 }
 
-// Ręczna instalacja pluginu (ta sama sieć i dwie sieci): adres z przyciskiem „Kopiuj”.
+// Adres do przepisania na czytniku: duże pismo stałoszerokie, adres IP i port wyróżnione (łatwiej bez pomyłki na małej klawiaturze e-ink).
+function bigURL(url) {
+  let u = null;
+  try { u = new URL(url); } catch { /* adres nieparsowalny: sam tekst */ }
+  if (!u) return h("code", { class: "plugurl big", id: "addr-url" }, url);
+  return h("code", { class: "plugurl big", id: "addr-url" }, u.protocol + "//",
+    h("b", { class: "pu-host" }, u.hostname), u.port && [":", h("b", { class: "pu-port" }, u.port)], u.pathname + u.search);
+}
+// Wgranie wtyczki przez przeglądarkę czytnika: adres z przyciskiem „Kopiuj”.
 function manualPlugin() {
   const url = serverURL() + "/koligilo.koplugin.zip", cp = addState().copied;
   return [
     h("ol", { class: "steps" },
-      h("li", {}, t("W przeglądarce czytnika otwórz ten adres:"),
+      h("li", {}, t("W przeglądarce czytnika wpisz ten adres (dokładnie, małe litery):"),
         h("div", { class: "copyrow" },
-          h("code", { class: "plugurl", id: "addr-url" }, url),
+          bigURL(url),
           h("button", { type: "button", id: "addr-copy", onclick: () => copyPluginURL(url) }, t("Kopiuj")),
           h("span", { class: "muted small", role: "status" },
-            cp === "ok" ? t("Skopiowano") : cp === "fail" ? t("Nie udało się skopiować — zaznacz adres i skopiuj ręcznie.") : ""))),
+            cp === "ok" ? t("Skopiowano") : cp === "fail" ? t("Nie udało się skopiować — zaznacz adres i skopiuj ręcznie.") : "")),
+        h("p", { class: "muted small", style: "margin:4px 0 0" }, t("Adres działa tam, skąd przeglądarka czytnika sięga tego komputera. Gdy nie sięga, pobierz plik ZIP i przenieś go sam."))),
       h("li", {}, t("Rozpakuj pobrany plik do "), h("code", {}, "koreader/plugins/"), t(" (na Androidzie: "), h("code", {}, "/sdcard/koreader/plugins/"), ")."),
+      h("li", {}, t("Uruchom KOReader ponownie."))),
+    h("p", { class: "muted small" }, t("Plugin koligilo instalujesz na czytniku raz. Potem krok 2 łączy go z tym panelem.")),
+  ];
+}
+// Wgranie wtyczki plikiem: pobierasz na komputer i przenosisz na czytnik, jak chcesz.
+function zipPlugin() {
+  const url = serverURL() + "/koligilo.koplugin.zip";
+  return [
+    h("ol", { class: "steps" },
+      h("li", {}, h("a", { class: "btn", id: "addr-zip", href: url, download: "koligilo.koplugin.zip" }, t("Pobierz koligilo.koplugin.zip")),
+        h("p", { class: "muted small", style: "margin:4px 0 0" }, t("Plik trafi do folderu pobranych plików na tym komputerze."))),
+      h("li", {}, t("Przenieś plik na czytnik: kablem USB w trybie dysku, kartą SD albo przez chmurę, i rozpakuj go do "), h("code", {}, "koreader/plugins/"),
+        t(" (na Androidzie: "), h("code", {}, "/sdcard/koreader/plugins/"), ")."),
       h("li", {}, t("Uruchom KOReader ponownie."))),
     h("p", { class: "muted small" }, t("Plugin koligilo instalujesz na czytniku raz. Potem krok 2 łączy go z tym panelem.")),
   ];
@@ -1554,12 +1576,11 @@ async function copyPluginURL(url) {
   setTimeout(() => { if (S.addReader && S.addReader.copied) { S.addReader.copied = null; render(); } }, 3000);
 }
 
-// Krok 2: czytnik ma plugin i się zgłasza. Kolumny A i B obok siebie, ale tylko te, które dotyczą wybranego sposobu
-// (z kabla — obie). Prośba z state.pending w kolumnie A to ta sama prośba co w oknie; zatwierdzenie dalej tylko ręczne,
-// po porównaniu kodu z ekranem czytnika.
+// Krok 2: czytnik ma plugin i się zgłasza. Dwie drogi PAROWANIA obok siebie, niezależnie od tego, jak wtyczka trafiła
+// na czytnik (A: prośba w tej samej sieci, B: kod z 8 znaków przez punkt kontaktowy). Prośba z state.pending w kolumnie A
+// to ta sama prośba co w oknie; zatwierdzenie dalej tylko ręczne, po porównaniu kodu z ekranem czytnika.
 function addStep2() {
-  const st = addState(), pend = S.state.pending;
-  const showA = st.both || st.way === "lan", showB = st.both || st.way === "code", two = showA && showB;
+  const pend = S.state.pending;
   const colA = h("section", { class: "branch", "aria-labelledby": "br-a" },
     h("h3", { id: "br-a" }, h("span", { class: "bmark", "aria-hidden": "true" }, "A"), t("Ta sama sieć Wi-Fi")),
     h("p", { class: "muted small" }, t("Czytnik sam znajdzie ten komputer. Prośba z czterocyfrowym kodem do porównania pojawi się tutaj.")),
@@ -1573,9 +1594,9 @@ function addStep2() {
   return [
     h("ol", { class: "steps" },
       h("li", {}, t("Na czytniku: "), h("b", {}, MENU_PATH_PAIR)),
-      two && h("li", {}, t("Czytnik połączy się jedną z dwóch dróg:"))),
-    h("div", { class: "branches" + (two ? " two" : "") }, showA && colA, showB && colB),
-    h("ol", { class: "steps", style: "counter-reset: s " + (two ? 2 : 1) },
+      h("li", {}, t("Czytnik połączy się jedną z dwóch dróg:"))),
+    h("div", { class: "branches two" }, colA, colB),
+    h("ol", { class: "steps", style: "counter-reset: s 2" },
       h("li", {}, t("Na czytniku potwierdź pierwszą synchronizację. Gotowe."))),
   ];
 }
@@ -1615,16 +1636,20 @@ const MENU_PATH_PAIR = MENU_PATH + " → " + t("Połącz z komputerem…");
 function addBody() {
   return h("div", { id: "addr-panel-" + addState().step, class: "addr-panel" }, addState().step === 1 ? addStep1() : addStep2());
 }
+// Stopka: duży główny przycisk z linijką „Potem: …”, „Zamknij” (i w kroku 2 „← Wstecz”) jako ciche linki po lewej.
 function addFoot(sheet) {
   const st = addState();
-  const close = sheet && h("button", { type: "button", id: "addr-close2", onclick: closeAddReader }, t("Zamknij"));
-  // z kabla „Dalej” pokazuje obie drogi (czytnik z pluginem wgranym wcześniej łączy się właśnie przez krok 2)
-  const next = h("button", { type: "button", class: "primary", id: "addr-next",
-    onclick: () => Promise.resolve(setAdd({ step: 2, both: st.way === "usb" }))
-      .then(() => document.getElementById(st.way === "lan" ? "addr-back" : "f-rvc-0")?.focus()) },
+  const close = sheet && h("button", { type: "button", class: "linkbtn", id: "addr-close2", onclick: closeAddReader }, t("Zamknij"));
+  // z kabla „Dalej” prowadzi do kroku 2 dla czytnika z wtyczką wgraną wcześniej (łączy się właśnie przez krok 2)
+  const next = h("button", { type: "button", class: "primary big", id: "addr-next",
+    onclick: () => Promise.resolve(setAdd({ step: 2 })).then(() => document.getElementById("f-rvc-0")?.focus()) },
     st.way === "usb" ? t("Plugin już jest: połącz bez kabla →") : t("Dalej: połącz →"));
-  const back = h("button", { type: "button", id: "addr-back", onclick: () => Promise.resolve(setAdd({ step: 1, both: false })).then(() => usbWanted() && refresh()) }, t("← Wstecz"));
-  return st.step === 1 ? [close, next] : [back, close];
+  const back = h("button", { type: "button", class: "linkbtn", id: "addr-back", onclick: () => Promise.resolve(setAdd({ step: 1 })).then(() => usbWanted() && refresh()) }, t("← Wstecz"));
+  const ways = !sheet && S.state.devices.length === 0 && st.step === 1
+    && h("button", { type: "button", class: "linkbtn", id: "addr-ways", onclick: () => setAdd({ picked: false }) }, t("← Inne sposoby"));
+  return st.step === 1
+    ? [h("span", { class: "foot-l" }, close, ways), h("span", { class: "foot-r" }, h("span", { class: "muted foot-next" }, t("Potem: kod na ekranie czytnika")), next)]
+    : [h("span", { class: "foot-l" }, back, close), h("span", { class: "foot-r" }, h("span", { class: "muted foot-next" }, t("Potem: na czytniku potwierdzasz pierwszą synchronizację")))];
 }
 
 function addReaderSheet() {
@@ -1640,12 +1665,28 @@ function addReaderSheet() {
 
 // Pusta lista: ta sama treść w karcie na stronie, bez „Zamknij”.
 function addReaderInline() {
+  if (!addState().picked) return addWelcome();
   return h("section", { class: "card addr-inline", style: "margin-bottom:var(--card-gap)" },
     h("h2", { style: "margin-top:0" }, t("Połącz pierwszy czytnik")),
     h("p", { class: "muted small", style: "margin-top:0" }, t("Każdy czytnik po połączeniu z Wi-Fi sam wysyła swoje zmiany i odbiera zmiany z pozostałych.")),
     addStages(),
     addBody(),
     h("div", { class: "row addr-foot" }, addFoot(false)));
+}
+
+// Powitanie pustej listy: tytuł, jedno zdanie i duże wybory (sposoby dostarczenia wtyczki); dopiero po wyborze kolejne kroki.
+function addWelcome() {
+  const defs = wayDefs();
+  return h("section", { class: "welcome", "aria-labelledby": "wel-t" },
+    h("h2", { id: "wel-t" }, t("Połącz pierwszy czytnik")),
+    h("p", { class: "wel-sub" }, t("Najpierw wtyczka koligilo musi trafić na czytnik. Wybierz, jak ją tam dostarczysz — resztę pokażemy po wyborze.")),
+    h("div", { class: "wel-cards" + (defs.length === 2 ? " two" : "") }, defs.map(([id, name, badge, desc, , word]) =>
+      h("button", { type: "button", class: "wel-card", id: "addr-way-" + id, onclick: () => setWay(id, true) },
+        h("span", { class: "wel-word", "aria-hidden": "true" }, word),
+        h("b", { class: "wel-name" }, name, badge && h("span", { class: "badge fresh-b" }, badge)),
+        h("span", { class: "wel-desc" }, desc),
+        h("span", { class: "wel-go" }, t("Wybierz ›"))))),
+    h("p", { class: "muted small wel-steps" }, t("Krok 1 z 3 — potem: połączenie, pierwsza synchronizacja")));
 }
 
 // Po połączeniu pierwszego czytnika karta pustego stanu znika, więc wynik („Połączono …”) pokazujemy
