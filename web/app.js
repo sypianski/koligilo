@@ -516,6 +516,7 @@ function render() {
   const sheetBody = app.querySelector(".sheet-body"), sheetScroll = sheetBody ? sheetBody.scrollTop : 0;
   const langList = app.querySelector(".langlist"), langScroll = langList ? langList.scrollTop : 0;
   const pmx = app.querySelector(".pmx-wrap"), pmxScroll = pmx ? pmx.scrollLeft : 0; // macierz wtyczek przewija się poziomo
+  const gsc = app.querySelector(".grp-scroll"), gscL = gsc ? gsc.scrollLeft : 0, gscT = gsc ? gsc.scrollTop : 0; // tabela „Co synchronizować” w obie strony
   app.replaceChildren();
   renderConn();
   renderNav();
@@ -532,6 +533,8 @@ function render() {
   if (langListNew) langListNew.scrollTop = langScroll;
   const pmxNew = app.querySelector(".pmx-wrap");
   if (pmxNew) pmxNew.scrollLeft = pmxScroll;
+  const gscNew = app.querySelector(".grp-scroll");
+  if (gscNew) { gscNew.scrollLeft = gscL; gscNew.scrollTop = gscT; grpShadows(gscNew); }
   focusRestore(focused);
   syncPairDialog(); // okno prośby o połączenie żyje poza #app
   lastPrint = viewPrint();
@@ -2597,10 +2600,12 @@ function grpChip(g, devices) {
   return h("span", { class: "cn" }, t("na %1 z %2", n, tot));
 }
 
+// Plakietki wiersza grupy to małe znaki z podpowiedzią i opisem dla czytnika ekranu (UX „Co synchronizować”):
+// 🔑 = hasła lub tokeny, ⚠ = ostrzeżenie z katalogu (jego treść jest w podpowiedzi i po rozwinięciu wiersza).
 function grpMarks(g) {
   return [
-    g.secret && h("span", { class: "badge key", title: t("Zawiera hasła lub tokeny") }, t("🔑 dane logowania")),
-    g.warning && h("span", { class: "badge warn", title: t("Rozwiń wiersz, by przeczytać ostrzeżenie") }, t("⚠ uwaga")),
+    g.secret && h("span", { class: "gm gm-key", role: "img", title: t("Zawiera hasła lub tokeny"), "aria-label": t("Zawiera hasła lub tokeny") }, "🔑"),
+    g.warning && h("span", { class: "gm gm-warn", role: "img", title: g.warning, "aria-label": t("Uwaga: %1", g.warning) }, "⚠"),
   ];
 }
 
@@ -2619,34 +2624,60 @@ function grpAccHint(g, devices) {
     h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = a.id; showTab("konta"); } }, t("Przejdź do Kont")));
 }
 
+// Kolumny tabeli: czytniki z grupy czytników (reader_group, TASK-90) zwijają się w JEDNĄ kolumnę grupy, czytniki bez grupy
+// zostają osobnymi kolumnami (UX „Co synchronizować”). Przełącznik kolumny grupy działa na wszystkie jej czytniki.
+function grpCols(devices) {
+  const gs = rgGroups(), known = new Set(gs.map(g => g.id)), cols = [];
+  for (const g of gs) {
+    const devs = devices.filter(d => d.reader_group === g.id);
+    if (devs.length) cols.push({ key: "rg:" + g.id, group: true, name: g.name, devs });
+  }
+  for (const d of devices) if (!known.has(d.reader_group)) cols.push({ key: "d:" + d.id, group: false, name: d.name, devs: [d] });
+  return cols;
+}
+// stan grupy ustawień w kolumnie: włączona na wszystkich czytnikach kolumny / na żadnym / na części
+function grpColState(col, gid) {
+  const n = col.devs.filter(d => d.groups[gid]).length;
+  return n === 0 ? "off" : n === col.devs.length ? "on" : "part";
+}
+const nReaders = n => `${n} ${tp(n, "czytnik", "czytniki", "czytników")}`;
+
 function grpNameCell(g, devices) {
   const open = !!S.grp.rows[g.id], id = "grp-row-" + g.id;
-  return h("th", { scope: "row", style: "text-align:left;font-weight:400" },
+  return h("th", { scope: "row", class: "gn" },
     h("div", { class: "gname" },
       h("button", {
-        type: "button", class: "grp-tog", id, "aria-expanded": String(open), "aria-controls": id + "-more",
+        type: "button", class: "grp-tog", id, title: g.name, "aria-expanded": String(open), "aria-controls": open ? id + "-more" : null,
         onclick: () => { S.grp.rows[g.id] = !open; render(); },
-      }, h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"), g.name),
-      grpMarks(g), grpChip(g, devices)),
-    grpAccHint(g, devices),
-    open && h("div", { id: id + "-more" }, grpDetail(g)));
+      }, h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"), h("span", { class: "gnm" }, g.name)),
+      h("span", { class: "gms" }, grpMarks(g))));
+}
+// wiersz z opisem i ostrzeżeniem pod grupą: pas na całą szerokość widoku (przyklejony do lewej przy przewijaniu)
+function grpDetailRow(g, devices, span, alt) {
+  const open = !!S.grp.rows[g.id], acc = grpAccHint(g, devices);
+  if (!open && !acc) return null;
+  return h("tr", { class: "gdet" + (alt ? " alt" : "") },
+    h("td", { colspan: String(span) }, h("div", { class: "gdwrap", id: open ? "grp-row-" + g.id + "-more" : null }, acc, open && grpDetail(g))));
 }
 
-function grpSwitch(g, d) {
-  return h("label", { class: "switch", title: `${g.name} — ${d.name}` },
-    h("input", {
-      type: "checkbox", checked: d.groups[g.id], disabled: S.grp.busy,
-      "aria-label": t("%1 na %2", g.name, d.name),
-      onchange: ev => grpToggle(g, d, ev.target.checked),
-    }),
-    h("span", {}));
+// Przełącznik kolumny: dla czytnika zwykły, dla grupy czytników trójstanowy (wszystkie / część / żaden); dotknięcie ustawia wszystkie.
+function grpSwitch(g, col, ro) {
+  const st = grpColState(col, g.id);
+  const input = h("input", {
+    type: "checkbox", checked: st === "on", disabled: S.grp.busy || ro,
+    "aria-label": col.group ? t("%1 na %2 (%3)", g.name, col.name, nReaders(col.devs.length)) : t("%1 na %2", g.name, col.name),
+    onchange: ev => grpToggleCol(g, col, ev.target.checked),
+  });
+  input.indeterminate = st === "part";
+  return h("label", { class: "switch" + (st === "part" ? " part" : ""), title: `${g.name} — ${col.name}` }, input, h("span", {}));
 }
 
 // Kolumna „Wszystkie”: trzy stany (wszędzie / częściowo / nigdzie). Kliknięcie ustawia wszędzie albo nigdzie.
-function grpAllSwitch(g, devices) {
+// Pod przełącznikiem licznik „5/5” (ile czytników ma grupę); „1 z N” i „0” mają podpowiedź jak dawny znacznik.
+function grpAllSwitch(g, devices, ro) {
   const { n, t: tot } = grpCount(g, devices);
   const input = h("input", {
-    type: "checkbox", checked: tot > 0 && n === tot, disabled: S.grp.busy,
+    type: "checkbox", checked: tot > 0 && n === tot, disabled: S.grp.busy || ro,
     "aria-label": t("%1 na wszystkich urządzeniach", g.name),
     onchange: ev => {
       const on = ev.target.checked;
@@ -2655,17 +2686,45 @@ function grpAllSwitch(g, devices) {
     },
   });
   input.indeterminate = n > 0 && n < tot;
-  return h("label", { class: "switch" + (input.indeterminate ? " part" : ""), title: t("Wszystkie urządzenia") }, input, h("span", {}));
+  const note = n === 0 ? t("wyłączona wszędzie") : n === 1 && tot > 1 ? t("tylko 1 z %1, nic się nie dzieli", tot) : t("na %1 z %2", n, tot);
+  return h("div", { class: "allc" },
+    h("label", { class: "switch" + (input.indeterminate ? " part" : ""), title: t("Wszystkie urządzenia") }, input, h("span", {})),
+    h("span", { class: "cn" + (n === 0 ? " zero" : n === 1 && tot > 1 ? " one" : ""), title: note, "aria-label": note }, `${n}/${tot}`));
+}
+
+// Wiersz kategorii: trójstanowy przełącznik całej kategorii (wszędzie / część / nigdzie) — kilka żądań jak „Wszystkie” w grupie,
+// z paskiem „Cofnij”. Włączenie kategorii z grupami z kluczami wymaga potwierdzenia (te same dane logowania trafiają na czytniki).
+function grpCatState(c, devices) {
+  let on = 0; const all = c.groups.length * devices.length;
+  for (const g of c.groups) for (const d of devices) if (d.groups[g.id]) on++;
+  return on === 0 ? "off" : on === all ? "on" : "part";
+}
+function grpCatSwitch(c, devices, ro) {
+  const st = grpCatState(c, devices);
+  const input = h("input", {
+    type: "checkbox", checked: st === "on", disabled: S.grp.busy || ro,
+    "aria-label": t("Cała kategoria „%1” na wszystkich urządzeniach", c.name),
+    onchange: async ev => {
+      const on = ev.target.checked, el = ev.target;
+      const ch = [];
+      for (const g of c.groups) for (const d of devices) if (!!d.groups[g.id] !== on) ch.push(grpChange(g, d, on));
+      const secrets = on ? [...new Set(ch.filter(x => (S.state.catalog.find(g => g.id === x.group) || {}).secret).map(x => x.groupName))] : [];
+      if (secrets.length && !await askConfirm(t("Włączyć całą kategorię „%1” na wszystkich urządzeniach?\n\nZawiera grupy z hasłami lub tokenami (%2) — trafią na wszystkie czytniki.", c.name, secrets.join(", ")), t("Włącz kategorię"))) { el.checked = !on; return render(); }
+      grpApply(ch, on ? t("Włączono kategorię „%1” na wszystkich urządzeniach.", c.name) : t("Wyłączono kategorię „%1” na wszystkich urządzeniach.", c.name));
+    },
+  });
+  input.indeterminate = st === "part";
+  return h("label", { class: "switch" + (st === "part" ? " part" : ""), title: t("Cała kategoria") }, input, h("span", {}));
 }
 
 function grpChange(g, d, on) {
   return { dev: d.id, devName: d.name, group: g.id, groupName: g.name, on, was: !on };
 }
 
-function grpToggle(g, d, on) {
-  grpApply([grpChange(g, d, on)], on
-    ? t("Włączono „%1” na %2. Przyjmie wersję wspólną przy najbliższej synchronizacji.", g.name, d.name)
-    : t("Wyłączono „%1” na %2. Ustawienia z tej grupy zostają na urządzeniu, ale przestają się synchronizować.", g.name, d.name));
+function grpToggleCol(g, col, on) {
+  grpApply(col.devs.filter(d => !!d.groups[g.id] !== on).map(d => grpChange(g, d, on)), on
+    ? t("Włączono „%1” na %2. Przyjmie wersję wspólną przy najbliższej synchronizacji.", g.name, col.name)
+    : t("Wyłączono „%1” na %2. Ustawienia z tej grupy zostają na urządzeniu, ale przestają się synchronizować.", g.name, col.name));
 }
 
 // Wykonuje zmiany po kolei; po sukcesie pokazuje pasek z „Cofnij” (odwrócone zmiany). undo=true: bez paska.
@@ -2702,19 +2761,21 @@ function grpSnack() {
     h("button", { type: "button", class: "snack-x", "aria-label": t("Zamknij"), onclick: () => { S.grp.snack = null; render(); } }, "×"));
 }
 
-// Menu „⋯” w nagłówku kolumny: kopiuje układ z innego urządzenia albo przywraca domyślne grupy z katalogu.
-function grpMenu(d, devices, catalog) {
-  const open = S.grp.menu === d.id, id = "grp-more-" + d.id;
+// Menu „⋯” w nagłówku kolumny: kopiuje układ z innej kolumny (czytnika albo grupy czytników; wzorem jest jej pierwszy czytnik)
+// albo przywraca domyślne grupy z katalogu. W kolumnie grupy czytników działa na wszystkie jej czytniki.
+function grpMenu(col, cols, catalog) {
+  const open = S.grp.menu === col.key, id = "grp-more-" + col.key;
   const items = [];
-  const others = devices.filter(x => x.id !== d.id);
+  const others = cols.filter(x => x.key !== col.key);
+  const changes = pick => col.devs.flatMap(d => catalog.filter(g => !!d.groups[g.id] !== !!pick(g)).map(g => grpChange(g, d, !!pick(g))));
   if (others.length) {
     items.push(h("span", { class: "cmenu-h" }, t("Ustaw jak…")));
     for (const o of others) items.push(h("button", {
       type: "button", role: "menuitem", class: "s",
       onclick: () => {
         S.grp.menu = null;
-        const ch = catalog.filter(g => !!d.groups[g.id] !== !!o.groups[g.id]).map(g => grpChange(g, d, !!o.groups[g.id]));
-        grpApply(ch, t("Ustawiono „%1” jak „%2”: %3 %4.", d.name, o.name, ch.length, tp(ch.length, "zmiana", "zmiany", "zmian")));
+        const ch = changes(g => o.devs[0].groups[g.id]);
+        grpApply(ch, t("Ustawiono „%1” jak „%2”: %3 %4.", col.name, o.name, ch.length, tp(ch.length, "zmiana", "zmiany", "zmian")));
       },
     }, o.name));
   }
@@ -2722,17 +2783,17 @@ function grpMenu(d, devices, catalog) {
     type: "button", role: "menuitem",
     onclick: () => {
       S.grp.menu = null;
-      const ch = catalog.filter(g => !!d.groups[g.id] !== !!g.default).map(g => grpChange(g, d, !!g.default));
-      grpApply(ch, t("Przywrócono domyślne grupy na „%1”: %2 %3.", d.name, ch.length, tp(ch.length, "zmiana", "zmiany", "zmian")));
+      const ch = changes(g => g.default);
+      grpApply(ch, t("Przywrócono domyślne grupy na „%1”: %2 %3.", col.name, ch.length, tp(ch.length, "zmiana", "zmiany", "zmian")));
     },
   }, t("Przywróć domyślne")));
   return [
     h("button", {
       type: "button", class: "grp-more", id, "aria-haspopup": "menu", "aria-expanded": String(open),
-      "aria-label": t("Operacje na urządzeniu %1", d.name), title: t("Operacje na urządzeniu"),
-      onclick: ev => { ev.stopPropagation(); S.grp.menu = open ? null : d.id; render(); },
+      "aria-label": t("Operacje na urządzeniu %1", col.name), title: t("Operacje na urządzeniu"),
+      onclick: ev => { ev.stopPropagation(); S.grp.menu = open ? null : col.key; render(); },
     }, "⋯"),
-    open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Operacje na urządzeniu %1", d.name) }, items),
+    open && h("div", { class: "cmenu", role: "menu", "aria-label": t("Operacje na urządzeniu %1", col.name) }, items),
   ];
 }
 document.addEventListener("click", ev => {
@@ -2740,7 +2801,7 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && S.grp.menu) {
-    const id = "grp-more-" + S.grp.menu;
+    const id = "grp-more-" + S.grp.menu; // S.grp.menu to klucz kolumny: „d:<czytnik>” albo „rg:<grupa czytników>”
     S.grp.menu = null; render(); document.getElementById(id)?.focus();
   }
 });
@@ -2754,67 +2815,122 @@ function grpSections(catalog) {
   return cats;
 }
 
+// Objaśnienia stoją pod tabelą (UX „Co synchronizować”): jedna karta w dwóch kolumnach — jak działa synchronizacja
+// i co zostaje na urządzeniu (cała lista, bez zwijania).
+function grpExplain(never) {
+  return h("section", { class: "card grp-expl", "aria-label": t("Jak działa synchronizacja") },
+    h("div", {},
+      h("h3", {}, t("Jak działa synchronizacja")),
+      h("p", {}, t("Włączona grupa działa w obie strony: urządzenie wysyła swoje zmiany i przyjmuje cudze.")),
+      h("p", { class: "muted small" }, t("Gdy włączasz grupę na urządzeniu, które już ma swoje wartości, przy najbliższej synchronizacji przyjmie wersję wspólną. Jeśli dwa urządzenia zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer."))),
+    h("div", {},
+      h("h3", {}, t("%1 %2 na każdym urządzeniu osobno", never.length, tp(never.length, "ustawienie zostaje", "ustawienia zostają", "ustawień zostaje"))),
+      h("p", { class: "muted small" }, t("Tych ustawień koligilo nigdy nie przenosi, nawet gdyby ktoś próbował:")),
+      h("ul", {}, never.map(n => h("li", {}, h("b", {}, n.name), ": ", n.reason)))));
+}
+
 function groupsTab() {
   const { catalog, devices, never } = S.state;
   const nGroups = n => `${n} ${tp(n, "grupa", "grupy", "grup")}`;
+  const sections = grpSections(catalog);
+  if (devices.length === 0) {
+    // stan pusty: szkielet tabeli z jedną kolumną „Nowy czytnik” (domyślne wartości z katalogu, tylko do odczytu)
+    const proto = { id: "_new", name: t("Nowy czytnik"), groups: Object.fromEntries(catalog.map(g => [g.id, !!g.default])) };
+    const cols = [{ key: "new", group: false, name: proto.name, devs: [proto] }];
+    return h("section", { class: "grp" },
+      h("section", { class: "card grp-empty" },
+        h("p", {}, t("Na razie nie ma połączonych urządzeń. Poniżej tak będzie wyglądała tabela po sparowaniu pierwszego czytnika — kolumna pokazuje ustawienia domyślne, które dostanie nowy czytnik.")),
+        h("button", { type: "button", class: "primary", id: "b-add-reader", onclick: () => showTab("urzadzenia") }, t("Dodaj czytnik"))),
+      groupMatrix(catalog, [proto], sections, nGroups, cols, true), groupCards(cols, sections, nGroups, [proto], true),
+      grpExplain(never));
+  }
+  const cols = grpCols(devices);
   return h("section", { class: "grp" },
-    explainFold("grupy", t("Włączona grupa działa w obie strony: urządzenie wysyła swoje zmiany i przyjmuje cudze."),
-      t("Gdy włączasz grupę na urządzeniu, które już ma swoje wartości, przy najbliższej synchronizacji przyjmie wersję wspólną. Jeśli dwa urządzenia zmienią to samo ustawienie w międzyczasie, wygrywa zmiana, która pierwsza dotrze na serwer.")),
-    h("details", {
-      class: "explain fold grp-never", open: S.grp.never,
-      ontoggle: ev => { S.grp.never = ev.target.open; },
-    },
-      h("summary", {}, t("%1 %2 na każdym urządzeniu osobno", never.length, tp(never.length, "ustawienie zostaje", "ustawienia zostają", "ustawień zostaje"))),
-      h("p", { class: "muted small" }, t("Tych ustawień koligilo nigdy nie przenosi, nawet gdyby ktoś próbował:")),
-      h("ul", {}, never.map(n => h("li", {}, h("b", {}, n.name), ": ", n.reason)))),
-    devices.length === 0
-      ? h("p", { class: "muted" }, t("Na razie nie ma połączonych urządzeń — tabela pokaże się po sparowaniu pierwszego czytnika."))
-      : [groupMatrix(catalog, devices, grpSections(catalog), nGroups), groupCards(devices, grpSections(catalog), nGroups)],
+    groupMatrix(catalog, devices, sections, nGroups, cols, false), groupCards(cols, sections, nGroups, devices, false),
+    grpExplain(never),
     grpSnack());
 }
 
-function groupMatrix(catalog, devices, sections, nGroups) {
+// Tabela (UX „Co synchronizować”): kolumna nazw 280 px przyklejona do lewej, kolumny po 112 px przewijane w poziomie (cień
+// na krawędzi mówi, że jest więcej), gęste wiersze w jednej linii z pasami co drugi wiersz. Przewijanie jest w ramce o ograniczonej
+// wysokości, żeby nagłówek kolumn został na widoku przy przewijaniu w dół.
+function groupMatrix(catalog, devices, sections, nGroups, cols, ro) {
+  const hasRg = rgGroups().length > 0;
   const head = h("thead", {}, h("tr", {},
-    h("th", { scope: "col" }, t("Ustawienia")),
-    h("th", { scope: "col" }, t("Wszystkie")),
-    devices.map(d => h("th", { scope: "col", class: "hc" }, d.name, grpMenu(d, devices, catalog)))));
+    h("th", { scope: "col", class: "gn" }, t("Ustawienia")),
+    h("th", { scope: "col", class: "hc" }, t("Wszystkie")),
+    cols.map(col => h("th", { scope: "col", class: "hc" + (col.group ? " hg" : ""), title: col.group ? col.devs.map(d => d.name).join(", ") : col.name },
+      h("span", { class: "hcname" }, col.name),
+      h("div", { class: "hcn" },
+        col.group ? h("span", { class: "hcl" }, nReaders(col.devs.length)) : h("span", { class: "hcl" }, hasRg ? t("bez grupy") : ""),
+        !ro && grpMenu(col, cols, catalog))))));
+  const span = cols.length + 2;
+  let band = 0;
   const body = h("tbody", {}, sections.map(c => {
     const open = !!S.grp.cats[c.id], id = "grp-cat-" + c.id;
     return [
       h("tr", { class: "sh" },
-        h("th", { scope: "rowgroup", style: "text-align:left" },
+        h("th", { scope: "rowgroup", class: "gn" },
           h("button", {
-            type: "button", class: "grp-tog", id, "aria-expanded": String(open),
+            type: "button", class: "grp-tog", id,  "aria-expanded": String(open),
             onclick: () => { S.grp.cats[c.id] = !open; render(); },
           }, h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"), c.name),
           h("span", { class: "muted small" }, " · ", nGroups(c.groups.length))),
-        h("td", {}),
-        devices.map(d => h("td", { class: "cell small", "aria-label": t("%1 na %2: włączone %3 z %4", c.name, d.name, c.groups.filter(g => d.groups[g.id]).length, c.groups.length) },
-          `${c.groups.filter(g => d.groups[g.id]).length}/${c.groups.length}`))),
-      open && c.groups.map(g => h("tr", { class: "gr" },
-        grpNameCell(g, devices),
-        h("td", { class: "cell" }, grpAllSwitch(g, devices)),
-        devices.map(d => h("td", { class: "cell" }, grpSwitch(g, d))))),
+        h("td", { class: "cell" }, grpCatSwitch(c, devices, ro)),
+        cols.map(col => {
+          const k = c.groups.filter(g => grpColState(col, g.id) === "on").length, n = c.groups.length;
+          const part = c.groups.some(g => grpColState(col, g.id) === "part");
+          return h("td", { class: "cell small frac" + (k < n ? " inc" : "") + (k === 0 && !part ? " zero" : ""),
+            "aria-label": t("%1 na %2: włączone %3 z %4", c.name, col.name, k, n) }, h("span", {}, `${k}/${n}`));
+        })),
+      open && c.groups.map(g => {
+        const alt = band++ % 2 === 1;
+        return [
+          h("tr", { class: "gr" + (alt ? " alt" : "") },
+            grpNameCell(g, devices),
+            h("td", { class: "cell" }, grpAllSwitch(g, devices, ro)),
+            cols.map(col => h("td", { class: "cell" }, grpSwitch(g, col, ro)))),
+          grpDetailRow(g, devices, span, alt),
+        ];
+      }),
     ];
   }));
-  return h("div", { class: "card grp-wrap grp-table" }, h("table", { class: "matrix grp-matrix" }, head, body));
+  const colgroup = h("colgroup", {}, h("col", { style: "width:280px" }), h("col", { style: "width:112px" }), cols.map(() => h("col", { style: "width:112px" })));
+  return h("div", { class: "card grp-wrap grp-table" },
+    h("div", { class: "grp-sc" },
+      h("div", { class: "grp-scroll", tabindex: "-1" },
+        h("table", { class: "matrix grp-matrix", style: `width:${280 + 112 * (cols.length + 1)}px`, "aria-label": t("Co synchronizować") }, colgroup, head, body))));
 }
+// cień na krawędziach ramki przewijania: lewy, gdy przewinięto, prawy, gdy jest jeszcze coś po prawej
+function grpShadows(el) {
+  const sc = el.parentElement;
+  sc.classList.toggle("gs-l", el.scrollLeft > 1);
+  sc.classList.toggle("gs-r", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+}
+document.addEventListener("scroll", ev => { if (ev.target.classList && ev.target.classList.contains("grp-scroll")) grpShadows(ev.target); }, true);
 
-// Wąskie okno: każda grupa to karta z listą urządzeń. Opis i ostrzeżenie rozwija się jak w tabeli
-// (ten sam stan S.grp.rows), bo rozwinięte 23 opisy dawały na telefonie kilka tysięcy pikseli (TASK-73).
-function groupCards(devices, sections, nGroups) {
+// Wąskie okno: każda grupa to karta; pod nazwą rząd żetonów czytników — „✓ Kobo” (włączone), „◐” (część czytników grupy), sam napis
+// (wyłączone); dotknięcie przełącza. Stan niesie znak i wypełnienie, nie sam kolor. Czytniki z grupy czytników to jeden żeton grupy.
+// Opis i ostrzeżenie rozwija się jak w tabeli (ten sam stan S.grp.rows), bo rozwinięte 23 opisy dawały na telefonie kilka tysięcy pikseli (TASK-73).
+function groupCards(cols, sections, nGroups, devices, ro) {
   return h("div", { class: "grp-cards" }, sections.map(c => [
     h("div", { class: "sech" }, c.name, h("span", { class: "muted small" }, " · ", nGroups(c.groups.length))),
     c.groups.map(g => { const open = !!S.grp.rows[g.id], id = "grp-card-" + g.id; return h("div", { class: "gcard" },
       h("div", { class: "gname" },
         h("button", {
-          type: "button", class: "grp-tog", id, "aria-expanded": String(open), "aria-controls": id + "-more",
+          type: "button", class: "grp-tog", id, "aria-expanded": String(open), "aria-controls": open ? id + "-more" : null,
           onclick: () => { S.grp.rows[g.id] = !open; render(); },
         }, h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"), g.name),
         grpMarks(g), grpChip(g, devices)),
       grpAccHint(g, devices),
       open && h("div", { id: id + "-more" }, grpDetail(g)),
-      h("div", { class: "dl" }, devices.map(d => h("div", { class: "dr" }, h("span", {}, d.name), grpSwitch(g, d))))); }),
+      h("div", { class: "toks", role: "group", "aria-label": t("Czytniki dla grupy „%1”", g.name) }, cols.map(col => {
+        const st = grpColState(col, g.id), label = col.group ? `${col.name} (${col.devs.length})` : col.name;
+        return h("button", {
+          type: "button", role: "switch", class: "gtok " + st, "aria-checked": st === "part" ? "mixed" : String(st === "on"), disabled: S.grp.busy || ro,
+          title: `${g.name} — ${col.name}`, onclick: () => grpToggleCol(g, col, st !== "on"),
+        }, h("span", { class: "gtm", "aria-hidden": "true" }, st === "on" ? "✓" : st === "part" ? "◐" : ""), label);
+      }))); }),
   ]));
 }
 
