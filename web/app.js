@@ -13,7 +13,7 @@ const app = document.getElementById("app");
 // (S.valSec = pl-…), nie osobny ekran w Wtyczkach. Dla użytkownika to też „ustawienia czytnika”.
 const PLUG_SECS = ["pl-rosetta", "pl-assistant", "pl-kopad"];
 const plugSecOpen = id => S.tab === "wspolne" && S.valSec === id;
-function openPlugSec(id) { S.valSec = id; S.valEx = null; S.valQ = ""; showTab("wspolne"); }
+function openPlugSec(id) { S.valSec = id; S.valEx = null; S.valQ = ""; secReveal = true; showTab("wspolne"); }
 const STEPS_KEY = "koligilo.plugSteps"; // „Zrozumiano” przy kartce „Trzy kroki” (zapamiętane w tej przeglądarce)
 function stepsGet() { try { return localStorage.getItem(STEPS_KEY) !== "0"; } catch { return true; } }
 const PLUGOTHER_KEY = "koligilo.plugOther"; // „Pokaż ręczne i wbudowane” w macierzy wtyczek (TASK-77)
@@ -220,10 +220,14 @@ const VIEW_ACT = {
     onclick: () => { if (S.fontView !== "lib") { S.fontView = "lib"; render(); } document.getElementById("f-font-files")?.click(); } }, t("＋ Dodaj czcionki")),
   slowniki: () => h("button", { type: "button", class: "primary view-act", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik")),
   // węższe okno (≤1100 px): podgląd nie mieści się obok listy, więc otwiera się na żądanie jako panel (TASK-73)
-  wspolne: () => !PV_WIDE.matches && !PLUG_SECS.includes(S.valSec) && h("button", {
-    type: "button", class: "view-act", id: "b-pv", "aria-expanded": String(!!S.pvNarrow), "aria-controls": "pv",
-    onclick: () => pvNarrowSet(!S.pvNarrow),
-  }, S.pvNarrow ? t("Zamknij podgląd") : t("Podgląd strony")),
+  // zakres, szukanie i (na węższym oknie) przycisk podglądu stoją w nagłówku (TASK-32)
+  wspolne: () => h("div", { class: "vh-ctl" },
+    rgScopeMenu(),
+    KOMAP && findBar(),
+    !PV_WIDE.matches && !PLUG_SECS.includes(S.valSec) && h("button", {
+      type: "button", class: "view-act", id: "b-pv", "aria-expanded": String(!!S.pvNarrow), "aria-controls": "pv",
+      onclick: () => pvNarrowSet(!S.pvNarrow),
+    }, S.pvNarrow ? t("Zamknij podgląd") : t("Podgląd strony"))),
 };
 
 const THEME_KEY = "koligilo.theme";
@@ -519,6 +523,7 @@ function render() {
   const langList = app.querySelector(".langlist"), langScroll = langList ? langList.scrollTop : 0;
   const pmx = app.querySelector(".pmx-wrap"), pmxScroll = pmx ? pmx.scrollLeft : 0; // macierz wtyczek przewija się poziomo
   const gsc = app.querySelector(".grp-scroll"), gscL = gsc ? gsc.scrollLeft : 0, gscT = gsc ? gsc.scrollTop : 0; // tabela „Co synchronizować” w obie strony
+  const stb = app.querySelector(".sectabs"), stbL = stb ? stb.scrollLeft : 0; // zakładki sekcji „Ustawień czytników”
   app.replaceChildren();
   renderConn();
   renderNav();
@@ -537,6 +542,12 @@ function render() {
   if (pmxNew) pmxNew.scrollLeft = pmxScroll;
   const gscNew = app.querySelector(".grp-scroll");
   if (gscNew) { gscNew.scrollLeft = gscL; gscNew.scrollTop = gscT; grpShadows(gscNew); }
+  const stbNew = app.querySelector(".sectabs");
+  if (stbNew) {
+    stbNew.scrollLeft = stbL;
+    if (secReveal) { secReveal = false; stbNew.querySelector('[aria-current="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" }); }
+    secShadows(stbNew.parentElement);
+  }
   focusRestore(focused);
   syncPairDialog(); // okno prośby o połączenie żyje poza #app
   syncAccDialog(); // okno formularza usługi („Konta”) też
@@ -550,6 +561,7 @@ function render() {
     if (S.tab === "wspolne" && !PLUG_SECS.includes(S.valSec) && S.state && !needsWizard() && pvAvail()) {
       if (Preview.isOpen()) Preview.update(pvSettings(), S.state.devices, S.state.fonts); else pvOpenDefault();
     } else Preview.close();
+    if (S.tab === "wspolne") pvThumbWatch(); // miniatura „Po” w otwartym wierszu (TASK-32)
   }
 }
 
@@ -2200,23 +2212,28 @@ function rgPick(id) {
   S.rgScope = id; S.valFull = {}; S.valDrafts = {}; S.valMsg = {};
   rgApplyScope();
   render();
-  app.querySelector(`[data-fk="${CSS.escape("rg~" + (id || "all"))}"]`)?.focus();
+  document.getElementById("f-rgscope")?.focus();
 }
 
-// Pasek nad ustawieniami: „Ustawienia dla: Wspólne | <grupa> …”. Bez grup go nie ma.
-function rgScopeBar() {
+// Zakres „Ustawienia dla” jako duże menu w nagłówku widoku, obok pola szukania (TASK-32). Bez grup go nie ma.
+function rgScopeMenu() {
   const gs = rgGroups();
   if (!gs.length) return null;
+  return h("label", { class: "vscope" },
+    h("span", {}, t("Ustawienia dla")),
+    h("select", { id: "f-rgscope", onchange: ev => rgPick(ev.target.value),
+      title: t("Wspólne wartości: czytniki bez grupy i ustawienia, których grupy nie mają osobno. Wybierz grupę, żeby zmienić jej własne.") },
+      h("option", { value: "", selected: !S.rgScope || null }, t("Wspólne")),
+      gs.map(g => h("option", { value: g.id, selected: S.rgScope === g.id || null }, g.name))));
+}
+
+// Jedna linia pod zakresem, tylko gdy wybrano grupę czytników: co ma osobne i kto w niej jest.
+function rgScopeNote() {
   const cur = rgCur();
-  const chip = (id, label) => h("button", { type: "button", "aria-pressed": String(S.rgScope === id), "data-fk": "rg~" + (id || "all"), onclick: () => rgPick(id) }, label);
-  const note = cur
-    ? t("Osobne dla tej grupy: %1. Reszta jest wspólna dla wszystkich czytników — zmiana tutaj zmieni ją także tam. Czytniki w grupie: %2.",
-      cur.scoped.map(rgCatName).join(", ") || t("nic"), cur.devices.map(devName).filter(Boolean).join(", ") || t("jeszcze żaden"))
-    : t("Wspólne wartości: czytniki bez grupy i ustawienia, których grupy nie mają osobno. Wybierz grupę, żeby zmienić jej własne.");
-  return h("div", { class: "devbar rgbar" },
-    h("span", { class: "muted small" }, t("Ustawienia dla:")),
-    h("div", { class: "seg", role: "group", "aria-label": t("Ustawienia dla grupy czytników") }, [chip("", t("Wspólne"))].concat(gs.map(g => chip(g.id, g.name)))),
-    h("span", { class: "small muted" }, note));
+  if (!cur) return null;
+  return h("p", { class: "small muted rgnote" },
+    t("Osobne dla tej grupy: %1. Reszta jest wspólna dla wszystkich czytników — zmiana tutaj zmieni ją także tam. Czytniki w grupie: %2.",
+      cur.scoped.map(rgCatName).join(", ") || t("nic"), cur.devices.map(devName).filter(Boolean).join(", ") || t("jeszcze żaden")));
 }
 
 // W widoku grupy: ustawienie z grupy katalogu, której ta grupa nie ma osobno, jest wspólne dla wszystkich czytników.
@@ -4438,27 +4455,82 @@ function settingRow(o, id, v, secLabel) {
       h("span", { class: "sval" + (set ? "" : " def") }, text),
       h("span", { class: "chev", "aria-hidden": "true" })),
     open && h("div", { class: "srow-b", id: "sb-" + id, onfocusin: () => valSelect(id) },
-      helpText(o, id),
-      h("div", { class: "sc" }, control(o, id, cv), lackNote(id), settingMeta(o, id, v, cv, def), valMsgFor(id))));
+      h("div", { class: "srow-bc" },
+        helpText(o, id),
+        h("div", { class: "sc" }, control(o, id, cv), lackNote(id), settingMeta(o, id, v, cv, def), valMsgFor(id))),
+      pvThumb(o, id)));
 }
 
-// Pasek „Pokaż dla”: wybór czytnika przygasza ustawienia, których ten czytnik nie dostanie.
+// Miniatura „Po” w otwartym wierszu (TASK-32): migawka tej samej strony, którą rysuje panel podglądu (ramka „Po”,
+// już po ułożeniu przypisów i paska stanu), zmniejszona do ok. 150 px. Tylko dla ustawień wyglądu strony i tylko
+// gdy podgląd stoi na tym ustawieniu; nie zastępuje podglądu strony (tryby, ekran, strony zostają w jego panelu).
+// Ramka podglądu przeładowuje się przy każdej zmianie wartości, więc miniaturę odświeża zdarzenie load tej ramki.
+const PV_THUMB_W = 150;
+let pvThumbCache = null, pvThumbObs = null;
+function pvThumb(o, id) {
+  if (typeof Preview === "undefined" || !PV_SECTIONS.has(o.section) || !pvAvail() || !Preview.isOpen() || Preview.current() !== id) return null;
+  const fig = h("figure", { class: "pvthumb", "aria-hidden": "true", "data-id": id, title: t("Miniatura strony po zmianie — pełny podgląd jest obok") },
+    h("div", { class: "pvthumb-s" }), h("figcaption", {}, t("Po")));
+  pvThumbPaint(fig);
+  return fig;
+}
+function pvThumbPaint(fig) {
+  const box = fig.querySelector(".pvthumb-s"), id = fig.dataset.id;
+  const src = document.querySelector('#pv-stage [data-w="po"] iframe');
+  let snap = null;
+  try {
+    const d = src && src._pv && src.contentDocument;
+    if (d && d.body && d.querySelector(".pages")) {
+      snap = { id, html: "<!doctype html>" + d.documentElement.outerHTML, w: parseFloat(src.style.width), h: parseFloat(src.style.height) };
+      pvThumbCache = snap;
+    }
+  } catch { snap = null; }
+  if (!snap && pvThumbCache && pvThumbCache.id === id) snap = pvThumbCache; // ramka jeszcze się ładuje: ostatnia migawka tego ustawienia
+  if (!snap || !(snap.w > 0) || !(snap.h > 0)) { fig.hidden = true; return; }
+  fig.hidden = false;
+  const k = Math.min(1, PV_THUMB_W / snap.w);
+  box.style.width = Math.floor(snap.w * k) + "px"; box.style.height = Math.floor(snap.h * k) + "px";
+  let fr = box.firstChild;
+  if (!fr) { fr = h("iframe", { sandbox: "allow-same-origin", tabindex: "-1", title: "" }); box.append(fr); }
+  fr.style.width = snap.w + "px"; fr.style.height = snap.h + "px"; fr.style.transform = `scale(${k})`;
+  if (fr._html !== snap.html) { fr._html = snap.html; fr.srcdoc = snap.html; }
+}
+function pvThumbSync() { for (const fig of app.querySelectorAll(".pvthumb")) pvThumbPaint(fig); }
+// ramki podglądu powstają i giną poza render() (zmiana trybu); obserwujemy scenę i podpinamy się pod load każdej
+function pvThumbWatch() {
+  const stage = document.getElementById("pv-stage");
+  if (!stage) return;
+  if (!pvThumbObs || pvThumbObs._stage !== stage) {
+    if (pvThumbObs) pvThumbObs.disconnect();
+    pvThumbObs = new MutationObserver(() => pvThumbWatch());
+    pvThumbObs._stage = stage;
+    pvThumbObs.observe(stage, { childList: true });
+  }
+  for (const fr of stage.querySelectorAll("iframe")) if (!fr._kgw) { fr._kgw = true; fr.addEventListener("load", pvThumbSync); }
+  pvThumbSync();
+}
+
+// „Pokaż dla”: rząd żetonów czytników tuż nad listą ustawień (TASK-32) — tam, gdzie filtruje. Wybór czytnika
+// przygasza ustawienia, których ten czytnik nie dostanie. Żetony się zawijają, więc mieszczą dowolną liczbę czytników.
 function deviceBar(mapped, byId) {
   const ds = S.state.devices;
   if (ds.length === 0) return null;
   if (S.valDev && !ds.some(d => d.id === S.valDev)) S.valDev = null;
   const pick = ds.length === 1 ? ds[0] : ds.find(d => d.id === S.valDev);
   const n = (list) => [...mapped].filter(id => byId.get(id) && !byId.get(id).deleted && devLacking(id, list).length > 0).length;
-  const chip = (d) => h("button", { type: "button", "aria-pressed": String(d ? d.id === pick?.id : !pick), "data-fk": "dev~" + (d ? d.id : "all"),
-    onclick: () => { S.valDev = d ? d.id : null; render(); app.querySelector(`[data-fk="${CSS.escape("dev~" + (d ? d.id : "all"))}"]`)?.focus(); } },
-    d ? d.name : t("Wszystkie"));
+  const chip = (d) => {
+    const on = d ? d.id === pick?.id : !pick;
+    return h("button", { type: "button", class: "gtok" + (on ? " on" : ""), "aria-pressed": String(on), "data-fk": "dev~" + (d ? d.id : "all"),
+      onclick: () => { S.valDev = d ? d.id : null; render(); app.querySelector(`[data-fk="${CSS.escape("dev~" + (d ? d.id : "all"))}"]`)?.focus(); } },
+      d ? d.name : t("Wszystkie"));
+  };
   const k = pick ? n([pick]) : n(ds);
   const note = pick
     ? (k > 0 ? t("%1 nie dostaje %2 %3 (grupa wyłączona)", pick.name, k, tp(k, "ustawienie", "ustawienia", "ustawień")) : t("%1 dostaje wszystkie ustawione wartości", pick.name))
     : (k > 0 ? t("%1 %2 na każdy czytnik — wybierz czytnik, żeby zobaczyć które", k, tp(k, "ustawienie nie trafia", "ustawienia nie trafiają", "ustawień nie trafia")) : t("Każdy czytnik dostaje wszystkie ustawione wartości"));
-  return h("div", { class: "devbar" },
+  return h("div", { class: "devbar devchips" },
     h("span", { class: "muted small" }, t("Pokaż dla:")),
-    h("div", { class: "seg", role: "group", "aria-label": t("Pokaż dla czytnika") }, (ds.length > 1 ? [chip(null)] : []).concat(ds.map(chip))),
+    h("div", { class: "toks", role: "group", "aria-label": t("Pokaż dla czytnika") }, (ds.length > 1 ? [chip(null)] : []).concat(ds.map(chip))),
     h("span", { class: "small " + (k > 0 ? "lack" : "muted") }, note));
 }
 
@@ -4524,6 +4596,7 @@ function findBar() {
 }
 
 // Wyniki zastępują sekcje (te same wiersze nie mogą stać dwa razy z tym samym id rozwinięcia).
+// Pogrupowane według sekcji z licznikiem („Układ strony · 3”); podpis sekcji nie powtarza się przy każdym wyniku (TASK-32).
 function searchResults(hits, byId) {
   const shown = [], tw = hits.filter(x => x.kind === "tweak");
   let skipped = 0;
@@ -4531,12 +4604,19 @@ function searchResults(hits, byId) {
     if (x.kind === "tweak" && tw.indexOf(x) >= SEARCH_MAX_TWEAKS) { skipped++; continue; }
     shown.push(x);
   }
+  const groups = new Map();
+  for (const x of hits) {
+    if (!groups.has(x.sec.id)) groups.set(x.sec.id, { sec: x.sec, n: 0, items: [] });
+    groups.get(x.sec.id).n++;
+  }
+  for (const x of shown) groups.get(x.sec.id).items.push(x);
   return h("section", { class: "card sgroup", "aria-label": t("Wyniki szukania") },
     h("h2", {}, t("Trafienia (%1)", hits.length)),
     hits.length === 0 && h("p", { class: "muted" }, t("Nic nie pasuje do „%1”.", S.valQ.trim())),
-    shown.map(x => h("div", { class: "hit" },
-      h("span", { class: "hitsec muted small" }, x.sec.label),
-      x.kind === "opt" ? settingRow(x.o, x.id, byId.get(x.id), null) : x.kind === "tweak" ? tweakHit(x, byId) : flagHit(x, byId))),
+    [...groups.values()].map(g => h("div", { class: "hitgrp" },
+      h("h3", { class: "hitgrp-h" }, g.sec.label, h("span", { class: "muted" }, " · " + g.n)),
+      g.items.map(x => h("div", { class: "hit" },
+        x.kind === "opt" ? settingRow(x.o, x.id, byId.get(x.id), null) : x.kind === "tweak" ? tweakHit(x, byId) : flagHit(x, byId))))),
     skipped > 0 && h("p", { class: "muted small" }, t("… i %1 %2 — zawęź szukanie.", skipped, tp(skipped, "poprawka więcej", "poprawki więcej", "poprawek więcej"))));
 }
 
@@ -4553,25 +4633,46 @@ function sectionCount(opts, byId) {
   return [n, total];
 }
 
-// Spis sekcji: lista z lewej (szeroki widok), rząd przycisków nad listą (średni), lista rozwijana (wąski).
-// Szerokość mierzy kontener `.valwrap` (container query), bo podgląd strony zabiera część okna.
-function sectionNav(secs, cur) {
-  const pick = id => { S.valSec = id; S.valEx = null; render(); };
+// Spis sekcji (TASK-32): jeden poziomo przewijany rząd zakładek nad listą; lista dostaje całą szerokość kolumny.
+// Brzegi, za którymi są jeszcze zakładki, podpowiadają znaki ‹ i › (secShadows); aktywna zakładka jest odsłaniana po wyborze.
+let secReveal = false;
+function sectionTabs(secs, cur) {
+  const pick = id => { S.valSec = id; S.valEx = null; secReveal = true; render(); app.querySelector(`[data-fk="${CSS.escape("sec~" + id)}"]`)?.focus({ preventScroll: true }); };
   const lbl = ([n, t]) => `${n}/${t}`;
-  return h("div", { class: "secnav" },
-    h("nav", { class: "secnav-list", "aria-label": t("Sekcje ustawień") }, secs.map((x, i) => [
-      x.plug && !secs[i - 1]?.plug && h("p", { class: "secnav-h", "aria-hidden": "true" }, t("Wtyczki")),
-      h("button", { type: "button", "aria-current": x.sec.id === cur.sec.id ? "true" : null, "data-fk": "sec~" + x.sec.id,
-        onclick: () => { pick(x.sec.id); app.querySelector(`[data-fk="${CSS.escape("sec~" + x.sec.id)}"]`)?.focus(); },
+  return h("div", { class: "sectabs-wrap" },
+    h("nav", { class: "sectabs", "aria-label": t("Sekcje ustawień") }, secs.map((x, i) => [
+      x.plug && !secs[i - 1]?.plug && h("span", { class: "sectabs-h", "aria-hidden": "true" }, t("Wtyczki")),
+      h("button", { type: "button", class: "sectab" + (x.count[0] === 0 ? " zero" : ""), "aria-current": x.sec.id === cur.sec.id ? "true" : null, "data-fk": "sec~" + x.sec.id,
+        onclick: () => pick(x.sec.id),
         title: t("%1 z %2 ustawionych wspólnie", x.count[0], x.count[1]) },
-        h("span", {}, x.plug ? h("span", { class: "sr" }, t("Wtyczka") + " ") : null, x.sec.label), h("small", {}, lbl(x.count)))])),
-    h("label", { class: "secnav-sel" }, h("span", { class: "muted small" }, t("Sekcja")),
-      h("select", { id: "f-valsec", "aria-label": t("Sekcja ustawień"), onchange: ev => { pick(ev.target.value); document.getElementById("f-valsec")?.focus(); } },
-        [[false, "KOReader"], [true, t("Wtyczki")]].map(([pl, glabel]) => {
-          const xs = secs.filter(x => !!x.plug === pl);
-          return xs.length && h("optgroup", { label: glabel },
-            xs.map(x => h("option", { value: x.sec.id, selected: x.sec.id === cur.sec.id }, `${x.sec.label} (${lbl(x.count)})`)));
-        }))));
+        x.plug ? h("span", { class: "sr" }, t("Wtyczka") + " ") : null, x.sec.label, h("small", {}, lbl(x.count)))])),
+    h("span", { class: "sectabs-l", "aria-hidden": "true" }, "‹"),
+    h("span", { class: "sectabs-r", "aria-hidden": "true" }, "›"));
+}
+function secShadows(wrap) {
+  const sc = wrap.querySelector(".sectabs");
+  if (!sc) return;
+  wrap.classList.toggle("st-l", sc.scrollLeft > 2);
+  wrap.classList.toggle("st-r", sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 2);
+}
+document.addEventListener("scroll", ev => { const sc = ev.target; if (sc.classList && sc.classList.contains("sectabs")) secShadows(sc.parentElement); }, true);
+window.addEventListener("resize", () => { for (const w of document.querySelectorAll(".sectabs-wrap")) secShadows(w); });
+
+// Lista ustawień sekcji w dwóch blokach (TASK-32): „Ustawione wspólnie” na wierzchu, „Zostaje domyślne” zwinięte.
+// Dodanie ustawienia z bloku domyślnych to ten sam wiersz (po zapisie sam przechodzi wyżej). Gdy nic nie jest ustawione,
+// blok domyślnych jest rozwinięty, żeby sekcja nie wyglądała na pustą.
+function valBlocks(secId, items) {
+  const set = items.filter(x => x.set), def = items.filter(x => !x.set);
+  const key = "def:" + secId, open = S.valOpen[key] ?? set.length === 0;
+  return [
+    set.length > 0 && h("div", { class: "vblock" },
+      h("h3", { class: "vblock-h" }, t("Ustawione wspólnie"), h("span", { class: "muted" }, " · " + set.length)),
+      set.map(x => x.el)),
+    set.length === 0 && def.length > 0 && h("p", { class: "muted small vblock-none" }, t("W tej sekcji nic nie jest ustawione wspólnie — czytniki zostają przy swoich wartościach.")),
+    def.length > 0 && h("details", { class: "vblock vdef", open: open || null, ontoggle: ev => { S.valOpen[key] = ev.target.open; } },
+      h("summary", {}, t("Zostaje domyślne"), h("span", { class: "muted" }, " · " + def.length)),
+      def.map(x => x.el)),
+  ];
 }
 
 function valuesTab() {
@@ -4589,16 +4690,17 @@ function valuesTab() {
       const id = idFor(o.file, o.key);
       if (!id) return null;
       mapped.add(id);
-      return settingRow(o, id, byId.get(id), sec.label);
+      return { el: settingRow(o, id, byId.get(id), sec.label), set: currentValue(byId.get(id)).state !== "absent" };
     }).filter(Boolean);
     return rows.length ? { sec, rows, count: sectionCount(opts, byId) } : null;
   }).filter(Boolean) : [];
   secs.push(...pluginSections(byId));
   const curSec = secs.find(x => x.sec.id === S.valSec) || secs[0];
   const sections = curSec && h("div", { class: "valwrap" },
-    h("div", { class: "valsplit" }, sectionNav(secs, curSec),
-      curSec.plug ? h("div", { class: "valmain plugsec" }, curSec.body())
-        : h("section", { class: "card sgroup valmain", "aria-label": curSec.sec.label }, h("h2", {}, curSec.sec.label), curSec.rows)));
+    sectionTabs(secs, curSec),
+    deviceBar(mapped, byId),
+    curSec.plug ? h("div", { class: "valmain plugsec" }, curSec.body())
+      : h("section", { class: "card sgroup valmain", "aria-label": curSec.sec.label }, h("h2", {}, curSec.sec.label), valBlocks(curSec.sec.id, curSec.rows)));
   // padmap KOPada ma własny edytor w sekcji KOPad (TASK-26, TASK-74); tu
   // zostaje tylko jako surowa wartość w „Zaawansowane”, ale nie liczy się do znaczka
   if (typeof Padmap !== "undefined") mapped.add(Padmap.ID);
@@ -4609,10 +4711,8 @@ function valuesTab() {
   const unmapped = values.filter(v => !v.deleted && !mapped.has(v.id)).length;
   const hits = searchHits(S.valQ);
   return h("section", {},
-    rgScopeBar(),
-    hasKO && findBar(),
-    deviceBar(mapped, byId),
-    hits ? searchResults(hits, byId) : sections,
+    rgScopeNote(),
+    hits ? [deviceBar(mapped, byId), searchResults(hits, byId)] : sections,
     h("details", { class: "card adv", open: S.valAdv || null, ontoggle: ev => { S.valAdv = ev.target.open; } },
       h("summary", {}, t("Zaawansowane: wszystkie wartości w surowej postaci"),
         unmapped > 0 && h("span", { class: "cnt", title: t("wartości spoza mapy KOReadera") }, String(unmapped))),
@@ -5101,6 +5201,11 @@ const HOW_TOPICS = [
     h("p", {}, t("Postęp czytania i statystyki dalej synchronizuje sam KOReader. koligilo tylko ustawia mu adres serwera i login. Książek nie rusza: do tego służy np. Syncthing albo Calibre."))]],
   ["plug", t("Wtyczki"), t("Wtyczki"), () => [
     h("p", {}, t("W panelu przypisujesz czytnikowi wtyczki, ale instaluje je dopiero sam czytnik. Najpierw włączasz na nim „Pozwól instalować wtyczki”, potem potwierdzasz każdą instalację i aktualizację. Wtyczka to program z pełnym dostępem do czytnika, więc koligilo nigdy nie instaluje jej bez Twojej zgody na czytniku."))]],
+  ["rosetta", t("Tłumaczenie na żywo (Rosetta)"), t("Rosetta"), () => [
+    h("p", {}, t("Rosetta tłumaczy stronę na żywo i pokazuje przekład w panelu pod tekstem. Ustawienia (język, sposób tłumaczenia, wygląd panelu) są w "),
+      h("button", { type: "button", class: "linkbtn", onclick: () => openPlugSec("pl-rosetta") }, t("Ustawienia czytników → Rosetta")),
+      t(" i trafiają na czytniki, które mają włączoną grupę „Rosetta: ustawienia tłumaczenia”. Dostęp do modelu AI (adres, model, klucz) wpisujesz osobno, w "),
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("Konta → Rosetta")), ".")]],
   ["fonts", t("Czcionki"), t("Czcionki"), () => [
     h("p", {}, t("Czcionki to zwykłe pliki: koligilo rozsyła je jako dane, nie jako kod. Czytnik dostaje je dopiero wtedy, gdy sam na to pozwolisz: "), h("b", {}, CONSENT_PATH() + " → " + t("Synchronizuj czcionki")), t(". Zgodę da się włączyć tylko na czytniku, nigdy z panelu.")),
     howMore("fonts", t("Szczegóły: skąd pliki, limity, czytniki"),
@@ -5216,7 +5321,7 @@ function howTab() {
 // Spis tematów w trzech grupach (Podstawy, Funkcje, Bezpieczeństwo); wszystkie id z HOW_TOPICS muszą tu być.
 const HOW_GROUPS = [
   [t("Podstawy"), ["why", "pair", "flow", "conf", "books"]],
-  [t("Funkcje"), ["plug", "fonts", "dicts", "kopad"]],
+  [t("Funkcje"), ["plug", "rosetta", "fonts", "dicts", "kopad"]],
   [t("Bezpieczeństwo"), ["sec", "fail"]],
 ];
 // Podświetlenie w spisie idzie za czytanym tematem (IntersectionObserver na przewijanym #app); bez IntersectionObserver
@@ -5932,10 +6037,9 @@ function rosettaSettingsSection() {
   const g = catalogGroup("rosetta_ustawienia");
   if (!g) return null;
   const byId = new Map(S.state.values.map(v => [v.id, v]));
-  const on = S.state.devices.filter(d => d.groups && d.groups.rosetta_ustawienia).map(d => d.name);
-  const rows = ROSETTA_OPTS.map(o => {
+  const items = ROSETTA_OPTS.map(o => {
     const id = idFor(ROSETTA_FILE, o.key);
-    return id && settingRow(o, id, byId.get(id), "");
+    return id && { el: settingRow(o, id, byId.get(id), ""), set: currentValue(byId.get(id)).state !== "absent" };
   }).filter(Boolean);
   // backend „Model AI” i „Gotowy przekład” (model na brakujące akapity) potrzebują klucza z „Konta”
   const bid = idFor(ROSETTA_FILE, "backend"), bcv = currentValue(bid && byId.get(bid));
@@ -5944,17 +6048,32 @@ function rosettaSettingsSection() {
   return h("section", { "aria-labelledby": "plugset-rosetta" },
     h("h2", { id: "plugset-rosetta" }, "Rosetta"),
     h("div", { class: "card sgroup rosettaset" },
+      plugContext("rosetta_ustawienia", items, { accounts: true }),
       noKey && h("div", { class: "padwarn", role: "alert" },
         h("p", {}, h("strong", {}, t("Brakuje klucza do modelu AI"))),
         h("p", { class: "small" }, backend === "ai" ? t("Wybrano tłumaczenie modelem AI, a w „Konta” nie ma zapisanego klucza, więc Rosetta nie przetłumaczy żadnej strony. ")
           : t("Akapity, których nie ma w gotowym przekładzie, tłumaczy model AI, a w „Konta” nie ma zapisanego klucza. "),
           h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("Dodaj klucz")))),
-      h("p", { class: "muted small padintro" },
-        t("Rosetta tłumaczy stronę na żywo i pokazuje przekład w panelu pod tekstem. Tu ustawiasz język, sposób tłumaczenia i wygląd panelu — wartości trafiają na czytniki, które mają włączoną grupę „Rosetta: ustawienia tłumaczenia”. "),
-        on.length ? t("Teraz dostają ją: %1. ", on.join(", ")) : t("Żaden czytnik jej jeszcze nie dostaje — włącz ją w „Co synchronizować”. "),
-        t("Dostęp do modelu AI (adres, model, klucz) wpisujesz osobno, w „Konta” → Rosetta: "),
-        h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("przejdź do kluczy")), "."),
-      rows));
+      valBlocks("pl-rosetta", items)));
+}
+
+// Pasek kontekstu sekcji wtyczki zamiast akapitu wstępu (TASK-32): kto dostaje grupę, skróty do „Co synchronizować”
+// i (Rosetta) do kluczy w „Konta”, licznik ustawionych wspólnie. Opis wtyczki jest w „Jak to działa”.
+function plugContext(group, items, o = {}) {
+  const ds = S.state.devices, on = ds.filter(d => d.groups && d.groups[group]);
+  const off = ds.filter(d => !(d.groups && d.groups[group]));
+  const warn = ds.length > 0 && on.length < ds.length;
+  const reach = !ds.length ? t("Nie sparowano jeszcze żadnego czytnika.")
+    : ds.length === 1 ? (on.length ? t("Trafia na jedyny czytnik.") : t("Nie trafia na jedyny czytnik."))
+    : on.length === 0 ? t("Nie trafia na żaden czytnik")
+    : on.length === ds.length ? t("Trafia na wszystkie czytniki (%1)", ds.length)
+    : t("Trafia na %1 z %2 czytników", on.length, ds.length);
+  return h("div", { class: "plugctx", role: "group", "aria-label": t("Kontekst sekcji") },
+    h("span", { class: "plugctx-r" + (warn ? " warn" : ""), title: ds.length ? t("Dostają: %1.", on.map(d => d.name).join(", ") || t("nikt")) + (off.length ? " " + t("Grupa wyłączona na: %1 (zakładka „Co synchronizować”).", off.map(d => d.name).join(", ")) : "") : null },
+      warn ? "⚠ " : "", reach),
+    h("button", { type: "button", class: "linkbtn", onclick: () => showTab("grupy") }, t("Co synchronizować")),
+    o.accounts && h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = "rosetta"; showTab("konta"); } }, t("Klucze API w Konta")),
+    h("span", { class: "muted small plugctx-n" }, t("Ustawione wspólnie: %1 z %2", items.filter(x => x.set).length, items.length)));
 }
 
 // --- Asystent AI: ustawienia wtyczki assistant (TASK-47) ---
@@ -5994,20 +6113,17 @@ function assistantSettingsSection() {
   const g = catalogGroup("asystent");
   if (!g) return null;
   const byId = new Map(S.state.values.map(v => [v.id, v]));
-  const on = S.state.devices.filter(d => d.groups && d.groups.asystent).map(d => d.name);
-  const rows = ASSISTANT_OPTS.map(o => {
+  const items = ASSISTANT_OPTS.map(o => {
     const id = idFor(ASSISTANT_FILE, o.key);
-    return id && settingRow(o, id, byId.get(id), "");
+    return id && { el: settingRow(o, id, byId.get(id), ""), set: currentValue(byId.get(id)).state !== "absent" };
   }).filter(Boolean);
   return h("section", { "aria-labelledby": "plugset-assistant" },
     h("h2", { id: "plugset-assistant" }, t("Asystent AI")),
     h("div", { class: "card sgroup assistantset" },
-      h("p", { class: "muted small padintro" },
-        t("Asystent AI odpowiada na pytania o zaznaczony tekst. Tu ustawiasz język, okno odpowiedzi i słownik — wartości trafiają na czytniki, które mają włączoną grupę „Asystent AI (assistant)”. "),
-        on.length ? t("Teraz dostają ją: %1. ", on.join(", ")) : t("Żaden czytnik jej jeszcze nie dostaje — włącz ją w „Co synchronizować”. ")),
+      plugContext("asystent", items),
       h("p", { class: "muted small padintro" },
         t("Klucze API i lista dostawców leżą w pliku configuration.lua w katalogu wtyczki na czytniku (assistant.koplugin) i NIE są synchronizowane — każdy czytnik wpisujesz osobno.")),
-      rows));
+      valBlocks("pl-assistant", items)));
 }
 // --- ulubione (TASK-20) ---
 //
