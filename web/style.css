@@ -1538,22 +1538,42 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .updinfo summary { cursor: pointer; font-size: 0.8125rem; color: var(--subtext); }
 .updinfo p { margin-top: 6px; }
 
-/* Formularz uwag w aplikacji (TASK-93) */
-.fb-dialog { width: min(560px, calc(100% - 32px)); }
+/* Formularz uwag w aplikacji (TASK-93); układ wg wyboru usera: sama treść + „Więcej opcji”, stopka przyklejona */
+.fb-dialog[open] { display: flex; flex-direction: column; width: min(560px, calc(100% - 32px)); }
+.fb-dialog .fb-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.fb-dialog .fb-set { border: 0; margin: 0; padding: 4px 18px 12px; min-width: 0; overflow: auto; flex: 1 1 auto; min-height: 0; }
 .fb-body { padding: 4px 18px 18px; }
-.fb-body fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.fb-body legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
-.fb-body .fbopts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 12px; }
-.fb-body .fbopts.col { flex-direction: column; gap: 4px; }
-.fb-body label.opt { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
-.fb-body label.opt input { margin-top: 3px; }
-.fb-body textarea, .fb-body input[type=text] { width: 100%; box-sizing: border-box; font: inherit; }
-.fb-body textarea { min-height: 92px; resize: vertical; }
-.fb-body .fbcount { text-align: right; margin: 2px 0 0; }
-.fb-body .fbdiag { margin: 4px 0 0; }
-.fb-body .fbdiag code { white-space: normal; }
-.fb-body .cf-acts { margin-top: 14px; }
+.fb-form textarea, .fb-form input[type=text] { width: 100%; box-sizing: border-box; font: inherit; }
+.fb-form textarea { min-height: 150px; resize: vertical; }
+.fb-form .fbrow { display: flex; justify-content: space-between; gap: 12px; margin: 2px 0 8px; }
+.fb-form #fb-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fb-more { margin-top: 4px; }
+.fb-more > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.fb-more > summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.fb-more[open] > summary { margin-bottom: 6px; }
+.fb-form fieldset.fbkind { border: 0; padding: 0; margin: 0 0 4px; min-width: 0; }
+.fb-form legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.fbseg .segopt { display: inline-flex; }
+.fbseg .segopt input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fbseg .segopt span { padding: 5px 16px; font-weight: 600; border-left: 1.5px solid var(--border); cursor: pointer; }
+.fbseg .segopt:first-child span { border-left: 0; }
+.fbseg .segopt input:checked + span { background: var(--accent); color: var(--on-accent); }
+.fbseg .segopt input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: -3px; }
+.fb-form label.opt { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
+.fb-form label.opt input { margin-top: 3px; }
+.fb-form .field { margin: 10px 0; }
+.fb-form .field small { display: block; color: var(--subtext); margin-top: 2px; margin-left: 26px; }
+.fb-form label.field small { margin-left: 0; }
+.fb-form ul.fbdata { margin: 4px 0 0 26px; padding: 0; color: var(--subtext); font-size: 0.8125rem; list-style: disc inside; }
+.fb-foot { flex: none; border-top: 2px solid var(--ctrl-line); padding: 10px 18px; background: var(--surface); }
+.fb-foot .srvnote { margin: 0 0 8px; }
+.fb-foot .cf-acts { margin-top: 0; }
 a.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.fb-toast { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 14px; background: var(--ink); color: var(--paper); border-radius: 8px; padding: 9px 12px 9px 18px; font-weight: 600; max-width: calc(100% - 32px); }
+.fb-toast[hidden] { display: none; }
+.fb-toast a { color: inherit; text-decoration: underline; }
+.fb-toast button { background: none; border: 0; color: inherit; min-height: 0; padding: 0 6px; font-size: 1.1rem; line-height: 1; }
+
 .how-step p > b:first-child { display: block; margin-bottom: 2px; }
 
 /* macierz wtyczek (UX „Wtyczki”): kolumna nazw przyklejona z lewej, kolumny czytników przewijane poziomo, nagłówek z licznikiem */

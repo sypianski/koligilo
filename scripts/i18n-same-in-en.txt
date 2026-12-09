@@ -17,3 +17,4 @@
 "plus"
 "KOPad: gamepad"
 "GitHub Issues"
+"system: %1"
