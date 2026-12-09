@@ -1899,13 +1899,20 @@ table.shdev .shhas { max-width: 16em; overflow: hidden; text-overflow: ellipsis;
 .dsheet-foot .row { flex-wrap: nowrap; align-items: center; gap: 10px; }
 .dsheet-foot .shsum { white-space: normal; }
 @media (max-width: 560px) { .dsheet-foot .row { flex-wrap: wrap; } }
-.addsheet .dcattable td.dname b { overflow-wrap: anywhere; }
+/* zwarta tabela katalogu (korekta, TASK-58): wiersz ~36 px, nazwa w jednej linii z wielokropkiem i plakietką „pobrany”, hasła bez paska */
+.addsheet .dcattable td { padding-top: 6px; padding-bottom: 6px; }
+.addsheet .dcattable td.dname { max-width: 0; width: 100%; white-space: nowrap; }
+.dcattable .dcn { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dcattable .dcn-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dcattable .dcn .badge { flex: none; margin: 0; }
+.dcattable .dline { display: none; }
+.dcattable td.num .dn1 { font-variant-numeric: tabular-nums; }
 @media (max-width: 620px) {
-  .dtable.dcattable tr:not(.grp) { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
-  .dtable.dcattable td.dname { flex: 1 1 100%; order: -1; }
-  .dtable.dcattable td.num, .dtable.dcattable td.ctr:last-child { display: inline-flex; align-items: center; padding: 0; }
-  .dtable.dcattable td.num::before, .dtable.dcattable td.ctr:last-child::before { content: none; }
-  .dtable.dcattable td.num .dn1 { margin-right: 6px; }
-  .dtable.dcattable td.num .dnum { flex-direction: row; align-items: center; width: auto; gap: 6px; }
-  .dtable.dcattable td.num .dbar { display: none; }
+  .dtable.dcattable tr { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+  .addsheet .dtable.dcattable td.dname { flex: 1 1 0; min-width: 0; max-width: none; width: auto; order: -1; display: block; white-space: normal; padding-right: 2em; }
+  .dtable.dcattable td.dlang, .dtable.dcattable td.num { display: none; }
+  .dcattable .dline { display: block; }
+  .dtable.dcattable td.ctr:last-child { position: absolute; right: 0; bottom: 10px; display: block; padding: 0; }
+  .dtable.dcattable td.ctr:last-child::before { content: none; }
 }
+.dsheet-foot button { white-space: nowrap; }
