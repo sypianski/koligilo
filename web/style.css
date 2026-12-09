@@ -1294,6 +1294,16 @@ a.btn:hover { background: var(--accent-soft); }
   font: 700 clamp(2.25rem, 14vw, 3.5rem)/1.2 var(--mono); letter-spacing: .22em; text-indent: .22em; }
 .pd-ask { margin: 4px 0 0; font-weight: 600; }
 .pair-dialog .cf-acts.pd-acts { justify-content: center; }
+.pd-same { margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--warn, var(--err)); border-radius: 8px; font-size: .875rem; text-align: left; }
+.pd-help { margin: 4px 0 0; }
+.pair-dialog.pd-many { width: min(620px, calc(100% - 32px)); }
+.pd-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; max-height: 23rem; overflow-y: auto; text-align: left; }
+.pd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.pd-who { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.pd-who .pd-same { margin-top: 4px; }
+.pd-rcode { font: 700 1.75rem/1.2 var(--mono); letter-spacing: .16em; padding: .06em .3em; border-radius: 8px; background: var(--tint); color: var(--ink); }
+.pd-racts { grid-column: 1 / -1; justify-content: flex-end; gap: 10px; }
+@media (max-width: 480px) { .pd-row { grid-template-columns: 1fr; } .pd-rcode { justify-self: start; } }
 .dfresh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .badge.fresh-b { margin-left: 0; vertical-align: baseline; background: var(--tint); color: var(--text); }
 .addr .pair, .addr-inline .pair { margin: 0 0 12px; }

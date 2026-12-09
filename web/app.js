@@ -1455,19 +1455,71 @@ function pairInSheet() {
   const st = addState();
   return (addSheetOpen() || (addInline() && st.picked)) && st.step === 2;
 }
+// UX „Prośba o połączenie”: kod zostaje duży w jednym pasku; pod nazwą ostrzeżenie, gdy ten sam model już jest na liście
+// (tylko informacja z danych, które panel ma — o zgodzie dalej decyduje porównanie kodu); pod kodem zdanie, gdzie na czytniku
+// jest kod i co się stanie po „połącz”; kilka próśb naraz to lista z kodem każdej (4 wiersze, reszta się przewija).
+function pairDate(iso) {
+  const d = new Date(iso);
+  const o = { day: "numeric", month: "long" };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = "numeric";
+  return d.toLocaleDateString(I18n.lang() === "en" ? "en-GB" : "pl-PL", o);
+}
+function pairSameModel(p) {
+  const m = String(p.model || "").trim().toLowerCase();
+  if (!m || !S.state) return null;
+  const same = S.state.devices.filter(d => String(d.model || "").trim().toLowerCase() === m);
+  same.sort((x, y) => String(y.paired_at).localeCompare(String(x.paired_at)));
+  return same[0] || null;
+}
+function pairSameNote(p) {
+  const d = pairSameModel(p);
+  if (!d) return null;
+  return h("p", { class: "pd-same", role: "note" },
+    t("Ten sam model co u „%1” (połączony %2). Jeśli to ten czytnik, powstanie nowy wpis — stary możesz potem zapomnieć.", d.name || d.model, pairDate(d.paired_at)));
+}
+function pairHelp() {
+  return [
+    h("p", { class: "pd-ask" }, t("Porównaj kod z ekranem czytnika. Inny? Odrzuć.")),
+    h("p", { class: "muted small pd-help" }, t("Kod jest na czytniku: "), h("b", {}, MENU_PATH_PAIR)),
+    h("p", { class: "muted small pd-help" }, t("Po połączeniu czytnik zapyta o pierwszą synchronizację. Bez Twojej zgody na czytniku nic się nie zmieni.")),
+  ];
+}
+function pairMeta(p) {
+  return [platformName(p.platform), p.ko_version && "KOReader " + p.ko_version].filter(Boolean).join(" · ");
+}
 function pairDialogBody(list) {
-  const p = list[0], more = list.length - 1;
-  const meta = [platformName(p.platform), p.ko_version && "KOReader " + p.ko_version].filter(Boolean).join(" · ");
+  if (list.length > 1) return pairListBody(list);
+  const p = list[0], meta = pairMeta(p);
   return [
     h("h2", { id: "pd-title" }, t("„%1” chce dołączyć", p.name || p.model)),
     meta && h("p", { class: "muted small pd-meta" }, meta),
+    pairSameNote(p),
     h("div", { class: "pd-code", role: "img", "aria-label": t("Kod parowania %1", String(p.code).split("").join(" ")) }, p.code),
-    h("p", { class: "pd-ask" }, t("Porównaj kod z ekranem czytnika. Inny? Odrzuć.")),
-    more > 0 && h("p", { class: "muted small" }, t("Czeka jeszcze %1 %2.", more, tp(more, "prośba", "prośby", "próśb"))),
+    ...pairHelp(),
     S.pairErr && h("p", { class: "err", role: "alert" }, S.pairErr),
     h("div", { class: "row cf-acts pd-acts" },
       h("button", { type: "button", id: "pd-reject", onclick: () => decide(p.id, false) }, t("Odrzuć")),
       h("button", { type: "button", id: "pd-ok", class: "primary", onclick: () => decide(p.id, true) }, t("Kody się zgadzają, połącz"))),
+  ];
+}
+// kilka próśb: każdy wiersz ma swój kod i własne „Połącz”/„Odrzuć”; fokus startuje na „Odrzuć” pierwszego wiersza
+function pairListBody(list) {
+  return [
+    h("h2", { id: "pd-title" }, t("Prośby o połączenie: %1", list.length)),
+    h("ul", { class: "pd-list", tabindex: "-1" }, list.map((p, i) => {
+      const meta = [p.model && p.model !== p.name ? p.model : "", pairMeta(p)].filter(Boolean).join(" · ");
+      return h("li", { class: "pd-row", "aria-label": p.name || p.model },
+        h("div", { class: "pd-who" },
+          h("b", {}, p.name || p.model),
+          meta && h("span", { class: "muted small" }, meta),
+          pairSameNote(p)),
+        h("span", { class: "pd-rcode", role: "img", "aria-label": t("Kod parowania %1", String(p.code).split("").join(" ")) }, p.code),
+        h("div", { class: "row pd-racts" },
+          h("button", { type: "button", id: i === 0 ? "pd-reject" : "pd-reject-" + p.id, onclick: () => decide(p.id, false) }, t("Odrzuć")),
+          h("button", { type: "button", class: "primary", id: i === 0 ? "pd-ok" : "pd-ok-" + p.id, onclick: () => decide(p.id, true) }, t("Połącz"))));
+    })),
+    ...pairHelp(),
+    S.pairErr && h("p", { class: "err", role: "alert" }, S.pairErr),
   ];
 }
 function syncPairDialog() {
@@ -1488,6 +1540,7 @@ function syncPairDialog() {
   const ae = document.activeElement;
   const typing = !d.open && ae && (ae.tagName === "TEXTAREA" || (ae.tagName === "INPUT" && !["checkbox", "radio", "button", "submit"].includes(ae.type)));
   d.dataset.key = key;
+  d.classList.toggle("pd-many", list.length > 1);
   d.replaceChildren(...pairDialogBody(list).filter(Boolean)); // replaceChildren zamieniłoby false i null na napisy
   if (typing) d.dataset.guardUntil = String(Date.now() + PAIR_KEY_GUARD_MS);
   if (!d.open) { d.showModal(); document.getElementById("pd-reject")?.focus(); }
@@ -1514,14 +1567,27 @@ const PAIR_KEY_GUARD_MS = 700;
   d?.addEventListener("click", ev => { if (ev.target === d) d.close(); });
 }
 
-// Odłożona prośba to jedna linia bez przycisków decyzji (TASK-69, TASK-78); „Pokaż kod” otwiera okno ponownie.
+// Odłożona prośba to jedna linia (TASK-69, TASK-78); „Pokaż kod” otwiera okno ponownie, „Odrzuć” odmawia bez otwierania.
+// Odliczanie liczy się z daty prośby i stałego terminu serwera (pairTTL = 10 min), przy kilku — do najstarszej.
+const PAIR_TTL_MIN = 10;
+function pairLeft(pending) {
+  const t0 = Math.min(...pending.map(p => Date.parse(p.created)).filter(n => !isNaN(n)));
+  if (!isFinite(t0)) return null;
+  const left = Math.ceil((t0 + PAIR_TTL_MIN * 60000 - Date.now()) / 60000);
+  return Math.min(PAIR_TTL_MIN, Math.max(0, left));
+}
+async function rejectAll(ids) { for (const id of ids) await decide(id, false); }
 function pairNotice(pending) {
   if (!pending.length || pairInSheet() || pairPending().length) return null;
   const who = pending.length === 1 ? t("„%1” czeka na połączenie", pending[0].name || pending[0].model)
     : t("%1 %2 na połączenie", pending.length, tp(pending.length, "czytnik czeka", "czytniki czekają", "czytników czeka"));
+  const left = pairLeft(pending);
+  const exp = left === null ? "" : left < 1 ? t("wygasa za chwilę") : t("wygasa za %1 min", left);
+  const ids = pending.map(p => p.id);
   return h("p", { class: "pair-note", role: "status" },
-    h("span", { class: "pend", "aria-hidden": "true" }), who, " · ",
-    h("button", { type: "button", class: "linkbtn", id: "pair-show", onclick: () => { S.pairDismissed = []; render(); } }, t("Pokaż kod")));
+    h("span", { class: "pend", "aria-hidden": "true" }), who, exp && " · " + exp, " · ",
+    h("button", { type: "button", class: "linkbtn", id: "pair-show", onclick: () => { S.pairDismissed = []; render(); } }, t("Pokaż kod")), " · ",
+    h("button", { type: "button", class: "linkbtn", id: "pair-reject", onclick: () => rejectAll(ids) }, ids.length > 1 ? t("Odrzuć wszystkie") : t("Odrzuć")));
 }
 
 // Prośby o połączenie muszą dojść także wtedy, gdy pełne odświeżanie w tle stoi (TASK-81): fokus w polu
