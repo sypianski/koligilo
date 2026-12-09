@@ -473,4 +473,16 @@ var enCatalog = map[string]string{
 	"nieznana grupa czytników":           "Unknown reader group",
 	"nieznana grupa ustawień: %s":        "Unknown settings group: %s",
 	"grupa „%s” zawiera konta albo dane logowania i zostaje wspólna dla wszystkich czytników": "Group “%s” contains accounts or credentials and stays shared by all readers",
+	// formularz uwag w aplikacji (feedback.go, TASK-93)
+	"napisz, co się stało albo co zmienić (co najmniej 3 znaki)":                            "Write what happened or what to change (at least 3 characters)",
+	"uwaga jest za długa (najwyżej 4000 znaków)":                                            "The message is too long (4000 characters at most)",
+	"nieznany rodzaj uwagi":                                                                 "Unknown kind of message",
+	"kontakt jest za długi (najwyżej 200 znaków)":                                           "The contact is too long (200 characters at most)",
+	"poprzednia uwaga jeszcze się wysyła":                                                   "The previous message is still being sent",
+	"z tego adresu wysłano już zbyt wiele uwag — spróbuj później":                           "Too many messages have been sent from this address — try again later",
+	"nie udało się połączyć z serwerem uwag (sypian.ski) — sprawdź połączenie z internetem": "Could not reach the feedback server (sypian.ski) — check your internet connection",
+	"serwer uwag odpowiedział nieoczekiwanie":                                               "The feedback server responded unexpectedly",
+	"serwer uwag nie przyjął potwierdzenia — spróbuj jeszcze raz":                           "The feedback server did not accept the confirmation — try again",
+	"uwaga jest za duża, żeby ją wysłać — skróć ją":                                         "The message is too large to send — shorten it",
+	"serwer uwag odrzucił zgłoszenie (HTTP %d)":                                             "The feedback server rejected the report (HTTP %d)",
 }

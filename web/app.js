@@ -906,6 +906,7 @@ function aboutPane() {
         st.server_plugin_version && [t("Wtyczka w zestawie"), st.server_plugin_version],
         [t("Licencja"), extLink(APP_LICENSE, "GNU AGPL v3")],
         [t("Strona projektu"), extLink(APP_SITE, "sypian.ski/koligilo")],
+        [t("Uwagi"), h("button", { type: "button", class: "linkbtn", id: "about-fb", onclick: openFeedback }, t("Napisz uwagę w aplikacji"))],
         [t("Zgłoś problem"), extLink(APP_ISSUES, "github.com/sypianski/koligilo/issues")],
       ])),
     h("section", { class: "appsec" },
@@ -962,6 +963,160 @@ function openKeys() {
 }
 document.getElementById("keys-btn").addEventListener("click", openKeys);
 document.getElementById("keys-dialog").addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); }); // klik w tło
+
+// ------------------------------------------------ formularz uwag w aplikacji (TASK-93)
+// Przycisk „Uwagi” w stopce i wiersz w Aplikacja → O aplikacji otwierają okno z formularzem. W trybie komputera
+// wysyła go lokalny serwer (POST /api/local/feedback: sam liczy proof-of-work i wysyła do fidbekilo na sypian.ski →
+// GitHub Issues), bo fidbekilo wpuszcza CORS tylko z sypian.ski. Nic nie idzie bez kliknięcia „Wyślij”; wersja,
+// system i nazwa widoku dołączają się tylko za zgodą i są pokazane przed wysłaniem. W trybie serwera (koligilo serve)
+// formularza wysłać stąd nie można, więc okno odsyła na stronę sypian.ski/fidbek. Okno jest poza #app, więc
+// odświeżanie widoku go nie rusza; szkic przeżywa zamknięcie okna (FB), znika po wysłaniu.
+const FB_MAX = 4000;
+const FB_FORM_URL = "https://sypian.ski/fidbek/";
+const FB = { kind: "inne", text: "", contact: "", priv: false, diag: true, busy: false, err: null, done: null, info: null };
+
+const fbDialog = () => document.getElementById("feedback-dialog");
+function fbViewId() { return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(S.tab || "") ? S.tab : ""; }
+function fbViewLabel() {
+  const v = VIEWS.find(x => x[0] === S.tab) || CONTENT_VIEWS.find(x => x[0] === S.tab);
+  return v ? v[1] : "";
+}
+
+// Szkic z pól okna do FB (przed przerysowaniem i zamknięciem).
+function fbCapture() {
+  const d = fbDialog(), ta = d.querySelector("#fb-text");
+  if (!ta) return;
+  FB.text = ta.value;
+  FB.contact = d.querySelector("#fb-contact").value;
+  FB.diag = d.querySelector("#fb-diag").checked;
+  FB.priv = !!d.querySelector('input[name="fb-vis"][value="private"]:checked');
+  const k = d.querySelector('input[name="fb-kind"]:checked');
+  if (k) FB.kind = k.value;
+}
+
+function fbRadio(name, value, checked, label) {
+  return h("label", { class: "opt" }, h("input", { type: "radio", name, value, checked }), h("span", {}, label));
+}
+
+function fbForm() {
+  const info = FB.info || {};
+  const view = fbViewLabel();
+  const count = h("p", { class: "muted small fbcount", id: "fb-count" }, FB.text.length + " / " + FB_MAX);
+  const text = h("textarea", {
+    id: "fb-text", rows: "5", maxlength: String(FB_MAX), "aria-describedby": "fb-count",
+    placeholder: t("Co się stało, czego brakuje albo co by pomogło?"),
+    oninput: ev => { count.textContent = ev.target.value.length + " / " + FB_MAX; },
+    onkeydown: ev => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); fbSend(); } },
+  }, FB.text);
+  return h("form", { class: "fb-form", novalidate: true, onsubmit: ev => { ev.preventDefault(); fbSend(); } },
+    h("fieldset", { class: "fb-set", id: "fb-set" },
+      h("p", { class: "muted small" }, t("Uwaga trafia do autora koligilo. Nic nie jest wysyłane, dopóki nie klikniesz „Wyślij”.")),
+      h("fieldset", {}, h("legend", {}, t("Rodzaj")),
+        h("div", { class: "fbopts" },
+          fbRadio("fb-kind", "blad", FB.kind === "blad", t("Błąd")),
+          fbRadio("fb-kind", "pomysl", FB.kind === "pomysl", t("Pomysł")),
+          fbRadio("fb-kind", "inne", FB.kind === "inne", t("Coś innego")))),
+      h("label", { class: "field", style: "margin-top:0" }, h("span", {}, t("Treść")), text),
+      count,
+      h("label", { class: "field" }, h("span", {}, t("Kontakt (opcjonalnie)")),
+        h("input", { type: "text", id: "fb-contact", maxlength: "200", autocomplete: "off", value: FB.contact }),
+        h("small", {}, t("E-mail albo inny sposób, jeśli chcesz dostać odpowiedź. Nigdy nie trafia do publicznego zgłoszenia."))),
+      h("fieldset", {}, h("legend", {}, t("Kto zobaczy zgłoszenie")),
+        h("div", { class: "fbopts col" },
+          fbRadio("fb-vis", "public", !FB.priv, t("Wszyscy — publiczne zgłoszenie na GitHubie (sypianski/koligilo)")),
+          fbRadio("fb-vis", "private", FB.priv, t("Tylko autor — prywatnie")))),
+      h("label", { class: "opt fbdiag" },
+        h("input", { type: "checkbox", id: "fb-diag", checked: FB.diag, onchange: () => { fbCapture(); fbDraw(); fbFocus("fb-diag"); } }),
+        h("span", {}, t("Dołącz wersję i system: "),
+          h("code", {}, ["koligilo " + (info.version || ""), info.system, view && t("widok „%1”", view)].filter(Boolean).join(" · "))))),
+    FB.err && h("p", { class: "srvnote err", role: "alert", id: "fb-err" }, FB.err),
+    h("div", { class: "row cf-acts" },
+      h("button", { type: "button", id: "fb-cancel", disabled: FB.busy, onclick: fbClose }, t("Anuluj")),
+      h("button", { type: "submit", id: "fb-send", class: "primary", disabled: FB.busy }, FB.busy ? t("Wysyłam…") : t("Wyślij"))));
+}
+
+function fbDone() {
+  const r = FB.done;
+  return h("div", {},
+    h("p", { role: "status" }, h("strong", {}, t("Dziękuję — uwaga wysłana."))),
+    r.url && h("p", {}, t("Zgłoszenie na GitHubie: "), extLink(r.url, r.url.replace("https://github.com/", ""))),
+    r.priv && h("p", { class: "muted small" }, t("To zgłoszenie prywatne — trafiło tylko do autora, więc nie ma do niego odnośnika.")),
+    h("div", { class: "row cf-acts" },
+      h("button", { type: "button", id: "fb-again", onclick: () => { FB.done = null; fbDraw(); fbFocus("fb-text"); } }, t("Napisz kolejną")),
+      h("button", { type: "button", id: "fb-close", class: "primary", onclick: fbClose }, t("Zamknij"))));
+}
+
+// Tryb serwera: wysyłać stąd nie ma jak (zgłoszenie szłoby z adresu serwera), więc odsyłamy na stronę formularza.
+function fbExternal() {
+  const v = S.state && S.state.version;
+  const href = FB_FORM_URL + "?app=koligilo" + (v ? "&v=" + encodeURIComponent(v) : "");
+  return h("div", {},
+    h("p", {}, t("Formularz uwag wysyła się z aplikacji na komputerze. Tutaj otwórz go na stronie projektu.")),
+    h("div", { class: "row cf-acts" },
+      h("a", { class: "btn primary", href, target: "_blank", rel: "noopener noreferrer", id: "fb-ext" }, t("Otwórz formularz uwag")),
+      h("a", { class: "btn", href: APP_ISSUES, target: "_blank", rel: "noopener noreferrer" }, t("GitHub Issues"))));
+}
+
+function fbDraw() {
+  const d = fbDialog();
+  d.replaceChildren(
+    h("div", { class: "sheet-head" },
+      h("h2", { id: "fb-title" }, t("Uwagi o koligilo")),
+      h("button", { type: "button", "aria-label": t("Zamknij"), disabled: FB.busy, onclick: fbClose }, "×")),
+    h("div", { class: "keys-body fb-body" }, S.mode !== "desktop" ? fbExternal() : FB.done ? fbDone() : fbForm()));
+}
+function fbFocus(id) { document.getElementById(id)?.focus(); }
+
+async function openFeedback() {
+  const d = fbDialog();
+  if (d.open) return;
+  if (S.mode === "desktop" && !FB.info) {
+    try { const r = await apiRaw("GET", "/api/local/feedback"); if (r.ok && r.data) FB.info = r.data; } catch { /* podgląd bez wersji */ }
+  }
+  if (d.open) return;
+  FB.err = null; FB.done = null; // „Dziękuję” pokazuje się tylko zaraz po wysłaniu; następne otwarcie to czysty formularz
+  fbDraw();
+  d.showModal();
+  fbFocus(S.mode !== "desktop" ? "fb-ext" : "fb-text");
+}
+
+function fbClose() {
+  if (FB.busy) return;
+  fbCapture();
+  fbDialog().close();
+}
+
+async function fbSend() {
+  fbCapture();
+  if (FB.busy) return;
+  if (FB.text.trim().length < 3) {
+    FB.err = t("Napisz, co się stało albo co zmienić (co najmniej 3 znaki).");
+    fbDraw(); fbFocus("fb-text"); return;
+  }
+  FB.busy = true; FB.err = null;
+  const set = document.getElementById("fb-set"), btn = document.getElementById("fb-send");
+  set.disabled = true; btn.disabled = true; btn.textContent = t("Wysyłam…");
+  document.getElementById("fb-cancel").disabled = true;
+  document.getElementById("feedback-dialog").querySelector(".sheet-head button").disabled = true;
+  const err = document.getElementById("fb-err"); if (err) err.remove();
+  let r = null;
+  try {
+    r = await apiRaw("POST", "/api/local/feedback", { kind: FB.kind, text: FB.text, contact: FB.contact, private: FB.priv, diag: FB.diag, view: FB.diag ? fbViewId() : "" });
+  } catch { /* brak odpowiedzi lokalnego serwera */ }
+  FB.busy = false;
+  if (r && r.ok && r.data && r.data.ok) {
+    FB.done = { priv: !!r.data.private, url: typeof r.data.url === "string" ? r.data.url : "" };
+    FB.text = ""; FB.contact = "";
+    fbDraw(); fbFocus("fb-close");
+  } else {
+    FB.err = (r && r.data && r.data.error) || t("Nie udało się wysłać uwagi — sprawdź, czy aplikacja działa, i spróbuj jeszcze raz.");
+    fbDraw(); fbFocus("fb-text");
+  }
+}
+
+document.getElementById("fb-btn").addEventListener("click", openFeedback);
+document.getElementById("feedback-dialog").addEventListener("click", ev => { if (ev.target === ev.currentTarget && !FB.busy) fbClose(); });
+document.getElementById("feedback-dialog").addEventListener("cancel", ev => { if (FB.busy) ev.preventDefault(); else fbCapture(); });
 
 // Potwierdzenie w oknie panelu zamiast systemowego confirm() (TASK-69). Natywny <dialog> poza #app, więc
 // odświeżanie widoku co 3 s go nie zamyka. text: pierwszy akapit = pytanie (nagłówek), reszta po \n\n = treść;

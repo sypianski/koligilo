@@ -1542,4 +1542,21 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .statline.avail .dot { background: var(--ctp-peach, #e08a00); }
 .updinfo summary { cursor: pointer; font-size: 0.8125rem; color: var(--subtext); }
 .updinfo p { margin-top: 6px; }
+
+/* Formularz uwag w aplikacji (TASK-93) */
+.fb-dialog { width: min(560px, calc(100% - 32px)); }
+.fb-body { padding: 4px 18px 18px; }
+.fb-body fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.fb-body legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.fb-body .fbopts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 12px; }
+.fb-body .fbopts.col { flex-direction: column; gap: 4px; }
+.fb-body label.opt { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; }
+.fb-body label.opt input { margin-top: 3px; }
+.fb-body textarea, .fb-body input[type=text] { width: 100%; box-sizing: border-box; font: inherit; }
+.fb-body textarea { min-height: 92px; resize: vertical; }
+.fb-body .fbcount { text-align: right; margin: 2px 0 0; }
+.fb-body .fbdiag { margin: 4px 0 0; }
+.fb-body .fbdiag code { white-space: normal; }
+.fb-body .cf-acts { margin-top: 14px; }
+a.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .how-step p > b:first-child { display: block; margin-bottom: 2px; }

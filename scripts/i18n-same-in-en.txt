@@ -16,3 +16,4 @@
 "minus"
 "plus"
 "KOPad: gamepad"
+"GitHub Issues"

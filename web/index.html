@@ -31,11 +31,13 @@
     <span class="lang" role="group" aria-label="Język" data-i18n-aria-label="Język">
       <button type="button" class="lang-btn" data-lang="pl" lang="pl" title="Polski" aria-pressed="true">PL</button><span class="lang-sep" aria-hidden="true">|</span><button type="button" class="lang-btn" data-lang="en" lang="en" title="English" aria-pressed="false">EN</button>
     </span>
+    <button type="button" id="fb-btn" class="keys keys-btn" aria-haspopup="dialog" title="Napisz uwagę o koligilo" data-i18n="Uwagi" data-i18n-title="Napisz uwagę o koligilo">Uwagi</button>
     <button type="button" id="keys-btn" class="keys keys-btn" aria-haspopup="dialog" title="Skróty klawiszowe" data-i18n-title="Skróty klawiszowe"><kbd>?</kbd> <span data-i18n="skróty">skróty</span></button>
     <span id="ver"></span>
   </footer>
 </div>
 
+<dialog id="feedback-dialog" class="keys-dialog fb-dialog" aria-labelledby="fb-title"></dialog>
 <dialog id="keys-dialog" class="keys-dialog" aria-labelledby="keys-title"></dialog>
 <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="cf-title"></dialog>
 <dialog id="help-dialog" class="keys-dialog help-dialog" aria-labelledby="help-title"></dialog>

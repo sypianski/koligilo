@@ -72,8 +72,9 @@ type Desktop struct {
 	devPort  int
 	devUp    bool
 	devErr   string
-	upd      *Updater // sprawdzanie i pobieranie nowych wersji aplikacji (TASK-76)
-	moving   bool     // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
+	upd      *Updater  // sprawdzanie i pobieranie nowych wersji aplikacji (TASK-76)
+	fb       *Feedback // formularz uwag w panelu (TASK-93)
+	moving   bool      // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
 	// ostatnie pytanie czytnika przez wykrywanie w LAN (UDP) — do podpowiedzi o zaporze:
 	// UDP dociera, a synchronizacja (TCP) nie.
 	discAt   time.Time
@@ -141,7 +142,7 @@ func (dk *Desktop) mode() string { return dk.get().Mode }
 // devListen to adres nasłuchu API czytników (np. ":7210"); sam nasłuch
 // startuje w startDevices().
 func NewDesktop(data, devListen, rendezvous string) (*Desktop, error) {
-	dk := &Desktop{devAddr: devListen, upd: NewUpdater()}
+	dk := &Desktop{devAddr: devListen, upd: NewUpdater(), fb: NewFeedback()}
 	dk.load()
 	st, _, err := OpenStore(data) // token admina zbędny: panel lokalny jest zaufany
 	if err != nil {
@@ -631,6 +632,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 	m.HandleFunc("POST /api/local/move-here", dk.handleMoveHere)
 	dk.usbRoutes(m)
 	dk.updateRoutes(m)
+	dk.feedbackRoutes(m)
 	// /api/admin/*: w trybie komputera obsługuje je wbudowany serwer, w trybie
 	// „Mój serwer” proxy — przeglądarka nie zna tokenu, dokleja go ten proces.
 	m.HandleFunc("/api/admin/", func(w http.ResponseWriter, r *http.Request) {
