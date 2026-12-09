@@ -1384,3 +1384,49 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .rgsel select { max-width: 100%; }
 .rgshared { margin-left: 8px; white-space: nowrap; }
 .rgbar { align-items: flex-start; }
+
+/* Widok „Aplikacja” (TASK-35): jedna strona z kartami (Serwer, Dane, Panel, O aplikacji), bez zakładek */
+.appcards { display: flex; flex-direction: column; gap: var(--card-gap); }
+.appcard h2 { margin: 0 0 12px; font-size: 1.0625rem; }
+.srvbody { display: flex; flex-direction: column; gap: 12px; }
+.srvbody > p, .srvbody > .appsec { margin: 0; }
+.modeseg { align-self: flex-start; }
+.modeseg button { font-size: 0.9062rem; padding: 6px 18px; min-width: 7rem; }
+/* lista faktów: etykieta | wartość */
+.facts { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 0.875rem; }
+.facts dt { color: var(--subtext); }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.factline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+/* pola poziomo: etykieta po lewej (--lw), pole do ok. 26 rem, podpowiedź pod polem, przyciski równo z polami */
+.hform { --lw: 11rem; }
+.hform label.field.hrow { display: grid; grid-template-columns: var(--lw) minmax(0, 26rem); column-gap: 14px; row-gap: 4px; align-items: center; margin: 6px 0; }
+.hform label.field.hrow > span { margin: 0; }
+.hform label.field.hrow > small { grid-column: 2; margin-top: 0; }
+.hform .hacts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 0 calc(var(--lw) + 14px); }
+@media (max-width: 40rem) {
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  .facts dd { margin-bottom: 8px; }
+  .hform label.field.hrow { display: block; }
+  .hform label.field.hrow > span { margin-bottom: 4px; }
+  .hform .hacts { margin-left: 0; }
+}
+/* kroki w karcie „Dane” */
+.datasteps { margin: 0; }
+.datasteps .stt { display: block; }
+.datasteps .stsub { max-width: 46rem; }
+.datasteps button { margin-top: 2px; }
+/* okno przenosin na własny serwer */
+.move-dialog { width: min(600px, calc(100% - 32px)); }
+.move-dialog .hform { --lw: 9.5rem; }
+.move-dialog .mv-desc { margin: 0 0 12px; line-height: 1.5; }
+/* wynik akcji tuż pod jej przyciskiem; błąd ma „Zamknij” */
+.srvnote { margin: 8px 0 0; }
+.srvnote-x { margin-left: 12px; padding: 2px 10px; font-size: 0.8125rem; }
+/* wygląd: motyw i język w jednym rzędzie */
+.lookrow { display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: flex-end; }
+.lookgrp { display: flex; flex-direction: column; gap: 4px; }
+.lookl { font-size: 0.75rem; color: var(--subtext); }
+/* aktualizacje: linia stanu */
+.statline.avail .dot { background: var(--ctp-peach, #e08a00); }
+.updinfo summary { cursor: pointer; font-size: 0.8125rem; color: var(--subtext); }
+.updinfo p { margin-top: 6px; }

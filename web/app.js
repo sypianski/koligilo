@@ -27,13 +27,13 @@ const S = {
   tab: "urzadzenia",
   error: null,
   wizardChoice: "local",
-  srvMsg: null,        // widok „Aplikacja”: {ok, text}
+  srvMsg: null,        // widok „Aplikacja”: {sec, ok, text} — wynik akcji pod jej przyciskiem w sekcji sec (srvNote)
   upd: null,           // /api/local/update: stan sprawdzania i pobierania nowej wersji aplikacji (TASK-76), tylko tryb desktop
   updHide: null,       // wersja, którą użytkownik odłożył przyciskiem „Później” (poza zapamiętaniem w localStorage)
   updMsg: null,        // błąd ostatniej akcji z banera
   updBusy: false,      // trwa „Sprawdź teraz” w ustawieniach
   addrEdit: false,     // widok „Aplikacja” → Serwer: rozwinięte pole „zmień adres”
-  appTab: null,        // zakładka widoku „Aplikacja”: "serwer" | "dane" | "panel" (null = serwer, TASK-35)
+  srvCopied: null,     // widok „Aplikacja”: wynik „Kopiuj” przy adresie dla czytników ("ok" | "fail")
   srvBusy: false,
   busy: false,
   usb: null,           // {readers, adb} — tylko tryb desktop
@@ -564,7 +564,7 @@ function renderConn() {
   // tryb desktop: cały wskaźnik prowadzi do Ustawień → Serwer (dawny osobny przycisk
   // „Zmień” zniknął, TASK-18); w trybie serve nie ma czego zmieniać — zostaje tekst.
   if (S.mode === "desktop") {
-    c.replaceChildren(h("button", { type: "button", onclick: () => { S.appTab = "serwer"; showTab("ustawienia"); }, title: t("Aplikacja → Serwer") }, dot, label));
+    c.replaceChildren(h("button", { type: "button", onclick: () => showTab("ustawienia"), title: t("Aplikacja → Serwer") }, dot, label));
   } else {
     c.replaceChildren(dot, label);
   }
@@ -660,6 +660,7 @@ async function saveServer(ev) {
     await api("POST", "/api/local/config", { server: f.server.value, admin_token: f.token.value });
     await loadLocal();
     S.state = null;
+    keptField.server = null; keptField.token = "";
   } catch (e) {
     S.error = e.message;
   }
@@ -683,53 +684,49 @@ async function setMode(mode) {
 // Wygląd (motyw) + Serwer (dawny osobny widok „Serwer”, TASK-15) + O aplikacji —
 // jeden wpis w stopce paska bocznego zamiast luźnego przełącznika motywu i przycisku trybu.
 
-// TASK-35: trzy zakładki wewnętrzne (jak „Dodaj czytnik”): Serwer (tryb i adres), Dane (przenosiny
-// i kopia — rzadkie akcje), Panel (motyw). W trybie serwera (VPS) nie ma „Dane”.
-function appTabList() {
-  return S.mode === "desktop" ? [["serwer", t("Serwer")], ["dane", t("Dane")], ["panel", t("Panel")]]
-    : [["serwer", t("Serwer")], ["panel", t("Panel")]];
-}
-
-function showAppTab(id) { S.appTab = id; render(); document.getElementById("apptab-" + id)?.focus(); }
-
-function appTablist(list, cur) {
-  return h("div", { class: "tabs", role: "tablist", "aria-label": t("Aplikacja") },
-    list.map(([id, label], i) => h("button", {
-      type: "button", role: "tab", id: "apptab-" + id, "aria-selected": String(cur === id),
-      "aria-controls": "apppanel", tabindex: cur === id ? "0" : "-1", class: "tab" + (cur === id ? " selected" : ""),
-      onclick: () => showAppTab(id),
-      onkeydown: ev => {
-        const d = { ArrowRight: 1, ArrowLeft: -1 }[ev.key], home = ev.key === "Home", end = ev.key === "End";
-        if (d == null && !home && !end) return;
-        ev.preventDefault();
-        showAppTab(list[home ? 0 : end ? list.length - 1 : (i + d + list.length) % list.length][0]);
-      },
-    }, label)));
-}
-
+// TASK-35: widok „Aplikacja” to jedna strona z kartami jedna pod drugą (wybór użytkownika, 2026-12-09):
+// Serwer, Dane (tylko komputer), Panel i O aplikacji. Bez zakładek — nic nie jest schowane. Tytuł karty nie
+// powtarza nazwy widoku. Wynik akcji (S.srvMsg = {sec, ok, text}) stoi tuż pod jej przyciskiem, w sekcji
+// `sec` (srvNote); znika po zmianie widoku, błąd zostaje do „Zamknij”.
 function ustawieniaTab() {
-  const list = appTabList(), cur = list.some(([id]) => id === S.appTab) ? S.appTab : "serwer";
-  const body = { serwer: serverPane, dane: dataPane, panel: panelPane }[cur];
-  return h("div", {},
-    // komunikat po akcji (przenosiny, zmiana trybu) jest nad zakładkami, żeby nie zginął po zmianie zakładki
-    S.srvMsg && h("p", { class: S.srvMsg.ok ? "ok" : "err", role: "status" }, S.srvMsg.text),
-    appTablist(list, cur),
-    h("div", { id: "apppanel", role: "tabpanel", tabindex: "-1", "aria-labelledby": "apptab-" + cur },
-      h("section", { class: "card" }, h("h2", { style: "margin-top:0" }, list.find(([id]) => id === cur)[1]), body())));
+  const desktop = S.mode === "desktop";
+  return h("div", { class: "appcards" },
+    appCard("serwer", t("Serwer"), desktop ? serverTab() : serverTabServe()),
+    desktop && appCard("dane", t("Dane"), dataPane()),
+    appCard("panel", t("Panel"), panelPane()),
+    appCard("oapp", t("O aplikacji"), aboutPane()));
 }
 
-// Wygląd i język w jednym miejscu (TASK-73): język był tylko w stopce, motyw tylko tutaj.
-// Stopka zostaje skrótem do języka.
+function appCard(id, title, body) {
+  return h("section", { class: "card appcard", id: "appcard-" + id, "aria-labelledby": "appcard-" + id + "-t" },
+    h("h2", { id: "appcard-" + id + "-t" }, title), body);
+}
+
+// Komunikat po akcji tuż pod jej przyciskiem. Błąd (role=alert) ma „Zamknij”, sukces znika po zmianie widoku.
+function srvNote(sec) {
+  const m = S.srvMsg;
+  if (!m || m.sec !== sec) return null;
+  return h("p", { class: "srvnote " + (m.ok ? "ok" : "err"), role: m.ok ? "status" : "alert" },
+    m.text,
+    !m.ok && h("button", { type: "button", class: "srvnote-x", onclick: () => { S.srvMsg = null; render(); } }, t("Zamknij")));
+}
+
+// Lista faktów: etykieta i wartość w dwóch kolumnach (na wąskim oknie jedna pod drugą).
+function factList(rows) {
+  return h("dl", { class: "facts" },
+    rows.filter(Boolean).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+}
+
+// Wygląd i język w jednym bloku (TASK-73, wybór użytkownika: motyw i język obok siebie, jeden podpis).
+// Język był tylko w stopce, motyw tylko tutaj; stopka zostaje skrótem do języka.
 function panelPane() {
   return h("div", {},
     h("section", { class: "appsec" },
-      h("h3", {}, t("Motyw")),
-      themeControl(),
-      h("p", { class: "muted small" }, t("Zapamiętywany w tej przeglądarce."))),
-    h("section", { class: "appsec" },
-      h("h3", {}, t("Język")),
-      langControl(),
-      h("p", { class: "muted small" }, t("Zmiana przeładowuje panel. Ten sam przełącznik jest w stopce (PL | EN)."))),
+      h("h3", {}, t("Wygląd")),
+      h("div", { class: "lookrow" },
+        h("div", { class: "lookgrp" }, h("span", { class: "lookl", "aria-hidden": "true" }, t("Motyw")), themeControl()),
+        h("div", { class: "lookgrp" }, h("span", { class: "lookl", "aria-hidden": "true" }, t("Język")), langControl())),
+      h("p", { class: "muted small" }, t("Motyw jest zapamiętywany w tej przeglądarce. Zmiana języka przeładowuje panel; ten sam przełącznik jest w stopce (PL | EN)."))),
     S.mode === "desktop" && updSettings());
 }
 const LANG_OPTS = [["pl", "Polski"], ["en", "English"]]; // nazwy języków zawsze w ich własnym języku
@@ -851,7 +848,9 @@ function updBanner() {
     h("div", { class: "row upd-acts" }, acts));
 }
 
-// Sekcja w Aplikacja → Panel: włączenie/wyłączenie sprawdzania i ręczne „Sprawdź teraz”.
+// Sekcja w Aplikacja → Panel (wybór użytkownika): jedna linia stanu z wersją („koligilo X · aktualna ·
+// sprawdzono …”, przy nowej wersji „Pobierz” i „Co nowego”), opis zwinięty pod „Co wysyła aplikacja?”.
+// Baner nad widokiem (updBanner) zostaje; na macOS ze Sparkle (managed) jest jeden akapit o menu aplikacji.
 function updSettings() {
   const u = S.upd;
   if (u && u.managed) { // macOS: Sparkle w aplikacji (menu „Sprawdź aktualizacje…”); panel niczego nie proponuje
@@ -860,21 +859,57 @@ function updSettings() {
       h("p", { class: "muted small" }, t("Aktualizacje obsługuje aplikacja (Sparkle). Sprawdzisz je w menu koligilo → „Sprawdź aktualizacje…”; tam też włączysz lub wyłączysz automatyczne sprawdzanie. Instalacja zawsze wymaga Twojej zgody.")));
   }
   const on = !u || u.enabled;
-  let line;
-  if (!u) line = t("Jeszcze nie sprawdzono.");
-  else if (u.error) line = h("span", { class: "err" }, u.error);
-  else if (u.available) line = t("Dostępna wersja %1 (masz %2).", u.version, u.current);
-  else if (u.checked_at) line = t("Masz aktualną wersję (%1). Ostatnie sprawdzenie: %2.", u.current, ago(u.checked_at));
-  else line = t("Jeszcze nie sprawdzono.");
+  const cur = (u && u.current) || (S.state && S.state.version) || "";
+  const dl = u && u.download && u.download.version === u.version ? u.download : {};
+  const link = u && u.url && u.url.startsWith(UPD_PAGE)
+    ? h("a", { href: u.url, target: "_blank", rel: "noopener noreferrer" }, t("Co nowego")) : null;
+  let line, avail = false;
+  if (!u) line = t("koligilo %1 · jeszcze nie sprawdzono", cur);
+  else if (u.error) line = ["koligilo " + cur, " · ", h("span", { class: "err" }, u.error)];
+  else if (u.available) { avail = true; line = h("b", {}, t("koligilo %1 · dostępna wersja %2", cur, u.version)); }
+  else if (!on) line = t("koligilo %1 · sprawdzanie wyłączone", cur);
+  else if (u.checked_at) line = t("koligilo %1 · aktualna · sprawdzono %2", cur, ago(u.checked_at));
+  else line = t("koligilo %1 · jeszcze nie sprawdzono", cur);
   return h("section", { class: "appsec" },
     h("h3", {}, t("Aktualizacje")),
+    h("div", { class: "statline" + (avail ? " avail" : "") },
+      h("span", { class: "dot", "aria-hidden": "true" }),
+      h("span", { class: "grow", role: "status" }, line),
+      avail && link,
+      avail && u.supported && h("button", { type: "button", class: "primary", disabled: dl.state === "running", onclick: updDownload }, t("Pobierz")),
+      h("button", { type: "button", disabled: S.updBusy, onclick: updCheckNow }, S.updBusy ? t("Sprawdzam…") : t("Sprawdź teraz"))),
     h("label", { class: "row", style: "font-weight:400" },
       h("input", { type: "checkbox", checked: on, onchange: ev => updSetEnabled(ev.target.checked) }),
       t("Sprawdzaj nowe wersje aplikacji")),
-    h("p", { class: "muted small" }, t("Aplikacja pyta GitHub o najnowsze wydanie (stały adres, nie częściej niż co 6 godzin, bez wysyłania Twoich danych). Pobranie zawsze wymaga Twojego kliknięcia; plik trafia do katalogu Pobrane i niczego nie instaluje.")),
-    h("p", { role: "status" }, line),
-    h("div", { class: "row" },
-      h("button", { type: "button", disabled: S.updBusy, onclick: updCheckNow }, S.updBusy ? t("Sprawdzam…") : t("Sprawdź teraz"))));
+    h("details", { class: "updinfo" },
+      h("summary", {}, t("Co wysyła aplikacja?")),
+      h("p", { class: "muted small" }, t("Aplikacja pyta GitHub o najnowsze wydanie (stały adres, nie częściej niż co 6 godzin, bez wysyłania Twoich danych). Pobranie zawsze wymaga Twojego kliknięcia; plik trafia do katalogu Pobrane i niczego nie instaluje."))));
+}
+
+// Karta „O aplikacji” (wybór użytkownika): wersja aplikacji i wtyczki, licencja, linki, a pod spodem lista
+// skrótów klawiszowych stale na stronie (to samo co w oknie „? skróty”, które zostaje). Adresy z README.
+const APP_SITE = "https://sypian.ski/koligilo/";
+const APP_ISSUES = "https://github.com/sypianski/koligilo/issues";
+const APP_LICENSE = "https://github.com/sypianski/koligilo/blob/main/LICENSE";
+function extLink(href, text) { return h("a", { href, target: "_blank", rel: "noopener noreferrer" }, text); }
+function aboutPane() {
+  const st = S.state || {};
+  const remote = S.mode === "desktop" && S.local && S.local.mode === "remote";
+  // wersja aplikacji = proces panelu; st.version to wersja serwera, z którym panel rozmawia (w trybie „Mój serwer” może być inna)
+  const app = S.mode === "desktop" ? ((S.upd && S.upd.current) || st.version) : st.version;
+  return h("div", {},
+    h("section", { class: "appsec" },
+      factList([
+        [t("Wersja aplikacji"), app || "—"],
+        remote && st.version && st.version !== app && [t("Wersja serwera"), st.version],
+        st.server_plugin_version && [t("Wtyczka w zestawie"), st.server_plugin_version],
+        [t("Licencja"), extLink(APP_LICENSE, "GNU AGPL v3")],
+        [t("Strona projektu"), extLink(APP_SITE, "sypian.ski/koligilo")],
+        [t("Zgłoś problem"), extLink(APP_ISSUES, "github.com/sypianski/koligilo/issues")],
+      ])),
+    h("section", { class: "appsec" },
+      h("h3", {}, t("Skróty klawiszowe")),
+      shortcutsList()));
 }
 
 // Tryb serwera (VPS, koligilo serve): panel zarządza serwerem, na którym sam działa —
@@ -891,7 +926,8 @@ function serverTabServe() {
     h("section", { class: "appsec" },
       h("h3", {}, t("Kopia danych serwera")),
       h("p", { class: "muted small" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz. Wczytasz ją na innym serwerze poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
-      h("button", { onclick: downloadServerExport }, t("Pobierz kopię serwera"))));
+      h("button", { onclick: downloadServerExport }, t("Pobierz kopię serwera")),
+      srvNote("kopia")));
 }
 
 // „Zapomnij token” (TASK-35): usuwa token z tej przeglądarki i wraca do ekranu logowania. Serwer niczego nie zmienia.
@@ -954,88 +990,154 @@ function askConfirm(text, ok, danger = false) {
 
 // ------------------------------------------------ sekcja „Serwer” (tryb desktop, TASK-15)
 
+// Wartości wpisane w polach tego widoku przeżywają przerysowanie (render() składa DOM od nowa, np. co minutę
+// przez czasy względne); trzymamy je poza S, żeby samo pisanie nie wywoływało przerysowań.
+const keptField = { puburl: "", server: null, token: "" };
+
+// Przełącznik segmentowy trybu. Zmiana wymaga potwierdzenia (switchMode), więc strzałki tylko przesuwają fokus,
+// a wybiera Spacja/Enter — inaczej samo strzałkowanie otwierałoby okno pytania.
+function modeSeg() {
+  const L = S.local, opts = [["local", t("Ten komputer")], ["remote", t("Mój serwer")]];
+  return h("div", { class: "seg modeseg", role: "radiogroup", "aria-label": t("Gdzie działa serwer") },
+    opts.map(([id, label], i) => h("button", {
+      type: "button", role: "radio", id: "mode-" + id, "aria-checked": String(L.mode === id),
+      tabindex: L.mode === id ? "0" : "-1", disabled: S.srvBusy, onclick: () => switchMode(id),
+      onkeydown: ev => {
+        const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+        if (d) { ev.preventDefault(); document.getElementById("mode-" + opts[(i + d + opts.length) % opts.length][0])?.focus(); }
+      },
+    }, label)));
+}
+
+async function copyReaderURL(url) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; }
+  catch {
+    try { // zapasowo, gdy panel stoi na http poza localhostem (Clipboard API wymaga bezpiecznego kontekstu)
+      const ta = h("textarea", { "aria-hidden": "true", style: "position:fixed;left:-9999px;top:0" });
+      ta.value = url; document.body.append(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
+    } catch { ok = false; }
+  }
+  S.srvCopied = ok ? "ok" : "fail";
+  render();
+  setTimeout(() => { if (S.srvCopied) { S.srvCopied = null; render(); } }, 3000);
+}
+
+// „Czytniki: 3 · ostatnia synchronizacja 4 min temu (Kobo)” — z danych, które panel już ma w stanie serwera.
+function readersFact() {
+  const devs = (S.state && S.state.devices) || [];
+  const last = devs.filter(d => d.last_sync).sort((a, b) => new Date(b.last_sync.at) - new Date(a.last_sync.at))[0];
+  return devs.length + " " + tp(devs.length, "czytnik", "czytniki", "czytników")
+    + (last ? " · " + t("ostatnia synchronizacja %1 (%2)", ago(last.last_sync.at), last.name || last.model) : "");
+}
+
 function serverTab() {
-  const L = S.local, local = L.mode === "local";
-  return h("div", {},
-    explain(local
-      ? t("Ten komputer jest serwerem koligilo. Czytniki synchronizują się tylko wtedy, gdy jest włączony i widoczny — w tej samej sieci Wi-Fi albo przez Tailscale. Do tego czasu zmiany czekają na czytniku i dojdą przy następnym połączeniu.")
-      : t("Panel pokazuje Twój własny serwer. Dane tego komputera leżą nietknięte — możesz w każdej chwili wrócić do trybu „Ten komputer”.")),
-    L.moved_to && h("section", { class: "card", style: "margin-bottom:var(--card-gap)" },
-      h("h2", { style: "margin-top:0" }, t("Dane tego komputera przeniesiono")),
+  const L = S.local, local = L.mode === "local", edit = !!S.addrEdit;
+  return h("div", { class: "srvbody" },
+    modeSeg(),
+    h("p", { class: "muted small" }, local
+      ? t("Serwer działa tutaj; nic nie trzeba stawiać. Czytniki synchronizują się tylko, gdy ten komputer jest włączony i widoczny (Wi-Fi albo Tailscale) — do tego czasu zmiany czekają na czytniku.")
+      : L.server ? t("Panel rozmawia z %1. Dane tego komputera leżą nietknięte — w każdej chwili wrócisz do trybu „Ten komputer”.", L.server) : t("VPS albo inny stale włączony komputer.")),
+    L.moved_to && h("section", { class: "appsec" },
+      h("h3", {}, t("Dane tego komputera przeniesiono")),
       h("p", {}, t("Czytniki, które zgłoszą się tutaj, dostają nowy adres: "), h("code", {}, L.moved_to), t(" — i same się przepinają, bez ponownego łączenia.")),
       local && h("button", { disabled: S.srvBusy, onclick: stopRedirect }, t("Przestań przekierowywać"))),
-    h("div", { class: "options", role: "radiogroup", "aria-label": t("Gdzie działa serwer") },
-      [["local", t("Ten komputer"), t("Serwer działa tutaj; nic nie trzeba stawiać.")],
-       ["remote", t("Mój serwer"), L.server ? t("Panel rozmawia z %1.", L.server) : t("VPS albo inny stale włączony komputer.")]]
-        .map(([id, name, desc]) => h("button", {
-          class: "option" + (L.mode === id ? " selected" : ""), role: "radio", "aria-checked": String(L.mode === id),
-          disabled: S.srvBusy, onclick: () => switchMode(id),
-        }, h("h3", {}, name), h("p", { class: "for" }, desc)))),
-    local && addressLine());
-}
-
-// Zakładka „Dane” (tryb komputera): rzadkie akcje — kopia i przenosiny. Bloki to `.appsec`, nie karty w karcie.
-// Kopia stoi pierwsza (TASK-69): przed przenosinami najpierw bezpieczna, odwracalna czynność.
-function dataPane() {
-  const L = S.local;
-  return h("div", {},
-    h("section", { class: "appsec" },
-      h("h3", {}, t("Kopia danych tego komputera")),
-      h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz ("), h("code", {}, L.data_dir), t("). Na serwerze wczytasz ją poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."),
-      h("button", { onclick: downloadExport }, t("Pobierz kopię"))),
-    L.mode === "local" ? moveOutForm() : remoteCards());
-}
-
-// Adres dla czytników (TASK-35): jedna linia pod wyborem trybu; pole zapisu i „Wykrywaj sam” rozwijają się po „zmień adres”.
-function addressLine() {
-  const L = S.local, edit = !!S.addrEdit;
-  if (L.device_error) return h("p", { class: "err", style: "margin:0" }, L.device_error);
-  return h("div", { class: "addrline" },
-    h("p", { style: "margin:0" }, t("Czytniki łączą się z "), h("code", {}, L.public_url || t("(nie znam adresu tego komputera w sieci)")),
-      L.public_override ? t(" (wpisany ręcznie) · ") : " · ",
-      h("button", {
-        type: "button", class: "linkbtn", "aria-expanded": String(edit), "aria-controls": "addr-form",
-        onclick: () => { S.addrEdit = !edit; render(); if (S.addrEdit) document.getElementById("f-puburl")?.focus(); },
-      }, t("zmień adres"))),
-    edit && h("form", { id: "addr-form", class: "appsec", onsubmit: savePublicURL },
+    factList(local ? [
+      L.device_error && [t("Stan"), h("span", { class: "err", role: "alert" }, L.device_error)],
+      [t("Adres dla czytników"), h("span", { class: "factline" },
+        h("code", {}, L.public_url || t("(nie znam adresu tego komputera w sieci)")),
+        L.public_override && h("span", { class: "muted small" }, t("wpisany ręcznie")),
+        L.public_url && h("button", { type: "button", class: "linkbtn", id: "addr-copy", onclick: () => copyReaderURL(L.public_url) }, t("Kopiuj")),
+        h("button", {
+          type: "button", class: "linkbtn", id: "addr-edit", "aria-expanded": String(edit), "aria-controls": "addr-form",
+          onclick: () => { S.addrEdit = !edit; render(); if (S.addrEdit) document.getElementById("f-puburl")?.focus(); },
+        }, t("zmień adres")),
+        S.srvCopied && h("span", { class: "muted small", role: "status" },
+          S.srvCopied === "ok" ? t("Skopiowano") : t("Nie udało się skopiować — zaznacz adres i skopiuj ręcznie.")))],
+      L.device_port && [t("Port czytników"), L.device_port + " (TCP)"],
+      L.data_dir && [t("Katalog danych"), h("code", {}, L.data_dir)],
+      [t("Czytniki"), readersFact()],
+    ] : [
+      [t("Serwer"), h("code", {}, L.server || "—")],
+      [t("Czytniki"), readersFact()],
+    ]),
+    local && edit && h("form", { id: "addr-form", class: "appsec hform", onsubmit: savePublicURL },
       !L.public_override && h("p", { class: "muted small" }, t("Adres wykryty automatycznie: z sieci lokalnej (Wi-Fi/Ethernet); Tailscale tylko wtedy, gdy komputer nie ma innej sieci. Czytnik z Tailscale? Wpisz tu adres 100.x.")),
-      h("div", { class: "row" },
-        h("input", { type: "text", name: "url", id: "f-puburl", "aria-label": t("Adres dla czytników"), placeholder: "http://192.168.1.10:" + (L.device_port || 7210), style: "max-width:320px" }),
+      h("label", { class: "field hrow" }, h("span", {}, t("Adres dla czytników")),
+        h("input", { type: "text", name: "url", id: "f-puburl", placeholder: "http://192.168.1.10:" + (L.device_port || 7210),
+          value: keptField.puburl, oninput: ev => { keptField.puburl = ev.target.value; } })),
+      h("div", { class: "hacts" },
         h("button", { type: "submit", disabled: S.srvBusy }, t("Zapisz adres")),
-        L.public_override && h("button", { type: "button", disabled: S.srvBusy, onclick: () => savePublicURL(null, "") }, t("Wykrywaj sam")))));
+        L.public_override && h("button", { type: "button", disabled: S.srvBusy, onclick: () => savePublicURL(null, "") }, t("Wykrywaj sam")))),
+    srvNote("serwer"));
 }
 
-function moveOutForm() {
-  const L = S.local;
-  return h("form", { class: "appsec", onsubmit: moveOut },
-    h("h3", {}, t("Przenieś na mój serwer")),
-    h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia czytników i wtyczki trafią na serwer. Czytniki przy następnej synchronizacji same dostaną nowy adres — nie trzeba ich łączyć od nowa. Ten komputer zostanie panelem serwera.")),
-    h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
-      h("input", { type: "text", id: "f-mvserver", name: "server", placeholder: "koligilo.twojadomena.pl", required: true, value: L.server || "" })),
-    h("label", { class: "field" }, h("span", {}, t("Token administratora")),
-      h("input", { type: "password", id: "f-mvtoken", name: "token", placeholder: "kol-…", autocomplete: "off", required: true })),
-    h("button", { class: "primary", type: "submit", disabled: S.srvBusy }, S.srvBusy ? t("Przenoszę…") : t("Przenieś dane")));
-}
-
-function remoteCards() {
-  return [
-    h("section", { class: "appsec" },
-      h("h3", {}, t("Przenieś dane na ten komputer")),
-      h("p", { class: "muted small", style: "margin-top:0" }, t("Urządzenia, ustawienia i wtyczki z serwera trafią tutaj, a serwer zacznie kierować czytniki pod adres tego komputera. Potem czytniki synchronizują się tylko, gdy ten komputer jest włączony i widoczny.")),
-      h("button", { class: "primary", disabled: S.srvBusy, onclick: moveHere }, S.srvBusy ? t("Przenoszę…") : t("Przenieś na ten komputer"))),
-    h("form", { class: "appsec", onsubmit: saveServer },
+// Karta „Dane” (tryb komputera): dwa numerowane kroki. Kopia stoi pierwsza (TASK-69): przed przenosinami najpierw
+// bezpieczna, odwracalna czynność. Przenosiny na własny serwer to okno z adresem i tokenem (openMoveDialog).
+function dataPane() {
+  const L = S.local, local = L.mode === "local";
+  const step = (n, title, desc, ...acts) => h("li", {},
+    h("b", { "aria-hidden": "true" }, String(n)),
+    h("div", {}, h("strong", { class: "stt" }, title), h("span", { class: "stsub" }, desc), ...acts));
+  return h("div", {},
+    h("ol", { class: "acsteps datasteps" },
+      step(1, t("Zachowaj kopię danych tego komputera"),
+        [t("Urządzenia, ustawienia czytników, wtyczki i galeria w jednym pliku .tar.gz ("), h("code", {}, L.data_dir), t("). Na serwerze wczytasz ją poleceniem "), h("code", {}, "koligilo import --data KATALOG plik.tar.gz"), "."],
+        h("button", { type: "button", onclick: downloadExport }, t("Pobierz kopię")),
+        srvNote("kopia")),
+      local
+        ? step(2, t("Przenieś na mój serwer"),
+            t("Urządzenia, ustawienia czytników i wtyczki trafią na serwer. Czytniki przy następnej synchronizacji same dostaną nowy adres — nie trzeba ich łączyć od nowa. Ten komputer zostanie panelem serwera."),
+            h("button", { type: "button", class: "primary", id: "f-moveopen", disabled: S.srvBusy, onclick: openMoveDialog }, t("Przenieś na mój serwer…")),
+            srvNote("przenies"))
+        : step(2, t("Przenieś dane na ten komputer"),
+            t("Urządzenia, ustawienia i wtyczki z serwera trafią tutaj, a serwer zacznie kierować czytniki pod adres tego komputera. Potem czytniki synchronizują się tylko, gdy ten komputer jest włączony i widoczny."),
+            h("button", { type: "button", class: "primary", disabled: S.srvBusy, onclick: moveHere }, S.srvBusy ? t("Przenoszę…") : t("Przenieś na ten komputer")),
+            srvNote("przenies"))),
+    !local && h("form", { class: "appsec hform", onsubmit: saveServer },
       h("h3", {}, t("Inny serwer")),
-      h("label", { class: "field" }, h("span", {}, t("Adres serwera")),
-        h("input", { type: "text", id: "f-server", name: "server", required: true, value: S.local.server || "" })),
-      h("label", { class: "field" }, h("span", {}, t("Token administratora")),
-        h("input", { type: "password", id: "f-token", name: "token", placeholder: "kol-…", autocomplete: "off", required: true })),
-      h("button", { type: "submit", disabled: S.busy }, t("Sprawdź i połącz"))),
-  ];
+      h("label", { class: "field hrow" }, h("span", {}, t("Adres serwera")),
+        h("input", { type: "text", id: "f-server", name: "server", required: true,
+          value: keptField.server ?? (S.local.server || ""), oninput: ev => { keptField.server = ev.target.value; } })),
+      h("label", { class: "field hrow" }, h("span", {}, t("Token administratora")),
+        h("input", { type: "password", id: "f-token", name: "token", placeholder: "kol-…", autocomplete: "off", required: true,
+          value: keptField.token, oninput: ev => { keptField.token = ev.target.value; } })),
+      h("div", { class: "hacts" }, h("button", { type: "submit", disabled: S.busy }, t("Sprawdź i połącz")))));
 }
 
-async function srvDo(fn) {
+// Okno przenosin na własny serwer. Natywny <dialog> poza #app (jak askConfirm): odświeżanie widoku co 3 s go nie
+// zamyka ani nie czyści wpisanego tokenu. Backdrop go nie zamyka (nie gubimy wpisanego tokenu przypadkowym klikiem),
+// Esc i „Anuluj” tak; w trakcie przenoszenia nic nie zamyka okna. Błąd zostaje w oknie, pod przyciskiem.
+function openMoveDialog() {
+  let d = document.getElementById("move-dialog");
+  if (!d) {
+    d = h("dialog", { id: "move-dialog", class: "confirm-dialog move-dialog", "aria-labelledby": "mv-title", "aria-describedby": "mv-desc" });
+    document.body.append(d);
+  }
+  if (d.open) return;
+  const L = S.local;
+  d.onclose = () => { d.replaceChildren(); document.getElementById("f-moveopen")?.focus(); };
+  d.oncancel = ev => { if (S.srvBusy) ev.preventDefault(); };
+  d.replaceChildren(
+    h("h2", { id: "mv-title" }, t("Przenieś na mój serwer")),
+    h("p", { id: "mv-desc", class: "muted small mv-desc" }, t("Urządzenia, ustawienia czytników i wtyczki trafią na serwer. Czytniki przy następnej synchronizacji same dostaną nowy adres — nie trzeba ich łączyć od nowa. Ten komputer zostanie panelem serwera.")),
+    h("form", { id: "mv-form", class: "hform", onsubmit: moveOut },
+      h("label", { class: "field hrow" }, h("span", {}, t("Adres serwera")),
+        h("input", { type: "text", id: "f-mvserver", name: "server", placeholder: "koligilo.twojadomena.pl", autocomplete: "url", required: true, value: L.server || "" })),
+      h("label", { class: "field hrow" }, h("span", {}, t("Token administratora")),
+        h("input", { type: "password", id: "f-mvtoken", name: "token", placeholder: "kol-…", autocomplete: "off", required: true }),
+        h("small", {}, t("Serwer wypisuje go jeden raz, przy pierwszym uruchomieniu "), h("code", {}, "koligilo serve"), t(". Zostaje tylko na tym komputerze."))),
+      h("p", { id: "mv-err", class: "err", role: "alert", hidden: true }),
+      h("div", { class: "hacts" },
+        h("button", { type: "button", id: "mv-cancel", onclick: () => d.close() }, t("Anuluj")),
+        h("button", { type: "submit", id: "mv-go", class: "primary" }, t("Przenieś dane")))));
+  d.showModal();
+}
+
+// sec: sekcja karty, pod której przyciskiem stanie wynik (srvNote)
+async function srvDo(fn, sec) {
   S.srvBusy = true; S.srvMsg = null; render();
-  try { S.srvMsg = await fn(); } catch (e) { S.srvMsg = { ok: false, text: e.message }; }
+  try { S.srvMsg = { ...(await fn()), sec }; } catch (e) { S.srvMsg = { ok: false, text: e.message, sec }; }
   S.srvBusy = false;
   S.state = null;
   await refresh();
@@ -1044,22 +1146,24 @@ async function srvDo(fn) {
 async function switchMode(mode) {
   if (mode === S.local.mode) return;
   if (mode === "remote" && !S.local.server) {
-    S.appTab = "dane";
-    S.srvMsg = { ok: false, text: t("Podaj adres i token swojego serwera w zakładce „Dane” (formularz „Przenieś na mój serwer”) albo wybierz go w kreatorze.") };
-    return render();
+    S.srvMsg = { sec: "serwer", ok: false, text: t("Podaj adres i token swojego serwera w karcie „Dane” (krok 2: „Przenieś na mój serwer”) albo wybierz go w kreatorze.") };
+    render();
+    const b = document.getElementById("f-moveopen");
+    if (b) { b.scrollIntoView({ block: "center" }); b.focus({ preventScroll: true }); }
+    return;
   }
   const q = mode === "local"
     ? t("Przełączyć na „Ten komputer”? Panel pokaże dane tego komputera, a czytniki połączone z serwerem dalej będą synchronizować się z serwerem. Żeby przenieść je tutaj, użyj „Przenieś dane na ten komputer”.")
     : t("Przełączyć panel na Twój serwer? Czytniki połączone z tym komputerem nie będą się synchronizować, dopóki nie wrócisz do tego trybu albo nie przeniesiesz danych („Przenieś na mój serwer”). Dane tego komputera zostaną nietknięte.");
   if (!await askConfirm(q, t("Przełącz"))) return;
-  srvDo(async () => { await api("POST", "/api/local/mode", { mode }); return { ok: true, text: t("Przełączono.") }; });
+  srvDo(async () => { await api("POST", "/api/local/mode", { mode }); return { ok: true, text: t("Przełączono.") }; }, "serwer");
 }
 
 function savePublicURL(ev, value) {
   if (ev) ev.preventDefault();
   const url = value ?? ev.target.url.value;
-  S.addrEdit = false;
-  srvDo(async () => { await api("POST", "/api/local/public-url", { url }); return { ok: true, text: t("Zapisano adres dla czytników.") }; });
+  S.addrEdit = false; keptField.puburl = "";
+  srvDo(async () => { await api("POST", "/api/local/public-url", { url }); return { ok: true, text: t("Zapisano adres dla czytników.") }; }, "serwer");
 }
 
 // Przenosiny: needs_replace = na celu są już dane; pytamy i ponawiamy z replace.
@@ -1080,23 +1184,36 @@ function importedText(out) {
 
 async function moveOut(ev) {
   ev.preventDefault();
-  const f = ev.target;
+  const f = ev.target, d = document.getElementById("move-dialog");
   const body = { server: f.server.value, admin_token: f.token.value };
   // najcięższa akcja panelu: przepina wszystkie czytniki, więc pytamy z adresem i liczbą czytników (TASK-73)
   const n = (S.state?.devices || []).length;
-  if (!await askConfirm(t("Przenieść dane na %1?\n\nCzytniki (%2) przy najbliższej synchronizacji przejdą na ten serwer. Ten komputer przestanie przyjmować synchronizację i będzie tylko wskazywał czytnikom nowy adres. Wrócić można przyciskiem „Przenieś na ten komputer”.\n\nNajpierw warto zachować kopię: przycisk „Pobierz kopię” w tej karcie.",
+  if (!await askConfirm(t("Przenieść dane na %1?\n\nCzytniki (%2) przy najbliższej synchronizacji przejdą na ten serwer. Ten komputer przestanie przyjmować synchronizację i będzie tylko wskazywał czytnikom nowy adres. Wrócić można przyciskiem „Przenieś na ten komputer”.\n\nNajpierw warto zachować kopię: przycisk „Pobierz kopię” w kroku 1 karty „Dane”.",
     body.server.trim() || "?", n), t("Przenieś dane"))) return;
-  srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move", body)) }));
+  const go = document.getElementById("mv-go"), err = document.getElementById("mv-err");
+  err.hidden = true; go.disabled = true; go.textContent = t("Przenoszę…");
+  S.srvBusy = true; S.srvMsg = null; render();
+  let ok = false;
+  try {
+    S.srvMsg = { sec: "przenies", ok: true, text: importedText(await moveCall("/api/local/move", body)) };
+    ok = true;
+  } catch (e) {
+    err.textContent = e.message; err.hidden = false; // błąd zostaje w oknie, pod przyciskiem
+    go.disabled = false; go.textContent = t("Przenieś dane");
+  }
+  S.srvBusy = false;
+  if (ok) { d.close(); S.state = null; }
+  await refresh();
 }
 
 async function moveHere() {
   if (!await askConfirm(t("Przenieść dane z serwera na ten komputer? Serwer zacznie kierować czytniki pod adres tego komputera (%1).", S.local.public_url || "?"), t("Przenieś na ten komputer"))) return;
-  srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move-here", {})) }));
+  srvDo(async () => ({ ok: true, text: importedText(await moveCall("/api/local/move-here", {})) }), "przenies");
 }
 
 async function stopRedirect() {
   if (!await askConfirm(t("Przestać kierować czytniki na %1? Czytniki, które się tu zgłoszą, znowu będą synchronizować się z tym komputerem.", S.local.moved_to), t("Przestań przekierowywać"))) return;
-  srvDo(async () => { await api("POST", "/api/admin/moved", { moved_to: "" }); return { ok: true, text: t("Przekierowanie wyłączone.") }; });
+  srvDo(async () => { await api("POST", "/api/admin/moved", { moved_to: "" }); return { ok: true, text: t("Przekierowanie wyłączone.") }; }, "serwer");
 }
 
 async function downloadArchive(path, name, headers) {
@@ -1105,7 +1222,7 @@ async function downloadArchive(path, name, headers) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const a = h("a", { href: URL.createObjectURL(await r.blob()), download: `${name}-${new Date().toISOString().slice(0, 10)}.tar.gz` });
     document.body.append(a); a.click(); a.remove();
-  } catch (e) { S.srvMsg = { ok: false, text: t("Nie udało się pobrać kopii: %1", e.message) }; render(); }
+  } catch (e) { S.srvMsg = { sec: "kopia", ok: false, text: t("Nie udało się pobrać kopii: %1", e.message) }; render(); }
 }
 
 function downloadExport() { return downloadArchive("/api/local/export", "koligilo-komputer"); }
@@ -6628,7 +6745,7 @@ function showTab(id) {
   const changed = S.tab !== id;
   S.tab = id;
   history.replaceState(null, "", "#" + id);
-  if (changed) { app.scrollTop = 0; S.devEdit = null; S.devMenu = null; S.addReader = null; S.rvMsg = null; S.usbMsg = null; S.addSheet = null; S.dictSheet = false; S.dictTab = "cat"; }
+  if (changed) { app.scrollTop = 0; S.devEdit = null; S.devMenu = null; S.addReader = null; S.rvMsg = null; S.usbMsg = null; S.addSheet = null; S.dictSheet = false; S.dictTab = "cat"; S.srvMsg = null; }
   if (id === "konta" || id === "wtyczki" || id === "czcionki" || id === "slowniki") return refresh();
   render();
 }
