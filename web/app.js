@@ -515,7 +515,7 @@ function render() {
   const scroll = app.scrollTop;
   const sheetBody = app.querySelector(".sheet-body"), sheetScroll = sheetBody ? sheetBody.scrollTop : 0;
   const langList = app.querySelector(".langlist"), langScroll = langList ? langList.scrollTop : 0;
-  const drawer = app.querySelector(".plugdrawer"), drawerScroll = drawer ? drawer.scrollTop : 0;
+  const pmx = app.querySelector(".pmx-wrap"), pmxScroll = pmx ? pmx.scrollLeft : 0; // macierz wtyczek przewija się poziomo
   app.replaceChildren();
   renderConn();
   renderNav();
@@ -530,8 +530,8 @@ function render() {
   if (sheetBodyNew) sheetBodyNew.scrollTop = sheetScroll;
   const langListNew = app.querySelector(".langlist");
   if (langListNew) langListNew.scrollTop = langScroll;
-  const drawerNew = app.querySelector(".plugdrawer");
-  if (drawerNew) drawerNew.scrollTop = drawerScroll;
+  const pmxNew = app.querySelector(".pmx-wrap");
+  if (pmxNew) pmxNew.scrollLeft = pmxScroll;
   focusRestore(focused);
   syncPairDialog(); // okno prośby o połączenie żyje poza #app
   lastPrint = viewPrint();
@@ -5047,11 +5047,8 @@ function stepsCard() {
 }
 
 function pluginsTab() {
-  // nowe czytniki mają tabelę kroków (TASK-69), więc ogólna kartka „trzy kroki” byłaby jej powtórzeniem
-  const fresh = freshDevices().length > 0;
+  // link „Jak to działa? Trzy kroki” i kartka są w pasku pod tabelą (plugBar, installedPanel)
   return h("section", {},
-    !S.plugSteps && !fresh && h("p", { class: "plughint" }, h("button", { type: "button", id: "b-steps", class: "linkbtn", onclick: () => setSteps(true) }, t("Jak to działa? Trzy kroki"))),
-    S.plugSteps && !fresh && stepsCard(),
     !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel(),
     S.addSheet && addSheet(),
     S.plugToast && plugToastBox());
@@ -5203,7 +5200,8 @@ function plugFilterEff(rows, devs) {
   return f && rows.some(dir => f(dir, devs)) ? S.plugFilter : "all";
 }
 
-// Chipy filtrów z tych samych komórek, z których liczyło się dawne zdanie stanu (nic nowego w danych).
+// Filtry macierzy jako zakładki z licznikami (jak w „Czcionkach”; UX „Wtyczki”): liczby z tych samych komórek, z których liczyło
+// się dawne zdanie stanu (nic nowego w danych). Zakładka „Wszystkie” zawsze jest; reszta tylko, gdy ma co pokazać.
 function plugFilterBar(rows, devs, flt) {
   const cnt = {};
   for (const dir of rows) for (const d of devs) { const k = plugCell(d, dir).k; cnt[k] = (cnt[k] || 0) + 1; }
@@ -5211,38 +5209,50 @@ function plugFilterBar(rows, devs, flt) {
   const nAttn = rows.filter(dir => plugNeedsAttn(dir, devs)).length;
   const nc = devs.filter(d => !d.plugins_allowed).length;
   const nWait = n("wait") + n("rm"), nBad = n("err") + n("rejected");
+  const lab = (icon, text) => h("span", { class: "ptlab" }, icon && plugGlyph(icon), text);
   const items = [
-    nAttn > 0 && ["attn", null, t("Wymaga uwagi (%1)", nAttn)],
-    nWait > 0 && ["wait", "wait", t("czeka: %1", nWait)],
-    n("upd") > 0 && ["upd", "upd", t("aktualizacje: %1", n("upd"))],
-    n("consent") > 0 && ["consent", "consent", t("bez zgody: %1", nc)],
-    nBad > 0 && ["bad", "err", t("błędy: %1", nBad)],
+    nAttn > 0 && ["attn", lab(null, t("Wymaga uwagi")), nAttn],
+    nWait > 0 && ["wait", lab("wait", t("Czeka")), nWait],
+    n("upd") > 0 && ["upd", lab("upd", t("Aktualizacje")), n("upd")],
+    n("consent") > 0 && ["consent", lab("consent", t("Bez zgody")), nc],
+    nBad > 0 && ["bad", lab("err", t("Błędy")), nBad],
   ].filter(Boolean);
   if (items.length === 0) return h("p", { class: "plugsent", id: "plug-sentence" }, t("Wszystko zainstalowane na czytnikach ze zgodą."));
-  const chip = (id, icon, label) => h("button", { type: "button", class: "chip fchip", "aria-pressed": String(flt === id),
-    onclick: () => { S.plugFilter = flt === id ? "all" : id; render(); } }, icon && plugGlyph(icon), label);
-  return h("div", { class: "row plugfilters", id: "plug-sentence", role: "group", "aria-label": t("Filtr wtyczek wg stanu") },
-    items.map(([id, icon, label]) => chip(id, icon, label)), chip("all", null, t("Wszystkie (%1)", rows.length)));
+  const list = [["all", lab(null, t("Wszystkie")), rows.length], ...items];
+  return h("div", { id: "plug-sentence" }, subTabs(list, flt, {
+    label: t("Filtr wtyczek wg stanu"), idp: "plugtab-", panel: "plug-panel",
+    go: id => { S.plugFilter = id; render(); document.getElementById("plugtab-" + id)?.focus(); } }));
 }
 
-// Macierz wtyczka × czytnik: zwarta (sam znak w komórce), wiersze z uwagami na górze. Za chipem „Pokaż ręczne i wbudowane”
-// pod wiersze zarządzane dochodzą szare wiersze wtyczek, których koligilo nie rusza (TASK-77, dawne dwa bloki pod tabelą).
+// Macierz wtyczka × czytnik (UX „Wtyczki”): kolumna nazw przyklejona z lewej (position: sticky), kolumny czytników
+// przewijane poziomo zamiast ściskania; nagłówek czytnika to krótka nazwa, licznik „4/6” (zainstalowane z przypisanych)
+// i cienki pasek postępu. Wiersze zarządzane z uwagami na górze. Za chipem „Pokaż ręczne i wbudowane” pod wiersze
+// zarządzane dochodzą szare wiersze wtyczek, których koligilo nie rusza (TASK-77, dawne dwa bloki pod tabelą).
+function plugDevHead(d) {
+  const targets = Object.keys(d.plugins || {});
+  const n = targets.length, ok = targets.filter(dir => plugCell(d, dir).k === "ok").length;
+  const warns = [!d.plugins_allowed && (CONSENT_SHORT + ". " + PLUG_STATE.consent.hint), d.plugin_root_unloaded && (ROOT_UNLOADED_SHORT + ". " + rootUnloadedTitle(d))].filter(Boolean);
+  const cnt = n ? t("Zainstalowane: %1 z %2 przypisanych", ok, n) : t("Brak przypisanych wtyczek");
+  return h("th", { scope: "col", class: "cell dh" + (warns.length ? " warncol" : ""), title: [d.name, cnt, ...warns].join(" — ") },
+    h("span", { class: "dhn" }, d.name),
+    h("span", { class: "dhc", "aria-hidden": "true" }, n ? [h("b", {}, ok), "/" + n] : "–"),
+    n > 0 && h("span", { class: "dhbar", "aria-hidden": "true" }, h("i", { style: `width:${Math.round(100 * ok / n)}%` })),
+    h("span", { class: "sr" }, ". " + cnt + (warns.length ? ". " + warns.join(". ") : "")));
+}
 function pluginTable(rows, devs, other, flt) {
   const pred = PLUG_FILTERS[flt];
   const shown = pred ? rows.filter(dir => pred(dir, devs)) : rows;
+  if (S.plugSel && !shown.includes(S.plugSel.dir)) { S.plugSel = null; S.plugFrom = null; } // wiersz zniknął (filtr, zmiana stanu)
   const need = shown.filter(dir => plugNeedsAttn(dir, devs)), rest = shown.filter(dir => !need.includes(dir));
   const both = !pred && need.length > 0 && rest.length > 0;
-  const grp = (label, n) => h("tr", { class: "grp" }, h("th", { scope: "colgroup", colspan: String(devs.length + 1) }, `${label} (${n})`));
-  return h("div", { class: "matrix-wrap" }, h("table", { class: "matrix pmx dense", "aria-label": t("Wtyczki na czytnikach") },
-    h("thead", {}, h("tr", {},
-      h("th", { scope: "col" }, t("Wtyczka")),
-      devs.map(d => h("th", { scope: "col", class: "cell" }, d.name,
-        !d.plugins_allowed && h("span", { class: "badge warn", title: CONSENT_SHORT + ". " + PLUG_STATE.consent.hint }, t("brak zgody na wtyczki")),
-        rootUnloadedBadge(d))))),
-    h("tbody", {},
-      both && grp(t("Wymaga uwagi na czytniku"), need.length), need.map(dir => pluginMatrixRow(dir, devs)),
-      both && grp(t("Bez zmian"), rest.length), rest.map(dir => pluginMatrixRow(dir, devs)),
-      !pred && S.plugOther && plugOtherRows(other, devs))));
+  const grp = (label, n) => h("tr", { class: "grp" }, h("th", { scope: "colgroup", colspan: String(devs.length + 1) }, h("span", { class: "grpl" }, `${label} (${n})`)));
+  return h("div", { class: "matrix-wrap pmx-wrap", id: "plug-panel", role: "tabpanel", "aria-label": t("Wtyczki na czytnikach"), tabindex: "-1" },
+    h("table", { class: "matrix pmx dense wide", style: `min-width:${15 + devs.length * 7.5}em`, "aria-label": t("Wtyczki na czytnikach") },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col", class: "pn" }, t("Wtyczka")), devs.map(plugDevHead))),
+      h("tbody", {},
+        both && grp(t("Wymaga uwagi na czytniku"), need.length), need.map(dir => pluginMatrixRow(dir, devs)),
+        both && grp(t("Bez zmian"), rest.length), rest.map(dir => pluginMatrixRow(dir, devs)),
+        !pred && S.plugOther && plugOtherRows(other, devs))));
 }
 
 // Wiersze „poza koligilo” (TASK-43/TASK-77): ręczne (i nieustalone) zawsze, wbudowane w KOReadera (kilkadziesiąt na czytnik)
@@ -5254,7 +5264,7 @@ function plugOtherRows(other, devs) {
     .sort((a, b) => a.label.localeCompare(b.label, "pl"));
   const manual = items.filter(x => !x.builtin), builtin = items.filter(x => x.builtin);
   const row = x => h("tr", { class: "other" },
-    h("th", { scope: "row" }, x.label),
+    h("th", { scope: "row", class: "pn" }, h("span", { class: "pnl", title: x.label }, x.label)),
     devs.map(d => {
       if (!x.ids.has(d.id)) return h("td", { class: "cell" }, h("span", { class: "muted", title: `${d.name}: ${t("brak")}`, "aria-label": `${d.name}: ${x.label} — ${t("brak")}` }, "·"));
       const label = `${d.name}: ${x.label} — ${x.builtin ? ORIGIN_TEXT.builtin : ORIGIN_TEXT.manual}`;
@@ -5262,20 +5272,21 @@ function plugOtherRows(other, devs) {
     }));
   const open = S.builtinOpen || q !== "";
   return [
-    manual.length > 0 && h("tr", { class: "grp" }, h("th", { scope: "colgroup", colspan: String(span) }, t("Ręczne na czytnikach (%1)", manual.length))),
+    manual.length > 0 && h("tr", { class: "grp" }, h("th", { scope: "colgroup", colspan: String(span) }, h("span", { class: "grpl" }, t("Ręczne na czytnikach (%1)", manual.length)))),
     manual.map(row),
-    builtin.length > 0 && h("tr", { class: "grp" }, h("th", { scope: "colgroup", colspan: String(span) },
+    builtin.length > 0 && h("tr", { class: "grp" }, h("th", { scope: "colgroup", colspan: String(span) }, h("span", { class: "grpl" },
       h("button", { type: "button", id: "b-builtin", class: "linkbtn", "aria-expanded": String(open), disabled: q !== "",
         onclick: () => { S.builtinOpen = !S.builtinOpen; render(); } },
-        t("Wbudowane w KOReadera (%1)", builtin.length), " · ", open ? t("zwiń") : t("rozwiń")))),
+        t("Wbudowane w KOReadera (%1)", builtin.length), " · ", open ? t("zwiń") : t("rozwiń"))))),
     open && builtin.map(row),
     items.length === 0 && h("tr", {}, h("td", { colspan: String(span), class: "muted" }, t("Nic nie pasuje do „%1”.", S.otherQ.trim()))),
   ];
 }
 
-// Cichy pasek (TASK-77): jedna linia — stan sprawdzania aktualizacji, akcje jako linki, przełączniki widoku.
-function plugBar(other) {
-  const g = S.galUpdates, versions = S.plugins || [];
+// Cichy pasek pod tabelą (TASK-77, UX „Wtyczki”): jedna linia — stan sprawdzania aktualizacji, linki (sprawdź ponownie,
+// ulubione, ręczne i wbudowane, legenda, „Jak to działa?”), szukanie wśród ręcznych. Legenda i kartka „Trzy kroki” rozwijają się pod nim.
+function plugBar(other, fresh) {
+  const g = S.galUpdates;
   const nUpd = (g && (g.updates || []).filter(u => u.update_available).length) || 0;
   const checked = g && g.updated_at && !g.updated_at.startsWith("0001");
   const status = !g ? t("Aktualizacji z galerii jeszcze nie sprawdzano w tej sesji.")
@@ -5289,7 +5300,10 @@ function plugBar(other) {
       S.galUpdatesBusy ? t("Sprawdzam…") : g ? t("Sprawdź ponownie") : t("Sprawdź aktualizacje")),
     h("button", { type: "button", class: "linkbtn small favlink", "aria-pressed": String(!!S.favOnly), title: t("Pokaż tylko ulubione wtyczki"),
       onclick: () => { S.favOnly = !S.favOnly; render(); } }, t("★ Ulubione")),
-    nOther > 0 && h("span", { class: "spacer" }),
+    nOther > 0 && h("button", { type: "button", id: "b-other", class: "linkbtn small", "aria-pressed": String(!!S.plugOther),
+      title: t("Wtyczki, których koligilo nie rusza: ręczne i wbudowane w KOReadera"),
+      onclick: () => { S.plugOther = !S.plugOther; try { localStorage.setItem(PLUGOTHER_KEY, S.plugOther ? "1" : "0"); } catch {} render(); } },
+      t("Pokaż ręczne i wbudowane (%1)", nOther)),
     nOther > 0 && S.plugOther && h("input", { type: "search", id: "f-otherq", class: "otherq", "aria-label": t("Szukaj wśród ręcznych i wbudowanych"),
       placeholder: t("Szukaj wśród %1…", nOther), value: S.otherQ,
       oninput: ev => {
@@ -5298,10 +5312,19 @@ function plugBar(other) {
         const el = document.getElementById("f-otherq");
         if (el) { el.focus(); el.setSelectionRange(pos, pos); }
       } }),
-    nOther > 0 && h("button", { type: "button", id: "b-other", class: "chip", "aria-pressed": String(!!S.plugOther),
-      title: t("Wtyczki, których koligilo nie rusza: ręczne i wbudowane w KOReadera"),
-      onclick: () => { S.plugOther = !S.plugOther; try { localStorage.setItem(PLUGOTHER_KEY, S.plugOther ? "1" : "0"); } catch {} render(); } },
-      t("Pokaż ręczne i wbudowane (%1)", nOther)));
+    h("span", { class: "spacer" }),
+    h("button", { type: "button", id: "plug-legend-sum", class: "linkbtn small", "aria-expanded": String(!!S.plugLegend),
+      onclick: () => { S.plugLegend = !S.plugLegend; render(); } }, h("span", { class: "qmark", "aria-hidden": "true" }, "?"), " ", t("Znaczenie znaków")),
+    !fresh && h("button", { type: "button", id: "b-steps", class: "linkbtn small", "aria-expanded": String(!!S.plugSteps),
+      onclick: () => setSteps(!S.plugSteps) }, t("Jak to działa? Trzy kroki")));
+}
+function plugLegend() {
+  return h("div", { class: "legend small muted" },
+    ["ok", "upd", "wait", "consent", "manual"].map(k => h("span", { title: PLUG_STATE[k].text }, plugGlyph(k), PLUG_SHORT[k])),
+    h("span", { title: PLUG_STATE.err.text }, plugGlyph("err"), t("błąd")),
+    h("span", { title: t("Trafia do każdego nowego czytnika i do wszystkich obecnych") }, plugBadge("shared"), t("wspólna")),
+    h("span", { title: t("Nowsza wersja w galerii") }, plugBadge("gal"), t("nowsza w galerii")),
+    h("span", { title: t("Wtyczka wysłana z czytnika czeka na Twoją akceptację") }, plugBadge("accept"), t("do akceptacji")));
 }
 
 function installedPanel() {
@@ -5314,26 +5337,23 @@ function installedPanel() {
   const empty = versions.length === 0 && rows.length === 0 && devs.length > 0;
   const flt = plugFilterEff(rows, devs);
   const showTable = rows.length > 0 || (S.plugOther && other.size > 0 && devs.length > 0);
+  const fresh = freshDevices().length > 0; // nowe czytniki mają pasek kroków, więc ogólna kartka „trzy kroki” byłaby jego powtórzeniem
+  const bar = !empty && plugBar(other, fresh);
   return h("div", { class: "plugmatrix" },
     empty && h("p", { class: "plug-empty" }, t("Panel nie ma jeszcze żadnej wtyczki. Zacznij od „Dodaj wtyczkę”: galeria podpowiada wtyczki do KOReadera, a wtyczkę możesz też wysłać z czytnika.")),
-    !empty && plugBar(other),
     msg && h("p", { class: (msg.ok ? "ok" : "err") + " small", role: "status" }, msg.text),
     freshTable(freshDevices()),
     devs.length === 0
       ? h("p", { class: "muted" }, t("Brak połączonych urządzeń. Dodaj czytnik w zakładce „Urządzenia”."))
       : !showTable
         ? !empty && h("p", { class: "muted" }, S.favOnly ? t("Brak ulubionych wtyczek w magazynie.") : t("Żadna wtyczka z panelu nie jest jeszcze przypisana do czytnika."))
-        : [rows.length > 0 && plugFilterBar(rows, devs, flt), pluginTable(rows, devs, other, flt),
-          S.plugOther && other.size > 0 && h("p", { class: "muted small takeover" },
-            t("koligilo nie rusza ręcznych ani wbudowanych wtyczek. Żeby zarządzać ręczną razem z koligilo: na czytniku %1 → Wyślij wtyczkę na serwer…, potem zatwierdź ją tutaj w tabeli. Wbudowanych nie da się przejąć.", MENU_PATH) + " " +
-            t("Czytnik, który nie rozróżnia katalogów (np. Kindle, Kobo) albo ma starszy plugin, nie zgłasza pochodzenia — wtedy wbudowana wtyczka spoza naszej listy też może trafić tutaj."))],
-    S.plugSel && plugDetail(),
-    rows.length > 0 && h("details", { class: "legendd", open: S.plugLegend, ontoggle: ev => { S.plugLegend = ev.target.open; } },
-      h("summary", { id: "plug-legend-sum" }, h("span", { class: "qmark", "aria-hidden": "true" }, "?"), " ", t("Znaczenie znaków")),
-      h("div", { class: "legend small muted" },
-        ["ok", "upd", "wait", "consent", "manual"].map(k => h("span", { title: PLUG_STATE[k].text }, plugGlyph(k), PLUG_SHORT[k])),
-        h("span", { title: PLUG_STATE.err.text }, plugGlyph("err"), t("błąd")),
-        h("span", { title: t("Trafia do każdego nowego czytnika i do wszystkich obecnych") }, h("b", {}, "⇄"), " ", t("wspólna")))),
+        : [rows.length > 0 && plugFilterBar(rows, devs, flt), pluginTable(rows, devs, other, flt)],
+    bar,
+    S.plugLegend && rows.length > 0 && plugLegend(),
+    S.plugSteps && !fresh && stepsCard(),
+    showTable && S.plugOther && other.size > 0 && h("p", { class: "muted small takeover" },
+      t("koligilo nie rusza ręcznych ani wbudowanych wtyczek. Żeby zarządzać ręczną razem z koligilo: na czytniku %1 → Wyślij wtyczkę na serwer…, potem zatwierdź ją tutaj w tabeli. Wbudowanych nie da się przejąć.", MENU_PATH) + " " +
+      t("Czytnik, który nie rozróżnia katalogów (np. Kindle, Kobo) albo ma starszy plugin, nie zgłasza pochodzenia — wtedy wbudowana wtyczka spoza naszej listy też może trafić tutaj.")),
     !S.favOnly && extraFav.length > 0 && h("section", { class: "card", style: "margin-top:var(--card-gap)" },
       h("h2", { style: "margin-top:0" }, t("Ulubione z galerii (jeszcze niezainstalowane)")),
       h("p", { class: "muted small", style: "margin-top:0" }, t("Gwiazdka nie instaluje wtyczki — to tylko zakładka.")),
@@ -5371,72 +5391,98 @@ function plugSetAll() {
   return out;
 }
 
-// TASK-69: wszystkie nowe czytniki w jednej tabeli (czytnik × trzy kroki) zamiast osobnej karty dla każdego
-// i ogólnej kartki nad nimi. Ścieżka menu czytnika jest raz, nad tabelą; w komórce jest słowo stanu.
+// TASK-69 → UX „Wtyczki”: każdy nowy czytnik to jeden pasek — nazwa, a pod nią trzy kroki obok siebie (zgoda, wtyczki,
+// zatwierdzenie). Kroki 1 i 3 robi się wyłącznie na czytniku (PC-004), pasek je tylko opisuje; w kroku 2 przyciski
+// nie zawijają się. Ścieżka menu czytnika jest raz, w zdaniu nad paskami.
 function freshTable(devs) {
   if (!devs.length) return null;
   const all = plugSetAll(), nAll = Object.keys(all).length;
-  const cell = (label, body) => h("td", { "data-l": label }, body);
   const st = (ok, text) => h("span", { class: "fst" + (ok ? " done" : "") }, ok ? "✓ " : "", text);
   const L = [t("1. Zgoda na czytniku"), t("2. Wtyczki w panelu"), t("3. Zatwierdzenie na czytniku")];
+  const step = (label, body, cls) => h("li", { class: "fstep" + (cls ? " " + cls : "") }, h("span", { class: "fsl" }, label), body);
   return h("section", { class: "card fresh", "aria-labelledby": "fresh-title" },
     h("h2", { id: "fresh-title" }, tp(devs.length, "Czytnik bez wtyczek", "Czytniki bez wtyczek", "Czytniki bez wtyczek")),
     h("p", { class: "muted small" }, t("Kroki 1 i 3 robisz na czytniku (%1): najpierw Zgody → Pozwól instalować wtyczki, a po wyborze wtyczek Synchronizuj teraz i zatwierdź listę. Wtyczka to kod z pełnymi uprawnieniami na czytniku, dlatego koligilo nigdy nie instaluje jej samo.", MENU_PATH)),
-    h("div", { class: "fresh-wrap" }, h("table", { class: "fresh-t" },
-      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, t("Czytnik")), L.map(l => h("th", { scope: "col" }, l)),
-        h("th", { scope: "col" }, h("span", { class: "sr" }, t("Działania"))))),
-      h("tbody", {}, devs.map(d => {
-        const targets = Object.keys(d.plugins || {}), picked = targets.length > 0;
-        const done3 = picked && targets.every(dir => plugCell(d, dir).k === "ok");
-        const busy = S.devPluginBusy === d.id;
-        const others = S.state.devices.filter(o => o.id !== d.id)
-          .map(o => ({ o, set: plugSetFrom(o) })).filter(x => Object.keys(x.set).length > 0).slice(0, 2);
-        return h("tr", {},
-          h("th", { scope: "row" }, d.name),
-          cell(L[0], st(d.plugins_allowed, d.plugins_allowed ? t("zgoda") : t("brak zgody"))),
-          cell(L[1], picked ? st(true, targets.map(pluginTitle).join(", "))
+    h("ul", { class: "fstrip" }, devs.map(d => {
+      const targets = Object.keys(d.plugins || {}), picked = targets.length > 0;
+      const done3 = picked && targets.every(dir => plugCell(d, dir).k === "ok");
+      const busy = S.devPluginBusy === d.id;
+      const others = S.state.devices.filter(o => o.id !== d.id)
+        .map(o => ({ o, set: plugSetFrom(o) })).filter(x => Object.keys(x.set).length > 0).slice(0, 2);
+      return h("li", { class: "fdev" },
+        h("div", { class: "fhead" }, h("b", { class: "fname" }, d.name),
+          h("button", { type: "button", class: "linkbtn small", "aria-label": t("Oznacz czytnik %1: bez wtyczek", d.name), onclick: () => noPlugSet(d.id) }, t("Oznacz: bez wtyczek"))),
+        h("ol", { class: "fsteps" },
+          step(L[0], st(d.plugins_allowed, d.plugins_allowed ? t("zgoda") : t("brak zgody"))),
+          step(L[1], picked ? st(true, targets.map(pluginTitle).join(", "))
             : h("div", { class: "row fresh-acts" },
               others.map(x => h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, x.set) },
                 t("Jak %1 (%2)", x.o.name, Object.keys(x.set).length))),
               nAll > 0 && h("button", { type: "button", disabled: busy, onclick: () => saveDevicePlugins(d, all) }, t("Wszystkie z magazynu (%1)", nAll)),
-              h("button", { type: "button", disabled: busy, onclick: () => openAddSheet(nAll > 0 ? "magazyn" : "galeria", null, [d.id]) }, t("Wybierz…")))),
-          cell(L[2], st(done3, done3 ? t("zatwierdzone") : picked ? t("czeka na synchronizację") : t("po kroku 2"))),
-          h("td", { class: "fresh-skip" }, h("button", { type: "button", class: "linkbtn small", "aria-label": t("Oznacz czytnik %1: bez wtyczek", d.name), onclick: () => noPlugSet(d.id) }, t("Oznacz: bez wtyczek"))));
-      })))));
+              h("button", { type: "button", disabled: busy, onclick: () => openAddSheet(nAll > 0 ? "magazyn" : "galeria", null, [d.id]) }, t("Wybierz…"))), "fmid"),
+          step(L[2], st(done3, done3 ? t("zatwierdzone") : picked ? t("czeka na synchronizację") : t("po kroku 2")))));
+    })));
+}
+
+// Znaczki w wierszu wtyczki to ikony z dymkiem i opisem dla czytnika ekranu (UX „Wtyczki”); kształt niesie sens, nie kolor.
+// Stałe napisy, żadnych danych z serwera (innerHTML bezpieczny).
+const PLUG_BADGE = {
+  shared: '<path d="M3 7h13M13 4l3 3-3 3M17 13H4M7 10l-3 3 3 3"/>',
+  gal: '<path d="M10 16.5V5M5.2 9.6 10 4.8l4.8 4.8"/>',
+  accept: '<rect x="2.6" y="2.6" width="14.8" height="14.8" rx="3.5"/><path d="M6.4 10.4l2.5 2.5 4.7-5.2"/>',
+};
+function plugBadge(kind, label, extra) {
+  const el = h("span", { class: "pb pb-" + kind + (label ? "" : " pb-dec"), ...(label ? { role: "img", "aria-label": label, title: label } : { "aria-hidden": "true" }), ...(extra || {}) });
+  el.innerHTML = '<svg viewBox="0 0 20 20" focusable="false">' + PLUG_BADGE[kind] + '</svg>';
+  return el;
 }
 
 function pluginMatrixRow(dir, devs) {
   const upd = updateFor(dir), pend = pendingVersions(dir);
   const sel = S.plugSel && S.plugSel.dir === dir;
   const shared = !!(S.state.shared_plugins || {})[dir];
-  return h("tr", { class: (sel ? "sel" : "") + (S.plugFlash && S.plugFlash.has(dir) ? " flash" : "") },
-    h("th", { scope: "row" },
+  const ver = (latestApproved(dir) || {}).version || "", title = pluginTitle(dir);
+  const detId = "pdet-" + dir;
+  const accBusy = pend.length === 1 && S.approveBusy === pend[0].sha256;
+  const row = h("tr", { class: (sel ? "sel" : "") + (S.plugFlash && S.plugFlash.has(dir) ? " flash" : "") },
+    h("th", { scope: "row", class: "pn" },
+      // jedna linia: gwiazdka, nazwa, wersja; znaczki na końcu wiersza. Katalog wtyczki tylko w dymku i w szczegółach.
       h("span", { class: "pmname" }, favStar("dir:" + dir),
-        h("button", { type: "button", id: "pn-" + dir, class: "linkbtn pmopen", "aria-expanded": String(!!(sel && !S.plugSel.dev)),
-          onclick: () => plugSelect(dir, null) }, pluginLabel(dir)),
-        // „wspólna” tylko jako znak stanu (TASK-77); włącza się i wyłącza w szufladzie szczegółów
-        shared && h("span", { class: "chip-ko", title: t("Wspólna: trafia do każdego nowego czytnika i do wszystkich obecnych. Kliknij, żeby przestać (czytniki zachowują ją).") }, t("⇄ wspólna")),
-        upd && h("span", { class: "badge warn", title: t("Nowsza wersja w galerii") }, "↑ " + (upd.latest_tag || upd.latest_sha.slice(0, 7))),
-        // wersja z czytnika czeka na akceptację: jeden przycisk w wierszu (akceptacja nadal tylko w panelu, PC-004)
-        pend.length === 1 && h("button", { type: "button", class: "apprbtn", title: t("Wtyczka wysłana z czytnika czeka na Twoją akceptację"),
-          disabled: S.approveBusy === pend[0].sha256, onclick: () => approvePlugin(pend[0]) }, S.approveBusy === pend[0].sha256 ? t("Akceptuję…") : t("Zaakceptuj")),
-        pend.length > 1 && h("button", { type: "button", class: "apprbtn", title: t("Wtyczka wysłana z czytnika czeka na Twoją akceptację"),
-          onclick: () => plugSelect(dir, null) }, t("Do akceptacji: %1", pend.length)))),
+        h("button", { type: "button", id: "pn-" + dir, class: "linkbtn pmopen", title: title + " — " + dir, "aria-expanded": String(!!(sel && !S.plugSel.dev)),
+          "aria-controls": sel ? detId : null, onclick: () => plugSelect(dir, null) }, title),
+        ver && h("span", { class: "pver" }, ver),
+        h("span", { class: "pbadges" },
+          // „wspólna” tylko jako znak stanu (TASK-77); włącza się i wyłącza w szczegółach wtyczki
+          shared && plugBadge("shared", t("Wspólna: trafia do każdego nowego czytnika i do wszystkich obecnych. Przełącznik jest w szczegółach wtyczki.")),
+          upd && plugBadge("gal", t("Nowsza wersja w galerii: %1", upd.latest_tag || upd.latest_sha.slice(0, 7)), { class: "pb pb-gal warn" }),
+          // wersja z czytnika czeka na akceptację: jedna ikona w wierszu (akceptacja nadal tylko w panelu, PC-004)
+          pend.length === 1 && h("button", { type: "button", class: "pb pb-accept pb-act warn", disabled: accBusy,
+            title: accBusy ? t("Akceptuję…") : t("Zaakceptuj: wtyczka wysłana z czytnika czeka na Twoją akceptację"),
+            "aria-label": accBusy ? t("Akceptuję…") : t("Zaakceptuj %1: wtyczka wysłana z czytnika czeka na Twoją akceptację", title),
+            onclick: () => approvePlugin(pend[0]) }, plugBadge("accept")),
+          pend.length > 1 && h("button", { type: "button", class: "pb pb-accept pb-act warn", title: t("Do akceptacji: %1", pend.length),
+            "aria-label": t("%1: do akceptacji %2 wersji wysłanych z czytników — otwórz szczegóły", title, pend.length),
+            onclick: () => plugSelect(dir, null) }, plugBadge("accept"), h("b", { class: "pbn", "aria-hidden": "true" }, pend.length))))),
     devs.map(d => {
       const c = plugCell(d, dir), on = S.plugSel && S.plugSel.dir === dir && S.plugSel.dev === d.id;
-      // w komórce tylko znak; wersja jest w opisie (dymek, czytnik ekranu) i w szufladzie
-      const ver = plugVer(c), label = `${d.name}: ${pluginTitle(dir)} — ${plugStateText(c)}` + (ver ? ` (${ver})` : "");
+      const wc = !d.plugins_allowed || d.plugin_root_unloaded ? " warncol" : "";
+      // w komórce tylko znak; wersja jest w opisie (dymek, czytnik ekranu) i w szczegółach
+      const v = plugVer(c);
+      let label = `${d.name}: ${title} — ${plugStateText(c)}` + (v ? ` (${v})` : "");
+      if (d.plugin_root_unloaded) label += ". " + ROOT_UNLOADED_SHORT;
       if (c.k === "none") {
-        const v = latestApproved(dir);
-        return h("td", { class: "cell" }, v
-          ? h("button", { type: "button", class: "pcell none", title: t("Przypisz %1 do %2", v.version || v.sha256.slice(0, 12), d.name),
-              "aria-label": t("Przypisz %1 %2 do %3", pluginTitle(dir), v.version || "", d.name), disabled: S.devPluginBusy === d.id,
-              onclick: () => saveDevicePlugins(d, { ...(d.plugins || {}), [dir]: v.sha256 }) }, plugGlyph("none"))
+        const lv = latestApproved(dir);
+        return h("td", { class: "cell" + wc }, lv
+          ? h("button", { type: "button", class: "pcell none", title: t("Przypisz %1 do %2", lv.version || lv.sha256.slice(0, 12), d.name),
+              "aria-label": t("Przypisz %1 %2 do %3", title, lv.version || "", d.name), disabled: S.devPluginBusy === d.id,
+              onclick: () => saveDevicePlugins(d, { ...(d.plugins || {}), [dir]: lv.sha256 }) }, plugGlyph("none"))
           : h("span", { class: "muted", "aria-label": label, title: t("Brak zaakceptowanej wersji") }, "–"));
       }
-      return h("td", { class: "cell" }, h("button", { type: "button", id: `pc-${dir}-${d.id}`, class: "pcell s-" + c.k + (on ? " on" : ""), title: label, "aria-label": label,
-        "aria-expanded": String(on), onclick: () => plugSelect(dir, d.id) }, plugGlyph(c.k)));
+      return h("td", { class: "cell" + wc }, h("button", { type: "button", id: `pc-${dir}-${d.id}`, class: "pcell s-" + c.k + (on ? " on" : ""), title: label, "aria-label": label,
+        "aria-expanded": String(on), "aria-controls": on ? detId : null, onclick: () => plugSelect(dir, d.id) }, plugGlyph(c.k)));
     }));
+  // szczegóły rozwijają się w miejscu: pas na całą szerokość pod klikniętym wierszem, naraz jeden (UX „Wtyczki”)
+  return sel ? [row, h("tr", { class: "pdrow" }, h("td", { colspan: String(devs.length + 1) }, plugDetail(detId)))] : row;
 }
 
 // Wtyczki wspólne (PC-017): jedna lista dla wszystkich czytników. Zmiana listy dopisuje pozycję
@@ -5474,9 +5520,11 @@ function plugSelect(dir, dev) {
   S.plugFrom = dev ? `pc-${dir}-${dev}` : `pn-${dir}`;
   S.plugMsg = null;
   render();
-  document.getElementById("pd-close")?.focus();
+  const c = document.getElementById("pd-close");
+  c?.focus({ preventScroll: true });
+  c?.closest(".pdrow")?.scrollIntoView({ block: "nearest" });
 }
-// zamknięcie szuflady: fokus wraca na komórkę (albo nazwę), z której ją otwarto
+// zamknięcie rozwiniętych szczegółów: fokus wraca na komórkę (albo nazwę), z której ją otwarto
 function plugClose() {
   const from = S.plugFrom;
   S.plugSel = null; S.plugFrom = null;
@@ -5489,21 +5537,23 @@ document.addEventListener("keydown", ev => {
   }
 });
 
-// Szuflada szczegółów (TASK-77): panel z prawej nad tabelą (położenie liczone z obszaru treści, żeby nie zakrywać zakładek
-// ani paska stanu): zaznaczona wtyczka (i czytnik) — pełne zdanie stanu z podpowiedzią, przełącznik „wspólna”, wersje w magazynie,
-// aktualizacja, akceptacja i usuwanie. Niemodalna (complementary): tabela obok nadal działa, Esc zamyka.
-function plugDetail() {
+// Szczegóły wtyczki (TASK-77 → UX „Wtyczki”): pas rozwinięty w miejscu pod klikniętym wierszem (zamiast szuflady z prawej):
+// zaznaczona wtyczka (i czytnik) — pełne zdanie stanu z podpowiedzią, przełącznik „wspólna”, wersje w magazynie,
+// aktualizacja, akceptacja i usuwanie. Niemodalny: tabela obok nadal działa, Esc zamyka, a stan otwarcia (S.plugSel)
+// przeżywa przerysowania co 3 s. Wewnętrzny pas jest przyklejony do lewej krawędzi (sticky), więc przy poziomym
+// przewijaniu macierzy szczegóły zostają na widoku.
+function plugDetail(id) {
   const { dir, dev } = S.plugSel;
   const d = dev ? S.state.devices.find(x => x.id === dev) : null;
   if (dev && !d) { S.plugSel = null; return null; }
   const versions = (S.plugins || []).filter(v => v.dir === dir)
     .sort((a, b) => String(b.added).localeCompare(String(a.added)));
   const c = d ? plugCell(d, dir) : null, upd = updateFor(dir);
-  const shared = !!(S.state.shared_plugins || {})[dir], box = document.getElementById("app").getBoundingClientRect();
-  const pos = `top:${Math.round(box.top)}px;bottom:${Math.round(window.innerHeight - box.bottom)}px;right:${Math.round(window.innerWidth - box.right)}px`;
-  return h("aside", { class: "card plugdetail plugdrawer", "aria-label": t("Szczegóły wtyczki"), style: pos },
+  const shared = !!(S.state.shared_plugins || {})[dir];
+  return h("div", { class: "plugdetail pdinline", id, role: "region", "aria-label": t("Szczegóły wtyczki: %1", pluginTitle(dir)) },
+    h("div", { class: "pdwrap" },
     h("div", { class: "row", style: "justify-content:space-between;align-items:flex-start;flex-wrap:nowrap" },
-      h("h2", { style: "margin:0" }, pluginLabel(dir), d && h("span", { class: "muted" }, " " + t("na %1", d.name))),
+      h("h2", { style: "margin:0" }, pluginTitle(dir), h("small", { class: "pdir", title: t("Nazwa katalogu wtyczki na czytniku") }, dir), d && h("span", { class: "muted" }, " " + t("na %1", d.name))),
       h("button", { type: "button", id: "pd-close", onclick: plugClose }, t("Zamknij"))),
     c && h("p", { class: "pdstate" }, plugGlyph(c.k), " ", h("b", {}, plugStateText(c)), plugVer(c) && h("span", { class: "vv" }, " · " + plugVer(c)),
       PLUG_STATE[c.k].hint && h("span", { class: "muted small", style: "display:block;margin-top:2px" }, PLUG_STATE[c.k].hint)),
@@ -5520,7 +5570,7 @@ function plugDetail() {
       c.canRemove && h("button", { type: "button", class: "danger", disabled: S.devPluginBusy === d.id, onclick: () => removeDevicePlugin(d, dir) }, t("Usuń z czytnika")),
       !c.canRemove && c.sha && h("span", { class: "muted small" }, t("Zainstalowana ręcznie — nie da się usunąć z panelu."))),
     upd && updateRow(upd),
-    versions.length > 0 && h("div", { class: "matrix-wrap" }, h("table", { class: "matrix plugins" },
+    versions.length > 0 && h("div", { class: "matrix-wrap" }, labelCells(h("table", { class: "matrix plugins" },
       h("thead", {}, h("tr", {}, h("th", {}, t("Wersja w panelu")), h("th", {}, t("Źródło")), h("th", {}, t("Pochodzenie")), h("th", {}, t("Stan")), h("th", {}, t("Akcje")))),
       h("tbody", {}, versions.map(v => {
         const pending = v.source === "urządzenie" && !v.approved, isTarget = d && (d.plugins || {})[dir] === v.sha256;
@@ -5533,7 +5583,7 @@ function plugDetail() {
             ? h("button", { type: "button", class: "primary", disabled: S.approveBusy === v.sha256, onclick: () => approvePlugin(v) }, S.approveBusy === v.sha256 ? t("Akceptuję…") : t("Zaakceptuj"))
             : d && !isTarget && h("button", { type: "button", disabled: S.devPluginBusy === d.id,
                 onclick: () => saveDevicePlugins(d, { ...(d.plugins || {}), [dir]: v.sha256 }) }, t("Przypisz do %1", d.name))));
-      })))));
+      })))))));
 }
 
 // Wtyczki → „Ustawienia wtyczek” (TASK-26): ustawienia samych wtyczek, osobno od
