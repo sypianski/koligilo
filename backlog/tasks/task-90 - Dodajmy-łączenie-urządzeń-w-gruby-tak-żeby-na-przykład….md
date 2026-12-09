@@ -4,7 +4,7 @@ title: 'Grupy czytników: osobne marginesy i wygląd dla małych czytników i ta
 status: Done
 assignee: []
 created_date: '2026-12-09 14:40'
-updated_date: '2026-12-09 14:51'
+updated_date: '2026-12-09 15:07'
 labels:
   - tiketilo
 dependencies: []
@@ -40,4 +40,6 @@ Zrobione (lokalnie, bez wydania — wersja nadal 0.12.4, przed budową trzeba po
 - Testy: readergroups_test.go (9 przypadków: rozdzielenie, zapis z widoku grupy, reguły zakresu, ponowne rozdzielanie/seed, usuwanie, HTTP+state, restart i niezaufane archiwum); pełne go vet + go test . przeszły na Macu Studio (~/build/koligilo-task90, kopia v0.12.4 + moje pliki), node tests i18n/preview/padmap/luaser/ko_opts/dicts lokalnie OK; smoke w headless Chrome na Studio: karta, przypisanie, przełącznik grup pokazuje 14 pt (tablet) vs 22 pt (małe/wspólne), brak błędów JS.
 - Nie uruchomiono: lua tests / make e2e (wtyczka bez zmian).
 Uwagi: (1) w web/app.js, web/preview.js i tests/preview_test.js równolegle pracuje sesja TASK-89 (podgląd czcionek) — commit objął tylko moje hunki. (2) Przeniesienie czytnika do grupy o innych wartościach nadpisze jego lokalne ustawienia wartościami grupy przy następnej synchronizacji (wygrywa serwer).
+
+Decyzja usera z serii UX „Urządzenia” (aspektilo koligilo-urzadzenia-ux, 2026-12-09): grupy czytników mają MIEĆ DWA miejsca w ekranie Urządzenia — (1) karta „Grupy” pod listą czytników (co grupa ma osobno, ile czytników, Zmień / Usuń, „＋ Nowa grupa”), (2) pole „Grupa ▾” do przypisania na karcie czytnika; ORAZ lista podzielona nagłówkami grup („Małe czytniki · 3 czytniki” z linkiem Zmień, potem „Bez grupy”, przypisanie też przez menu ⋯ → Przenieś do grupy). Makiety: /tmp/claude-1000/s/471563349811/scratchpad/ux/urzadzenia/zrzuty. Reszta ekranu Urządzenia (tabela, zgody, kafel dodawania) jest wdrażana osobno — sprawdź git log web/app.js przed edycją.
 <!-- SECTION:NOTES:END -->
