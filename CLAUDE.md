@@ -6,6 +6,8 @@ sam panel „Mój serwer”; `koligilo serve` = serwer na VPS)
 i pluginu Lua `plugin/koligilo.koplugin`. Komentarze i UI są po polsku.
 Architektura: `libraro/decyzje/PC-002-*.md`.
 
+Polityka wydań: B — ~/konfig/dev/polityki/B-publiczna-beta.md
+
 ## Komendy
 
 ```bash
