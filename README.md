@@ -3,7 +3,7 @@
   <h1>koligilo</h1>
   <p>Set up KOReader from a panel on your computer and keep those settings the same on all your e-readers.</p>
   <p>by <a href="https://sypian.ski/">Jakub Sypiański</a> · License: AGPL-3.0</p>
-  <p>Version 0.12.4 · updated 8 December 2026</p>
+  <p>Version 0.13.1 · updated 11 December 2026</p>
   <p><strong>Beta.</strong> Feedback is very welcome: <a href="https://github.com/sypianski/koligilo/issues">open an issue</a>.</p>
 
   [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
@@ -26,7 +26,7 @@ The panel and the reader plugin come in English and Polish. The panel picks its 
 
 ## Download
 
-**[Download koligilo.dmg](https://github.com/sypianski/koligilo/releases/latest/download/koligilo.dmg)** for macOS, version 0.12.4, released 8 December 2026. Windows, Linux and the e-reader plugin are in the table below.
+**[Download koligilo.dmg](https://github.com/sypianski/koligilo/releases/latest/download/koligilo.dmg)** for macOS, version 0.13.1, released 11 December 2026. Windows, Linux and the e-reader plugin are in the table below.
 
 The computer side runs on **macOS, Windows and Linux**. It is the same app with the same panel everywhere. The e-reader needs KOReader.
 
@@ -55,7 +55,7 @@ Accounts are entered once in the panel: kosync, Wallabag, Dropbox (sign-in with 
 
 ### Choose what goes where
 
-You pick setting groups per device: appearance, font size and margins, style tweaks, fonts, footer and progress bar, dictionaries, gestures, keyboard shortcuts, profiles, file browser, statistics options, accounts, KOPad, on-screen keyboard, AI assistant, Rosetta. Your Kindle can share dictionaries and gestures but keep its own font size.
+You pick setting groups per device: appearance, font size and margins, style tweaks, fonts, footer and progress bar, dictionaries, gestures, keyboard shortcuts, profiles, file browser, statistics options, accounts, KOPad, on-screen keyboard, AI assistant, Rosetta. Your Kindle can share dictionaries and gestures but keep its own font size. Reader groups let, say, small e-readers and a tablet keep their own appearance settings while sharing everything else.
 
 The KOPad group shares one thing: the gamepad button mapping — which control of each known pad layout (Xbox, PlayStation, Nintendo, Valve) plays which role, what each role does while you read (for example RB opening the top menu instead of turning the page), and the quick-action wheel under the right stick (one set for reading, one for the file browser) — which you edit in the panel under Reader settings → KOPad. Whether KOPad is switched on, and which layout a pad uses, stay on each device.
 
@@ -69,7 +69,7 @@ On the reader: **Menu → Tools → koligilo → Connect to computer**.
 - **Cable:** the panel installs the plugin and pairs the reader.
 - **Any other network** (university, hotel, VPN): the reader shows an 8-character code (letters and digits) that you type into the panel.
 
-After pairing, the reader syncs whenever it connects to Wi-Fi, or when you tap “Sync now”. The computer has to be on and reachable (same network or Tailscale); until then changes wait on the reader.
+After pairing, the reader syncs when it connects to Wi-Fi, when it wakes up or you close a book with Wi-Fi already on (at most every 15 minutes), or when you tap “Sync now”. The computer has to be on and reachable (same network or Tailscale); until then changes wait on the reader.
 
 #### What passes through the author's server
 
@@ -132,6 +132,7 @@ koligilo is in beta. If something breaks, behaves oddly or is missing, tell me:
 
 <!-- feedback-form: https://sypian.ski/uwagi/?app=koligilo -->
 - [Open an issue on GitHub](https://github.com/sypianski/koligilo/issues/new). Bug reports, ideas and questions are all fine there; include your reader model, KOReader version and your computer's system.
+- Or use the feedback button inside the app; nothing is sent until you press send.
 - Or email jakub.sypianski@gmail.com.
 
 ## Support
