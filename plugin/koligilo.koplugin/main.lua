@@ -39,6 +39,7 @@ local DISCOVERY_PORT = 47470
 local DEFAULT_RENDEZVOUS = "https://koligilo.sypian.ski"
 local AUTO_SYNC_MIN_INTERVAL = 15 * 60 -- s, auto-sync po Wi-Fi nie częściej
 local RESUME_SYNC_DELAY = 8 -- s, po wybudzeniu sieć bywa jeszcze niestabilna
+local CLOSE_SYNC_DELAY = 3 -- s, po zamknięciu książki menedżer plików zdąży się pokazać
 local PLUGIN_MAX_ZIP = 25 * 1024 * 1024       -- serwer przyjmuje do 20 MB
 local PLUGIN_MAX_UNPACKED = 100 * 1024 * 1024 -- jak pluginMaxUnpacked w Go
 local PLUGIN_MAX_FILES = 5000
@@ -81,9 +82,14 @@ local DICT_POLL = 3 -- s
 -- żywe instancje (menedżer plików i czytnik mają każda własne ustawienia): usunięcie ustawień
 -- musi wyzerować je wszystkie, bo inna instancja zapisałaby token z powrotem do pliku
 local instances = setmetatable({}, { __mode = "k" })
+-- ostatnio utworzona instancja: synchronizacja po zamknięciu książki musi iść w żywej
+-- (findLiveSettings chodzi po self.ui), nie w tej, która znika razem z czytnikiem
+local newest_instance = nil
+local close_sync_pending = false
 
 function Koligilo:init()
     instances[self] = true
+    newest_instance = self
     self.settings = LuaSettings:open(DataStorage:getSettingsDir() .. "/koligilo.lua")
     pcall(self.cleanupSelfUpdate, self)
     self.ui.menu:registerToMainMenu(self)
@@ -2676,6 +2682,20 @@ function Koligilo:onResume()
         self._resume_pending = false
         -- po zwłoce decyzja od nowa: sieć mogła zniknąć, a onNetworkConnected zdążyć z synchronizacją
         if self:shouldResumeSync() then self:sync(true) end
+    end)
+end
+
+-- Cicha synchronizacja po zamknięciu książki (TASK-94), te same warunki co po wybudzeniu.
+-- CloseDocument leci też przy przeładowaniu i przejściu do innej książki, dlatego po zwłoce
+-- rusza tylko w menedżerze plików (okno restartu nie przerywa czytania). Wyjście z KOReadera
+-- z otwartej książki niczego nie blokuje: zaplanowane zadanie po prostu nie rusza.
+function Koligilo:onCloseDocument()
+    if close_sync_pending or not self:shouldResumeSync() then return end
+    close_sync_pending = true
+    UIManager:scheduleIn(CLOSE_SYNC_DELAY, function()
+        close_sync_pending = false
+        local inst = newest_instance or self
+        if not inst:isReading() and inst:shouldResumeSync() then inst:sync(true) end
     end)
 end
 

@@ -640,6 +640,25 @@ online = true
 check("resume: po zwłoce znów można zaplanować", resume_scheduled() == 1)
 scheduled[#scheduled].f()
 check("resume: po zwłoce cicha synchronizacja", synced == 1)
+
+-- cicha synchronizacja po zamknięciu książki (TASK-94)
+synced = 0
+local function close_scheduled() local n = #scheduled; K:onCloseDocument(); return #scheduled - n end
+online = false
+check("close: bez sieci nic nie planuje", close_scheduled() == 0)
+online = true
+settings_data.last_sync = os.time() - 60
+check("close: przed progiem nic nie planuje", close_scheduled() == 0)
+settings_data.last_sync = os.time() - 3600
+check("close: spełnione warunki planują jedno wywołanie", close_scheduled() == 1 and scheduled[#scheduled].secs > 0)
+check("close: kolejne zamknięcie w oczekiwaniu nie dubluje", close_scheduled() == 0)
+reader_ui.instance = {}
+scheduled[#scheduled].f()
+check("close: przeładowanie albo inna książka — bez synchronizacji", synced == 0)
+reader_ui.instance = nil
+check("close: po zwłoce znów można zaplanować", close_scheduled() == 1)
+scheduled[#scheduled].f()
+check("close: w menedżerze plików cicha synchronizacja", synced == 1)
 K.sync = nil
 
 -- wstrzymana synchronizacja trafia do panelu (TASK-50)
