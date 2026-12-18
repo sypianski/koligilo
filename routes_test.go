@@ -71,6 +71,8 @@ func TestCatalogMatches(t *testing.T) {
 		"settings.reader.lua#copt_line_spacing":    "wyglad",
 		"settings.reader.lua#copt_font_size":       "", // tylko jako Key w „uklad”
 		"settings.reader.lua|copt_font_size":       "uklad",
+		"settings.reader.lua|copt_visible_pages":   "kolumny", // TASK-96: kolumny osobno od marginesów
+		"settings.reader.lua#copt_visible_pages":   "",        // stare ID (Prefix w „wyglad”) — migrowane w catalog_migrate.go
 		"settings.reader.lua#copt_rotation_mode":   "",
 		"settings/profiles.lua#Nocny v1.2":         "profile",
 		"settings/wallabag.lua|wallabag.password":  "konto_wallabag",

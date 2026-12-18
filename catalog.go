@@ -55,6 +55,8 @@ const kopadFile = "settings/kopad.lua"
 func pfx(s string) *string { return &s }
 
 // Klucze układu strony zależne od fizycznego ekranu — osobna grupa, domyślnie off.
+// Liczba kolumn (copt_visible_pages) ma własną grupę „kolumny” (TASK-96), żeby dało się
+// ją synchronizować niezależnie od marginesów i rozmiaru czcionki.
 var layoutKeys = []string{
 	"copt_font_size", "copt_h_page_margins", "copt_t_page_margin",
 	"copt_b_page_margin", "copt_page_margins",
@@ -66,13 +68,20 @@ var Catalog = []Group{
 		Description: "Domyślne opcje dokumentu: interlinia, odstępy między słowami, dzielenie wyrazów, tryb renderowania, pogrubienie. To, jak wygląda tekst po otwarciu nowej książki.",
 		Default:     true,
 		Entries: []Entry{{File: readerFile, Prefix: pfx("copt_"),
-			Except: append([]string{"copt_rotation_mode"}, layoutKeys...)}},
+			Except: append([]string{"copt_rotation_mode", "copt_visible_pages"}, layoutKeys...)}},
 	},
 	{
 		ID: "uklad", Category: "wyglad", Name: "Rozmiar czcionki i marginesy",
 		Description: "Domyślny rozmiar czcionki i marginesy strony.",
 		Warning:     "Zależą od wielkości i rozdzielczości ekranu: 20 pt na 6-calowym czytniku to co innego niż na telefonie. Włącz tylko między urządzeniami o podobnym ekranie.",
 		Entries:     keys(readerFile, layoutKeys...),
+	},
+	{
+		ID: "kolumny", Category: "wyglad", Name: "Dwie kolumny",
+		Description: "Czy książka ma się otwierać w jednej, czy w dwóch kolumnach (opcja „Dwie kolumny” w ustawieniach dokumentu). Osobno od marginesów i rozmiaru czcionki.",
+		Warning:     "KOReader pokazuje dwie kolumny tylko w poziomie i ma sens na dużym ekranie. Wyłącz tę grupę dla czytników, na których chcesz mieć własną liczbę kolumn.",
+		Default:     true,
+		Entries:     keys(readerFile, "copt_visible_pages"),
 	},
 	{
 		ID: "style", Category: "wyglad", Name: "Ulepszenia stylu (style tweaks)",

@@ -282,7 +282,9 @@ type State struct {
 	// MovedTo: dane przeniesiono na inny serwer (TASK-15). Czytnik ze znanym
 	// tokenem dostaje na /api/v1/* odpowiedź 410 {moved_to} i sam się przepina.
 	MovedTo string `json:"moved_to,omitempty"`
-	pending map[string]*PairRequest
+	// CatalogRev: do której zmiany katalogu stan został już przeniesiony (catalog_migrate.go).
+	CatalogRev int `json:"catalog_rev,omitempty"`
+	pending    map[string]*PairRequest
 }
 
 type Store struct {
@@ -387,7 +389,10 @@ func (st *Store) Moving() bool {
 // (d.Groups[g] = …) panikuje na urządzeniu z `"groups": null`, a adminState —
 // na wartości `null`.
 func fillStateMaps(s *State) {
-	defer fillReaderGroups(s) // po oczyszczeniu urządzeń (wpisy null) poniżej
+	defer func() {
+		migrateCatalog(s)   // po oczyszczeniu map; przed normalizacją zakresów grup czytników
+		fillReaderGroups(s) // po oczyszczeniu urządzeń (wpisy null) poniżej
+	}()
 	if s.Devices == nil {
 		s.Devices = map[string]*Device{}
 	}
