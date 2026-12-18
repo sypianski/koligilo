@@ -76,12 +76,16 @@ func selfUpdateInfo() map[string]any {
 	if err != nil {
 		return nil
 	}
-	ver := embeddedPluginVersion()
+	ver := embeddedVersion()
 	if ver == "" {
 		return nil
 	}
 	return map[string]any{"version": ver, "sha256": sha, "size": len(b), "url": "/koligilo.koplugin.zip"}
 }
+
+// embeddedVersion: wersja wbudowanej wtyczki, którą serwer proponuje czytnikom. To zmienna tylko po to,
+// żeby testy zachowania „kanał stabilny / beta” nie zależały od numeru, pod którym akurat budujemy.
+var embeddedVersion = embeddedPluginVersion
 
 // embeddedPluginVersion to wersja z _meta.lua wbudowanego pluginu ("" gdy nieczytelna).
 // Panel porównuje z nią wersje pluginów na czytnikach (TASK-49).

@@ -821,6 +821,35 @@ async function updSetEnabled(on) {
   render();
 }
 
+// TASK-98: kanał aktualizacji aplikacji (stabilny / beta). Czytniki, które same wybrały betę w swoim menu,
+// dostają wtyczkę beta od serwera niezależnie od tego ustawienia.
+async function updSetChannel(ch) {
+  const u = S.upd;
+  if (u && u.channel === ch) return;
+  if (ch === "beta" && !await askConfirm(
+    t("Przełączyć na kanał beta? Dostaniesz wcześniejsze wersje do wypróbowania; mogą mieć błędy. Do wersji stabilnej wrócisz tym samym przełącznikiem, ale instalacja nowszej bety nie cofa się sama."), t("Włącz betę"))) { render(); return; }
+  S.updMsg = null;
+  const body = u && u.managed ? { channel: ch } : { enabled: !u || u.enabled, channel: ch };
+  const r = await updLoad("POST", "/api/local/update/settings", body);
+  if (r && !r.ok) S.updMsg = (r.data && r.data.error) || t("Nie udało się zmienić kanału.");
+  else if (!(u && u.managed)) await updLoad("POST", "/api/local/update/check");
+  render();
+}
+
+// Przełącznik kanału: dwie radiowe opcje + jedno zdanie po ludzku.
+function updChannelPicker() {
+  const u = S.upd;
+  const ch = (u && u.channel) || "stable";
+  const opt = (v, label) => h("label", { class: "row", style: "font-weight:400" },
+    h("input", { type: "radio", name: "upd-channel", value: v, checked: ch === v, onchange: () => updSetChannel(v) }), label);
+  return h("div", { class: "updchan", role: "radiogroup", "aria-label": t("Kanał aktualizacji") },
+    h("div", { class: "small" }, h("b", {}, t("Kanał aktualizacji"))),
+    opt("stable", t("Stabilny")),
+    opt("beta", t("Beta (wcześniejsze wersje do wypróbowania)")),
+    h("p", { class: "muted small" }, t("Beta to wersje przed wydaniem — mogą mieć błędy. Czytniki, które same wybrały betę w swoim menu koligilo, dostaną wtyczkę beta od tego serwera.")),
+    S.updMsg && h("p", { class: "err small", role: "alert" }, S.updMsg));
+}
+
 async function updDownload() {
   const u = S.upd;
   if (!u || !u.available) return;
@@ -862,7 +891,7 @@ function updBanner() {
   }
   return h("section", { class: "card upd", role: "region", "aria-label": t("Aktualizacja aplikacji") },
     h("div", { class: "upd-main" },
-      h("p", { class: "upd-t" }, h("strong", {}, t("Dostępna wersja %1", u.version)), " ", h("span", { class: "muted small" }, t("(masz %1)", u.current)), " ", link),
+      h("p", { class: "upd-t" }, h("strong", {}, t("Dostępna wersja %1", u.version)), u.prerelease && h("span", { class: "badge warn", title: t("To wersja beta — może mieć błędy.") }, t("beta")), " ", h("span", { class: "muted small" }, t("(masz %1)", u.current)), " ", link),
       h("p", { class: "upd-body" }, body),
       u.notes && h("details", { class: "upd-notes" }, h("summary", {}, t("Notatki wydania (po angielsku)")), h("pre", {}, u.notes))),
     h("div", { class: "row upd-acts" }, acts));
@@ -876,7 +905,8 @@ function updSettings() {
   if (u && u.managed) { // macOS: Sparkle w aplikacji (menu „Sprawdź aktualizacje…”); panel niczego nie proponuje
     return h("section", { class: "appsec" },
       h("h3", {}, t("Aktualizacje")),
-      h("p", { class: "muted small" }, t("Aktualizacje obsługuje aplikacja (Sparkle). Sprawdzisz je w menu koligilo → „Sprawdź aktualizacje…”; tam też włączysz lub wyłączysz automatyczne sprawdzanie. Instalacja zawsze wymaga Twojej zgody.")));
+      h("p", { class: "muted small" }, t("Aktualizacje obsługuje aplikacja (Sparkle). Sprawdzisz je w menu koligilo → „Sprawdź aktualizacje…”; tam też włączysz lub wyłączysz automatyczne sprawdzanie. Instalacja zawsze wymaga Twojej zgody.")),
+      updChannelPicker());
   }
   const on = !u || u.enabled;
   const cur = (u && u.current) || (S.state && S.state.version) || "";
@@ -886,7 +916,7 @@ function updSettings() {
   let line, avail = false;
   if (!u) line = t("koligilo %1 · jeszcze nie sprawdzono", cur);
   else if (u.error) line = ["koligilo " + cur, " · ", h("span", { class: "err" }, u.error)];
-  else if (u.available) { avail = true; line = h("b", {}, t("koligilo %1 · dostępna wersja %2", cur, u.version)); }
+  else if (u.available) { avail = true; line = [h("b", {}, t("koligilo %1 · dostępna wersja %2", cur, u.version)), u.prerelease && h("span", { class: "badge warn", title: t("To wersja beta — może mieć błędy.") }, t("beta"))]; }
   else if (!on) line = t("koligilo %1 · sprawdzanie wyłączone", cur);
   else if (u.checked_at) line = t("koligilo %1 · aktualna · sprawdzono %2", cur, ago(u.checked_at));
   else line = t("koligilo %1 · jeszcze nie sprawdzono", cur);
@@ -901,6 +931,7 @@ function updSettings() {
     h("label", { class: "row", style: "font-weight:400" },
       h("input", { type: "checkbox", checked: on, onchange: ev => updSetEnabled(ev.target.checked) }),
       t("Sprawdzaj nowe wersje aplikacji")),
+    updChannelPicker(),
     h("details", { class: "updinfo" },
       h("summary", {}, t("Co wysyła aplikacja?")),
       h("p", { class: "muted small" }, t("Aplikacja pyta GitHub o najnowsze wydanie (stały adres, nie częściej niż co 6 godzin, bez wysyłania Twoich danych). Pobranie zawsze wymaga Twojego kliknięcia; plik trafia do katalogu Pobrane i niczego nie instaluje."))));
@@ -923,6 +954,8 @@ function aboutPane() {
         [t("Wersja aplikacji"), app || "—"],
         remote && st.version && st.version !== app && [t("Wersja serwera"), st.version],
         st.server_plugin_version && [t("Wtyczka w zestawie"), st.server_plugin_version],
+        st.beta_plugin && st.beta_plugin.version && [t("Wtyczka beta na serwerze"), st.beta_plugin.version + (st.beta_plugin.checked_at ? " · " + t("sprawdzono %1", ago(st.beta_plugin.checked_at)) : "")],
+        st.beta_plugin && st.beta_plugin.error && [t("Wtyczka beta na serwerze"), h("span", { class: "err" }, st.beta_plugin.error)],
         [t("Licencja"), extLink(APP_LICENSE, "GNU AGPL v3")],
         [t("Strona projektu"), extLink(APP_SITE, "sypian.ski/koligilo")],
         [t("Uwagi"), h("button", { type: "button", class: "linkbtn", id: "about-fb", onclick: openFeedback }, t("Napisz uwagę w aplikacji"))],
@@ -2138,14 +2171,18 @@ function healthCell(d) {
 // TASK-49: wersja wtyczki koligilo na czytniku. Porównanie liczbowe po X.Y.Z (0.10.0 > 0.9.9),
 // nie tekstowe; nierozpoznany numer nie jest uznawany za starszy.
 function verParts(v) {
-  const m = /^(\d{1,4})\.(\d{1,5})\.(\d{1,6})$/.exec(v || "");
-  return m ? [+m[1], +m[2], +m[3]] : null;
+  // X.Y.Z albo X.Y.Z-beta.N (TASK-98); czwarty element to numer bety, 0 = wydanie stabilne
+  const m = /^(\d{1,4})\.(\d{1,5})\.(\d{1,6})(?:-beta\.(\d{1,3}))?$/.exec(v || "");
+  return m ? [+m[1], +m[2], +m[3], m[4] ? +m[4] : 0] : null;
 }
 function verOlder(a, b) {
   const x = verParts(a), y = verParts(b);
   if (!x || !y) return false;
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
-  return false;
+  if (x[3] === y[3]) return false;
+  if (y[3] === 0) return true;  // stabilna jest nowsza od każdej bety
+  if (x[3] === 0) return false;
+  return x[3] < y[3];
 }
 // TASK-59 → UX „Urządzenia”: czytniki w gęstej tabeli (jedna linia na czytnik: Czytnik, Stan, koligilo, Dostaje, ⋯),
 // bo karty miały 150–180 px i długa nazwa wypychała sąsiednią kartę. Adres, ostrzeżenia i podpowiedzi są w rozwinięciu
@@ -2464,7 +2501,8 @@ function deviceRows(d) {
   const name = d.name || d.model;
   const tog = () => { S.devOpen[d.id] = !open; if (!S.devOpen[d.id]) { if (S.devEdit?.id === d.id) S.devEdit = null; } render(); document.getElementById("dt-" + d.id)?.focus(); };
   const ver = d.plugin_version
-    ? [h("span", { class: "nw" }, d.plugin_version), old && h("span", { class: "badge warn", title: t("starsza wersja, na serwerze %1", cur) }, t("starsza"))]
+    ? [h("span", { class: "nw" }, d.plugin_version), old && h("span", { class: "badge warn", title: t("starsza wersja, na serwerze %1", cur) }, t("starsza")),
+      d.update_channel === "beta" && h("span", { class: "badge key", title: t("Ten czytnik wybrał kanał beta (menu koligilo na czytniku).") }, t("beta"))]
     : h("span", { class: "muted", title: t("koligilo: nieznana wersja (stara wtyczka)") }, t("nieznana"));
   return h("tbody", { class: "rdt-dev" + (open ? " open" : "") },
     h("tr", { class: "rdt-r" + (fresh ? " fresh" : "") + (attn ? " attn" : "") },
@@ -2489,6 +2527,7 @@ function deviceRows(d) {
           hs.k === "stop" && h("div", { class: "warn-note small", role: "note" }, "⚠ ", hs.title),
           d.plugin_root_unloaded && h("div", { class: "warn-note small", role: "note" }, "⚠ ", rootUnloadedTitle(d)),
           old && h("div", { class: "small" }, "↻ ", t("starsza wersja, na serwerze %1", cur), ": ", updateHint(d)),
+          d.update_channel === "beta" && h("div", { class: "small muted" }, t("Kanał beta: ten czytnik sam go wybrał. Zmienisz to w menu koligilo na czytniku.")),
           readerAddrNote(d, hs),
           h("div", { class: "muted small" }, deviceScope(d)),
           deviceReaderGroup(d),

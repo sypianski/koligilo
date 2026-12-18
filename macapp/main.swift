@@ -31,6 +31,19 @@ func sparkleConfigured() -> Bool {
     #endif
 }
 
+/// Czy użytkownik wybrał w panelu kanał beta (TASK-98). Panel (Go) zapisuje wybór w config.json jako
+/// "update_channel": "beta" (brak pola = stabilny); Go liczy ścieżkę z os.UserConfigDir(), czyli na macOS
+/// ~/Library/Application Support/koligilo/config.json. Plik czytamy przy KAŻDYM sprawdzeniu aktualizacji,
+/// bo wybór zmienia się w trakcie działania aplikacji. Czytanie jest tolerancyjne: brak pliku, zły JSON
+/// albo inna wartość = kanał stabilny (bezpieczniejszy).
+func updateChannelIsBeta() -> Bool {
+    guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+          let data = try? Data(contentsOf: base.appendingPathComponent("koligilo/config.json")),
+          let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { return false }
+    return (obj["update_channel"] as? String) == "beta"
+}
+
 // MARK: - proces panelu
 
 final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głównego
@@ -564,6 +577,13 @@ extension AppDelegate: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     // (porty 47471 i 7210 muszą być wolne, gdy wystartuje nowa wersja; stan zapisuje się atomowo).
     func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
         panel.stop()
+    }
+
+    // Kanał beta (TASK-98): pozycje appcastu z <sparkle:channel>beta</sparkle:channel> widzą tylko aktualizatory,
+    // które ten kanał dopuszczają; pozycje bez kanału (stabilne) widzą wszyscy. Metodę woła Sparkle przy
+    // każdym sprawdzeniu, więc przełącznik w panelu działa od razu, bez restartu aplikacji.
+    func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        updateChannelIsBeta() ? ["beta"] : []
     }
 
     var supportsGentleScheduledUpdateReminders: Bool { true }

@@ -424,12 +424,22 @@ check("moved: zły port", M("https://a", "https://b:99999") == nil)
 check("moved: spacje", M("https://a", "https://b.example/ x") == nil)
 
 -- samoaktualizacja (TASK-39) ----------------------------------------------------
-check("wersja: parsowanie", deep_eq(Sync.versionParse("0.8.1"), { 0, 8, 1 }) and deep_eq(Sync.versionParse("12.0.345"), { 12, 0, 345 }))
+check("wersja: parsowanie", deep_eq(Sync.versionParse("0.8.1"), { 0, 8, 1, 0 }) and deep_eq(Sync.versionParse("12.0.345"), { 12, 0, 345, 0 }))
 check("wersja: śmieci odrzucone", Sync.versionParse("v0.8.1") == nil and Sync.versionParse("0.8") == nil and Sync.versionParse("0.8.1-beta") == nil
     and Sync.versionParse(" 0.8.1") == nil and Sync.versionParse(nil) == nil and Sync.versionParse(81) == nil and Sync.versionParse("0.8.1.2") == nil)
 check("wersja: nowsza liczbowo, nie tekstowo", Sync.versionNewer("0.10.0", "0.9.9") and Sync.versionNewer("1.0.0", "0.99.99") and Sync.versionNewer("0.8.1", "0.8.0"))
 check("wersja: równa i starsza to nie nowsza", not Sync.versionNewer("0.8.0", "0.8.0") and not Sync.versionNewer("0.7.9", "0.8.0"))
 check("wersja: nierozpoznana to nie nowsza", not Sync.versionNewer("x", "0.8.0") and not Sync.versionNewer("0.9.0", nil))
+-- kanał beta (TASK-98): X.Y.Z-beta.N
+check("beta: parsowanie", deep_eq(Sync.versionParse("0.14.0-beta.2"), { 0, 14, 0, 2 }) and deep_eq(Sync.versionParse("0.14.0-beta.12"), { 0, 14, 0, 12 }))
+check("beta: inne przyrostki odrzucone", Sync.versionParse("0.14.0-beta") == nil and Sync.versionParse("0.14.0-beta.0") == nil
+    and Sync.versionParse("0.14.0-rc.1") == nil and Sync.versionParse("0.14.0-beta.1.2") == nil and Sync.versionParse("0.14.0-beta.1234") == nil
+    and Sync.versionParse("0.14.0-BETA.1") == nil and Sync.versionParse("0.14.0+beta.1") == nil)
+check("beta: beta.2 nowsza od beta.1, beta.10 od beta.9", Sync.versionNewer("0.14.0-beta.2", "0.14.0-beta.1") and Sync.versionNewer("0.14.0-beta.10", "0.14.0-beta.9")
+    and not Sync.versionNewer("0.14.0-beta.1", "0.14.0-beta.2") and not Sync.versionNewer("0.14.0-beta.2", "0.14.0-beta.2"))
+check("beta: stabilna nowsza od swojej bety, ale nie odwrotnie", Sync.versionNewer("0.14.0", "0.14.0-beta.3") and not Sync.versionNewer("0.14.0-beta.3", "0.14.0"))
+check("beta: wyższy numer główny wygrywa niezależnie od bety", Sync.versionNewer("0.14.1-beta.1", "0.14.0") and Sync.versionNewer("0.14.0-beta.1", "0.13.9")
+    and not Sync.versionNewer("0.13.9", "0.14.0-beta.1"))
 local SHA = ("a"):rep(64)
 local function SU(t, cur) return Sync.selfUpdateInfo(t, cur or "0.8.0") end
 local good = { version = "0.9.0", sha256 = SHA, url = "/koligilo.koplugin.zip", size = 200000 }
@@ -445,6 +455,18 @@ check("self_update: rozmiar spoza zakresu — powód", select(2, SU({ version = 
     and select(2, SU({ version = "0.9.0", sha256 = SHA, url = good.url, size = 99 * 1024 * 1024 })) ~= nil
     and select(2, SU({ version = "0.9.0", sha256 = SHA, url = good.url })) ~= nil)
 check("self_update: nieznana własna wersja — nie aktualizujemy", Sync.selfUpdateInfo(good, nil) == nil)
+-- kanał beta (TASK-98): beta tylko dla czytnika, który sam wybrał ten kanał; osobny, stały adres pliku
+local beta_info = { version = "0.9.0-beta.1", sha256 = SHA, url = "/koligilo.koplugin.beta.zip", size = 1234 }
+check("beta: czytnik na stabilnym odrzuca betę (z powodem)", (function() local r, why = Sync.selfUpdateInfo(beta_info, "0.8.0", false); return r == nil and why ~= nil end)())
+check("beta: brak trzeciego argumentu = stabilny", Sync.selfUpdateInfo(beta_info, "0.8.0") == nil)
+check("beta: czytnik na becie przyjmuje betę z adresem beta", (Sync.selfUpdateInfo(beta_info, "0.8.0", true) or {}).url == "/koligilo.koplugin.beta.zip")
+check("beta: adres beta także dla zwykłej wersji (serwer może podać nowszą stabilną z wydań)",
+    Sync.selfUpdateInfo({ version = "0.9.0", sha256 = SHA, url = "/koligilo.koplugin.beta.zip", size = 1 }, "0.8.0", false) ~= nil)
+check("beta: nowsza beta tej samej wersji, ale starsza od zainstalowanej stabilnej — nie", Sync.selfUpdateInfo(beta_info, "0.9.0", true) == nil)
+check("beta: beta.2 po beta.1 tak, beta.1 po beta.2 nie",
+    Sync.selfUpdateInfo({ version = "0.9.0-beta.2", sha256 = SHA, url = "/koligilo.koplugin.beta.zip", size = 1 }, "0.9.0-beta.1", true) ~= nil
+    and Sync.selfUpdateInfo(beta_info, "0.9.0-beta.2", true) == nil)
+check("beta: obcy adres dalej odrzucony", select(2, Sync.selfUpdateInfo({ version = "0.9.0-beta.1", sha256 = SHA, url = "/koligilo.koplugin.beta.zip?x=1", size = 1 }, "0.8.0", true)) ~= nil)
 check("katalog własny: z ścieżki main.lua", Sync.selfParentDir("@/sdcard/koreader/plugins/koligilo.koplugin/main.lua") == "/sdcard/koreader/plugins"
     and Sync.selfParentDir("@/opt/koreader-shared/plugins/koligilo.koplugin/main.lua") == "/opt/koreader-shared/plugins")
 check("katalog własny: inna nazwa katalogu odrzucona", Sync.selfParentDir("@/x/plugins/moje-koligilo.koplugin/main.lua") == nil

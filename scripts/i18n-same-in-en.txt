@@ -21,3 +21,4 @@
 "Folder"
 "Rosetta"
 "Folder: %1"
+"beta"

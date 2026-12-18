@@ -86,18 +86,118 @@ local instances = setmetatable({}, { __mode = "k" })
 -- (findLiveSettings chodzi po self.ui), nie w tej, która znika razem z czytnikiem
 local newest_instance = nil
 local close_sync_pending = false
+-- powrót na ten sam ekran po restarcie: raz na proces (dwie instancje), tylko świeży zapis
+local resume_done = false
+local RESUME_DELAY = 2 -- s: czas, żeby KOReader sam skończył startować
+local RESUME_MAX_AGE = 10 * 60 -- s: starszy zapis to pozostałość po restarcie, który się nie udał
 
 function Koligilo:init()
     instances[self] = true
     newest_instance = self
     self.settings = LuaSettings:open(DataStorage:getSettingsDir() .. "/koligilo.lua")
     pcall(self.cleanupSelfUpdate, self)
+    pcall(self.planResume, self)
     self.ui.menu:registerToMainMenu(self)
     -- Sparowany kablem z panelu na komputerze, ale jeszcze nigdy nie
     -- synchronizowany: pierwsza synchronizacja zawsze za zgodą użytkownika.
     if self:isPaired() and not self.settings:readSetting("last_sync") and not first_sync_asked then
         first_sync_asked = true
         UIManager:scheduleIn(2, function() self:askFirstSync() end)
+    end
+end
+
+-- Okno „KOReader musi się uruchomić ponownie” (zamiast UIManager:askForRestart): dwa jasne
+-- przyciski i powrót na ten sam ekran po starcie. Czytnik, który nie umie się sam zrestartować
+-- (część urządzeń), dostaje informację — askForRestart milczy wtedy zupełnie.
+function Koligilo:askRestart(text)
+    local can = true
+    if Device.canRestart then
+        local okc, res = pcall(Device.canRestart, Device)
+        can = not okc or res ~= false
+    end
+    if not can then
+        UIManager:show(InfoMessage:new{
+            text = text .. "\n\n" .. _("Ten czytnik nie potrafi sam uruchomić KOReadera ponownie — zamknij go i uruchom ręcznie."),
+        })
+        return
+    end
+    UIManager:show(ConfirmBox:new{
+        text = text,
+        ok_text = _("Uruchom ponownie teraz"),
+        cancel_text = _("Zamknij"),
+        ok_callback = function() self:restartNow() end,
+    })
+end
+
+--- Zapamiętuje, gdzie użytkownik jest (otwarta książka albo folder w menedżerze plików),
+-- żeby po restarcie wrócić w to samo miejsce. Zwraca tabelę albo nil.
+function Koligilo:currentScreen()
+    local ok, ReaderUI = pcall(require, "apps/reader/readerui")
+    local ui = ok and ReaderUI and ReaderUI.instance
+    if ui then
+        local file = ui.document and ui.document.file
+        if type(file) == "string" and file ~= "" then
+            return { file = file }
+        end
+        return nil
+    end
+    local okf, FileManager = pcall(require, "apps/filemanager/filemanager")
+    local fm = okf and FileManager and FileManager.instance
+    local path = fm and fm.file_chooser and fm.file_chooser.path
+    if type(path) == "string" and path ~= "" then
+        return { folder = path }
+    end
+    return nil
+end
+
+function Koligilo:restartNow()
+    local screen = self:currentScreen()
+    if screen then
+        screen.at = os.time()
+        self.settings:saveSetting("resume_screen", screen)
+    else
+        self.settings:delSetting("resume_screen")
+    end
+    pcall(self.settings.flush, self.settings)
+    local Event = require("ui/event")
+    UIManager:broadcastEvent(Event:new("Restart"))
+end
+
+--- Po starcie: jeśli przed restartem zapisaliśmy ekran, wraca się do niego po krótkiej zwłoce.
+function Koligilo:planResume()
+    local r = self.settings:readSetting("resume_screen")
+    if r == nil then return end
+    self.settings:delSetting("resume_screen")
+    pcall(self.settings.flush, self.settings)
+    if resume_done or plugin_stopped or type(r) ~= "table" then return end
+    resume_done = true
+    if type(r.at) ~= "number" or math.abs(os.time() - r.at) > RESUME_MAX_AGE then return end
+    UIManager:scheduleIn(RESUME_DELAY, function()
+        local okr, err = pcall(function() (newest_instance or self):applyResume(r) end)
+        if not okr then logger.warn("koligilo: powrót po restarcie", err) end
+    end)
+end
+
+function Koligilo:applyResume(r)
+    local okr, ReaderUI = pcall(require, "apps/reader/readerui")
+    if not okr or not ReaderUI then return end
+    -- KOReader sam już coś otworzył (np. „zacznij od ostatniej książki”) albo użytkownik
+    -- zdążył wybrać własną książkę: niczego nie przełączamy
+    if ReaderUI.instance then return end
+    if type(r.file) == "string" then
+        if lfs.attributes(r.file, "mode") == "file" then
+            ReaderUI:showReader(r.file)
+            return
+        end
+        local dir = r.file:match("^(.*)/[^/]*$")
+        if dir and dir ~= "" then r = { folder = dir } end
+    end
+    if type(r.folder) == "string" and lfs.attributes(r.folder, "mode") == "directory" then
+        local FileManager = require("apps/filemanager/filemanager")
+        local fm = FileManager.instance
+        if fm and fm.file_chooser and fm.file_chooser.path ~= r.folder then
+            fm:reinit(r.folder)
+        end
     end
 end
 
@@ -245,6 +345,52 @@ end
 
 function Koligilo:isPaired()
     return self.settings:readSetting("token") ~= nil
+end
+
+-- Kanał aktualizacji koligilo wybrany na tym czytniku (TASK-98): "beta" albo domyślny stabilny.
+function Koligilo:isBetaChannel()
+    return self.settings:readSetting("update_channel") == "beta"
+end
+
+-- Pozycja menu „Kanał aktualizacji koligilo” (TASK-98): stabilny / beta. Wybór tylko tutaj, na czytniku.
+function Koligilo:channelMenuItem()
+    -- beta = wcześniejsze, mniej sprawdzone wersje; serwer pobiera betę z wydań i podaje ją czytnikom, które o nią proszą
+    return {
+        text_func = function()
+            return T(_("Kanał aktualizacji koligilo: %1"), self:isBetaChannel() and _("beta") or _("stabilny"))
+        end,
+        checked_func = function() return self:isBetaChannel() end,
+        keep_menu_open = true,
+        callback = function(touchmenu_instance)
+            local function tell_server()
+                if NetworkMgr:isOnline() then
+                    UIManager:nextTick(function() self:sync(true) end)
+                end
+            end
+            if self:isBetaChannel() then
+                self.settings:delSetting("update_channel")
+                self.settings:flush()
+                if touchmenu_instance then touchmenu_instance:updateItems() end
+                UIManager:show(InfoMessage:new{ text = _("Kanał stabilny. Zainstalowana wersja beta zostaje, dopóki nie wyjdzie nowsza wersja stabilna.") })
+                tell_server()
+                return
+            end
+            local text = _("Przełączyć koligilo na kanał beta?\n\nBeta to nowsze wersje koligilo, zanim trafią do wszystkich. Mogą mieć błędy. Serwer pobierze betę z wydań i zaproponuje ją tutaj, a instalację nadal potwierdzasz sam, w oknie z numerami wersji.")
+            if not self.settings:isTrue("self_update_allowed") then
+                text = text .. "\n\n" .. _("Aktualizacje działają dopiero po włączeniu „Pozwól aktualizować koligilo”.")
+            end
+            UIManager:show(ConfirmBox:new{
+                text = text,
+                ok_text = _("Włącz betę"),
+                ok_callback = function()
+                    self.settings:saveSetting("update_channel", "beta")
+                    self.settings:flush()
+                    if touchmenu_instance then touchmenu_instance:updateItems() end
+                    tell_server()
+                end,
+            })
+        end,
+    }
 end
 
 -- Zgody (TASK-46): wtyczki, czcionki, samoaktualizacja i scalanie baz. Każda ma dawne
@@ -487,6 +633,7 @@ function Koligilo:addToMainMenu(menu_items)
                     text = _("Zgody (co wolno koligilo na tym czytniku)"),
                     sub_item_table_func = function() return self:consentItems() end,
                 })
+                table.insert(items, self:channelMenuItem())
                 table.insert(items, {
                     text = _("Wyślij czcionkę na serwer…"),
                     sub_item_table_func = function() return self:sendFontMenu() end,
@@ -1225,7 +1372,7 @@ function Koligilo:fixPluginPath()
             grs:saveSetting("extra_plugin_paths", new_paths)
             grs:flush()
             logger.warn("koligilo: extra_plugin_paths →", table.concat(new_paths, ", "))
-            UIManager:askForRestart(T(_("Dopisano %1 do ścieżek wtyczek KOReadera. KOReader musi się uruchomić ponownie, aby wczytać wtyczki koligilo."), root))
+            self:askRestart(T(_("Dopisano %1 do ścieżek wtyczek KOReadera. KOReader musi się uruchomić ponownie, aby wczytać wtyczki koligilo."), root))
         end,
     })
 end
@@ -1681,7 +1828,7 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
         if changed > 0 then
             text = text .. "\n\n" .. T(_("Pobrano też %1 zmienionych ustawień."), changed)
         end
-        UIManager:askForRestart(text)
+        self:askRestart(text)
     end
 
     plugin_dialog_open = true
@@ -1736,7 +1883,7 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
             self.settings:saveSetting("plugin_rejected_key", key)
             self:addPluginResults(Sync.pluginResults(plan, "rejected"))
             if changed > 0 then
-                UIManager:askForRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed))
+                self:askRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed))
             end
         end,
     })
@@ -1816,7 +1963,7 @@ end
 --- Etap samoaktualizacji po synchronizacji. Zwraca true, jeśli pokazał okno
 -- (wtedy sam zadba o restart, także za zmienione ustawienia).
 function Koligilo:handleSelfUpdate(raw, silent, changed)
-    local info, why = Sync.selfUpdateInfo(raw, self.selfVersion)
+    local info, why = Sync.selfUpdateInfo(raw, self.selfVersion, self:isBetaChannel())
     if not info then
         if why then logger.warn("koligilo: wskazanie aktualizacji pluginu odrzucone:", why) end
         return false
@@ -1835,9 +1982,10 @@ function Koligilo:handleSelfUpdate(raw, silent, changed)
     end
 
     plugin_dialog_open = true
+    local beta_note = (Sync.versionParse(info.version) or {})[4] ~= 0 and ("\n\n" .. _("To wersja beta (testowa): może mieć błędy.")) or ""
     UIManager:show(ConfirmBox:new{
         text = T(_("Jest nowa wersja koligilo: %1 → %2.\n\nAktualizacja zastąpi program koligilo na tym czytniku plikiem pobranym z Twojego serwera (%3) i sprawdzonym sumą sha256. Ustawienia i parowanie zostają. Po instalacji KOReader musi się uruchomić ponownie.\n\nTo program z pełnym dostępem do czytnika — zgódź się tylko, jeśli sam wypuściłeś tę wersję."),
-            self.selfVersion or "?", info.version, self.settings:readSetting("server") or "?"),
+            self.selfVersion or "?", info.version, self.settings:readSetting("server") or "?") .. beta_note,
         ok_text = _("Aktualizuj"),
         cancel_text = _("Nie teraz"),
         ok_callback = function()
@@ -1854,7 +2002,7 @@ function Koligilo:handleSelfUpdate(raw, silent, changed)
                     restart_pending = true
                     local text = T(_("koligilo zaktualizowane do wersji %1. KOReader musi się uruchomić ponownie, aby ją wczytać."), info.version)
                     if changed > 0 then text = text .. "\n\n" .. T(_("Pobrano też %1 zmienionych ustawień."), changed) end
-                    UIManager:askForRestart(text)
+                    self:askRestart(text)
                 else
                     logger.warn("koligilo: samoaktualizacja", err)
                     UIManager:show(InfoMessage:new{ text = T(_("Nie udało się zaktualizować koligilo — zostaje obecna wersja.\n\n%1"), tostring(err)) })
@@ -1866,7 +2014,7 @@ function Koligilo:handleSelfUpdate(raw, silent, changed)
             self.settings:saveSetting("self_update_rejected", info.version)
             self.settings:flush()
             if changed > 0 then
-                UIManager:askForRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed))
+                self:askRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed))
             end
         end,
     })
@@ -2381,7 +2529,7 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     end
     -- po samoaktualizacji pliki na dysku są nowe, a w pamięci stare: nic nie robimy do restartu
     if restart_pending then
-        if not silent then UIManager:askForRestart(_("koligilo zostało zaktualizowane. KOReader musi się uruchomić ponownie.")) end
+        if not silent then self:askRestart(_("koligilo zostało zaktualizowane. KOReader musi się uruchomić ponownie.")) end
         return
     end
     local server, token = self.settings:readSetting("server"), self.settings:readSetting("token")
@@ -2401,6 +2549,8 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     if dicts_allowed then query[#query + 1] = "dicts_allowed=1" end
     local self_update_allowed = self.settings:isTrue("self_update_allowed")
     if self_update_allowed then query[#query + 1] = "self_update=1" end
+    -- kanał beta wtyczki (TASK-98): serwer podaje betę tylko temu, kto o nią prosi; stabilny = brak parametru
+    if self:isBetaChannel() then query[#query + 1] = "update_channel=beta" end
     -- zgoda na scalanie statystyk i słowniczka: panel tylko ją pokazuje (TASK-46)
     if self.settings:isTrue("merge_after_sync") then query[#query + 1] = "merge_after_sync=1" end
     if self.settings:isTrue("wallabag_after_sync") then query[#query + 1] = "wallabag_after_sync=1" end
@@ -2625,7 +2775,7 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         if dict_job then
             font_text = (font_text and (font_text .. "\n\n") or "") .. _("Z ponownym uruchomieniem poczekaj, aż słowniki się pobiorą.")
         end
-        UIManager:askForRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed)
+        self:askRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed)
             .. (font_text and ("\n\n" .. font_text) or ""))
     elseif font_text and not silent then
         UIManager:show(InfoMessage:new{ text = font_text })

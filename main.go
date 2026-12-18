@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var Version = "0.13.4"
+var Version = "0.14.0-beta.1"
 
 const usage = `koligilo %s — synchronizacja ustawień KOReadera
 
@@ -82,7 +82,7 @@ func main() {
 		if newAdmin != "" {
 			announceFirstAdmin(os.Stdout, newAdmin, *data)
 		}
-		srv := &Server{st: st, publicURL: strings.TrimRight(*public, "/")}
+		srv := &Server{st: st, publicURL: strings.TrimRight(*public, "/"), beta: newBetaPlugin(*data)}
 		if *public != "" {
 			if _, err := readerURLOK(*public); err != nil {
 				log.Printf("UWAGA: --public-url %s: %v — parowanie kodem i kablem będzie odmawiać", *public, err)

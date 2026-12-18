@@ -27,12 +27,16 @@ sh("mkdir -p " .. q(ROOT) .. " " .. q(TMP .. "/src"))
 ---------------------------------------------------------------- atrapy KOReadera
 local shown = {}
 local function widget(kind) return { new = function(_, o) o.kind = kind; return o end } end
+-- okno restartu koligilo (Koligilo:askRestart): ConfirmBox z przyciskami „Uruchom ponownie teraz” / „Zamknij”
+local function isRestart(w) return w ~= nil and w.kind == "confirm" and w.ok_text == "Uruchom ponownie teraz" and w.cancel_text == "Zamknij" end
 local served = {} -- url → treść ZIP-a
 local broadcast, broadcast_fail = {}, false
 local scheduled = {} -- UIManager:scheduleIn: { secs, f }
 local P = package.preload
 local reader_ui = {} -- .instance ustawiane z testu: książka otwarta (true) / menedżer plików (nil)
 P["apps/reader/readerui"] = function() return reader_ui end
+local fm_mod = {} -- .instance ustawiane z testu: menedżer plików (file_chooser.path, reinit)
+P["apps/filemanager/filemanager"] = function() return fm_mod end
 P["ui/event"] = function() return { new = function(_, name) return { name = name } end } end
 P["ui/widget/confirmbox"] = function() return widget("confirm") end
 P["ui/widget/infomessage"] = function() return widget("info") end
@@ -323,7 +327,7 @@ cb.ok_callback()
 local np = grs_data.extra_plugin_paths
 check("naprawa: dopisany katalog danych, stara ścieżka została", #np == 2 and np[1] == EX .. "/" and np[2] == ROOT .. "/")
 check("naprawa: zarządzany duplikat usunięty, reszta została, restart", not sh("test -e " .. q(ROOT .. "/foo.koplugin"))
-    and sh("test -d " .. q(ROOT .. "/bar.koplugin")) and shown[#shown].kind == "restart")
+    and sh("test -d " .. q(ROOT .. "/bar.koplugin")) and isRestart(shown[#shown]))
 check("naprawa: po dopisaniu wczytywany", K:pluginLoadStatus() == true)
 shown = {}
 K:fixPluginPath()
@@ -454,7 +458,7 @@ shown[1].ok_callback()
 check("zgoda: zainstalowano", (main_of("bar.koplugin") or ""):find("1.0"))
 pend = settings_data.plugin_results or {}
 check("zgoda: wynik ok", #pend == 1 and pend[1].status == "ok" and pend[1].action == "install", pend[1] and pend[1].error)
-check("zgoda: prośba o restart", shown[#shown].kind == "restart")
+check("zgoda: prośba o restart", isRestart(shown[#shown]))
 settings_data.plugin_results = nil
 
 -- 8) usunięcie z listy → usuwamy tylko zarządzane, po zgodzie
@@ -670,7 +674,7 @@ shown = {}
 check("self: ręczna synchronizacja pyta znowu", K:handleSelfUpdate(up2, false, 0) == true)
 shown[1].ok_callback()
 check("self: zgoda — zainstalowano", (slurp(SELFDIR .. "/main.lua") or ""):find("nowy 0.9.0", 1, true))
-check("self: zgoda — prośba o restart", shown[#shown].kind == "restart" and shown[#shown].text:find("0.9.0", 1, true), shown[#shown].text)
+check("self: zgoda — prośba o restart", isRestart(shown[#shown]) and shown[#shown].text:find("0.9.0", 1, true), shown[#shown].text)
 check("self: zgoda czyści pamięć odmowy", settings_data.self_update_rejected == nil)
 -- po podmianie ten proces nie sprząta kopii starej wersji (nowa jeszcze nie wystartowała)
 K:cleanupSelfUpdate()
@@ -678,6 +682,101 @@ check("self: w tym samym procesie kopia starej wersji zostaje", self_leftovers()
 -- i nie pozwala już na kolejne okna ani synchronizację (stare pliki w pamięci, nowe na dysku)
 shown = {}
 check("self: po podmianie brak kolejnych okien", K:handleSelfUpdate(self_zip("0.9.5"), false, 0) == false and #shown == 0)
+
+-- okno restartu i powrót na ten sam ekran (askRestart / restartNow / planResume / applyResume)
+do
+    local BOOK = TMP .. "/resume/ksiazka.epub"
+    sh("mkdir -p " .. q(TMP .. "/resume/inny"))
+    spit(BOOK, "x")
+    local function set_resume_done(v)
+        for i = 1, 20 do
+            local name = debug.getupvalue(Koligilo.planResume, i)
+            if name == "resume_done" then debug.setupvalue(Koligilo.planResume, i, v) return end
+        end
+        error("brak upvalue resume_done")
+    end
+    local function run_scheduled()
+        local f = scheduled[#scheduled]
+        scheduled = {}
+        if f then f.f() end
+    end
+    local reader_instance_before, fm_before = reader_ui.instance, fm_mod.instance
+
+    -- w książce: zapamiętuje plik i wysyła Restart
+    shown, broadcast = {}, {}
+    reader_ui.instance = { document = { file = BOOK } }
+    K:askRestart("tekst")
+    check("restart: okno z dwoma przyciskami", isRestart(shown[#shown]) and shown[#shown].text == "tekst")
+    settings_data.resume_screen = nil
+    shown[#shown].ok_callback()
+    check("restart: zapamiętana otwarta książka", settings_data.resume_screen and settings_data.resume_screen.file == BOOK
+        and type(settings_data.resume_screen.at) == "number")
+    check("restart: wysłano zdarzenie Restart", broadcast[#broadcast] == "Restart")
+
+    -- w menedżerze plików: zapamiętuje folder
+    reader_ui.instance = nil
+    fm_mod.instance = { file_chooser = { path = TMP .. "/resume/inny" } }
+    settings_data.resume_screen = nil
+    K:restartNow()
+    check("restart: zapamiętany folder menedżera plików", settings_data.resume_screen and settings_data.resume_screen.folder == TMP .. "/resume/inny"
+        and settings_data.resume_screen.file == nil)
+
+    -- po starcie: książka otwierana, gdy nic jeszcze nie jest otwarte
+    local opened
+    reader_ui.showReader = function(_, f) opened = f end
+    set_resume_done(false)
+    settings_data.resume_screen = { file = BOOK, at = os.time() }
+    scheduled = {}
+    K:planResume()
+    check("powrót: zapis zużyty od razu", settings_data.resume_screen == nil)
+    check("powrót: zaplanowany ze zwłoką", #scheduled == 1 and scheduled[1].secs >= 1)
+    run_scheduled()
+    check("powrót: otwarto tę samą książkę", opened == BOOK)
+
+    -- drugi raz w tym samym procesie (druga instancja): nic
+    settings_data.resume_screen = { file = BOOK, at = os.time() }
+    scheduled = {}
+    K:planResume()
+    check("powrót: raz na proces", #scheduled == 0 and settings_data.resume_screen == nil)
+
+    -- KOReader sam otworzył książkę (start_with=last): nie przełączamy
+    set_resume_done(false); opened = nil
+    reader_ui.instance = { document = { file = BOOK } }
+    settings_data.resume_screen = { file = BOOK, at = os.time() }
+    scheduled = {}
+    K:planResume(); run_scheduled()
+    check("powrót: książka już otwarta — bez ponownego otwierania", opened == nil)
+    reader_ui.instance = nil
+
+    -- zapis sprzed lat (nieudany restart): ignorowany
+    set_resume_done(false)
+    settings_data.resume_screen = { file = BOOK, at = os.time() - 3600 }
+    scheduled = {}
+    K:planResume()
+    check("powrót: stary zapis ignorowany", #scheduled == 0 and settings_data.resume_screen == nil)
+
+    -- książka zniknęła: wracamy do jej folderu
+    set_resume_done(false); opened = nil
+    local reinit_to
+    fm_mod.instance = { file_chooser = { path = TMP .. "/inne" }, reinit = function(_, path) reinit_to = path end }
+    settings_data.resume_screen = { file = TMP .. "/resume/inny/nie-ma.epub", at = os.time() }
+    scheduled = {}
+    K:planResume(); run_scheduled()
+    check("powrót: brak książki — folder", opened == nil and reinit_to == TMP .. "/resume/inny", tostring(reinit_to))
+
+    -- folder już bieżący: bez przeładowania
+    set_resume_done(false); reinit_to = nil
+    fm_mod.instance.file_chooser.path = TMP .. "/resume/inny"
+    settings_data.resume_screen = { folder = TMP .. "/resume/inny", at = os.time() }
+    scheduled = {}
+    K:planResume(); run_scheduled()
+    check("powrót: ten sam folder — bez przeładowania", reinit_to == nil)
+
+    reader_ui.instance, fm_mod.instance, reader_ui.showReader = reader_instance_before, fm_before, nil
+    set_resume_done(false)
+    settings_data.resume_screen = nil
+    shown, broadcast, scheduled = {}, {}, {}
+end
 
 -- scalanie wspólnych baz po synchronizacji (TASK-42)
 settings_data.merge_after_sync = nil
@@ -834,6 +933,31 @@ settings_data.dicts_allowed = nil
 check("query: za zgodą merge_after_sync=1", sync_query(function() settings_data.merge_after_sync = true end):find("merge_after_sync=1", 1, true))
 check("query: zapamiętane wstrzymanie idzie w pełnym GET", sync_query(function() settings_data.sync_blocked = { at = 1, deleted = 7 } end):find("sync_blocked=7", 1, true))
 check("query: zepsuty wpis wstrzymania nie trafia do zapytania", not sync_query(function() settings_data.sync_blocked = { at = 1, deleted = "x&y" } end):find("sync_blocked", 1, true))
+check("query: domyślnie brak update_channel", not base_q:find("update_channel", 1, true))
+check("query: kanał beta idzie w zapytaniu", sync_query(function() settings_data.update_channel = "beta" end):find("update_channel=beta", 1, true))
+check("query: inna wartość kanału to stabilny (bez parametru)", not sync_query(function() settings_data.update_channel = "nightly" end):find("update_channel", 1, true))
+settings_data.update_channel = nil
+-- pozycja menu „Kanał aktualizacji koligilo” (TASK-98): włączenie bety pyta oknem, powrót na stabilny od razu
+do
+    local it = K:channelMenuItem()
+    check("kanał menu: domyślnie stabilny", it.text_func():find("stabilny", 1, true) and not it.checked_func())
+    shown = {}
+    it.callback(nil)
+    check("kanał menu: włączenie bety pyta oknem, nic samo się nie włącza", #shown == 1 and shown[1].kind == "confirm" and shown[1].ok_text == "Włącz betę"
+        and settings_data.update_channel == nil and tostring(shown[1].text):find("potwierdzasz sam", 1, true))
+    shown[1].ok_callback()
+    check("kanał menu: po potwierdzeniu beta zapisana", settings_data.update_channel == "beta" and it.checked_func() and it.text_func():find("beta", 1, true))
+    shown = {}
+    it.callback(nil)
+    check("kanał menu: powrót na stabilny bez pytania, z informacją o zostającej becie", settings_data.update_channel == nil and not it.checked_func()
+        and #shown == 1 and shown[1].kind == "info" and tostring(shown[1].text):find("zostaje", 1, true))
+    -- bez zgody na aktualizacje okno to mówi
+    settings_data.self_update_allowed = nil
+    shown = {}
+    it.callback(nil)
+    check("kanał menu: bez zgody na aktualizacje okno o tym przypomina", tostring(shown[1].text):find("Pozwól aktualizować koligilo", 1, true))
+    shown = {}
+end
 settings_data.merge_after_sync, settings_data.sync_blocked, settings_data.wallabag_after_sync = nil, nil, nil
 -- zgoda Wallabag: ConfirmBox z ostrzeżeniem, domyślnie wyłączone, wyłączenie bez okna
 shown = {}
@@ -1371,7 +1495,7 @@ do
     cb.ok_callback()
     check("68.1 sync: po zgodzie nagrobki przyjęte", gdata.copt_k1 == nil and gdata.copt_k6 == nil and gdata.copt_k7 == 1
         and saw("POST http://srv/api/v1/sync") and settings_data.sync_blocked == nil, table.concat(requested, " "))
-    check("68.1 sync: prośba o restart po zmianach", shown[#shown].kind == "restart")
+    check("68.1 sync: prośba o restart po zmianach", isRestart(shown[#shown]))
 
     -- F) TASK-70: 401, przekierowania, typy odpowiedzi, wyjątek w sync()
     do

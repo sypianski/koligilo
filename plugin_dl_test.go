@@ -11,6 +11,7 @@ import (
 // TASK-39: serwer wskazuje wersję pluginu tylko czytnikowi ze zgodą, a suma w
 // synchronizacji zgadza się co do bajta z tym, co serwuje /koligilo.koplugin.zip.
 func TestSelfUpdateInfoMatchesServedZip(t *testing.T) {
+	stableBuild(t)
 	e := newPluginEnv(t)
 	_, tok, err := e.s.st.Provision("Czytnik", "Test", "Android", "v2026.07")
 	if err != nil {

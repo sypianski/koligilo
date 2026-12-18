@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -41,6 +42,172 @@ func TestVersionNewer(t *testing.T) {
 		if got := versionNewer(c.nw, c.cur); got != c.want {
 			t.Errorf("versionNewer(%q, %q) = %v, chcę %v", c.nw, c.cur, got, c.want)
 		}
+	}
+}
+
+// TASK-98: kanał beta — numeracja X.Y.Z-beta.N.
+func TestVersionNewerBeta(t *testing.T) {
+	cases := []struct {
+		nw, cur string
+		want    bool
+	}{
+		{"0.14.0-beta.2", "0.14.0-beta.1", true},
+		{"0.14.0-beta.10", "0.14.0-beta.9", true}, // liczbowo, nie tekstowo
+		{"0.14.0-beta.1", "0.14.0-beta.2", false},
+		{"0.14.0-beta.1", "0.14.0-beta.1", false},
+		{"0.14.0", "0.14.0-beta.3", true}, // stabilna jest nowsza od swojej bety
+		{"0.14.0-beta.3", "0.14.0", false},
+		{"0.14.0-beta.1", "0.13.9", true},
+		{"0.13.9", "0.14.0-beta.1", false},
+		{"0.14.1-beta.1", "0.14.0", true},
+		{"0.14.0-beta.0", "0.13.0", false}, // beta.0 nie istnieje
+		{"0.14.0-beta", "0.13.0", false},
+		{"0.14.0-rc.1", "0.13.0", false},
+		{"0.14.0-BETA.1", "0.13.0", false},
+		{"0.14.0-beta.1.2", "0.13.0", false},
+		{"0.14.0-beta.1234", "0.13.0", false},
+	}
+	for _, c := range cases {
+		if got := versionNewer(c.nw, c.cur); got != c.want {
+			t.Errorf("versionNewer(%q, %q) = %v, chcę %v", c.nw, c.cur, got, c.want)
+		}
+	}
+}
+
+func TestParseReleaseBeta(t *testing.T) {
+	// kanał stabilny: tag z -beta.N to nie wydanie stabilne, nawet bez flagi prerelease
+	for name, body := range map[string]string{
+		"z flagą":   `{"tag_name":"v0.14.0-beta.1","prerelease":true}`,
+		"bez flagi": `{"tag_name":"v0.14.0-beta.1","prerelease":false}`,
+	} {
+		if _, err := parseRelease([]byte(body)); err != errUpdNotStable {
+			t.Errorf("%s: błąd %v, chcę errUpdNotStable", name, err)
+		}
+	}
+	rel, err := parseReleaseAny([]byte(`{"tag_name":"v0.14.0-beta.1","prerelease":true}`))
+	if err != nil || rel.Version != "0.14.0-beta.1" || !rel.Prerelease {
+		t.Errorf("parseReleaseAny: %+v %v", rel, err)
+	}
+	// lista: najwyższy numer; szkice i dziwne tagi pomijane; stabilna wygrywa z betą tego samego numeru
+	list := `[
+		{"tag_name":"v0.13.4","prerelease":false},
+		{"tag_name":"v0.14.0-beta.1","prerelease":true},
+		{"tag_name":"v0.14.0-beta.2","prerelease":true},
+		{"tag_name":"v0.15.0-beta.1","prerelease":true,"draft":true},
+		{"tag_name":"nightly","prerelease":true},
+		{"tag_name":"v0.14.0-rc1","prerelease":true}]`
+	got, err := parseReleaseList([]byte(list))
+	if err != nil || got.Version != "0.14.0-beta.2" || !got.Prerelease {
+		t.Errorf("lista: %+v %v", got, err)
+	}
+	got, err = parseReleaseList([]byte(`[{"tag_name":"v0.14.0-beta.3","prerelease":true},{"tag_name":"v0.14.0"}]`))
+	if err != nil || got.Version != "0.14.0" || got.Prerelease {
+		t.Errorf("stabilna ma wygrać z betą: %+v %v", got, err)
+	}
+	for name, body := range map[string]string{"pusta": `[]`, "nie lista": `{}`, "same szkice": `[{"tag_name":"v1.0.0","draft":true}]`, "śmieci": `<html>`} {
+		if _, err := parseReleaseList([]byte(body)); err != errUpdFormat {
+			t.Errorf("%s: błąd %v, chcę errUpdFormat", name, err)
+		}
+	}
+}
+
+func TestUpdaterBetaChannel(t *testing.T) {
+	bin := []byte("beta-binarka")
+	g := newFakeGitHub(t, releaseJSON("0.13.4"), map[string][]byte{"v0.14.0-beta.1/koligilo-linux-amd64": bin})
+	g.list = `[` + releaseJSON("0.13.4") + `,{"tag_name":"v0.14.0-beta.1","prerelease":true,"body":"beta","assets":[` +
+		assetJSON("koligilo-linux-amd64", len(bin), shaHex(bin)) + `]}]`
+	up := g.updater(t, "0.13.3")
+	ctx := context.Background()
+
+	st := up.Status(ctx, true, true, false)
+	if st.Channel != ChannelStable || st.Version != "0.13.4" || st.Prerelease {
+		t.Fatalf("stabilny: %+v", st)
+	}
+	up.SetChannel(ChannelBeta)
+	hits := g.apiHits.Load()
+	st = up.Status(ctx, true, true, false)
+	if g.apiHits.Load() != hits+1 {
+		t.Error("zmiana kanału musi unieważnić cache (sprawdzenie od nowa)")
+	}
+	if st.Channel != ChannelBeta || st.Version != "0.14.0-beta.1" || !st.Prerelease || !st.Available {
+		t.Fatalf("beta: %+v", st)
+	}
+	if !strings.HasSuffix(st.URL, "/v0.14.0-beta.1") {
+		t.Errorf("adres strony wydania: %q", st.URL)
+	}
+	// pobranie bety: adres pliku budujemy sami z tagu
+	if err := up.StartDownload("0.14.0-beta.1", false); err != nil {
+		t.Fatal(err)
+	}
+	if d := waitDL(t, up); d.State != "done" || !strings.Contains(d.Path, "0.14.0-beta.1") {
+		t.Fatalf("pobieranie bety: %+v", d)
+	}
+	// ponowne ustawienie tego samego kanału nie kasuje cache
+	up.SetChannel(ChannelBeta)
+	hits = g.apiHits.Load()
+	up.Status(ctx, true, true, false)
+	if g.apiHits.Load() != hits {
+		t.Error("ten sam kanał nie powinien odpytywać GitHuba ponownie")
+	}
+	// powrót na stabilny: znów /releases/latest
+	up.SetChannel("cokolwiek") // nieznana wartość = stabilny
+	st = up.Status(ctx, true, true, false)
+	if st.Channel != ChannelStable || st.Version != "0.13.4" || st.Prerelease {
+		t.Errorf("powrót na stabilny: %+v", st)
+	}
+	// z bety na stabilną o wyższym numerze: oferowana jest stabilna
+	up2 := g.updater(t, "0.14.0-beta.1")
+	if st := up2.Status(ctx, true, true, false); st.Available {
+		t.Errorf("0.13.4 nie jest nowsza niż 0.14.0-beta.1: %+v", st)
+	}
+	g.release = releaseJSON("0.14.0")
+	up3 := g.updater(t, "0.14.0-beta.1")
+	if st := up3.Status(ctx, true, true, false); !st.Available || st.Version != "0.14.0" || st.Prerelease {
+		t.Errorf("stabilna 0.14.0 po becie: %+v", st)
+	}
+}
+
+func TestUpdateRoutesChannel(t *testing.T) {
+	g := newFakeGitHub(t, releaseJSON("0.13.4"), nil)
+	g.list = `[` + releaseJSON("0.13.4") + `,{"tag_name":"v0.14.0-beta.1","prerelease":true,"assets":[]}]`
+	dk := newUpdDesktop(t, g)
+
+	code, st := panelDo(t, dk, "GET", "/api/local/update", nil)
+	if code != 200 || st["channel"] != "stable" || st["version"] != "0.13.4" {
+		t.Fatalf("domyślnie stabilny: %d %v", code, st)
+	}
+	code, st = panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": true, "channel": "beta"})
+	if code != 200 || st["channel"] != "beta" || dk.get().UpdateChannel != ChannelBeta {
+		t.Fatalf("ustawienie bety: %d %v", code, st)
+	}
+	b, _ := os.ReadFile(dk.path)
+	if !strings.Contains(string(b), `"update_channel": "beta"`) {
+		t.Errorf("config.json: %s", b)
+	}
+	code, st = panelDo(t, dk, "GET", "/api/local/update", nil)
+	if code != 200 || st["version"] != "0.14.0-beta.1" || st["prerelease"] != true {
+		t.Errorf("GET po przełączeniu: %d %v", code, st)
+	}
+	// starszy panel bez pola channel nie zmienia kanału
+	code, st = panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": true})
+	if code != 200 || dk.get().UpdateChannel != ChannelBeta || st["channel"] != "beta" {
+		t.Errorf("brak pola channel zmienił kanał: %d %v", code, st)
+	}
+	// nieznana wartość → 400 i bez zmian
+	code, _ = panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": true, "channel": "nightly"})
+	if code != 400 || dk.get().UpdateChannel != ChannelBeta {
+		t.Errorf("zły kanał: %d, %q", code, dk.get().UpdateChannel)
+	}
+	// „odłącz serwer” nie zmienia kanału
+	panelDo(t, dk, "POST", "/api/local/disconnect", nil)
+	if dk.get().UpdateChannel != ChannelBeta {
+		t.Error("disconnect zgubił kanał aktualizacji")
+	}
+	// powrót na stabilny nie zostawia śladu w pliku
+	code, st = panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": true, "channel": "stable"})
+	b, _ = os.ReadFile(dk.path)
+	if code != 200 || st["channel"] != "stable" || strings.Contains(string(b), "update_channel") {
+		t.Errorf("powrót na stabilny: %d %v %s", code, st, b)
 	}
 }
 
@@ -133,7 +300,8 @@ type fakeGitHub struct {
 	srv      *httptest.Server
 	apiHits  atomic.Int32
 	fileHits atomic.Int32
-	release  string            // odpowiedź API
+	release  string            // odpowiedź API (/releases/latest)
+	list     string            // odpowiedź listy wydań (kanał beta)
 	files    map[string][]byte // ścieżka → treść
 	lastHdr  http.Header
 }
@@ -146,6 +314,11 @@ func newFakeGitHub(t *testing.T, release string, files map[string][]byte) *fakeG
 		g.apiHits.Add(1)
 		g.lastHdr = r.Header.Clone()
 		fmt.Fprint(w, g.release)
+	})
+	mux.HandleFunc("/list", func(w http.ResponseWriter, r *http.Request) {
+		g.apiHits.Add(1)
+		g.lastHdr = r.Header.Clone()
+		fmt.Fprint(w, g.list)
 	})
 	mux.HandleFunc("/dl/", func(w http.ResponseWriter, r *http.Request) {
 		g.fileHits.Add(1)
@@ -166,6 +339,7 @@ func (g *fakeGitHub) updater(t *testing.T, cur string) *Updater {
 	u, _ := url.Parse(g.srv.URL)
 	up := NewUpdater()
 	up.apiURL = g.srv.URL + "/api"
+	up.listURL = g.srv.URL + "/list"
 	up.dlBase = g.srv.URL + "/dl"
 	up.policy = nil
 	up.testHosts = map[string]bool{u.Host: true}
@@ -845,6 +1019,17 @@ func TestManagedUpdateRoutes(t *testing.T) {
 	// ustawienie z panelu nie zostało zmienione przez zablokowany POST
 	if dk.get().NoUpdateCheck {
 		t.Error("POST settings w trybie managed zmienił konfigurację")
+	}
+	// kanał beta to jedyne ustawienie, które Sparkle czyta z konfiguracji — przechodzi, reszta bez zmian
+	code, st := panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": false, "channel": "beta"})
+	if code != 200 || st["managed"] != "sparkle" || st["channel"] != "beta" || dk.get().UpdateChannel != ChannelBeta {
+		t.Errorf("kanał w trybie managed: %d %v", code, st)
+	}
+	if dk.get().NoUpdateCheck {
+		t.Error("kanał w trybie managed zmienił NoUpdateCheck")
+	}
+	if g.apiHits.Load() != 0 {
+		t.Error("zmiana kanału w trybie managed nie może pytać GitHuba")
 	}
 }
 

@@ -56,6 +56,9 @@ type LocalConfig struct {
 	PublicURL  string `json:"public_url,omitempty"` // tryb komputera: adres dla czytników nadpisany w panelu
 	// TASK-76: użytkownik wyłączył sprawdzanie nowych wersji aplikacji (domyślnie włączone).
 	NoUpdateCheck bool `json:"no_update_check,omitempty"`
+	// TASK-98: kanał aktualizacji aplikacji i (przez nią) wtyczek na czytnikach: "" / "stable" albo "beta".
+	// Czyta go też koligilo.app (Sparkle: dozwolony kanał „beta”), więc nazwa pola jest częścią kontraktu.
+	UpdateChannel string `json:"update_channel,omitempty"`
 }
 
 type Desktop struct {
@@ -72,9 +75,10 @@ type Desktop struct {
 	devPort  int
 	devUp    bool
 	devErr   string
-	upd      *Updater  // sprawdzanie i pobieranie nowych wersji aplikacji (TASK-76)
-	fb       *Feedback // formularz uwag w panelu (TASK-93)
-	moving   bool      // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
+	beta     *betaPlugin // wtyczka beta dla czytników na kanale beta (TASK-98)
+	upd      *Updater    // sprawdzanie i pobieranie nowych wersji aplikacji (TASK-76)
+	fb       *Feedback   // formularz uwag w panelu (TASK-93)
+	moving   bool        // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
 	// ostatnie pytanie czytnika przez wykrywanie w LAN (UDP) — do podpowiedzi o zaporze:
 	// UDP dociera, a synchronizacja (TCP) nie.
 	discAt   time.Time
@@ -154,8 +158,9 @@ func NewDesktop(data, devListen, rendezvous string) (*Desktop, error) {
 		rendezvous = DefaultRendezvous // tam czytniki otwierają sesje parowania kodem
 	}
 	rvc := rvClient{self: rv, remote: strings.TrimRight(rendezvous, "/")}
-	local := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL, pubErr: dk.readerListenErr, trustAdmin: true}
-	dev := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL, pubErr: dk.readerListenErr}
+	dk.beta = newBetaPlugin(data)
+	local := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL, pubErr: dk.readerListenErr, trustAdmin: true, beta: dk.beta}
+	dev := &Server{st: st, rv: rv, rvc: rvc, gal: dk.gal, pubFn: dk.publicURL, pubErr: dk.readerListenErr, beta: dk.beta}
 	dk.adminMux = local.Routes()
 	dk.devMux = dk.deviceOnly(dev.Routes())
 	if _, p, err := net.SplitHostPort(devListen); err == nil {
@@ -170,7 +175,7 @@ func NewDesktop(data, devListen, rendezvous string) (*Desktop, error) {
 func (dk *Desktop) deviceOnly(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if !strings.HasPrefix(p, "/api/v1/") && p != "/koligilo.koplugin.zip" {
+		if !strings.HasPrefix(p, "/api/v1/") && p != "/koligilo.koplugin.zip" && p != betaZipPath {
 			http.NotFound(w, r)
 			return
 		}
@@ -594,7 +599,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 	// dawne „Zmień serwer”: zapomnij zewnętrzny serwer, wróć do trybu komputera
 	m.HandleFunc("POST /api/local/disconnect", func(w http.ResponseWriter, r *http.Request) {
 		dk.update(func(c *LocalConfig) {
-			*c = LocalConfig{Mode: ModeLocal, Chosen: true, PublicURL: c.PublicURL, NoUpdateCheck: c.NoUpdateCheck}
+			*c = LocalConfig{Mode: ModeLocal, Chosen: true, PublicURL: c.PublicURL, NoUpdateCheck: c.NoUpdateCheck, UpdateChannel: c.UpdateChannel}
 		})
 		dk.startDevices()
 		writeJSON(w, 200, map[string]bool{"ok": true})

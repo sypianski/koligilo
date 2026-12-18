@@ -73,6 +73,7 @@ local SAME = {
     ["koligilo"] = "nazwa własna (etykieta „kto zarządza wtyczką”)",
     ["%1 (%2 KB)"] = "sam format: nazwa pliku i rozmiar, bez tekstu",
     ["manifest: %1"] = "„manifest” pisze się tak samo po angielsku (termin techniczny)",
+    ["beta"] = "„beta” pisze się tak samo po angielsku (nazwa kanału)",
 }
 local nkeys = 0
 for key, value in pairs(EN) do

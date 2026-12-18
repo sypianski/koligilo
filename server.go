@@ -35,6 +35,9 @@ type Server struct {
 	// tam dostęp do panelu = bycie na tej maszynie, token nie istnieje.
 	// Nasłuch urządzeń używa ZAWSZE osobnej instancji bez tego pola.
 	trustAdmin bool
+	// beta: wtyczka beta pobierana z wydań dla czytników na kanale beta (TASK-98); wspólna dla instancji
+	// panelu i nasłuchu czytników; nil = serwer nie obsługuje bety (testy bez GitHuba).
+	beta *betaPlugin
 }
 
 func (s *Server) public() string {
@@ -47,6 +50,7 @@ func (s *Server) public() string {
 func (s *Server) Routes() *http.ServeMux {
 	m := http.NewServeMux()
 	// API urządzeń (plugin KOReadera)
+	m.HandleFunc("GET "+betaZipPath, s.serveBetaZip)
 	m.HandleFunc("GET /api/v1/ping", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"koligilo": Version})
 	})
@@ -209,7 +213,8 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 	}
 	q := r.URL.Query()
 	if err := s.st.SetPluginInfo(d, PluginInfo{Version: q.Get("plugin_version"), SelfUpdate: q.Get("self_update") == "1",
-		MergeAfterSync: q.Get("merge_after_sync") == "1", WallabagAfterSync: q.Get("wallabag_after_sync") == "1"}); err != nil {
+		MergeAfterSync: q.Get("merge_after_sync") == "1", WallabagAfterSync: q.Get("wallabag_after_sync") == "1",
+		Channel: q.Get("update_channel")}); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
@@ -260,7 +265,13 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 	// Aktualizacja samego koligilo — tak samo tylko dla czytnika, który sam zgłosił zgodę
 	// (TASK-39, PC-019). Serwer tylko wskazuje wersję; instaluje wyłącznie czytnik, po potwierdzeniu.
 	if r.URL.Query().Get("self_update") == "1" {
-		if info := selfUpdateInfo(); info != nil {
+		// Kanał beta (TASK-98): czytnik sam o niego prosi (`update_channel=beta`); serwer w razie potrzeby
+		// pobiera betę wtyczki z wydań (pierwsza prośba czeka na nią chwilę), a podaje tylko nowszą od swojej.
+		wantBeta := r.URL.Query().Get("update_channel") == ChannelBeta && s.beta != nil
+		if wantBeta {
+			s.beta.WaitFirst(s.beta.Poke())
+		}
+		if info := s.selfUpdateFor(wantBeta); info != nil {
 			out["self_update"] = info
 		}
 	}
@@ -322,6 +333,7 @@ func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"version":               Version,
 		"server_plugin_version": embeddedPluginVersion(),
+		"beta_plugin":           s.beta.Status(),
 		"public_url":            s.public(),
 		"rendezvous":            s.rvc.remote,
 		"moved_to":              s.st.MovedTo(),

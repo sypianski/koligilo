@@ -1307,24 +1307,38 @@ end
 -- Serwer podaje tylko wersję, sha256 i rozmiar; zip leży zawsze pod jednym,
 -- stałym adresem. Aktualizujemy wyłącznie do WYŻSZEJ wersji (bez downgrade'u).
 Sync.SELF_UPDATE_URL = "/koligilo.koplugin.zip"
+-- kanał beta (TASK-98): serwer podaje betę wtyczki pod osobnym, równie stałym adresem
+Sync.SELF_UPDATE_BETA_URL = "/koligilo.koplugin.beta.zip"
 Sync.SELF_MAX_ZIP = 2 * 1024 * 1024 -- plugin waży ok. 0,2 MB; więcej to nie nasz plik
 
---- "0.8.1" → {0, 8, 1}; wszystko inne (przyrostki, "v", puste) → nil.
+--- "0.8.1" → {0, 8, 1, 0}; "0.14.0-beta.2" → {0, 14, 0, 2} (czwarty element = numer bety,
+-- 0 = wydanie stabilne; TASK-98); wszystko inne (inne przyrostki, "v", puste, beta.0) → nil.
+-- Lustro updParseVersion w selfupdate.go.
 function Sync.versionParse(v)
-    if type(v) ~= "string" or #v > 20 then return nil end
-    local a, b, c = v:match("^(%d%d?%d?%d?)%.(%d%d?%d?%d?)%.(%d%d?%d?%d?)$")
+    if type(v) ~= "string" or #v > 30 then return nil end
+    local a, b, c, rest = v:match("^(%d%d?%d?%d?)%.(%d%d?%d?%d?)%.(%d%d?%d?%d?)(.*)$")
     if not a then return nil end
-    return { tonumber(a), tonumber(b), tonumber(c) }
+    local beta = 0
+    if rest ~= "" then
+        local n = rest:match("^%-beta%.(%d%d?%d?)$")
+        if not n or tonumber(n) == 0 then return nil end
+        beta = tonumber(n)
+    end
+    return { tonumber(a), tonumber(b), tonumber(c), beta }
 end
 
---- Czy `new` jest ściśle nowsze od `cur`. Nierozpoznany numer = nie.
+--- Czy `new` jest ściśle nowsze od `cur`. Nierozpoznany numer = nie. Przy tym samym X.Y.Z
+-- stabilna jest nowsza od każdej bety, a beta.N od beta.M dla N > M.
 function Sync.versionNewer(new, cur)
     local n, c = Sync.versionParse(new), Sync.versionParse(cur)
     if not n or not c then return false end
     for i = 1, 3 do
         if n[i] ~= c[i] then return n[i] > c[i] end
     end
-    return false
+    if n[4] == c[4] then return false end
+    if n[4] == 0 then return true end
+    if c[4] == 0 then return false end
+    return n[4] > c[4]
 end
 
 --- Czy po wybudzeniu urządzenia warto po cichu zsynchronizować (TASK-44). Wszystkie
@@ -1367,13 +1381,19 @@ end
 
 --- Wskazanie aktualizacji od serwera (remote.self_update) → {version, sha256, url,
 -- size} albo nil. Drugi wynik: powód, gdy wskazanie jest wadliwe (nil bez powodu =
--- wszystko w porządku, tylko nie ma nic nowszego).
-function Sync.selfUpdateInfo(info, current)
+-- wszystko w porządku, tylko nie ma nic nowszego). `allow_beta`: czytnik sam wybrał kanał beta;
+-- bez tego wersja z -beta.N jest odrzucana (wybór kanału stabilnego ma być uszanowany także wtedy,
+-- gdy serwer wskaże betę po swojemu).
+function Sync.selfUpdateInfo(info, current, allow_beta)
     if type(info) ~= "table" then return nil end
-    if not Sync.versionParse(info.version) then return nil, "zły numer wersji" end
+    local parsed = Sync.versionParse(info.version)
+    if not parsed then return nil, "zły numer wersji" end
+    if parsed[4] ~= 0 and not allow_beta then return nil, "wersja beta przy kanale stabilnym" end
     if not Sync.versionNewer(info.version, current) then return nil end
     if not sha_ok(info.sha256) then return nil, "zła suma sha256" end
-    if info.url ~= Sync.SELF_UPDATE_URL then return nil, "nieoczekiwany adres pliku" end
+    if info.url ~= Sync.SELF_UPDATE_URL and info.url ~= Sync.SELF_UPDATE_BETA_URL then
+        return nil, "nieoczekiwany adres pliku"
+    end
     local size = tonumber(info.size)
     if not size or size < 1 or size > Sync.SELF_MAX_ZIP then return nil, "zły rozmiar pliku" end
     return { version = info.version, sha256 = info.sha256, url = info.url, size = size }

@@ -66,7 +66,9 @@ type Device struct {
 
 	// Wtyczka koligilo na czytniku (TASK-49). Oba pola zgłasza wyłącznie czytnik przy
 	// synchronizacji; SelfUpdateAllowed to zgoda z menu (PC-019), panel jej nie ustawia.
-	PluginVersion     string `json:"plugin_version,omitempty"`
+	PluginVersion string `json:"plugin_version,omitempty"`
+	// UpdateChannel: "beta", gdy czytnik w swoim menu wybrał kanał beta wtyczki (TASK-98); inaczej puste.
+	UpdateChannel     string `json:"update_channel,omitempty"`
 	SelfUpdateAllowed bool   `json:"self_update_allowed"`
 	// Zgoda na ciche scalanie statystyk i słowniczka po synchronizacji (TASK-42/46) — też tylko
 	// z menu czytnika; panel ją pokazuje, nie ustawia.
@@ -162,7 +164,7 @@ func hostOfURL(raw string) string {
 	return u.Host
 }
 
-var pluginVersionRe = regexp.MustCompile(`^\d{1,4}\.\d{1,5}\.\d{1,6}$`)
+var pluginVersionRe = regexp.MustCompile(`^\d{1,4}\.\d{1,5}\.\d{1,6}(?:-beta\.\d{1,3})?$`)
 
 // PluginInfo to dane o wtyczce koligilo zgłaszane przez czytnik w zapytaniu o synchronizację.
 type PluginInfo struct {
@@ -170,6 +172,7 @@ type PluginInfo struct {
 	SelfUpdate        bool
 	MergeAfterSync    bool
 	WallabagAfterSync bool
+	Channel           string // "beta" albo puste; każda inna wartość = stabilny
 }
 
 // SetPluginInfo zapamiętuje wersję wtyczki koligilo i zgody zgłoszone przez czytnik.
@@ -181,10 +184,13 @@ func (st *Store) SetPluginInfo(d *Device, in PluginInfo) error {
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if d.PluginVersion == in.Version && d.SelfUpdateAllowed == in.SelfUpdate && d.MergeAfterSync == in.MergeAfterSync && d.WallabagAfterSync == in.WallabagAfterSync {
+	if in.Channel != ChannelBeta {
+		in.Channel = ""
+	}
+	if d.PluginVersion == in.Version && d.SelfUpdateAllowed == in.SelfUpdate && d.MergeAfterSync == in.MergeAfterSync && d.WallabagAfterSync == in.WallabagAfterSync && d.UpdateChannel == in.Channel {
 		return nil
 	}
-	d.PluginVersion, d.SelfUpdateAllowed, d.MergeAfterSync = in.Version, in.SelfUpdate, in.MergeAfterSync
+	d.PluginVersion, d.SelfUpdateAllowed, d.MergeAfterSync, d.UpdateChannel = in.Version, in.SelfUpdate, in.MergeAfterSync, in.Channel
 	d.WallabagAfterSync = in.WallabagAfterSync
 	return st.saveLocked()
 }
