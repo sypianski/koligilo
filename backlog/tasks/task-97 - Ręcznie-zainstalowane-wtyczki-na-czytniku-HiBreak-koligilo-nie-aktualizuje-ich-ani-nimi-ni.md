@@ -3,7 +3,7 @@ id: TASK-97
 title: >-
   Ręcznie zainstalowane wtyczki na czytniku HiBreak: koligilo nie aktualizuje
   ich ani nimi nie steruje
-status: Done
+status: In Progress
 assignee: []
 created_date: '2026-12-18 18:25'
 updated_date: '2026-12-18 18:34'
