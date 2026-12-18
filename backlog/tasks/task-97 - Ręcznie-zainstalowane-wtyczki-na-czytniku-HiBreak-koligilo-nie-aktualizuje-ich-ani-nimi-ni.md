@@ -6,7 +6,7 @@ title: >-
 status: In Progress
 assignee: []
 created_date: '2026-12-18 18:25'
-updated_date: '2026-12-18 18:34'
+updated_date: '2026-12-18 18:42'
 labels:
   - tiketilo
 dependencies: []
@@ -54,4 +54,6 @@ _Interpretacja agenta z kontekstem projektu; w razie rozbieżności wiążą sł
 
 <!-- SECTION:NOTES:BEGIN -->
 Diagnoza (stan serwera, tylko odczyt): Bigme HiBreak ma plugins_allowed=true i 18 wtyczek zainstalowanych ręcznie w katalogu danych; panel przypisuje mu 5 (hairline, rosetta, simpleui, textolimiti, vortpaf), ale każda kończy się wynikiem 'na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie — koligilo jej nie nadpisze' (Sync.pluginPlan → conflict). To NIE usterka HiBreaka, tylko założenie PC-004: ręcznych kopii koligilo nigdy nie ruszało. Ten sam błąd widać na komputerze 'Linux'; Onyx Go6, NoteAir3C i Steam Deck mają te wtyczki jako zarządzane, bo były instalowane przez koligilo. Ustawienia wtyczek (katalog grup) synchronizują się niezależnie od sposobu instalacji. Zmiana: ręczna wtyczka leżąca tylko w katalogu danych (zwykły katalog; nie wbudowana, nie z extra_plugin_paths, nie dowiązanie, nie przy wspólnym katalogu instalacji i danych) jest teraz planowana jako 'adopt' (przejęcie): okno na czytniku z wersjami stara → nowa, po zgodzie podmiana jak update, a ręczna kopia zostaje w plugins/.koligilo-manual-<nazwa>. Do czasu zgody czytnik zgłasza wynik 'pending' (serwer przyjmuje; panel pokazuje 'ręczna kopia — przejęcie czeka na potwierdzenie na czytniku' zamiast starego błędu). Ręczne spoza tego zakresu dalej dają błąd z powodem. Testy: tests/installer_test.lua (sekcja 6d), tests/sync_test.lua, plugins_test.go (TestReportPluginsPendingAdopt); go vet/test na Mac Studio zielone. Wersji NIE podbijałem (0.13.2 zajęta przez TASK-96, niewydane) i nic nie wdrażałem: czytnik HiBreak musi dostać nowy plugin (samoaktualizacja za zgodą albo ręcznie), a serwer nowe wydanie. Założenie wymagające potwierdzenia usera: przejęcie za zgodą na czytniku (nie automatyczne). Pytania usera z opisu tiketu zostają otwarte (czy 'highbreak' = Bigme HiBreak — dane serwera na to wskazują; czy 'stylować' = sterować/synchronizować ustawienia).
+
+Wdrożone na serwer koligilo.sypian.ski 2026-12-18 jako 0.13.2 (razem z TASK-96; build na Mac Studio z HEAD, go test zielone, serwer odpowiada, serwowany plugin ma kod przejęcia; poprzedni binarny w deploy/poprzednie/koligilo.bak-0.13.1). Bez wydania publicznego (DMG/push do public). Czeka: aktualizacja wtyczki koligilo na HiBreaku (menu koligilo → Zgody → samoaktualizacja, albo ręcznie), potem Synchronizuj teraz i zgoda w oknie 'Przejąć ręcznie zainstalowane'.
 <!-- SECTION:NOTES:END -->
