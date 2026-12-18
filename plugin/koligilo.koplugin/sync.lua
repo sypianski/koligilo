@@ -583,10 +583,14 @@ end
 -- target: lista z GET /api/v1/sync (pole "plugins") — PEŁNY stan docelowy;
 --   nil = serwer nie podał stanu (brak zgody / stary serwer) → nic nie robimy.
 -- inventory: dir → { managed = bool, sha256 = "..."? } — stan na czytniku.
--- Zwraca { install, update, remove, conflict, invalid }; elementy install/update
--- to wpisy z target (+ old_sha256 przy update), remove/conflict/invalid mają co najmniej dir.
+-- Zwraca { install, update, adopt, remove, conflict, invalid }; elementy install/update/adopt
+-- to wpisy z target (+ old_sha256 przy update, old_version przy update/adopt), remove/conflict/invalid
+-- mają co najmniej dir. adopt (TASK-97) = ręczna wtyczka z NASZEGO katalogu (inv.adoptable), którą
+-- serwer ma w stanie docelowym: po potwierdzeniu na czytniku staje się zarządzana (stara kopia
+-- zostaje w kopii zapasowej); ręczna, której nie wolno przejąć (wbudowana, z extra_plugin_paths,
+-- dowiązanie), dalej daje conflict.
 function Sync.pluginPlan(target, inventory)
-    local plan = { install = {}, update = {}, remove = {}, conflict = {}, invalid = {} }
+    local plan = { install = {}, update = {}, adopt = {}, remove = {}, conflict = {}, invalid = {} }
     if type(target) ~= "table" then return plan end
     inventory = inventory or {}
     local wanted = {}
@@ -602,6 +606,11 @@ function Sync.pluginPlan(target, inventory)
             local inv = inventory[dir]
             if inv == nil then
                 plan.install[#plan.install + 1] = t
+            elseif not inv.managed and inv.adoptable then
+                local u = {}
+                for k, v in pairs(t) do u[k] = v end
+                u.old_version = inv.version
+                plan.adopt[#plan.adopt + 1] = u
             elseif not inv.managed then
                 -- katalog o tej nazwie istnieje, ale nie jest nasz (ręczny/wbudowany)
                 plan.conflict[#plan.conflict + 1] = { dir = dir, sha256 = t.sha256, name = t.name, version = t.version,
@@ -628,14 +637,14 @@ end
 
 --- Czy plan wymaga jakiejkolwiek zmiany na czytniku.
 function Sync.pluginPlanEmpty(plan)
-    return #plan.install == 0 and #plan.update == 0 and #plan.remove == 0
+    return #plan.install == 0 and #plan.update == 0 and #plan.remove == 0 and #(plan.adopt or {}) == 0
 end
 
 --- Podpis planu (do zapamiętania odmowy: tego samego nie pytamy w tle drugi raz).
 function Sync.pluginPlanKey(plan)
     local parts = {}
-    for _, k in ipairs({ "install", "update", "remove" }) do
-        for _, p in ipairs(plan[k]) do parts[#parts + 1] = k .. ":" .. p.dir .. "@" .. tostring(p.sha256) end
+    for _, k in ipairs({ "install", "update", "adopt", "remove" }) do
+        for _, p in ipairs(plan[k] or {}) do parts[#parts + 1] = k .. ":" .. p.dir .. "@" .. tostring(p.sha256) end
     end
     return table.concat(parts, ",")
 end
@@ -643,8 +652,8 @@ end
 --- Wyniki dla serwera: status dla każdej operacji planu (np. "rejected").
 function Sync.pluginResults(plan, status, err)
     local out = {}
-    for _, k in ipairs({ "install", "update", "remove" }) do
-        for _, p in ipairs(plan[k]) do
+    for _, k in ipairs({ "install", "update", "adopt", "remove" }) do
+        for _, p in ipairs(plan[k] or {}) do
             out[#out + 1] = { dir = p.dir, sha256 = p.sha256, action = k, status = status, error = err }
         end
     end

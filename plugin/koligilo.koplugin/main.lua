@@ -1086,6 +1086,13 @@ function Koligilo:pluginInventory()
     scan(root, "data")
     for entry, item in pairs(inv) do
         item.origin = Sync.pluginOrigin(from_install[entry], from_data[entry], item.managed, same_dir, from_extra[entry])
+        -- TASK-97: ręczną wtyczkę wolno przejąć (po potwierdzeniu), tylko gdy leży WYŁĄCZNIE w naszym
+        -- katalogu danych jako zwykły katalog: nie wbudowana (też gdy instalacja = dane: Kindle/Kobo
+        -- nie odróżniają wbudowanych od ręcznych), nie z extra_plugin_paths, nie dowiązanie
+        -- (po podmianie dowiązania stara kopia dalej by się wczytywała), nie sama koligilo.
+        local link = lfs.symlinkattributes and lfs.symlinkattributes(root .. "/" .. entry, "mode") == "link"
+        item.adoptable = (not item.managed) and from_data[entry] == true and not from_install[entry]
+            and not from_extra[entry] and not same_dir and not link and entry ~= Sync.SELF_PLUGIN
     end
     return inv
 end
@@ -1335,6 +1342,18 @@ function Koligilo:applyPluginOp(action, p, Archiver)
         if not is_dir(target) or not is_file(marker) then
             return nil, _("katalog nie ma znacznika .koligilo — nie ruszam wtyczki zainstalowanej ręcznie")
         end
+    elseif action == "adopt" then
+        -- TASK-97: tylko zwykły katalog w naszym katalogu danych, którego nie widzi nikt inny
+        -- (to samo sprawdzenie co przy planie, bo od inwentarza mógł minąć czas)
+        local lmode = lfs.symlinkattributes and lfs.symlinkattributes(target, "mode")
+        if not is_dir(target) or lmode == "link" or dir == Sync.SELF_PLUGIN then
+            return nil, _("tej wtyczki nie da się przejąć (to nie zwykły katalog w katalogu danych) — koligilo jej nie nadpisze")
+        end
+        if is_file(marker) and Sync.markerDecode(read_file(marker, 4096)).sha256 == p.sha256 then return true end
+        local other = self:pluginElsewhere(dir)
+        if other then
+            return nil, T(_("na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie (w %1) — koligilo jej nie nadpisze"), other)
+        end
     elseif lfs.attributes(target, "mode") ~= nil then
         -- TASK-66: „ręcznie zainstalowana” tylko dla katalogu BEZ znacznika. Katalog ze
         -- znacznikiem jest nasz (np. zainstalowany w poprzednim przebiegu, a plan liczono
@@ -1404,7 +1423,17 @@ function Koligilo:applyPluginOp(action, p, Archiver)
         cleanup()
         return nil, T(_("nie udało się podmienić katalogu (%1)"), tostring(err))
     end
-    if had_old then purge(old) end
+    if had_old then
+        if action == "adopt" and not is_file(old .. "/" .. Sync.PLUGIN_MARKER) then
+            -- poprzednia, ręczna kopia zostaje jako jedyna kopia zapasowa (nazwa bez .koplugin, więc
+            -- KOReader jej nie wczytuje); starsza kopia zapasowa tej wtyczki jest zastępowana
+            local keep = root .. "/.koligilo-manual-" .. base
+            purge(keep)
+            if not os.rename(old, keep) then purge(old) end
+        else
+            purge(old)
+        end
+    end
     return true
 end
 
@@ -1575,13 +1604,15 @@ end
 local function plan_text(plan, root_unloaded)
     local lines = { _("koligilo chce zmienić wtyczki na tym czytniku:") }
     local sections = {
-        { "install", _("Zainstalować:") }, { "update", _("Zaktualizować:") }, { "remove", _("Usunąć:") },
+        { "install", _("Zainstalować:") }, { "update", _("Zaktualizować:") },
+        { "adopt", _("Przejąć ręcznie zainstalowane (zastąpić wersją z koligilo; dotychczasowa kopia zostaje w .koligilo-manual-…):") },
+        { "remove", _("Usunąć:") },
     }
     for _i, s in ipairs(sections) do
         if #plan[s[1]] > 0 then
             lines[#lines + 1] = ""
             lines[#lines + 1] = s[2]
-            for _j, p in ipairs(plan[s[1]]) do lines[#lines + 1] = plugin_label(p, s[1] == "update") end
+            for _j, p in ipairs(plan[s[1]]) do lines[#lines + 1] = plugin_label(p, s[1] == "update" or s[1] == "adopt") end
         end
     end
     lines[#lines + 1] = ""
@@ -1615,10 +1646,17 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
     for _i, p in ipairs(plan.invalid) do
         errs[#errs + 1] = { dir = p.dir, sha256 = p.sha256, action = "install", status = "error", error = p.error }
     end
+    -- TASK-97: przejęcie ręcznej wtyczki czeka na zgodę na czytniku; „pending” zastępuje w panelu
+    -- stary błąd „ręcznie zainstalowana” (nowszy wynik wygrywa per katalog). Serwer sprzed 0.13.2
+    -- nie zna statusu i pokaże to jako błąd z tym samym tekstem.
+    for _i, p in ipairs(plan.adopt) do
+        errs[#errs + 1] = { dir = p.dir, sha256 = p.sha256, action = "adopt", status = "pending",
+            error = "ręczna wtyczka czeka na zgodę na przejęcie przez koligilo (na czytniku)" }
+    end
     self:addPluginResults(errs)
     -- co czeka na zmianę (do okna naprawy ścieżek, TASK-65: najpierw stan docelowy)
     local pending = {}
-    for _i, k in ipairs({ "install", "update" }) do
+    for _i, k in ipairs({ "install", "update", "adopt" }) do
         for _j, p in ipairs(plan[k]) do pending[#pending + 1] = p.dir end
     end
     self.settings:saveSetting("plugin_pending_dirs", #pending > 0 and pending or nil)
@@ -1662,7 +1700,7 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
                 UIManager:show(msg)
                 UIManager:forceRePaint()
                 local results, n_ok, failures = {}, 0, {}
-                for _i, action in ipairs({ "remove", "update", "install" }) do
+                for _i, action in ipairs({ "remove", "update", "adopt", "install" }) do
                     for _j, p in ipairs(plan[action]) do
                         local okc, ok, err = pcall(self.applyPluginOp, self, action, p, Archiver)
                         if not okc then

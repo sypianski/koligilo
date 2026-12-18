@@ -102,6 +102,8 @@ return {
     ["katalog nie ma znacznika .koligilo — nie ruszam wtyczki zainstalowanej ręcznie"] = "folder has no .koligilo marker — not touching a manually installed plugin",
     ["na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie — koligilo jej nie nadpisze"] = "a plugin with this name is already installed manually on the reader — koligilo will not overwrite it",
     ["na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie (w %1) — koligilo jej nie nadpisze"] = "a plugin with this name is already installed manually on the reader (in %1) — koligilo will not overwrite it",
+    ["tej wtyczki nie da się przejąć (to nie zwykły katalog w katalogu danych) — koligilo jej nie nadpisze"] = "this plugin cannot be taken over (it is not a plain folder in the data folder) — koligilo will not overwrite it",
+    ["Przejąć ręcznie zainstalowane (zastąpić wersją z koligilo; dotychczasowa kopia zostaje w .koligilo-manual-…):"] = "Take over manually installed (replace with the koligilo version; the current copy is kept in .koligilo-manual-…):",
     ["nie udało się usunąć (%1)"] = "could not remove (%1)",
     ["zła suma sha256 pobranego pliku (%1…) — instalacja przerwana"] = "wrong sha256 checksum of the downloaded file (%1…) — installation aborted",
     ["nie udało się zapisać pliku (%1)"] = "could not write the file (%1)",

@@ -98,8 +98,8 @@ func normalizePluginOrigin(dir, origin string, managed bool) string {
 type PluginResult struct {
 	Dir    string    `json:"dir"`
 	SHA256 string    `json:"sha256,omitempty"`
-	Action string    `json:"action,omitempty"` // install | update | remove
-	Status string    `json:"status"`           // ok | rejected | error
+	Action string    `json:"action,omitempty"` // install | update | adopt | remove
+	Status string    `json:"status"`           // ok | rejected | error | pending
 	Error  string    `json:"error,omitempty"`
 	At     time.Time `json:"at"`
 }
@@ -977,7 +977,7 @@ func mergePluginResults(prev []PluginResult, in []PluginResult, now time.Time) [
 			continue
 		}
 		switch r.Status {
-		case "ok", "rejected", "error":
+		case "ok", "rejected", "error", "pending": // pending (TASK-97): ręczna kopia czeka na zgodę na przejęcie
 		default:
 			r.Status = "error"
 		}

@@ -5473,6 +5473,9 @@ function plugCell(d, dir) {
   // (zarządzaną), błąd/odmowa z wcześniejszego przebiegu jest nieaktualny — nie pokazujemy go.
   let res = (d.plugin_results || []).find(r => r.dir === dir);
   if (res && res.status !== "ok" && sha && inv && inv.managed && inv.sha256 === sha) res = null;
+  // TASK-97: „pending” = czytnik widzi ręczną kopię i czeka na zgodę na jej przejęcie — to nie błąd,
+  // stan wynika z inwentarza i przypisania (komórka „nowsza”, zdanie w plugStateText)
+  if (res && res.status === "pending") res = null;
   const tv = sha ? pluginByHash(sha) : null;
   let k = "none";
   if (res && res.status === "error") k = "err";
@@ -5499,10 +5502,12 @@ const ORIGIN_TEXT = {
 function plugStateText(c) {
   if (c.k === "err") return t("błąd na czytniku: %1", (c.res && c.res.error) || "?");
   if (c.k === "manual" && c.inv && ORIGIN_TEXT[c.inv.origin]) return ORIGIN_TEXT[c.inv.origin];
+  // TASK-97: wtyczka przypisana, a na czytniku leży ręczna kopia — przejęcie wymaga zgody na czytniku
+  if (c.k === "upd" && c.inv && !c.inv.managed) return t("ręczna kopia na czytniku — przejęcie przez koligilo czeka na potwierdzenie na czytniku");
   return PLUG_STATE[c.k].text;
 }
 // Jak ręczną wtyczkę oddać pod zarządzanie koligilo (droga już istnieje, TASK-13; zgoda zawsze na czytniku, PC-004).
-const TAKEOVER_HINT = t("Żeby zarządzać taką wtyczką razem z koligilo: na czytniku %1 → Wyślij wtyczkę na serwer… → wybierz ją; potem zatwierdź ją tutaj w tabeli (przycisk „Zaakceptuj”). Wtyczki nie da się przejąć z panelu.", MENU_PATH);
+const TAKEOVER_HINT = t("Żeby zarządzać taką wtyczką razem z koligilo: gdy jest już w panelu (np. z galerii), przypisz ją do tego czytnika — czytnik zapyta, czy przejąć ręczną kopię (kopia zapasowa zostaje). Gdy jej w panelu nie ma: na czytniku %1 → Wyślij wtyczkę na serwer… → wybierz ją; potem zatwierdź ją tutaj w tabeli (przycisk „Zaakceptuj”). Przejęcia nie da się zrobić z panelu bez zgody na czytniku.", MENU_PATH);
 
 function latestApproved(dir) {
   return (S.plugins || []).filter(v => v.dir === dir && v.approved)

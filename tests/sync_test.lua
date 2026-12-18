@@ -224,6 +224,19 @@ check("wtyczki: ręczna o tej samej nazwie → konflikt, nie nadpisujemy", dirs(
 check("wtyczki: klucz planu", Sync.pluginPlanKey(pp) ==
     "install:new.koplugin@" .. SHA_C .. ",update:bar.koplugin@" .. SHA_C:gsub("c", "b") .. ",remove:stara.koplugin@" .. SHA_B)
 
+-- TASK-97: ręczna wtyczka z naszego katalogu danych → adopt; inna ręczna dalej konflikt
+local ia = { ["man.koplugin"] = { managed = false, adoptable = true, version = "0.5" },
+    ["wbud.koplugin"] = { managed = false, adoptable = false } }
+local pa = Sync.pluginPlan({ tp("man.koplugin", SHA_B, "1.0"), tp("wbud.koplugin", SHA_C) }, ia)
+check("wtyczki: adoptable → adopt ze starą wersją", dirs(pa.adopt) == "man.koplugin" and pa.adopt[1].old_version == "0.5"
+    and pa.adopt[1].version == "1.0" and pa.adopt[1].sha256 == SHA_B)
+check("wtyczki: niedostępna do przejęcia → konflikt", dirs(pa.conflict) == "wbud.koplugin" and #pa.install == 0 and #pa.update == 0)
+check("wtyczki: sam adopt to niepusty plan, w kluczu i wynikach",
+    not Sync.pluginPlanEmpty(pa) and Sync.pluginPlanKey(pa) == "adopt:man.koplugin@" .. SHA_B
+    and Sync.pluginResults(pa, "rejected")[1].action == "adopt")
+check("wtyczki: adopt bez inventory.adoptable nie powstaje", #Sync.pluginPlan({ tp("man.koplugin", SHA_B) },
+    { ["man.koplugin"] = { managed = false } }).adopt == 0)
+
 -- pusta lista od serwera = usuń wszystkie zarządzane (ale tylko je)
 local pe = Sync.pluginPlan({}, inv)
 check("wtyczki: pusty target → remove tylko zarządzanych, bez koligilo", dirs(pe.remove) == "stara.koplugin,bar.koplugin,foo.koplugin"

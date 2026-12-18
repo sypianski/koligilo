@@ -74,12 +74,22 @@ P["libs/libkoreader-lfs"] = function() return {
             local n = tonumber(out("stat -c %s " .. q(p) .. " 2>/dev/null"))
             return n
         end
-        if sh("test -L " .. q(p)) then return "link" end
+        -- jak prawdziwy lfs.attributes dowiązanie do katalogu daje "directory" (symlinkattributes: "link");
+        -- dowiązanie do pliku zostaje "link", bo na tym polega test pakowania wtyczki
         if sh("test -d " .. q(p)) then return "directory" end
+        if sh("test -L " .. q(p)) then return "link" end
         if sh("test -f " .. q(p)) then return "file" end
         return nil
     end,
     dir = function(p) return out("ls -a " .. q(p)):gmatch("[^\n]+") end,
+    symlinkattributes = function(p, what)
+        if what == "mode" then
+            if sh("test -L " .. q(p)) then return "link" end
+            if sh("test -d " .. q(p)) then return "directory" end
+            if sh("test -f " .. q(p)) then return "file" end
+        end
+        return nil
+    end,
 } end
 P["ffi/util"] = function() return {
     template = function(s, ...) local a = { ... }; return (s:gsub("%%(%d)", function(i) return tostring(a[tonumber(i)]) end)) end,
@@ -336,6 +346,92 @@ check("install na nasz katalog, inna wersja: podmiana jak update", ok and (main_
 ok, err = K:applyPluginOp("install", rz, Archiver)
 check("install na katalog bez znacznika: nadal „ręcznie zainstalowana”", not ok and tostring(err):find("ręcznie"), err)
 check("6c: foo z powrotem w 2.0", K:applyPluginOp("update", foo2, Archiver) and (main_of("foo.koplugin") or ""):find("2.0"))
+
+-- 6d) TASK-97: przejęcie ręcznie zainstalowanej wtyczki (HiBreak: ręczne kopie w katalogu danych)
+do
+    local function no_work_dirs() return out("ls -a " .. q(ROOT) .. " | grep '^\\.koligilo-\\(new\\|old\\|dl\\)' || true") == "" end
+    sh("mkdir -p " .. q(ROOT .. "/przej.koplugin"))
+    spit(ROOT .. "/przej.koplugin/_meta.lua", 'return { name = "przej", version = "0.5" }')
+    spit(ROOT .. "/przej.koplugin/main.lua", "-- reczna 0.5\nreturn {}\n")
+    local inv_a = K:pluginInventory()
+    check("adopt: ręczna tylko w katalogu danych jest do przejęcia", inv_a["przej.koplugin"] and inv_a["przej.koplugin"].adoptable == true)
+    check("adopt: zarządzana, koligilo i niedostępna nie są", not inv_a["foo.koplugin"].adoptable
+        and not inv_a["koligilo.koplugin"].adoptable)
+    local pz = make_zip("przej.koplugin", "1.2")
+    local plan_a = Sync.pluginPlan({ pz, foo2 }, inv_a)
+    check("adopt: plan ma adopt, nie konflikt", #plan_a.adopt == 1 and plan_a.adopt[1].old_version == "0.5"
+        and #plan_a.conflict == 0 and #plan_a.install == 0 and not Sync.pluginPlanEmpty(plan_a))
+    check("adopt: klucz planu i wyniki", Sync.pluginPlanKey(plan_a) == "adopt:przej.koplugin@" .. pz.sha256
+        and Sync.pluginResults(plan_a, "rejected")[1].action == "adopt", Sync.pluginPlanKey(plan_a))
+
+    -- okno: bez zgody nic się nie zmienia, w oknie stare → nowe
+    shown = {}
+    settings_data.plugin_results = nil
+    K:handlePlugins({ pz, foo2 }, inv_a, false, 0)
+    local bx = shown[1]
+    check("adopt: okno z sekcją przejęcia i wersjami", bx and bx.kind == "confirm" and bx.text:find("Przejąć", 1, true)
+        and bx.text:find("0.5 → 1.2", 1, true), bx and bx.text)
+    check("adopt: zamiast konfliktu wynik „pending”", (settings_data.plugin_results or {})[1]
+        and settings_data.plugin_results[1].status == "pending" and settings_data.plugin_results[1].action == "adopt"
+        and not settings_data.plugin_results[2])
+    settings_data.plugin_results = nil
+    check("adopt: przed zgodą nic nie zmienione", not sh("test -e " .. q(ROOT .. "/przej.koplugin/.koligilo"))
+        and (slurp(ROOT .. "/przej.koplugin/main.lua") or ""):find("reczna", 1, true))
+    bx.cancel_callback()
+    check("adopt: odmowa → rejected z akcją adopt", (settings_data.plugin_results or {})[1]
+        and settings_data.plugin_results[1].status == "rejected" and settings_data.plugin_results[1].action == "adopt")
+    settings_data.plugin_results = nil
+    shown = {}
+    K:handlePlugins({ pz, foo2 }, inv_a, false, 0)
+    shown[1].ok_callback()
+    local mk_a = Sync.markerDecode(slurp(ROOT .. "/przej.koplugin/.koligilo") or "")
+    check("adopt: zgoda → zarządzana, nowa wersja", mk_a.sha256 == pz.sha256 and (main_of("przej.koplugin") or ""):find("1.2", 1, true))
+    check("adopt: ręczna kopia w kopii zapasowej (nie wczytywanej)", (slurp(ROOT .. "/.koligilo-manual-przej/main.lua") or ""):find("reczna", 1, true)
+        and not sh("test -e " .. q(ROOT .. "/.koligilo-manual-przej.koplugin")) and no_work_dirs())
+    local last_r = (settings_data.plugin_results or {})[#(settings_data.plugin_results or {})]
+    check("adopt: wynik ok z akcją adopt (po wpisie pending)", last_r and last_r.status == "ok" and last_r.action == "adopt"
+        and settings_data.plugin_results[1].status == "pending")
+    settings_data.plugin_results = nil
+    -- po przejęciu zwykły update nie rusza kopii zapasowej ręcznej wersji
+    local pz2 = make_zip("przej.koplugin", "1.3")
+    check("adopt: kolejna aktualizacja jak update", K:applyPluginOp("update", pz2, Archiver) and no_work_dirs()
+        and (slurp(ROOT .. "/.koligilo-manual-przej/main.lua") or ""):find("reczna", 1, true))
+    -- adopt na katalog, który już ma znacznik (inna wersja): podmiana bez nadpisania kopii ręcznej
+    check("adopt: katalog już nasz → bez nadpisania kopii ręcznej", K:applyPluginOp("adopt", pz, Archiver)
+        and (slurp(ROOT .. "/.koligilo-manual-przej/main.lua") or ""):find("reczna", 1, true), nil)
+    sh("rm -rf " .. q(ROOT .. "/przej.koplugin") .. " " .. q(ROOT .. "/.koligilo-manual-przej"))
+
+    -- nie do przejęcia: wbudowana kopia, extra_plugin_paths, dowiązanie, wspólny katalog
+    local BI2, EX2 = TMP .. "/b2", TMP .. "/e2"
+    sh("mkdir -p " .. q(ROOT .. "/wb.koplugin") .. " " .. q(BI2 .. "/wb.koplugin") .. " " .. q(ROOT .. "/ex.koplugin") .. " " .. q(EX2 .. "/ex.koplugin")
+        .. " " .. q(TMP .. "/real/ln.koplugin") .. " && ln -s " .. q(TMP .. "/real/ln.koplugin") .. " " .. q(ROOT .. "/ln.koplugin"))
+    for _i, d in ipairs({ ROOT .. "/wb.koplugin", BI2 .. "/wb.koplugin", ROOT .. "/ex.koplugin", EX2 .. "/ex.koplugin", TMP .. "/real/ln.koplugin" }) do
+        spit(d .. "/_meta.lua", 'return { name = "x", version = "1" }')
+    end
+    K.BUILTIN_PLUGINS_DIR = BI2
+    K.extraPluginPaths = function() return { EX2 } end
+    local inv_n = K:pluginInventory()
+    check("adopt: kopia wbudowana → nie do przejęcia", inv_n["wb.koplugin"] and not inv_n["wb.koplugin"].adoptable)
+    check("adopt: kopia w extra_plugin_paths → nie do przejęcia", inv_n["ex.koplugin"] and not inv_n["ex.koplugin"].adoptable)
+    check("adopt: dowiązanie → nie do przejęcia", inv_n["ln.koplugin"] and not inv_n["ln.koplugin"].adoptable)
+    local pn_ = Sync.pluginPlan({ make_zip("wb.koplugin", "2"), make_zip("ex.koplugin", "2"), make_zip("ln.koplugin", "2") }, inv_n)
+    check("adopt: nieprzejmowalne dają konflikt", #pn_.adopt == 0 and #pn_.conflict == 3)
+    -- sprawdzenie jeszcze raz tuż przed zmianą (inwentarz mógł być stary)
+    ok, err = K:applyPluginOp("adopt", make_zip("ex.koplugin", "2"), Archiver)
+    check("adopt op: kopia w extra → odmowa, nic nie zmienione", not ok and tostring(err):find(EX2, 1, true)
+        and not sh("test -e " .. q(ROOT .. "/ex.koplugin/.koligilo")) and no_work_dirs(), err)
+    ok, err = K:applyPluginOp("adopt", make_zip("ln.koplugin", "2"), Archiver)
+    check("adopt op: dowiązanie → odmowa", not ok and sh("test -L " .. q(ROOT .. "/ln.koplugin")), err)
+    ok, err = K:applyPluginOp("adopt", make_zip("brak.koplugin", "2"), Archiver)
+    check("adopt op: brak katalogu → odmowa", not ok and not sh("test -e " .. q(ROOT .. "/brak.koplugin")), err)
+    K.BUILTIN_PLUGINS_DIR = ROOT -- Kindle/Kobo: instalacja = dane, wbudowanych nie da się odróżnić
+    K.extraPluginPaths = function() return nil end
+    check("adopt: wspólny katalog instalacji i danych → nie do przejęcia", not K:pluginInventory()["wb.koplugin"].adoptable)
+    K.BUILTIN_PLUGINS_DIR = nil
+    K.extraPluginPaths = nil
+    sh("rm -rf " .. q(ROOT .. "/wb.koplugin") .. " " .. q(ROOT .. "/ex.koplugin") .. " " .. q(ROOT .. "/ln.koplugin")
+        .. " " .. q(BI2) .. " " .. q(EX2) .. " " .. q(TMP .. "/real"))
+end
 
 -- 7) handlePlugins: bez potwierdzenia nic się nie zmienia; odmowa → rejected
 local bar = make_zip("bar.koplugin", "1.0")

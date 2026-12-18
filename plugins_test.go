@@ -667,3 +667,42 @@ func TestReportPluginsRootUnloaded(t *testing.T) {
 		t.Fatalf("root_loaded=true: bez ostrzeżenia: %+v", d)
 	}
 }
+
+// TASK-97: czytnik zgłasza „pending” (ręczna kopia czeka na zgodę na przejęcie): status
+// zostaje, zastępuje stary błąd „ręcznie zainstalowana”, a późniejszy wynik „ok” zastępuje jego.
+func TestReportPluginsPendingAdopt(t *testing.T) {
+	st, _, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &Device{}
+	inst := []InstalledPlugin{{Dir: "simpleui.koplugin"}}
+	sha := strings.Repeat("ab12", 16)
+	last := func() PluginResult {
+		if len(d.PluginResults) != 1 {
+			t.Fatalf("chcę jeden wynik: %+v", d.PluginResults)
+		}
+		return d.PluginResults[0]
+	}
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
+		{Dir: "simpleui.koplugin", SHA256: sha, Action: "install", Status: "error", Error: "ręcznie zainstalowana"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
+		{Dir: "simpleui.koplugin", SHA256: sha, Action: "adopt", Status: "pending", Error: "czeka na zgodę"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := last(); r.Status != "pending" || r.Action != "adopt" {
+		t.Fatalf("pending ma zastąpić błąd i zostać pendingiem: %+v", r)
+	}
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
+		{Dir: "simpleui.koplugin", SHA256: sha, Action: "adopt", Status: "ok"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := last(); r.Status != "ok" || r.Error != "" {
+		t.Fatalf("ok po pending: %+v", r)
+	}
+}
