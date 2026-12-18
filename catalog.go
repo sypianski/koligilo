@@ -129,9 +129,9 @@ var Catalog = []Group{
 	},
 	{
 		ID: "slowniki", Category: "czytanie", Name: "Słowniki",
-		Description: "Kolejność słowników, wyłączone słowniki i zestawy (presety). Same pliki słowników pobierzesz i roześlesz w zakładce „Słowniki”.",
+		Description: "Kolejność słowników, wyłączone słowniki, zestawy (presety) i przełącznik „zewnętrzny słownik” (na Androidzie: gdy włączony, a w telefonie nie ma aplikacji słownika, zaznaczone słowo nie pokazuje żadnej definicji). Same pliki słowników pobierzesz i roześlesz w zakładce „Słowniki”.",
 		Default:     true,
-		Entries:     keys(readerFile, "dicts_order", "dicts_disabled", "dict_presets"),
+		Entries:     keys(readerFile, "dicts_order", "dicts_disabled", "dict_presets", "external_dict_lookup"),
 	},
 	{
 		ID: "gesty", Category: "czytanie", Name: "Gesty",

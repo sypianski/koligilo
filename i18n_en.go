@@ -35,7 +35,7 @@ var enCatalog = map[string]string{
 	"Stopka i pasek postępu": "Status bar and progress bar",
 	"Co pokazuje stopka (godzina, bateria, strony, rozdział), znaczniki spisu treści, separatory.": "What the status bar shows (time, battery, pages, chapter), table of contents markers, separators.",
 	"Słowniki": "Dictionaries",
-	"Kolejność słowników, wyłączone słowniki i zestawy (presety). Same pliki słowników pobierzesz i roześlesz w zakładce „Słowniki”.": "Dictionary order, disabled dictionaries and presets. You download and distribute the dictionary files themselves in the “Dictionaries” tab.",
+	"Kolejność słowników, wyłączone słowniki, zestawy (presety) i przełącznik „zewnętrzny słownik” (na Androidzie: gdy włączony, a w telefonie nie ma aplikacji słownika, zaznaczone słowo nie pokazuje żadnej definicji). Same pliki słowników pobierzesz i roześlesz w zakładce „Słowniki”.": "Dictionary order, disabled dictionaries, presets and the “external dictionary” switch (on Android: when on and the device has no dictionary app, a selected word shows no definition at all). You download and distribute the dictionary files themselves in the “Dictionaries” tab.",
 	"Gesty": "Gestures",
 	"Co robią stuknięcie w róg, przeciągnięcie i uszczypnięcie, w czytniku i w menedżerze plików.": "What a corner tap, swipe or pinch does, while reading and in the file browser.",
 	"Skróty klawiszowe":                          "Hotkeys",
