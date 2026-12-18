@@ -23,9 +23,9 @@ var enCatalog = map[string]string{
 	"Zależy od wielkości i rozdzielczości ekranu: 20 pt na 6-calowym czytniku to co innego niż na telefonie. Włącz tylko między urządzeniami o podobnym ekranie.": "It depends on screen size and resolution: 20 pt on a 6-inch reader is not the same as on a phone. Turn this on only between readers with similar screens.",
 	"Marginesy": "Margins",
 	"Marginesy strony: lewy i prawy, górny i dolny oraz ich synchronizacja. Osobno od rozmiaru czcionki.": "Page margins: left and right, top and bottom, and their sync. Separate from font size.",
-	"Zależą od wielkości i rozdzielczości ekranu. Włącz tylko między urządzeniami o podobnym ekranie.": "They depend on screen size and resolution. Turn this on only between readers with similar screens.",
+	"Zależą od wielkości i rozdzielczości ekranu. Włącz tylko między urządzeniami o podobnym ekranie.":    "They depend on screen size and resolution. Turn this on only between readers with similar screens.",
 	"Dwie kolumny": "Two columns",
-	"Czy książka ma się otwierać w jednej, czy w dwóch kolumnach (opcja „Dwie kolumny” w ustawieniach dokumentu). Osobno od marginesów i rozmiaru czcionki.": "Whether a book opens in one or two columns (the “Two columns” document option). Separate from margins and font size.",
+	"Czy książka ma się otwierać w jednej, czy w dwóch kolumnach (opcja „Dwie kolumny” w ustawieniach dokumentu). Osobno od marginesów i rozmiaru czcionki.":  "Whether a book opens in one or two columns (the “Two columns” document option). Separate from margins and font size.",
 	"KOReader pokazuje dwie kolumny tylko w poziomie i ma sens na dużym ekranie. Wyłącz tę grupę dla czytników, na których chcesz mieć własną liczbę kolumn.": "KOReader shows two columns only in landscape, and it makes sense on a large screen. Turn this group off for readers where you want your own number of columns.",
 	"Ulepszenia stylu (style tweaks)": "Style tweaks",
 	"Włączone poprawki CSS: np. wdowy i sieroty, wyświetlanie przypisów, justowanie.": "Enabled CSS tweaks, e.g. widows and orphans, footnote display, justification.",
@@ -116,8 +116,9 @@ var enCatalog = map[string]string{
 	"łacina (rozszerzona)": "Latin (extended)",
 
 	// serwer i konta: błędy API panelu i „Sprawdź połączenie” (server.go, store.go, desktop.go, accounts.go, conncheck.go)
-	"brak albo zły token administratora":                                    "Missing or invalid administrator token",
-	"zły JSON":                                                              "Invalid JSON",
+	"brak albo zły token administratora": "Missing or invalid administrator token",
+	"brak pola \"plugins\" — czy to nie jest goła mapa zamiast {\"plugins\": {…}}? Pusty zestaw wyślij jako {\"plugins\": {}}": "Missing \"plugins\" field — is this a bare map instead of {\"plugins\": {…}}? Send an empty set as {\"plugins\": {}}",
+	"zły JSON": "Invalid JSON",
 	"oczekuję Content-Type: application/json":                               "Expected Content-Type: application/json",
 	"nieznane ID spoza katalogu":                                            "Unknown ID outside the catalog",
 	"nieznane ID spoza katalogu: %s":                                        "Unknown ID outside the catalog: %s",

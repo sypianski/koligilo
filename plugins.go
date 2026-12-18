@@ -1240,18 +1240,35 @@ func (s *Server) adminPluginDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// decodePluginSet czyta ciało {"plugins": {katalog: sha256}} i wymaga pola "plugins".
+// Puste {} to świadome „nic nie ma być zainstalowane”, ale ciało bez tego pola (np. goła
+// mapa katalog → sha256 zamiast {"plugins": …}) NIE może się zdekodować jako pusty zestaw:
+// przypisanie jest pełnym stanem docelowym, więc czytnik odinstalowałby wszystko (zdarzyło się
+// 2026-12-18 skryptowi wdrożeniowemu). Błąd 400 jest już wysłany, gdy ok == false.
+func decodePluginSet(w http.ResponseWriter, r *http.Request) (map[string]string, bool) {
+	var in struct {
+		Plugins *map[string]string `json:"plugins"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "zły JSON"})
+		return nil, false
+	}
+	if in.Plugins == nil || *in.Plugins == nil {
+		writeJSON(w, 400, map[string]string{"error": "brak pola \"plugins\" — czy to nie jest goła mapa zamiast {\"plugins\": {…}}? Pusty zestaw wyślij jako {\"plugins\": {}}"})
+		return nil, false
+	}
+	return *in.Plugins, true
+}
+
 // adminDevicePlugins: {"plugins": {"foo.koplugin": "<sha256>", …}} — pełny
 // stan docelowy (brak katalogu = do odinstalowania, o ile ma znacznik .koligilo).
 // Panel NIE może tu włączyć zgody urządzenia na instalację.
 func (s *Server) adminDevicePlugins(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Plugins map[string]string `json:"plugins"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
-		writeJSON(w, 400, map[string]string{"error": "zły JSON"})
+	want, ok := decodePluginSet(w, r)
+	if !ok {
 		return
 	}
-	if err := s.st.SetDevicePlugins(r.PathValue("id"), in.Plugins); err != nil {
+	if err := s.st.SetDevicePlugins(r.PathValue("id"), want); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1262,14 +1279,11 @@ func (s *Server) adminDevicePlugins(w http.ResponseWriter, r *http.Request) {
 // wtyczek wspólnych. Odpowiedź: {"ok": true, "changed": [nazwy urządzeń ze zmienionym celem]}.
 // Jak przy przypisaniu pojedynczego urządzenia: panel nie włącza zgody czytnika.
 func (s *Server) adminSharedPlugins(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Plugins map[string]string `json:"plugins"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
-		writeJSON(w, 400, map[string]string{"error": "zły JSON"})
+	want, ok := decodePluginSet(w, r)
+	if !ok {
 		return
 	}
-	changed, err := s.st.SetSharedPlugins(in.Plugins)
+	changed, err := s.st.SetSharedPlugins(want)
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
