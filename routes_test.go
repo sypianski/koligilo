@@ -68,40 +68,45 @@ func TestCatalogCategories(t *testing.T) {
 
 func TestCatalogMatches(t *testing.T) {
 	cases := map[string]string{
-		"settings.reader.lua#copt_line_spacing":    "wyglad",
-		"settings.reader.lua#copt_font_size":       "", // tylko jako Key w „uklad”
-		"settings.reader.lua|copt_font_size":       "uklad",
-		"settings.reader.lua|copt_visible_pages":   "kolumny", // TASK-96: kolumny osobno od marginesów
-		"settings.reader.lua#copt_visible_pages":   "",        // stare ID (Prefix w „wyglad”) — migrowane w catalog_migrate.go
-		"settings.reader.lua#copt_rotation_mode":   "",
-		"settings/profiles.lua#Nocny v1.2":         "profile",
-		"settings/wallabag.lua|wallabag.password":  "konto_wallabag",
-		"settings/wallabag.lua|wallabag.directory": "",
-		"settings.reader.lua|device_id":            "",
-		"settings/kopad.lua|padmap":                "kopad",
-		"settings/kopad.lua|enabled":               "", // flaga włączenia KOPada jest lokalna (PC-012)
-		"settings/kopad.lua#enabled":               "",
-		"settings/kopad.lua#padmap":                "", // padmap to wpis Key (|), nie Prefix (#)
-		"settings/kopad.lua#anything":              "",
-		"settings/kopad_device.lua|padmap_layout":  "", // układ pada na tym urządzeniu — lokalny
-		"settings/kokeyboard.lua#label_order":      "klawiatura",
-		"settings/assistant.lua|provider":          "asystent",
-		"settings/rosetta.lua|font_size":           "rosetta_ustawienia",
-		"settings/rosetta.lua|ai_api_key":          "rosetta_klucze",
-		"settings/opds.lua|servers":                "konto_opds",
-		"settings/opds.lua|downloads":              "", // stan urządzenia — poza katalogiem
-		"settings/opds.lua|pending_syncs":          "", // kolejka urządzenia — poza katalogiem
-		"settings/opds.lua|settings":               "", // ustawienia wtyczki (np. sync_dir) — lokalne
-		"settings/opds.lua#servers":                "", // servers to wpis Key (|), nie Prefix (#)
-		"settings/rosetta.lua|paraligilo_path":     "", // ścieżka urządzenia — celowo poza katalogiem
-		"settings/rosetta.lua|book__x":             "", // klucze per-książka — celowo poza katalogiem
-		"settings.reader.lua|vortpaf_target_lang":  "vortpaf_ustawienia",
-		"settings.reader.lua|vortpaf_api_key":      "vortpaf_klucze",
-		"settings.reader.lua|vortpaf_ingest_token": "vortpaf_klucze",
-		"settings.reader.lua|vortpaf_base_url":     "vortpaf_klucze", // adres tylko razem z kluczem
-		"settings.reader.lua|vortpaf_ingest_url":   "vortpaf_klucze",
-		"settings.reader.lua|vortpaf_db_path":      "", // ścieżka urządzenia — lokalna
-		"settings.reader.lua|vortpaf_export_dir":   "", // j.w.
+		"settings.reader.lua#copt_line_spacing":          "", // TASK-96: interlinia ma grupę „akapit” (Key), stare ID migrowane
+		"settings.reader.lua|copt_line_spacing":          "akapit",
+		"settings.reader.lua|copt_word_spacing":          "akapit",
+		"settings.reader.lua#copt_font_gamma":            "wyglad",
+		"settings.reader.lua|copt_sync_t_b_page_margins": "uklad",
+		"settings.reader.lua#copt_sync_t_b_page_margins": "",
+		"settings.reader.lua#copt_font_size":             "", // tylko jako Key w „uklad”
+		"settings.reader.lua|copt_font_size":             "rozmiar",
+		"settings.reader.lua|copt_visible_pages":         "kolumny", // TASK-96: kolumny osobno od marginesów
+		"settings.reader.lua#copt_visible_pages":         "",        // stare ID (Prefix w „wyglad”) — migrowane w catalog_migrate.go
+		"settings.reader.lua#copt_rotation_mode":         "",
+		"settings/profiles.lua#Nocny v1.2":               "profile",
+		"settings/wallabag.lua|wallabag.password":        "konto_wallabag",
+		"settings/wallabag.lua|wallabag.directory":       "",
+		"settings.reader.lua|device_id":                  "",
+		"settings/kopad.lua|padmap":                      "kopad",
+		"settings/kopad.lua|enabled":                     "", // flaga włączenia KOPada jest lokalna (PC-012)
+		"settings/kopad.lua#enabled":                     "",
+		"settings/kopad.lua#padmap":                      "", // padmap to wpis Key (|), nie Prefix (#)
+		"settings/kopad.lua#anything":                    "",
+		"settings/kopad_device.lua|padmap_layout":        "", // układ pada na tym urządzeniu — lokalny
+		"settings/kokeyboard.lua#label_order":            "klawiatura",
+		"settings/assistant.lua|provider":                "asystent",
+		"settings/rosetta.lua|font_size":                 "rosetta_ustawienia",
+		"settings/rosetta.lua|ai_api_key":                "rosetta_klucze",
+		"settings/opds.lua|servers":                      "konto_opds",
+		"settings/opds.lua|downloads":                    "", // stan urządzenia — poza katalogiem
+		"settings/opds.lua|pending_syncs":                "", // kolejka urządzenia — poza katalogiem
+		"settings/opds.lua|settings":                     "", // ustawienia wtyczki (np. sync_dir) — lokalne
+		"settings/opds.lua#servers":                      "", // servers to wpis Key (|), nie Prefix (#)
+		"settings/rosetta.lua|paraligilo_path":           "", // ścieżka urządzenia — celowo poza katalogiem
+		"settings/rosetta.lua|book__x":                   "", // klucze per-książka — celowo poza katalogiem
+		"settings.reader.lua|vortpaf_target_lang":        "vortpaf_ustawienia",
+		"settings.reader.lua|vortpaf_api_key":            "vortpaf_klucze",
+		"settings.reader.lua|vortpaf_ingest_token":       "vortpaf_klucze",
+		"settings.reader.lua|vortpaf_base_url":           "vortpaf_klucze", // adres tylko razem z kluczem
+		"settings.reader.lua|vortpaf_ingest_url":         "vortpaf_klucze",
+		"settings.reader.lua|vortpaf_db_path":            "", // ścieżka urządzenia — lokalna
+		"settings.reader.lua|vortpaf_export_dir":         "", // j.w.
 	}
 	for id, want := range cases {
 		got := ""

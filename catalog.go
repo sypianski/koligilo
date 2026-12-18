@@ -54,27 +54,53 @@ const kopadFile = "settings/kopad.lua"
 
 func pfx(s string) *string { return &s }
 
-// Klucze układu strony zależne od fizycznego ekranu — osobna grupa, domyślnie off.
-// Liczba kolumn (copt_visible_pages) ma własną grupę „kolumny” (TASK-96), żeby dało się
-// ją synchronizować niezależnie od marginesów i rozmiaru czcionki.
-var layoutKeys = []string{
-	"copt_font_size", "copt_h_page_margins", "copt_t_page_margin",
-	"copt_b_page_margin", "copt_page_margins",
+// Klucze zależne od fizycznego ekranu mają własne grupy, domyślnie off (TASK-96): marginesy
+// („uklad”) i rozmiar czcionki („rozmiar”). Układ akapitu („akapit”) i liczba kolumn
+// („kolumny”) są osobne, żeby dało się je synchronizować niezależnie od reszty wyglądu.
+// Wszystkie te klucze są wpisami Key (ID `plik|klucz`), a „wyglad” bierze resztę copt_*.
+var (
+	marginKeys = []string{
+		"copt_h_page_margins", "copt_t_page_margin", "copt_b_page_margin",
+		"copt_page_margins", "copt_sync_t_b_page_margins",
+	}
+	paragraphKeys = []string{
+		"copt_line_spacing", "copt_word_spacing", "copt_word_expansion", "copt_cjk_width_scaling",
+	}
+)
+
+// wygladExcept: klucze copt_*, które mają własne grupy albo zostają lokalne.
+func wygladExcept() []string {
+	out := []string{"copt_rotation_mode", "copt_visible_pages", "copt_font_size"}
+	out = append(out, marginKeys...)
+	return append(out, paragraphKeys...)
 }
 
 var Catalog = []Group{
 	{
 		ID: "wyglad", Category: "wyglad", Name: "Wygląd tekstu",
-		Description: "Domyślne opcje dokumentu: interlinia, odstępy między słowami, dzielenie wyrazów, tryb renderowania, pogrubienie. To, jak wygląda tekst po otwarciu nowej książki.",
+		Description: "Domyślne opcje dokumentu poza układem akapitu, kolumnami, rozmiarem czcionki i marginesami: tryb przeglądania i renderowania, DPI, kontrast, grubość, kerning, wbudowane style i czcionki wydawcy, obrazy. To, jak wygląda tekst po otwarciu nowej książki.",
 		Default:     true,
-		Entries: []Entry{{File: readerFile, Prefix: pfx("copt_"),
-			Except: append([]string{"copt_rotation_mode", "copt_visible_pages"}, layoutKeys...)}},
+		Entries:     []Entry{{File: readerFile, Prefix: pfx("copt_"), Except: wygladExcept()}},
 	},
 	{
-		ID: "uklad", Category: "wyglad", Name: "Rozmiar czcionki i marginesy",
-		Description: "Domyślny rozmiar czcionki i marginesy strony.",
-		Warning:     "Zależą od wielkości i rozdzielczości ekranu: 20 pt na 6-calowym czytniku to co innego niż na telefonie. Włącz tylko między urządzeniami o podobnym ekranie.",
-		Entries:     keys(readerFile, layoutKeys...),
+		ID: "akapit", Category: "wyglad", Name: "Układ akapitu",
+		Description: "Odstęp wierszy (interlinia), odstęp wyrazów, rozszerzenie słów i skalowanie szerokości znaków CJK. Osobno od marginesów i rozmiaru czcionki.",
+		Default:     true,
+		Entries:     keys(readerFile, paragraphKeys...),
+	},
+	{
+		ID: "rozmiar", Category: "wyglad", Name: "Rozmiar czcionki",
+		Description: "Domyślny rozmiar czcionki. Osobno od marginesów.",
+		Warning:     "Zależy od wielkości i rozdzielczości ekranu: 20 pt na 6-calowym czytniku to co innego niż na telefonie. Włącz tylko między urządzeniami o podobnym ekranie.",
+		Entries:     keys(readerFile, "copt_font_size"),
+	},
+	{
+		// ID „uklad” zostaje z dawnej grupy „Rozmiar czcionki i marginesy”: pod nim czytniki
+		// i grupy czytników mają zapisany wybór.
+		ID: "uklad", Category: "wyglad", Name: "Marginesy",
+		Description: "Marginesy strony: lewy i prawy, górny i dolny oraz ich synchronizacja. Osobno od rozmiaru czcionki.",
+		Warning:     "Zależą od wielkości i rozdzielczości ekranu. Włącz tylko między urządzeniami o podobnym ekranie.",
+		Entries:     keys(readerFile, marginKeys...),
 	},
 	{
 		ID: "kolumny", Category: "wyglad", Name: "Dwie kolumny",

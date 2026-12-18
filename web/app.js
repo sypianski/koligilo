@@ -4397,7 +4397,7 @@ function valueText(o, cv) {
 }
 
 // Czytniki, które NIE dostaną ustawienia, bo mają wyłączoną jego grupę (domyślnie wyłączone
-// są m.in. „Rozmiar czcionki i marginesy” i „Wybór czcionek”).
+// są m.in. „Rozmiar czcionki”, „Marginesy” i „Wybór czcionek”).
 function devLacking(id, devices) {
   const g = groupOfId(id);
   return g ? devices.filter(d => d.groups && d.groups[g] === false) : [];

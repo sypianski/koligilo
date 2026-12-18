@@ -4,7 +4,7 @@ title: Osobna grupa synchronizacji „Dwie kolumny” (niezależna od marginesó
 status: Done
 assignee: []
 created_date: '2026-12-18 18:24'
-updated_date: '2026-12-18 18:35'
+updated_date: '2026-12-18 18:44'
 labels:
   - tiketilo
 dependencies: []
@@ -34,5 +34,5 @@ Dziś liczba kolumn (`copt_visible_pages`, „Dwie kolumny”) siedzi w grupie k
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Zrobione (wersja 0.13.2, jeszcze niewydana): w catalog.go nowa grupa „kolumny” („Dwie kolumny”, klucz copt_visible_pages, domyślnie włączona jak dotąd), wycięta z „Wyglądu tekstu”; marginesy zostają razem z rozmiarem czcionki w „uklad”. Zmiana grupy zmienia ID wartości (plik#klucz → plik|klucz), więc catalog_migrate.go (State.CatalogRev) raz przenosi wartości wspólne i grup czytników, dziedziczy włączenie z „wyglad” u czytników i dopisuje „kolumny” do zakresu grup czytników z osobnym „wyglad”. Testy: catalog_migrate_test.go, TestCatalogMatches; go test, lua (sync, installer), node — zielone (Studio; make test na Macu fałszywie oblewa instalator słowników). Nie zbudowano ani nie wydano 0.13.2. Rozmiar czcionki i marginesy nadal jedną grupą — rozdzielenie na prośbę.
+Rozszerzone o prośbę usera (wybór w karcie): oprócz „Dwie kolumny” osobne grupy „Rozmiar czcionki” (rozmiar) i „Układ akapitu” (akapit: interlinia, odstęp wyrazów, rozszerzenie słów, CJK); „Marginesy” (ID uklad) mają teraz tylko marginesy, razem z flagą „Równy G/D marg.” (copt_sync_t_b_page_margins), która wcześniej leżała w „Wyglądzie tekstu”. Migracja stanu (catalog_migrate.go, CatalogRev 1) przenosi ID wartości i dziedziczy włączenie grup; 0.13.2 niewydane. Testy Go/Lua/node zielone. Nie zrobione: osobne grupy dla renderowania i jakości czcionki (user ich nie wybrał).
 <!-- SECTION:NOTES:END -->

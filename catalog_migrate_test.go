@@ -12,12 +12,14 @@ func TestMigrateCatalogColumns(t *testing.T) {
 	t0 := time.Now()
 	s := &State{
 		Values: map[string]*Value{
-			oldID:                          {V: strp("2"), T: t0},
-			readerFile + "#copt_x":         {V: strp("1"), T: t0},
-			readerFile + "|copt_font_size": {V: strp("20"), T: t0},
+			oldID:                                      {V: strp("2"), T: t0},
+			readerFile + "#copt_x":                     {V: strp("1"), T: t0},
+			readerFile + "|copt_font_size":             {V: strp("20"), T: t0},
+			readerFile + "#copt_line_spacing":          {V: strp("110"), T: t0},
+			readerFile + "#copt_sync_t_b_page_margins": {V: strp("1"), T: t0},
 		},
 		Devices: map[string]*Device{
-			"a": {ID: "a", Groups: map[string]bool{"wyglad": false}},
+			"a": {ID: "a", Groups: map[string]bool{"wyglad": false, "uklad": true}},
 			"b": {ID: "b", Groups: map[string]bool{"wyglad": true, "kolumny": false}},
 			"c": {ID: "c", Groups: map[string]bool{}},
 		},
@@ -36,6 +38,17 @@ func TestMigrateCatalogColumns(t *testing.T) {
 	if v, ok := s.Devices["a"].Groups["kolumny"]; !ok || v {
 		t.Error("czytnik z wyłączonym „wyglad” ma dostać wyłączone „kolumny”")
 	}
+	if v, ok := s.Devices["a"].Groups["akapit"]; !ok || v {
+		t.Error("czytnik z wyłączonym „wyglad” ma dostać wyłączony „akapit”")
+	}
+	if v, ok := s.Devices["a"].Groups["rozmiar"]; !ok || !v {
+		t.Error("rozmiar czcionki dziedziczy włączenie z „uklad”")
+	}
+	for k, want := range map[string]string{"|copt_line_spacing": "110", "|copt_sync_t_b_page_margins": "1"} {
+		if v := s.Values[readerFile+k]; v == nil || *v.V != want || s.Values[readerFile+"#"+k[1:]] != nil {
+			t.Errorf("%s: wartość nie przeszła na nowe ID", k)
+		}
+	}
 	if !s.Devices["b"].Groups["wyglad"] || s.Devices["b"].Groups["kolumny"] {
 		t.Error("jawne ustawienie „kolumny” nie może być nadpisane")
 	}
@@ -46,7 +59,8 @@ func TestMigrateCatalogColumns(t *testing.T) {
 	if g1.Values[oldID] != nil || g1.Values[newID] == nil {
 		t.Error("wartość grupy czytników nie przeszła na nowe ID")
 	}
-	if !contains(mustJSON(g1.Scoped), "kolumny") || contains(mustJSON(g2.Scoped), "kolumny") {
+	if !contains(mustJSON(g1.Scoped), "kolumny") || !contains(mustJSON(g1.Scoped), "akapit") || !contains(mustJSON(g1.Scoped), "rozmiar") ||
+		!contains(mustJSON(g2.Scoped), "rozmiar") || contains(mustJSON(g2.Scoped), "kolumny") || contains(mustJSON(g2.Scoped), "akapit") {
 		t.Errorf("zakresy grup czytników: g1=%v g2=%v", g1.Scoped, g2.Scoped)
 	}
 	if s.CatalogRev != catalogRevNow {

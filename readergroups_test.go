@@ -9,9 +9,9 @@ import (
 // TASK-90: grupy czytników — osobne wartości wybranych grup katalogu, reszta wspólna.
 
 var (
-	rgSizeID  = readerFile + "|copt_font_size"     // grupa katalogu „uklad” (osobna w grupie domyślnej)
+	rgSizeID  = readerFile + "|copt_t_page_margin" // grupa katalogu „uklad” = marginesy (osobna w grupie domyślnej)
 	rgStyleID = "settings/gestures.lua|gesture_fm" // grupa katalogu „gesty” (poza domyślnym zakresem)
-	rgLineID  = readerFile + "#copt_line_spacing"
+	rgLineID  = readerFile + "|copt_line_spacing"
 )
 
 func rgDevice(t *testing.T, hh *harness, name string) *Device {
@@ -175,8 +175,8 @@ func TestReaderGroupRescopeSeedsAndKeepsDormant(t *testing.T) {
 	if _, ok := st.Snapshot(d)[rgLineID]; !ok || *st.Snapshot(d)[rgLineID] != "1.2" {
 		t.Fatal("wyglad jest wspólny, czytnik grupy ma go widzieć")
 	}
-	// Dodanie „wyglad” do zakresu kopiuje bieżące wartości wspólne.
-	if err := st.UpdateReaderGroup(g.ID, "", []string{"wyglad", "uklad"}); err != nil {
+	// Dodanie „akapit” do zakresu kopiuje bieżące wartości wspólne.
+	if err := st.UpdateReaderGroup(g.ID, "", []string{"akapit", "uklad"}); err != nil {
 		t.Fatal(err)
 	}
 	if v := st.S.ReaderGroups[g.ID].Values[rgLineID]; v == nil || *v.V != "1.2" {
@@ -191,7 +191,7 @@ func TestReaderGroupRescopeSeedsAndKeepsDormant(t *testing.T) {
 	if got := *st.Snapshot(d)[rgLineID]; got != "1.2" {
 		t.Errorf("po zdjęciu z zakresu = %s, chcę wspólną 1.2", got)
 	}
-	st.UpdateReaderGroup(g.ID, "Nowa nazwa", []string{"wyglad", "uklad"})
+	st.UpdateReaderGroup(g.ID, "Nowa nazwa", []string{"akapit", "uklad"})
 	if got := *st.Snapshot(d)[rgLineID]; got != "1.5" {
 		t.Errorf("po ponownym dodaniu = %s, chcę 1.5 z uśpienia", got)
 	}
@@ -302,7 +302,8 @@ func TestReaderGroupSurvivesRestartAndImport(t *testing.T) {
 		t.Fatalf("grupy: %v", s.ReaderGroups)
 	}
 	g2 := s.ReaderGroups["0badf00d"]
-	if !reflect.DeepEqual(g2.Scoped, []string{"uklad"}) || g2.Name != "0badf00d" || len(g2.Values) != 0 {
+	// archiwum sprzed TASK-96 (bez catalog_rev): „uklad” w zakresie dostaje też „rozmiar”
+	if !reflect.DeepEqual(g2.Scoped, []string{"rozmiar", "uklad"}) || g2.Name != "0badf00d" || len(g2.Values) != 0 {
 		t.Errorf("oczyszczona grupa: %+v", g2)
 	}
 }

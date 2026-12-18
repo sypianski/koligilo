@@ -175,7 +175,7 @@ func TestMoveOutAndBack(t *testing.T) {
 	dk.startDevices()
 	dev, tok, _ := dk.st.Provision("Kobo", "Kobo", "Kobo", "")
 	v := "110"
-	dk.st.SetFromPanel(map[string]*string{"settings.reader.lua#copt_line_spacing": &v})
+	dk.st.SetFromPanel(map[string]*string{"settings.reader.lua|copt_line_spacing": &v})
 	pv, err := dk.st.AddPlugin(goodZip(t, "e2e.koplugin"), SrcUpload, "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestMoveOutAndBack(t *testing.T) {
 	}
 	// serwer: ten sam czytnik, ten sam token, wartości i wtyczka
 	c, sync := devGet(t, remote.URL, "/api/v1/sync", tok)
-	if c != 200 || sync["values"].(map[string]any)["settings.reader.lua#copt_line_spacing"] != "110" {
+	if c != 200 || sync["values"].(map[string]any)["settings.reader.lua|copt_line_spacing"] != "110" {
 		t.Errorf("sync starym tokenem na serwerze → %d %v", c, sync)
 	}
 	if sync["device"].(map[string]any)["id"] != dev.ID {
@@ -230,7 +230,7 @@ func TestMoveOutAndBack(t *testing.T) {
 	// i z powrotem: serwer → komputer
 	dk.update(func(c *LocalConfig) { c.PublicURL = "http://192.168.1.5:7210" })
 	w := "120"
-	rst.SetFromPanel(map[string]*string{"settings.reader.lua#copt_line_spacing": &w})
+	rst.SetFromPanel(map[string]*string{"settings.reader.lua|copt_line_spacing": &w})
 	if c, out := panelDo(t, dk, "POST", "/api/local/move-here", map[string]any{}); c != 200 {
 		t.Fatalf("przenosiny na komputer → %d %v", c, out)
 	}
@@ -241,7 +241,7 @@ func TestMoveOutAndBack(t *testing.T) {
 		t.Errorf("serwer po oddaniu danych → %d %v, chcę 410", c, out)
 	}
 	c, sync = devGet(t, devBase(dk), "/api/v1/sync", tok)
-	if c != 200 || sync["values"].(map[string]any)["settings.reader.lua#copt_line_spacing"] != "120" {
+	if c != 200 || sync["values"].(map[string]any)["settings.reader.lua|copt_line_spacing"] != "120" {
 		t.Errorf("sync na komputerze po powrocie → %d %v", c, sync)
 	}
 }
