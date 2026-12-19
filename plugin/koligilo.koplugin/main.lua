@@ -2771,12 +2771,18 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     self:mergeSharedData(changed)
     self:wallabagAfterSync(changed)
 
-    if changed > 0 then
+    -- Zmienione czcionki też wymagają restartu (KOReader skanuje fonts/ przy starcie), więc
+    -- dostają to samo okno z przyciskiem „Uruchom ponownie teraz” co ustawienia i wtyczki
+    -- (TASK-99); powrót na bieżący ekran robi restartNow.
+    local fonts_changed = font_res and font_res.n > 0
+    if changed > 0 or fonts_changed then
         if dict_job then
             font_text = (font_text and (font_text .. "\n\n") or "") .. _("Z ponownym uruchomieniem poczekaj, aż słowniki się pobiorą.")
         end
-        self:askRestart(T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed)
-            .. (font_text and ("\n\n" .. font_text) or ""))
+        local head = changed > 0
+            and T(_("koligilo pobrał %1 zmienionych ustawień z innych urządzeń. KOReader musi się uruchomić ponownie, aby je zastosować."), changed)
+            or _("koligilo zmienił czcionki. KOReader musi się uruchomić ponownie, aby je wczytać.")
+        self:askRestart(head .. (font_text and ("\n\n" .. font_text) or ""))
     elseif font_text and not silent then
         UIManager:show(InfoMessage:new{ text = font_text })
     elseif not silent then
