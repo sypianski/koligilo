@@ -244,22 +244,22 @@ var Catalog = []Group{
 	},
 	{
 		ID: "vortpaf_ustawienia", Category: "wtyczki", Name: "Vortpaf: ustawienia słówek",
-		Description: "Preferencje wtyczki Vortpaf (wyszukane słowa z glosą AI na marginesie, zasilające wspólną bazę słówek Vortuyo): język, na który AI tłumaczy znaczenia glos, język etykiet znaczeń oraz to, czy przytrzymanie słowa od razu otwiera Vortpaf. Plik bazy i folder eksportu zostają na urządzeniu.",
-		Entries:     keys(readerFile, "vortpaf_target_lang", "vortpaf_sense_lang", "vortpaf_hold_opens"),
+		Description: "Preferencje wtyczki Vortpaf (wyszukane słowa z glosą AI na marginesie, zasilające wspólną bazę słówek Vortuyo): język, na który AI tłumaczy znaczenia glos, język etykiet znaczeń to, czy przytrzymanie słowa od razu otwiera Vortpaf oraz włącznik wspólnego słowniczka między urządzeniami. Plik bazy i folder eksportu zostają na urządzeniu.",
+		Entries:     keys(readerFile, "vortpaf_target_lang", "vortpaf_sense_lang", "vortpaf_hold_opens", "vortpaf_dictsync"),
 	},
 	{
 		ID: "vortpaf_glosy", Category: "wtyczki", Name: "Vortpaf: wygląd glos",
-		Description: "Gdzie i jak Vortpaf pokazuje glosy (Narzędzia → Vortpaf → Gloss display): na dole, na marginesie lewym lub prawym albo nad słowem, układ dolnego paska, zachowanie przy zbyt wąskim marginesie i dopisek „← lemat”. Rozmiary i odstępy mają osobną grupę.",
+		Description: "Gdzie i jak Vortpaf pokazuje glosy (Narzędzia → Vortpaf → Gloss display): na dole, na marginesie lewym lub prawym albo nad słowem, układ dolnego paska, zachowanie przy zbyt wąskim marginesie i dopisek „← lemat”, poszerzanie dolnego marginesu. Rozmiary i odstępy mają osobną grupę.",
 		Default:     true,
 		Entries: keys(readerFile, "vortpaf_gloss_place", "vortpaf_strip_layout",
-			"vortpaf_narrow_fallback", "vortpaf_show_lemma"),
+			"vortpaf_narrow_fallback", "vortpaf_show_lemma", "vortpaf_widen_margin"),
 	},
 	{
 		ID: "vortpaf_rozmiary", Category: "wtyczki", Name: "Vortpaf: rozmiary i odstępy glos",
-		Description: "Rozmiar tekstu glosy, najdłuższa glosa (w wierszach) oraz odstępy: od brzegu ekranu, od tekstu książki i wypełnienie dolnego paska (Narzędzia → Vortpaf → Gloss display → Size and margins).",
+		Description: "Rozmiar tekstu glosy, najdłuższa glosa (w wierszach) oraz odstępy: od brzegu ekranu, od tekstu książki, wypełnienie dolnego paska i liczbę glos, od której pasek numeruje wpisy (Narzędzia → Vortpaf → Gloss display → Size and margins).",
 		Warning:     "Rozmiary i odstępy są w pikselach i punktach, więc zależą od wielkości i rozdzielczości ekranu. Włącz tylko między urządzeniami o podobnym ekranie.",
 		Entries: keys(readerFile, "vortpaf_font_size", "vortpaf_max_lines", "vortpaf_edge_gap",
-			"vortpaf_text_gap", "vortpaf_strip_pad"),
+			"vortpaf_text_gap", "vortpaf_strip_pad", "vortpaf_numbers_from"),
 	},
 	{
 		// Adresy (API, ingest) jadą wyłącznie razem z kluczami: adres w grupie

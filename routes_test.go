@@ -116,6 +116,9 @@ func TestCatalogMatches(t *testing.T) {
 		"settings.reader.lua|vortpaf_edge_gap":           "vortpaf_rozmiary",
 		"settings.reader.lua|vortpaf_text_gap":           "vortpaf_rozmiary",
 		"settings.reader.lua|vortpaf_strip_pad":          "vortpaf_rozmiary",
+		"settings.reader.lua|vortpaf_dictsync":           "vortpaf_ustawienia",
+		"settings.reader.lua|vortpaf_widen_margin":       "vortpaf_glosy",
+		"settings.reader.lua|vortpaf_numbers_from":       "vortpaf_rozmiary",
 		"settings.reader.lua|vortpaf_book_lang":          "", // język książki — per dokument, nie globalny
 		"settings.reader.lua|vortpaf_db_path":            "", // ścieżka urządzenia — lokalna
 		"settings.reader.lua|vortpaf_export_dir":         "", // j.w.
