@@ -105,6 +105,18 @@ func TestCatalogMatches(t *testing.T) {
 		"settings.reader.lua|vortpaf_ingest_token":       "vortpaf_klucze",
 		"settings.reader.lua|vortpaf_base_url":           "vortpaf_klucze", // adres tylko razem z kluczem
 		"settings.reader.lua|vortpaf_ingest_url":         "vortpaf_klucze",
+		"settings.reader.lua|vortpaf_sense_lang":         "vortpaf_ustawienia",
+		"settings.reader.lua|vortpaf_hold_opens":         "vortpaf_ustawienia",
+		"settings.reader.lua|vortpaf_gloss_place":        "vortpaf_glosy",
+		"settings.reader.lua|vortpaf_strip_layout":       "vortpaf_glosy",
+		"settings.reader.lua|vortpaf_narrow_fallback":    "vortpaf_glosy",
+		"settings.reader.lua|vortpaf_show_lemma":         "vortpaf_glosy",
+		"settings.reader.lua|vortpaf_font_size":          "vortpaf_rozmiary",
+		"settings.reader.lua|vortpaf_max_lines":          "vortpaf_rozmiary",
+		"settings.reader.lua|vortpaf_edge_gap":           "vortpaf_rozmiary",
+		"settings.reader.lua|vortpaf_text_gap":           "vortpaf_rozmiary",
+		"settings.reader.lua|vortpaf_strip_pad":          "vortpaf_rozmiary",
+		"settings.reader.lua|vortpaf_book_lang":          "", // język książki — per dokument, nie globalny
 		"settings.reader.lua|vortpaf_db_path":            "", // ścieżka urządzenia — lokalna
 		"settings.reader.lua|vortpaf_export_dir":         "", // j.w.
 	}
