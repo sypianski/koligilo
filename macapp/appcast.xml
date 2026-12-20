@@ -10,6 +10,24 @@
         <link>https://sypian.ski/koligilo/appcast.xml</link>
         <language>en</language>
         <item>
+            <title>0.14.0</title>
+            <description><![CDATA[
+                <ul>
+                    <li>Beta channel: apps and readers can now follow public beta releases (switch in the panel / reader menu).</li>
+                    <li>Reader groups: separate appearance settings for small e-readers and tablets, with separate groups for font size, paragraph layout and margins.</li>
+                    <li>Manually installed plugins can be taken over by koligilo, after you confirm on the reader.</li>
+                    <li>After a sync that changes settings, plugins or fonts, a window offers to restart KOReader right away and returns you to the same screen.</li>
+                    <li>New synchronized settings: external dictionary lookup, a second two-column group, more Vortpaf options.</li>
+                    <li>Plugin gallery: repositories whose plugin sits at the repository root but whose name does not end in .koplugin (for example koreader-tailscale) no longer fail. The panel asks for the folder name, and updates reuse it.</li>
+                </ul>
+            ]]></description>
+            <pubDate>Sun, 20 Dec 2026 14:41:57 +0100</pubDate>
+            <sparkle:version>202612201441</sparkle:version>
+            <sparkle:shortVersionString>0.14.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/sypianski/koligilo/releases/download/v0.14.0/koligilo.dmg" sparkle:edSignature="HfgvsXpHNrd4aarlX/9pLQVPEJFBfZicMfDrCFX8vuUJSCek7/VZFrKaGLMLPRXN36QVqvr/AfcP658ACcL9AQ==" length="11494143" type="application/octet-stream"/>
+        </item>
+        <item>
             <title>0.14.0-beta.2 (beta)</title>
             <description><![CDATA[
                 <ul>
