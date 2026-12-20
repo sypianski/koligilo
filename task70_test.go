@@ -202,7 +202,7 @@ func TestGalleryZipballEntryLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := packGalleryPlugin(zr, "x.koplugin", ""); err == nil || !strings.Contains(err.Error(), "wpisów") {
+	if _, _, _, err := packGalleryPlugin(zr, "x.koplugin", "", ""); err == nil || !strings.Contains(err.Error(), "wpisów") {
 		t.Errorf("zipball z za dużą liczbą wpisów: %v", err)
 	}
 }

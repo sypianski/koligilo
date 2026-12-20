@@ -758,11 +758,59 @@ func candidateRel(c, topPrefix string) string {
 	return strings.TrimPrefix(c, topPrefix+"/")
 }
 
-// pluginDirFor ustala nazwę katalogu docelowego wtyczki w magazynie.
-func pluginDirFor(chosen, repo string) (string, error) {
+// needsDirName: błąd zwracany, gdy _meta.lua leży w korzeniu repozytorium,
+// którego nazwa nie kończy się na .koplugin, a żądanie nie podało "dir". Nazwy
+// katalogu nie da się wtedy ustalić z repo ani z _meta.lua (pole "name" jest
+// opcjonalne), więc pyta o nią usera; suggest to tylko podpowiedź do pola.
+type needsDirName struct{ repo, suggest string }
+
+func (e *needsDirName) Error() string {
+	return fmt.Sprintf("_meta.lua jest w korzeniu repozytorium, ale nazwa repo %q nie kończy się na .koplugin — podaj nazwę katalogu wtyczki", e.repo)
+}
+
+// suggestDirName: z nazwy repo robi podpowiedź nazwy katalogu (bez .koplugin):
+// zdejmuje przedrostek "koreader-"/"koreader." i przyrostek "-koreader"/
+// "-koplugin". Pusty wynik = brak sensownej podpowiedzi.
+func suggestDirName(repo string) string {
+	n := strings.ToLower(repo)
+	for _, p := range []string{"koreader-", "koreader.", "koreader_"} {
+		n = strings.TrimPrefix(n, p)
+	}
+	for _, sfx := range []string{"-koreader", "-koplugin", ".koplugin"} {
+		n = strings.TrimSuffix(n, sfx)
+	}
+	if !pluginDirRe.MatchString(n + ".koplugin") {
+		return ""
+	}
+	return n
+}
+
+// cleanDirName sprawdza nazwę katalogu podaną przez usera (z .koplugin albo
+// bez) i zwraca ją z przyrostkiem .koplugin. Reguła ta sama co dla każdej
+// wtyczki w magazynie (pluginDirRe), więc nic spoza niej nie przejdzie.
+func cleanDirName(in string) (string, error) {
+	n := strings.TrimSpace(in)
+	if len(n) > len(".koplugin") && strings.EqualFold(n[len(n)-len(".koplugin"):], ".koplugin") {
+		n = n[:len(n)-len(".koplugin")]
+	}
+	dir := n + ".koplugin"
+	if !pluginDirRe.MatchString(dir) {
+		return "", errors.New(`nazwa katalogu wtyczki: litery, cyfry, kropka, myślnik i podkreślenie, najwyżej 62 znaki, zaczyna się od litery lub cyfry`)
+	}
+	return dir, nil
+}
+
+// pluginDirFor ustala nazwę katalogu docelowego wtyczki w magazynie. dirName
+// (z "dir" żądania albo z już zainstalowanej wersji przy aktualizacji) liczy
+// się tylko wtedy, gdy _meta.lua leży w korzeniu repo bez .koplugin w nazwie;
+// katalog *.koplugin w repo zawsze ma pierwszeństwo.
+func pluginDirFor(chosen, repo, dirName string) (string, error) {
 	if chosen == "" {
 		if !strings.HasSuffix(strings.ToLower(repo), ".koplugin") {
-			return "", fmt.Errorf("_meta.lua jest w korzeniu repozytorium, ale nazwa repo %q nie kończy się na .koplugin — nie da się jednoznacznie ustalić katalogu wtyczki", repo)
+			if strings.TrimSpace(dirName) == "" {
+				return "", &needsDirName{repo: repo, suggest: suggestDirName(repo)}
+			}
+			return cleanDirName(dirName)
 		}
 		return repo, nil
 	}
@@ -949,7 +997,7 @@ func (e *ambiguousCandidates) Error() string {
 // POST /api/admin/gallery/update (task-12) — ta sama logika wyboru
 // kandydata, żeby aktualizacja z zapamiętanym Path działała identycznie jak
 // pierwsza instalacja.
-func packGalleryPlugin(zr *zip.Reader, repoName, wantPath string) ([]byte, string, string, error) {
+func packGalleryPlugin(zr *zip.Reader, repoName, wantPath, dirName string) ([]byte, string, string, error) {
 	if len(zr.File) > galleryMaxEntries {
 		return nil, "", "", fmt.Errorf("zipball repozytorium ma więcej niż %d wpisów", galleryMaxEntries)
 	}
@@ -982,7 +1030,7 @@ func packGalleryPlugin(zr *zip.Reader, repoName, wantPath string) ([]byte, strin
 			return nil, "", "", &ambiguousCandidates{rels: rels}
 		}
 	}
-	pluginDir, err := pluginDirFor(chosen, repoName)
+	pluginDir, err := pluginDirFor(chosen, repoName, dirName)
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -1005,6 +1053,7 @@ func (s *Server) adminGalleryInstall(w http.ResponseWriter, r *http.Request) {
 		Repo string `json:"repo"`
 		Ref  string `json:"ref"`
 		Path string `json:"path"`
+		Dir  string `json:"dir"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -1033,11 +1082,15 @@ func (s *Server) adminGalleryInstall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "zipball z GitHuba nie jest poprawnym ZIP-em: " + err.Error()})
 		return
 	}
-	repacked, _, rel, err := packGalleryPlugin(zr, repo, in.Path)
+	repacked, _, rel, err := packGalleryPlugin(zr, repo, in.Path, in.Dir)
 	var amb *ambiguousCandidates
+	var nd *needsDirName
 	switch {
 	case errors.As(err, &amb):
 		writeJSON(w, 400, map[string]any{"error": err.Error(), "candidates": amb.rels})
+		return
+	case errors.As(err, &nd):
+		writeJSON(w, 400, map[string]any{"error": err.Error(), "needs_dir": true, "suggested_dir": nd.suggest})
 		return
 	case err != nil:
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -1134,7 +1187,9 @@ func (s *Server) adminGalleryUpdate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "zipball z GitHuba nie jest poprawnym ZIP-em: " + err.Error()})
 		return
 	}
-	repacked, _, rel, err := packGalleryPlugin(zr, repo, upd.Path)
+	// Wtyczka z korzenia repo bez .koplugin w nazwie: nazwa katalogu to ta, pod którą
+	// zainstalowano poprzednią wersję (upd.Dir), więc aktualizacja niczego nie pyta.
+	repacked, _, rel, err := packGalleryPlugin(zr, repo, upd.Path, upd.Dir)
 	var amb *ambiguousCandidates
 	switch {
 	case errors.As(err, &amb):

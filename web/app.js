@@ -6618,6 +6618,12 @@ function sheetCards(sh) {
         h("span", {}, t("Wiele katalogów *.koplugin w repozytorium — wybierz jeden:")),
         h("select", { disabled: sh.busy, onchange: ev => { pk.path = ev.target.value; } },
           pk.candidates.map(c => h("option", { value: c === "." ? "" : c, selected: (pk.path === (c === "." ? "" : c)) || undefined }, c)))),
+      pk.needsDir && h("label", { class: "field" },
+        h("span", {}, t("Nazwa katalogu wtyczki (bez .koplugin):")),
+        h("input", { type: "text", value: pk.dir || "", maxlength: 62, spellcheck: "false", autocapitalize: "off", disabled: sh.busy,
+          placeholder: pk.dirHint || "", "aria-label": t("Nazwa katalogu wtyczki"),
+          oninput: ev => { pk.dir = ev.target.value; } }),
+        h("span", { class: "muted small" }, t("Repozytorium nie mówi, jak ma się nazywać katalog. Wpisz nazwę z instrukcji autora (zwykle tak się nazywa plik .koplugin w jego wydaniu)."))),
       pk.err && h("p", { class: "err small", role: "alert", style: "margin:6px 0 0" }, pk.err));
   }));
 }
@@ -6735,12 +6741,20 @@ async function sheetSubmit() {
       const body = { repo: pk.repo.full_name };
       if (pk.repo.latest_release) body.ref = pk.repo.latest_release;
       if (pk.path) body.path = pk.path;
+      if (pk.needsDir && pk.dir && pk.dir.trim()) body.dir = pk.dir.trim();
       try {
         const res = await apiRaw("POST", "/api/admin/gallery/install", body);
         if (res.ok) { added.push({ pk, plugin: res.data.plugin }); continue; }
         if (res.status === 400 && res.data && res.data.candidates) {
           pk.candidates = res.data.candidates;
           if (!pk.path) pk.path = pk.candidates[0] === "." ? "" : pk.candidates[0];
+        }
+        if (res.status === 400 && res.data && res.data.needs_dir) {
+          // serwer pyta o nazwę katalogu: pole na karcie, podpowiedź z nazwy repo wpisana tylko w placeholder
+          const first = !pk.needsDir;
+          pk.needsDir = true;
+          pk.dirHint = res.data.suggested_dir || "";
+          if (first) pk.dir = pk.dirHint; // pierwszy raz podpowiedź jest wartością do poprawienia, nie zgaduje po cichu
         }
         pk.err = (res.data && res.data.error) || `HTTP ${res.status}`;
       } catch (e) { pk.err = e.message; }

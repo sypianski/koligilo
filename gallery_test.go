@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -194,6 +195,61 @@ func TestGalleryInstallRootPlugin(t *testing.T) {
 	p, _ := out["plugin"].(map[string]any)
 	if p["dir"] != "foo.koplugin" {
 		t.Errorf("dir = %v", p["dir"])
+	}
+}
+
+// Repo będące wtyczką w korzeniu, ale bez .koplugin w nazwie (np. koreader-tailscale,
+// gdzie katalog tailscale.koplugin powstaje dopiero w paczce z wydania): serwer nie
+// zgaduje nazwy, tylko prosi o "dir" i podaje podpowiedź; podana nazwa jest walidowana.
+func TestGalleryInstallRootPluginNeedsDir(t *testing.T) {
+	const owner, repo, sha = "victoria", "koreader-tailscale", "feedface1234567890feedface1234567890feed"
+	top := owner + "-" + repo + "-" + sha[:7]
+	zipb := mkZip(t,
+		zent{name: top + "/_meta.lua", body: testMeta},
+		zent{name: top + "/main.lua", body: "return {}"},
+	)
+	e := newGalleryEnv(t, ghInstallHandler(t, owner, repo, sha, zipb))
+
+	code, out := e.jsonDo("POST", "/api/admin/gallery/install", map[string]string{"repo": owner + "/" + repo})
+	if code != 400 || out["needs_dir"] != true || out["suggested_dir"] != "tailscale" {
+		t.Fatalf("bez dir: %d %v", code, out)
+	}
+	for _, bad := range []string{"../x", "a/b", "Ta ilscale", ".ukryta", "x\ny"} {
+		code, out = e.jsonDo("POST", "/api/admin/gallery/install", map[string]string{"repo": owner + "/" + repo, "dir": bad})
+		if code != 400 || out["needs_dir"] == true {
+			t.Errorf("zła nazwa %q przeszła: %d %v", bad, code, out)
+		}
+	}
+	// z .koplugin i bez, wielkość liter przyrostka nie gra roli
+	code, out = e.jsonDo("POST", "/api/admin/gallery/install", map[string]string{"repo": owner + "/" + repo, "dir": " tailscale.KOPLUGIN "})
+	if code != 200 {
+		t.Fatalf("z dir: %d %v", code, out)
+	}
+	p, _ := out["plugin"].(map[string]any)
+	if p["dir"] != "tailscale.koplugin" {
+		t.Errorf("dir = %v", p["dir"])
+	}
+}
+
+func TestPluginDirForDirName(t *testing.T) {
+	// "dir" liczy się tylko dla _meta.lua w korzeniu repo bez .koplugin w nazwie
+	if d, err := pluginDirFor("a/plugins/x.koplugin", "repo", "inna"); err != nil || d != "x.koplugin" {
+		t.Errorf("katalog z repo ma pierwszeństwo: %q %v", d, err)
+	}
+	if d, err := pluginDirFor("", "foo.koplugin", "inna"); err != nil || d != "foo.koplugin" {
+		t.Errorf("nazwa repo ma pierwszeństwo: %q %v", d, err)
+	}
+	var nd *needsDirName
+	if _, err := pluginDirFor("", "repo", ""); !errors.As(err, &nd) {
+		t.Errorf("brak dir: %v", err)
+	}
+	for in, want := range map[string]string{
+		"koreader-tailscale": "tailscale", "KOReader-Foo": "foo", "bar-koreader": "bar",
+		"zwykle": "zwykle", "koreader-": "", "---": "",
+	} {
+		if got := suggestDirName(in); got != want {
+			t.Errorf("suggestDirName(%q) = %q, chce %q", in, got, want)
+		}
 	}
 }
 
