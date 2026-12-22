@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// galleryEnv: serwer koligilo + podstawiony fake GitHub (httptest.Server) w
-// polu Gallery.baseURL, żeby testy nie dotykały sieci.
+// galleryEnv: a koligilo server + a substituted fake GitHub (httptest.Server) in
+// the Gallery.baseURL field, so tests do not touch the network.
 type galleryEnv struct {
 	t     *testing.T
 	s     *Server
@@ -58,7 +58,7 @@ func (e *galleryEnv) jsonDo(method, path string, in any) (int, map[string]any) {
 	return rec.Code, out
 }
 
-// ghSearchItem — pomocniczy budowniczy wpisu wyszukiwania GitHuba w testach.
+// ghSearchItem - helper builder of a GitHub search entry in tests.
 func ghSearchItem(owner, repo string, stars int, defaultBranch string) map[string]any {
 	return map[string]any{
 		"full_name":        owner + "/" + repo,
@@ -72,8 +72,8 @@ func ghSearchItem(owner, repo string, stars int, defaultBranch string) map[strin
 	}
 }
 
-// TASK-9 AC1: GET /api/admin/gallery zwraca wyniki z cache (z auto-odświeżeniem,
-// gdy cache jest jeszcze pusty), posortowane malejąco po gwiazdkach.
+// TASK-9 AC1: GET /api/admin/gallery returns results from the cache (with auto-refresh
+// when the cache is still empty), sorted descending by stars.
 func TestGalleryListAutoRefreshAndSort(t *testing.T) {
 	e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -103,8 +103,8 @@ func TestGalleryListAutoRefreshAndSort(t *testing.T) {
 	if first["full_name"] != "bob/big.koplugin" || first["stars"].(float64) != 100 {
 		t.Errorf("sortowanie po stars: %v", first)
 	}
-	// Drugi GET czyta już tylko z cache — nie odpytuje GH ponownie
-	// (handler zwróciłby t.Fatal przy nieoczekiwanym żądaniu, jeśli by trafiło).
+	// The second GET reads only from the cache - it does not query GH again
+	// (the handler would call t.Fatal on an unexpected request if it did).
 	code, out = e.jsonDo("GET", "/api/admin/gallery?q=small", nil)
 	if code != 200 {
 		t.Fatalf("GET gallery q=: %d %v", code, out)
@@ -115,12 +115,12 @@ func TestGalleryListAutoRefreshAndSort(t *testing.T) {
 	}
 }
 
-// TASK-9 AC4: bez tokena, przy wyczerpanym limicie GitHub API, odświeżenie
-// zwraca 429 z czytelnym komunikatem po polsku zawierającym godzinę resetu.
+// TASK-9 AC4: without a token, with the GitHub API limit exhausted, a refresh
+// returns 429 with a readable Polish message containing the reset time.
 func TestGalleryRefreshRateLimit(t *testing.T) {
 	e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-RateLimit-Remaining", "0")
-		w.Header().Set("X-RateLimit-Reset", "9999999999") // daleka przyszłość, stabilne w testach
+		w.Header().Set("X-RateLimit-Reset", "9999999999") // far future, stable in tests
 		w.WriteHeader(403)
 		json.NewEncoder(w).Encode(map[string]string{"message": "API rate limit exceeded"})
 	})
@@ -134,8 +134,8 @@ func TestGalleryRefreshRateLimit(t *testing.T) {
 	}
 }
 
-// ghInstallHandler: fake GitHub obsługujący ścieżkę instalacji (commits,
-// zipball) dla jednego repo z zadaną zawartością zipballa.
+// ghInstallHandler: a fake GitHub serving the install path (commits,
+// zipball) for one repo with the given zipball contents.
 func ghInstallHandler(t *testing.T, owner, repo, sha string, zipb []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -153,8 +153,8 @@ func ghInstallHandler(t *testing.T, owner, repo, sha string, zipb []byte) http.H
 	}
 }
 
-// TASK-9 AC2 + AC3: instalacja z galerii repozytorium typu monorepo (KoInsight),
-// gdzie *.koplugin leży głębiej niż korzeń, tworzy wpis w magazynie z
+// TASK-9 AC2 + AC3: installing from the gallery a monorepo-type repository (KoInsight),
+// where *.koplugin lies deeper than the root, creates a store entry with
 // owner/repo@sha.
 func TestGalleryInstallMonorepo(t *testing.T) {
 	const owner, repo, sha = "kolodz", "koinsight", "deadbeef1234567890deadbeef1234567890dead"
@@ -178,8 +178,8 @@ func TestGalleryInstallMonorepo(t *testing.T) {
 	}
 }
 
-// TASK-9 AC3: repozytorium, w którym samo repo (nazwa kończąca się na
-// .koplugin) jest wtyczką — _meta.lua w korzeniu zipballa.
+// TASK-9 AC3: a repository in which the repo itself (a name ending in
+// .koplugin) is the plugin - _meta.lua in the zipball root.
 func TestGalleryInstallRootPlugin(t *testing.T) {
 	const owner, repo, sha = "someone", "foo.koplugin", "cafebabe1234567890cafebabe1234567890cafe"
 	top := owner + "-" + repo + "-" + sha[:7]
@@ -198,9 +198,9 @@ func TestGalleryInstallRootPlugin(t *testing.T) {
 	}
 }
 
-// Repo będące wtyczką w korzeniu, ale bez .koplugin w nazwie (np. koreader-tailscale,
-// gdzie katalog tailscale.koplugin powstaje dopiero w paczce z wydania): serwer nie
-// zgaduje nazwy, tylko prosi o "dir" i podaje podpowiedź; podana nazwa jest walidowana.
+// A repo that is a plugin in the root but without .koplugin in its name (e.g. koreader-tailscale,
+// where the tailscale.koplugin directory only appears in the release package): the server does not
+// guess the name, it asks for "dir" and gives a hint; the given name is validated.
 func TestGalleryInstallRootPluginNeedsDir(t *testing.T) {
 	const owner, repo, sha = "victoria", "koreader-tailscale", "feedface1234567890feedface1234567890feed"
 	top := owner + "-" + repo + "-" + sha[:7]
@@ -220,7 +220,7 @@ func TestGalleryInstallRootPluginNeedsDir(t *testing.T) {
 			t.Errorf("zła nazwa %q przeszła: %d %v", bad, code, out)
 		}
 	}
-	// z .koplugin i bez, wielkość liter przyrostka nie gra roli
+	// with and without .koplugin, the letter case of the suffix does not matter
 	code, out = e.jsonDo("POST", "/api/admin/gallery/install", map[string]string{"repo": owner + "/" + repo, "dir": " tailscale.KOPLUGIN "})
 	if code != 200 {
 		t.Fatalf("z dir: %d %v", code, out)
@@ -232,7 +232,7 @@ func TestGalleryInstallRootPluginNeedsDir(t *testing.T) {
 }
 
 func TestPluginDirForDirName(t *testing.T) {
-	// "dir" liczy się tylko dla _meta.lua w korzeniu repo bez .koplugin w nazwie
+	// "dir" counts only for _meta.lua in the root of a repo without .koplugin in its name
 	if d, err := pluginDirFor("a/plugins/x.koplugin", "repo", "inna"); err != nil || d != "x.koplugin" {
 		t.Errorf("katalog z repo ma pierwszeństwo: %q %v", d, err)
 	}
@@ -253,8 +253,8 @@ func TestPluginDirForDirName(t *testing.T) {
 	}
 }
 
-// TASK-9 AC3: dwaj kandydaci *.koplugin → 400 z listą, potem instalacja z
-// jawnie podanym "path" rozstrzyga.
+// TASK-9 AC3: two *.koplugin candidates -> 400 with a list, then installing with an
+// explicitly given "path" resolves it.
 func TestGalleryInstallAmbiguous(t *testing.T) {
 	const owner, repo, sha = "multi", "repo", "1234567890abcdef1234567890abcdef12345678"
 	top := owner + "-" + repo + "-" + sha[:7]
@@ -285,9 +285,9 @@ func TestGalleryInstallAmbiguous(t *testing.T) {
 	}
 }
 
-// ghUpdatesHandler: fake GitHub obsługujący zarówno instalację (task-9) jak i
-// sprawdzanie/aplikowanie aktualizacji (task-12) dla jednego repo.
-// releaseTag == "" → repo bez release'ów (porównanie po commitach gałęzi).
+// ghUpdatesHandler: a fake GitHub serving both install (task-9) and
+// checking/applying updates (task-12) for one repo.
+// releaseTag == "" -> a repo without releases (comparison by branch commits).
 func ghUpdatesHandler(t *testing.T, owner, repo, oldSha, newSha, releaseTag string, oldZip, newZip []byte) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -318,18 +318,18 @@ func ghUpdatesHandler(t *testing.T, owner, repo, oldSha, newSha, releaseTag stri
 	}
 }
 
-// TASK-12 AC1: release nowszy niż sha zainstalowanej wersji → update_available
-// z datą i changelogiem; POST /api/admin/gallery/update instaluje nowy sha i
-// podmienia go w stanie docelowym urządzenia, które miało starą wersję.
+// TASK-12 AC1: a release newer than the sha of the installed version -> update_available
+// with date and changelog; POST /api/admin/gallery/update installs the new sha and
+// substitutes it in the target state of the device that had the old version.
 func TestGalleryUpdatesReleaseAvailable(t *testing.T) {
 	const owner, repo, oldSha, newSha = "own", "plug.koplugin", "111111111111111111111111111111111111baaa", "222222222222222222222222222222222222dead"
 	oldZip := mkZip(t,
 		zent{name: owner + "-" + repo + "-" + oldSha[:7] + "/_meta.lua", body: testMeta},
 		zent{name: owner + "-" + repo + "-" + oldSha[:7] + "/main.lua", body: "return {}"},
 	)
-	// treść inna niż oldZip (wersja 1.3), żeby dostać INNY sha256 wtyczki —
-	// inaczej AddPlugin (adresowanie treścią) zwróciłoby istniejący wpis ze
-	// starym source_ref zamiast utworzyć nowy.
+	// content different from oldZip (version 1.3), to get a DIFFERENT plugin sha256 -
+	// otherwise AddPlugin (content addressing) would return the existing entry with the
+	// old source_ref instead of creating a new one.
 	newMeta := strings.Replace(testMeta, "version = 1.2,", "version = 1.3,", 1)
 	newZip := mkZip(t,
 		zent{name: owner + "-" + repo + "-" + newSha[:7] + "/_meta.lua", body: newMeta},
@@ -343,7 +343,7 @@ func TestGalleryUpdatesReleaseAvailable(t *testing.T) {
 	p, _ := out["plugin"].(map[string]any)
 	oldPluginSHA := p["sha256"].(string)
 
-	// urządzenie ma przypisaną starą wersję
+	// the device has the old version assigned
 	d, _, err := e.s.st.Provision("czytnik", "", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -391,15 +391,15 @@ func TestGalleryUpdatesReleaseAvailable(t *testing.T) {
 	if len(devs) != 1 || devs[0] != d.Name {
 		t.Errorf("zmienione urządzenia = %v", out["devices"])
 	}
-	// stan docelowy urządzenia wskazuje teraz nowy sha
+	// the device's target state now points to the new sha
 	got := e.s.st.S.Devices[d.ID].Plugins["plug.koplugin"]
 	if got != np["sha256"] {
 		t.Errorf("stan docelowy urządzenia nie podmieniony: %v != %v", got, np["sha256"])
 	}
 }
 
-// TASK-12: repo bez release'ów porównuje commit domyślnej gałęzi; brak
-// nowego commita → update_available=false.
+// TASK-12: a repo without releases compares the default branch commit; no
+// new commit -> update_available=false.
 func TestGalleryUpdatesNoReleaseComparesCommits(t *testing.T) {
 	const owner, repo, sha = "noreleases", "plug.koplugin", "333333333333333333333333333333333333cafe"
 	zipb := mkZip(t,
@@ -426,8 +426,8 @@ func TestGalleryUpdatesNoReleaseComparesCommits(t *testing.T) {
 	}
 }
 
-// TASK-12 AC "429 czytelnie": limit GitHuba wyczerpany podczas sprawdzania
-// aktualizacji zwraca 429 z czytelnym komunikatem (jak refresh galerii).
+// TASK-12 AC "429 readable": GitHub limit exhausted while checking
+// for updates returns 429 with a readable message (like a gallery refresh).
 func TestGalleryUpdatesCheckRateLimit(t *testing.T) {
 	const owner, repo, sha = "limited", "plug.koplugin", "444444444444444444444444444444444444beef"
 	zipb := mkZip(t,
@@ -455,8 +455,8 @@ func TestGalleryUpdatesCheckRateLimit(t *testing.T) {
 	}
 }
 
-// Duże monorepo (readest/readest, ~300 MB): zamiast zipballa drzewo commita
-// i pliki samej wtyczki z raw.githubusercontent.com (gallery_tree.go).
+// A large monorepo (readest/readest, ~300 MB): instead of the zipball, the commit tree
+// and the plugin's own files from raw.githubusercontent.com (gallery_tree.go).
 func TestGalleryInstallLargeRepoViaTree(t *testing.T) {
 	const owner, repo, sha = "readest", "readest", "abcdef1234567890abcdef1234567890abcdef12"
 	raw := map[string]string{
@@ -507,8 +507,8 @@ func TestGalleryInstallLargeRepoViaTree(t *testing.T) {
 	}
 }
 
-// Wtyczki autora koligilo (Gallery.promoted) idą osobną listą "promoted" nad
-// stronicowaną listą społeczności — niezależnie od gwiazdek.
+// Plugins by the koligilo author (Gallery.promoted) go in a separate "promoted" list above
+// the paginated community list - regardless of stars.
 func TestGalleryPromotedOwner(t *testing.T) {
 	var queries []string
 	e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
@@ -549,8 +549,8 @@ func TestGalleryPromotedOwner(t *testing.T) {
 	}
 }
 
-// Katalog starszy niż galleryTTL odświeża się sam (RefreshIfStale), ale
-// świeży cache zostaje w spokoju, a po porażce nie ma ponowień przy każdym GET.
+// A catalog older than galleryTTL refreshes itself (RefreshIfStale), but
+// a fresh cache is left alone, and after a failure there are no retries on every GET.
 func TestGalleryRefreshIfStale(t *testing.T) {
 	searches := 0
 	e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
@@ -575,12 +575,12 @@ func TestGalleryRefreshIfStale(t *testing.T) {
 		t.Fatalf("cache po odświeżeniu: %+v", c)
 	}
 	before := searches
-	g.RefreshIfStale() // świeży cache — bez zapytań
+	g.RefreshIfStale() // fresh cache - no requests
 	if searches != before {
 		t.Errorf("świeży cache odświeżony ponownie (%d → %d zapytań)", before, searches)
 	}
 
-	// porażka: kolejna próba dopiero po galleryRetry
+	// failure: the next attempt only after galleryRetry
 	g.mu.Lock()
 	g.cache.UpdatedAt = time.Now().Add(-48 * time.Hour)
 	g.lastTry = time.Now()
@@ -594,7 +594,7 @@ func TestGalleryRefreshIfStale(t *testing.T) {
 
 // --- TASK-68.3 ---
 
-// "owner/nazwa" bez segmentów "." i ".." — trafiają do ścieżek API GitHuba.
+// "owner/name" without "." and ".." segments - they end up in GitHub API paths.
 func TestGalleryRepoValidation(t *testing.T) {
 	for in, want := range map[string]bool{
 		"alice/foo.koplugin": true, "a-b/c_d.e": true, "a/...": true, "...b/c": true,
@@ -619,7 +619,7 @@ func TestGalleryRepoValidation(t *testing.T) {
 	}
 }
 
-// ResolveSHA przyjmuje tylko pełne 40 znaków szesnastkowych — nic, co zmieniłoby ścieżkę.
+// ResolveSHA accepts only the full 40 hex characters - nothing that would change the path.
 func TestGalleryResolveSHAStrict(t *testing.T) {
 	for _, bad := range []string{"abc123", "../../x", strings.Repeat("A", 40), strings.Repeat("a", 39) + "/"} {
 		e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
@@ -640,7 +640,7 @@ func TestGalleryResolveSHAStrict(t *testing.T) {
 	}
 }
 
-// repackPlugin: dowiązania odrzucone, liczba plików i łączny rozmiar pilnowane w trakcie.
+// repackPlugin: symlinks rejected, file count and total size enforced during the process.
 func TestRepackPluginLimits(t *testing.T) {
 	const top = "o-r-1234567"
 	open := func(b []byte) *zip.Reader {
@@ -657,7 +657,7 @@ func TestRepackPluginLimits(t *testing.T) {
 	if _, err := repackPlugin(open(link), top+"/p.koplugin", "p.koplugin"); err == nil || !strings.Contains(err.Error(), "dowiązanie") {
 		t.Errorf("symlink: %v", err)
 	}
-	// dowiązanie poza wybranym katalogiem nie przeszkadza
+	// a symlink outside the selected directory does not interfere
 	if _, err := repackPlugin(open(mkZip(t,
 		zent{name: top + "/p.koplugin/_meta.lua", body: testMeta},
 		zent{name: top + "/docs/link", body: "x", mode: os.ModeSymlink | 0o777},
@@ -671,7 +671,7 @@ func TestRepackPluginLimits(t *testing.T) {
 	if _, err := repackPlugin(open(mkZip(t, ents...)), top+"/p.koplugin", "p.koplugin"); err == nil || !strings.Contains(err.Error(), "plików") {
 		t.Errorf("za dużo plików: %v", err)
 	}
-	// Dwa pliki, każdy poniżej limitu, razem ponad — stary kod liczył tylko pojedynczy plik.
+	// Two files, each below the limit, together above it - the old code counted only a single file.
 	half := strings.Repeat("\x00", pluginMaxUnpacked/2+1)
 	big := mkZip(t,
 		zent{name: top + "/p.koplugin/a.bin", body: half},
@@ -682,7 +682,7 @@ func TestRepackPluginLimits(t *testing.T) {
 	}
 }
 
-// Drzewo commita: plik z raw.githubusercontent.com nie może być większy, niż zapowiada drzewo.
+// Commit tree: a file from raw.githubusercontent.com cannot be larger than the tree announces.
 func TestGalleryTreeRawSizeChecked(t *testing.T) {
 	const owner, repo, sha = "big", "mono", "abcdef1234567890abcdef1234567890abcdef12"
 	e := newGalleryEnv(t, func(w http.ResponseWriter, r *http.Request) {
@@ -700,7 +700,7 @@ func TestGalleryTreeRawSizeChecked(t *testing.T) {
 		case strings.HasSuffix(p, "/x.koplugin/_meta.lua"):
 			w.Write([]byte(testMeta))
 		case strings.HasSuffix(p, "/x.koplugin/main.lua"):
-			w.Write([]byte(strings.Repeat("x", 4096))) // więcej niż 3 bajty z drzewa
+			w.Write([]byte(strings.Repeat("x", 4096))) // more than the 3 bytes from the tree
 		default:
 			t.Errorf("nieoczekiwane żądanie do GH: %s", p)
 			w.WriteHeader(404)

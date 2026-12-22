@@ -11,12 +11,12 @@ import (
 	"testing"
 )
 
-// fakeFidbek udaje fidbekilo: wyzwanie z PoW i przyjęcie zgłoszenia.
+// fakeFidbek poses as fidbekilo: a PoW challenge and accepting a report.
 type fakeFidbek struct {
 	srv     *httptest.Server
 	bits    int
-	status  int    // odpowiedź na POST /uwagi (domyślnie 201)
-	url     string // adres issue w odpowiedzi
+	status  int    // response to POST /uwagi (default 201)
+	url     string // issue address in the response
 	got     map[string]any
 	posts   atomic.Int32
 	powGood bool
@@ -125,11 +125,11 @@ func TestFeedbackValidation(t *testing.T) {
 	if f.posts.Load() != 0 {
 		t.Error("niepoprawne zgłoszenie nie powinno dojść do serwera")
 	}
-	// Dokładnie fbMaxText znaków (wielobajtowych) jest dozwolone.
+	// Exactly fbMaxText (multibyte) characters is allowed.
 	if _, err := fb.Send(t.Context(), fbInput{Text: strings.Repeat("ż", fbMaxText)}); err != nil {
 		t.Errorf("4000 znaków: %v", err)
 	}
-	// Nazwa widoku spoza formatu jest pomijana, nie wysyłana.
+	// A view name outside the format is skipped, not sent.
 	if _, err := fb.Send(t.Context(), fbInput{Text: "abc", Diag: true, View: "../../etc/passwd"}); err != nil {
 		t.Fatal(err)
 	}
@@ -184,8 +184,8 @@ func TestFeedbackRejectsSuspiciousChallenge(t *testing.T) {
 	}
 }
 
-// Domyślna polityka (dictDialPolicy) nie pozwala łączyć się z loopbackiem, więc adres uwag
-// nie zrobi z aplikacji sondy sieci wewnętrznej.
+// The default policy (dictDialPolicy) does not allow connecting to loopback, so the feedback address
+// will not turn the app into an internal-network probe.
 func TestFeedbackBlocksNonPublicAddress(t *testing.T) {
 	f := newFakeFidbek(t)
 	fb := f.feedback()
@@ -209,7 +209,7 @@ func TestSolvePoW(t *testing.T) {
 	}
 }
 
-// Trasa panelu: przez guard (Host, X-Koligilo, Origin), błąd walidacji = 400 z polskim komunikatem.
+// Panel route: through guard (Host, X-Koligilo, Origin), a validation error = 400 with a Polish message.
 func TestFeedbackRoute(t *testing.T) {
 	dk := newTestDesktop(t)
 	f := newFakeFidbek(t)

@@ -9,18 +9,18 @@ import (
 	"testing"
 )
 
-// TASK-25 (PC-010/011/012): wspólne mapowanie przycisków gamepada KOPad.
-// TASK-26: dochodzi układ valve (Steam Deck / Steam Controller) — słownik układów
-// to xbox, playstation, nintendo, valve (w tej kolejności).
-// TASK-27 (PC-014): opcjonalny klucz `actions` — rola → akcja w czytaniu.
+// TASK-25 (PC-010/011/012): shared KOPad gamepad button mapping.
+// TASK-26: the valve layout is added (Steam Deck / Steam Controller) - the layout dictionary
+// is xbox, playstation, nintendo, valve (in that order).
+// TASK-27 (PC-014): optional `actions` key - role -> action while reading.
 
-// Wartość, jaką zapisuje panel (web/lua.js luaSerialize) i jaką czyta kopad.
+// The value the panel writes (web/lua.js luaSerialize) and the one kopad reads.
 const padmapExample = `{["layouts"]={["nintendo"]={["east"]="b",["south"]="a"},["xbox"]={["ltrigger"]="rt",["rtrigger"]="lt"}},["version"]=1}`
 
-// Jak wyżej, ale z układem valve (TASK-26): klucze posortowane, valve między nintendo a xbox.
+// As above, but with the valve layout (TASK-26): sorted keys, valve between nintendo and xbox.
 const padmapValveExample = `{["layouts"]={["nintendo"]={["east"]="b",["south"]="a"},["valve"]={["back"]="start",["start"]="select"},["xbox"]={["ltrigger"]="rt",["rtrigger"]="lt"}},["version"]=1}`
 
-// Z akcjami (TASK-27): klucze posortowane, actions przed layouts.
+// With actions (TASK-27): sorted keys, actions before layouts.
 const padmapActionsExample = `{["actions"]={["rb"]="top_menu",["select"]="next_page"},["version"]=1}`
 const padmapBothExample = `{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]={["east"]="b",["south"]="a"}},["version"]=1}`
 
@@ -82,7 +82,7 @@ func TestCatalogKopadOnlyPadmap(t *testing.T) {
 	}
 }
 
-// devCall: żądanie z tokenem URZĄDZENIA (harness podstawia token admina).
+// devCall: a request with a DEVICE token (the harness substitutes the admin token).
 func devCall(hh *harness, tok, method, path string, body any) (int, map[string]any) {
 	var rd *strings.Reader
 	if body != nil {
@@ -101,8 +101,8 @@ func devCall(hh *harness, tok, method, path string, body any) (int, map[string]a
 	return rec.Code, out
 }
 
-// AC3: padmap jedzie na czytnik, a enabled (i układ urządzenia) nie przyjmuje się
-// ani z urządzenia, ani z panelu, ani nie trafia do wpisów synchronizacji.
+// AC3: padmap travels to the reader, while enabled (and the device layout) is not accepted
+// from the device, nor from the panel, nor does it end up in the sync entries.
 func TestPadmapSyncsButEnabledDoesNot(t *testing.T) {
 	hh := newHarness(t)
 	d, tok, err := hh.s.st.Provision("Deck", "", "", "")
@@ -112,11 +112,11 @@ func TestPadmapSyncsButEnabledDoesNot(t *testing.T) {
 	if c, out := hh.call("POST", "/api/admin/devices/"+d.ID+"/groups", map[string]any{"group": "kopad", "on": true}); c != 200 {
 		t.Fatalf("włączenie grupy kopad: %d %v", c, out)
 	}
-	// panel zapisuje padmap
+	// the panel writes padmap
 	if c, out := hh.call("POST", "/api/admin/values", map[string]any{"set": map[string]string{padmapID: padmapExample}}); c != 200 {
 		t.Fatalf("zapis padmap z panelu: %d %v", c, out)
 	}
-	// czytnik dostaje padmap i tylko jego wpis w pliku kopad
+	// the reader gets padmap and only its entry in the kopad file
 	c, sync := devCall(hh, tok, "GET", "/api/v1/sync", nil)
 	if c != 200 {
 		t.Fatalf("sync GET: %d", c)
@@ -131,7 +131,7 @@ func TestPadmapSyncsButEnabledDoesNot(t *testing.T) {
 			t.Errorf("wpis kopad w sync = %v, chcę wyłącznie Key padmap", m)
 		}
 	}
-	// czytnik próbuje wysłać enabled i swój układ: odrzucone; padmap przyjęty
+	// the reader tries to send enabled and its layout: rejected; padmap accepted
 	c, out := devCall(hh, tok, "POST", "/api/v1/sync", map[string]any{"set": map[string]string{
 		kopadFile + "|enabled":                    "true",
 		kopadFile + "#enabled":                    "true",
@@ -157,7 +157,7 @@ func TestPadmapSyncsButEnabledDoesNot(t *testing.T) {
 		if v := hh.s.st.Get(id); v != nil {
 			t.Errorf("%s trafiło do stanu serwera: %s", id, *v)
 		}
-		// panel też nie zapisze enabled jako wartości wspólnej
+		// the panel will not write enabled as a shared value either
 		c, out := hh.call("POST", "/api/admin/values", map[string]any{"set": map[string]string{id: "true"}})
 		if c != 400 {
 			t.Errorf("panel przyjął %s: %d %v, chcę 400", id, c, out)
@@ -270,8 +270,8 @@ func TestAdminValuesPadmapDelete(t *testing.T) {
 	}
 }
 
-// Słownik serwera == słownik panelu (web/padmap.js), a literał złożony przez
-// panel (luaSerialize) to dokładnie przykład z PC-011 i przechodzi walidację.
+// The server dictionary == the panel dictionary (web/padmap.js), and the literal built by the
+// panel (luaSerialize) is exactly the example from PC-011 and passes validation.
 func TestPadmapVocabularyMatchesPanel(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -326,7 +326,7 @@ console.log(JSON.stringify({id: P.ID, v: P.VERSION, l: P.LAYOUT_IDS, c: P.CONTRO
 	same("kontrolki", got.C, padmapControls)
 	same("role", got.R, padmapRoles)
 	same("akcje", got.A, padmapActions)
-	// PC-021: koło szybkich akcji — kierunki, zestawy, akcje przeglądarki plików
+	// PC-021: quick-action wheel - directions, sets, file browser actions
 	same("kierunki koła", got.QD, padmapQuickDirs)
 	same("zestawy koła", got.QS, padmapQuickSets)
 	same("akcje koła w przeglądarce plików", got.QF, padmapQuickFilesActions)
@@ -341,7 +341,7 @@ console.log(JSON.stringify({id: P.ID, v: P.VERSION, l: P.LAYOUT_IDS, c: P.CONTRO
 			}
 		}
 	}
-	// domyślne akcje: te same role i te same wartości (B = null po stronie panelu)
+	// default actions: the same roles and the same values (B = null on the panel side)
 	if len(got.DA) != len(padmapRoles) {
 		t.Errorf("domyślne akcje w panelu mają %d ról, chcę %d", len(got.DA), len(padmapRoles))
 	}
@@ -365,7 +365,7 @@ console.log(JSON.stringify({id: P.ID, v: P.VERSION, l: P.LAYOUT_IDS, c: P.CONTRO
 	if err := validatePadmap(got.Lit); err != nil {
 		t.Errorf("serwer odrzuca literał z panelu: %v", err)
 	}
-	// TASK-26: układ valve — literał z panelu jest bajt w bajt taki, jaki serwer przyjmuje
+	// TASK-26: valve layout - the literal from the panel is byte for byte what the server accepts
 	if got.LitV != padmapValveExample {
 		t.Errorf("literał z valve z panelu:\n got %s\nwant %s", got.LitV, padmapValveExample)
 	}
@@ -380,7 +380,7 @@ console.log(JSON.stringify({id: P.ID, v: P.VERSION, l: P.LAYOUT_IDS, c: P.CONTRO
 			t.Errorf("valve domyślnie ma być tożsamością (jak Xbox): %s -> %q, tożsamość %q", c, got.VDef[c], got.Id[c])
 		}
 	}
-	// TASK-27: literały z akcjami składane przez panel są bajt w bajt tym, co serwer przyjmuje
+	// TASK-27: literals with actions built by the panel are byte for byte what the server accepts
 	if got.LitA != padmapActionsExample {
 		t.Errorf("literał z akcjami z panelu:\n got %s\nwant %s", got.LitA, padmapActionsExample)
 	}

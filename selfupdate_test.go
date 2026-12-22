@@ -17,8 +17,8 @@ import (
 	"time"
 )
 
-// TASK-76: sprawdzanie nowych wersji aplikacji i pobranie po akceptacji.
-// Nigdzie prawdziwa sieć: GitHub udaje httptest.
+// TASK-76: checking for new app versions and downloading after acceptance.
+// No real network anywhere: GitHub is faked by httptest.
 
 func TestVersionNewer(t *testing.T) {
 	cases := []struct {
@@ -29,10 +29,10 @@ func TestVersionNewer(t *testing.T) {
 		{"0.12.0", "0.11.9", true},
 		{"1.0.0", "0.99.99", true},
 		{"0.11.1", "0.11.1", false},
-		{"0.11.0", "0.11.1", false}, // bez downgrade'u
-		{"0.9.0", "0.11.1", false},  // porównanie liczbowe, nie tekstowe
+		{"0.11.0", "0.11.1", false}, // no downgrade
+		{"0.9.0", "0.11.1", false},  // numeric comparison, not textual
 		{"0.10.0", "0.9.9", true},
-		{"v0.12.0", "0.11.1", false}, // „v” zdejmuje parseRelease, tu to nierozpoznany numer
+		{"v0.12.0", "0.11.1", false}, // "v" is stripped by parseRelease, here it is an unrecognized number
 		{"0.12", "0.11.1", false},
 		{"0.12.0-beta", "0.11.1", false},
 		{"", "0.11.1", false},
@@ -45,22 +45,22 @@ func TestVersionNewer(t *testing.T) {
 	}
 }
 
-// TASK-98: kanał beta — numeracja X.Y.Z-beta.N.
+// TASK-98: beta channel - numbering X.Y.Z-beta.N.
 func TestVersionNewerBeta(t *testing.T) {
 	cases := []struct {
 		nw, cur string
 		want    bool
 	}{
 		{"0.14.0-beta.2", "0.14.0-beta.1", true},
-		{"0.14.0-beta.10", "0.14.0-beta.9", true}, // liczbowo, nie tekstowo
+		{"0.14.0-beta.10", "0.14.0-beta.9", true}, // numerically, not textually
 		{"0.14.0-beta.1", "0.14.0-beta.2", false},
 		{"0.14.0-beta.1", "0.14.0-beta.1", false},
-		{"0.14.0", "0.14.0-beta.3", true}, // stabilna jest nowsza od swojej bety
+		{"0.14.0", "0.14.0-beta.3", true}, // stable is newer than its own beta
 		{"0.14.0-beta.3", "0.14.0", false},
 		{"0.14.0-beta.1", "0.13.9", true},
 		{"0.13.9", "0.14.0-beta.1", false},
 		{"0.14.1-beta.1", "0.14.0", true},
-		{"0.14.0-beta.0", "0.13.0", false}, // beta.0 nie istnieje
+		{"0.14.0-beta.0", "0.13.0", false}, // beta.0 does not exist
 		{"0.14.0-beta", "0.13.0", false},
 		{"0.14.0-rc.1", "0.13.0", false},
 		{"0.14.0-BETA.1", "0.13.0", false},
@@ -75,7 +75,7 @@ func TestVersionNewerBeta(t *testing.T) {
 }
 
 func TestParseReleaseBeta(t *testing.T) {
-	// kanał stabilny: tag z -beta.N to nie wydanie stabilne, nawet bez flagi prerelease
+	// stable channel: a tag with -beta.N is not a stable release, even without the prerelease flag
 	for name, body := range map[string]string{
 		"z flagą":   `{"tag_name":"v0.14.0-beta.1","prerelease":true}`,
 		"bez flagi": `{"tag_name":"v0.14.0-beta.1","prerelease":false}`,
@@ -88,7 +88,7 @@ func TestParseReleaseBeta(t *testing.T) {
 	if err != nil || rel.Version != "0.14.0-beta.1" || !rel.Prerelease {
 		t.Errorf("parseReleaseAny: %+v %v", rel, err)
 	}
-	// lista: najwyższy numer; szkice i dziwne tagi pomijane; stabilna wygrywa z betą tego samego numeru
+	// list: the highest number; drafts and odd tags skipped; stable wins over a beta of the same number
 	list := `[
 		{"tag_name":"v0.13.4","prerelease":false},
 		{"tag_name":"v0.14.0-beta.1","prerelease":true},
@@ -135,27 +135,27 @@ func TestUpdaterBetaChannel(t *testing.T) {
 	if !strings.HasSuffix(st.URL, "/v0.14.0-beta.1") {
 		t.Errorf("adres strony wydania: %q", st.URL)
 	}
-	// pobranie bety: adres pliku budujemy sami z tagu
+	// downloading the beta: we build the file address ourselves from the tag
 	if err := up.StartDownload("0.14.0-beta.1", false); err != nil {
 		t.Fatal(err)
 	}
 	if d := waitDL(t, up); d.State != "done" || !strings.Contains(d.Path, "0.14.0-beta.1") {
 		t.Fatalf("pobieranie bety: %+v", d)
 	}
-	// ponowne ustawienie tego samego kanału nie kasuje cache
+	// setting the same channel again does not clear the cache
 	up.SetChannel(ChannelBeta)
 	hits = g.apiHits.Load()
 	up.Status(ctx, true, true, false)
 	if g.apiHits.Load() != hits {
 		t.Error("ten sam kanał nie powinien odpytywać GitHuba ponownie")
 	}
-	// powrót na stabilny: znów /releases/latest
-	up.SetChannel("cokolwiek") // nieznana wartość = stabilny
+	// back to stable: /releases/latest again
+	up.SetChannel("cokolwiek") // unknown value = stable
 	st = up.Status(ctx, true, true, false)
 	if st.Channel != ChannelStable || st.Version != "0.13.4" || st.Prerelease {
 		t.Errorf("powrót na stabilny: %+v", st)
 	}
-	// z bety na stabilną o wyższym numerze: oferowana jest stabilna
+	// from beta to a stable with a higher number: the stable one is offered
 	up2 := g.updater(t, "0.14.0-beta.1")
 	if st := up2.Status(ctx, true, true, false); st.Available {
 		t.Errorf("0.13.4 nie jest nowsza niż 0.14.0-beta.1: %+v", st)
@@ -188,22 +188,22 @@ func TestUpdateRoutesChannel(t *testing.T) {
 	if code != 200 || st["version"] != "0.14.0-beta.1" || st["prerelease"] != true {
 		t.Errorf("GET po przełączeniu: %d %v", code, st)
 	}
-	// starszy panel bez pola channel nie zmienia kanału
+	// an older panel without the channel field does not change the channel
 	code, st = panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": true})
 	if code != 200 || dk.get().UpdateChannel != ChannelBeta || st["channel"] != "beta" {
 		t.Errorf("brak pola channel zmienił kanał: %d %v", code, st)
 	}
-	// nieznana wartość → 400 i bez zmian
+	// unknown value -> 400 and no change
 	code, _ = panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": true, "channel": "nightly"})
 	if code != 400 || dk.get().UpdateChannel != ChannelBeta {
 		t.Errorf("zły kanał: %d, %q", code, dk.get().UpdateChannel)
 	}
-	// „odłącz serwer” nie zmienia kanału
+	// "disconnect server" does not change the channel
 	panelDo(t, dk, "POST", "/api/local/disconnect", nil)
 	if dk.get().UpdateChannel != ChannelBeta {
 		t.Error("disconnect zgubił kanał aktualizacji")
 	}
-	// powrót na stabilny nie zostawia śladu w pliku
+	// going back to stable leaves no trace in the file
 	code, st = panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": true, "channel": "stable"})
 	b, _ = os.ReadFile(dk.path)
 	if code != 200 || st["channel"] != "stable" || strings.Contains(string(b), "update_channel") {
@@ -295,14 +295,14 @@ func TestParseSums(t *testing.T) {
 	}
 }
 
-// fakeGitHub: API wydań + pliki wydania na jednym serwerze testowym.
+// fakeGitHub: release API + release files on one test server.
 type fakeGitHub struct {
 	srv      *httptest.Server
 	apiHits  atomic.Int32
 	fileHits atomic.Int32
-	release  string            // odpowiedź API (/releases/latest)
-	list     string            // odpowiedź listy wydań (kanał beta)
-	files    map[string][]byte // ścieżka → treść
+	release  string            // API response (/releases/latest)
+	list     string            // release list response (beta channel)
+	files    map[string][]byte // path -> content
 	lastHdr  http.Header
 }
 
@@ -406,7 +406,7 @@ func TestUpdaterCacheAndHeaders(t *testing.T) {
 	if st.URL != "https://github.com/sypianski/koligilo/releases/tag/v0.12.0" {
 		t.Errorf("adres strony wydania budujemy sami: %q", st.URL)
 	}
-	// Nie wysyłamy niczego poza User-Agent z wersją.
+	// We send nothing besides the User-Agent with the version.
 	h := g.lastHdr
 	for _, k := range []string{"Authorization", "Cookie", "X-Koligilo", "Referer"} {
 		if h.Get(k) != "" {
@@ -421,7 +421,7 @@ func TestUpdaterCacheAndHeaders(t *testing.T) {
 	if g.apiHits.Load() != 1 {
 		t.Fatalf("drugie sprawdzenie powinno wyjść z cache, żądań: %d", g.apiHits.Load())
 	}
-	// „Sprawdź teraz” nie częściej niż co updForceGap
+	// "Sprawdź teraz" no more often than every updForceGap
 	clock = clock.Add(5 * time.Second)
 	up.Status(t.Context(), true, true, true)
 	if g.apiHits.Load() != 1 {
@@ -432,7 +432,7 @@ func TestUpdaterCacheAndHeaders(t *testing.T) {
 	if g.apiHits.Load() != 2 {
 		t.Errorf("po oknie wymuszone sprawdzenie idzie do sieci (żądań: %d)", g.apiHits.Load())
 	}
-	// cache wygasa po updCacheTTL
+	// the cache expires after updCacheTTL
 	clock = clock.Add(updCacheTTL - time.Minute)
 	up.Status(t.Context(), true, true, false)
 	if g.apiHits.Load() != 2 {
@@ -495,7 +495,7 @@ func TestUpdaterRejectsForeignRedirect(t *testing.T) {
 	}))
 	defer other.Close()
 	g := newFakeGitHub(t, "", nil)
-	// API przekierowuje na obcy host
+	// the API redirects to a foreign host
 	g.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, other.URL+"/api", http.StatusFound)
 	})
@@ -510,14 +510,14 @@ func TestUpdaterRejectsForeignRedirect(t *testing.T) {
 }
 
 func TestUpdaterRejectsForeignAPIHost(t *testing.T) {
-	// Domyślne reguły (bez testHosts): adres API spoza listy, http i adres z portem są odrzucane.
+	// Default rules (without testHosts): an API address outside the list, http and an address with a port are rejected.
 	up := NewUpdater()
 	for _, raw := range []string{
 		"https://evil.example/repos/x/releases/latest",
 		"http://api.github.com/repos/x",
 		"https://api.github.com:8443/repos/x",
 		"https://user:pw@api.github.com/repos/x",
-		"https://github.com/sypianski/koligilo", // host z listy pobierania, ale nie z listy API
+		"https://github.com/sypianski/koligilo", // a host from the download list, but not from the API list
 		"https://api.github.com.evil.example/x",
 	} {
 		u, _ := url.Parse(raw)
@@ -552,8 +552,8 @@ func TestUpdaterRejectsForeignAPIHost(t *testing.T) {
 	}
 }
 
-// Kontrola adresu po rozwiązaniu DNS (netguard): przy domyślnej polityce loopback jest zablokowany,
-// więc nawet „dozwolony” host nie zrobi z aplikacji sondy sieci wewnętrznej.
+// Address check after DNS resolution (netguard): with the default policy loopback is blocked,
+// so even an "allowed" host will not turn the app into an internal-network probe.
 func TestUpdaterBlocksNonPublicAddress(t *testing.T) {
 	g := newFakeGitHub(t, releaseJSON("0.12.0"), nil)
 	up := g.updater(t, "0.11.1")
@@ -608,7 +608,7 @@ func TestDownloadBadSum(t *testing.T) {
 		map[string][]byte{"v0.12.0/koligilo-linux-amd64": body})
 	up := g.updater(t, "0.11.1")
 	up.Status(t.Context(), true, true, false)
-	// nawet zgoda na brak weryfikacji nie pomaga, gdy suma jest podana i się nie zgadza
+	// even consent to no verification does not help when a checksum is given and does not match
 	if err := up.StartDownload("0.12.0", true); err != nil {
 		t.Fatal(err)
 	}
@@ -679,7 +679,7 @@ func TestDownloadSumsFile(t *testing.T) {
 		t.Fatalf("pobranie z SHA256SUMS: %+v", d)
 	}
 
-	// zła suma w pliku SHA256SUMS → plik odrzucony
+	// wrong checksum in the SHA256SUMS file -> file rejected
 	g.files["v0.12.0/SHA256SUMS"] = []byte(shaHex([]byte("nie to")) + "  koligilo-linux-amd64\n")
 	if err := up.StartDownload("0.12.0", false); err != nil {
 		t.Fatal(err)
@@ -688,7 +688,7 @@ func TestDownloadSumsFile(t *testing.T) {
 		t.Fatalf("zła suma w SHA256SUMS: %+v", d)
 	}
 
-	// SHA256SUMS nie wymienia naszego pliku: to NIE jest „brak sum”, zgoda na brak weryfikacji nie pomaga
+	// SHA256SUMS does not list our file: this is NOT "no sums", consent to no verification does not help
 	g.files["v0.12.0/SHA256SUMS"] = []byte(shaHex(body) + "  koligilo.dmg\n")
 	if err := up.StartDownload("0.12.0", true); err != nil {
 		t.Fatal(err)
@@ -696,7 +696,7 @@ func TestDownloadSumsFile(t *testing.T) {
 	if d := waitDL(t, up); d.State != "error" || d.Error != errUpdSumMiss.Error() {
 		t.Fatalf("brak wpisu w SHA256SUMS: %+v", d)
 	}
-	if es := dirEntries(t, up); len(es) != 1 { // został tylko plik z pierwszego, udanego pobrania
+	if es := dirEntries(t, up); len(es) != 1 { // only the file from the first, successful download remained
 		t.Errorf("zostały pliki: %v", es)
 	}
 }
@@ -748,7 +748,7 @@ func TestDownloadGuards(t *testing.T) {
 	if err := up.StartDownload("0.12.0", true); err != errUpdNoPlat {
 		t.Errorf("system bez pliku: %v", err)
 	}
-	up.goos, up.goarch = "windows", "amd64" // jest platforma, ale wydanie nie ma .exe
+	up.goos, up.goarch = "windows", "amd64" // the platform exists, but the release has no .exe
 	if err := up.StartDownload("0.12.0", true); err != errUpdNoAsset {
 		t.Errorf("brak pliku w wydaniu: %v", err)
 	}
@@ -794,7 +794,7 @@ func TestDownloadBusy(t *testing.T) {
 	}
 }
 
-// ---- trasy panelu ----
+// ---- panel routes ----
 
 func newUpdDesktop(t *testing.T, g *fakeGitHub) *Desktop {
 	t.Helper()
@@ -815,7 +815,7 @@ func TestUpdateRoutes(t *testing.T) {
 		t.Fatalf("GET update: %d %v", code, st)
 	}
 
-	// wyłączenie sprawdzania: ustawienie zapisane w config.json, GET nie idzie już do sieci
+	// disabling the check: the setting saved in config.json, GET no longer goes to the network
 	g2 := newFakeGitHub(t, releaseJSON("0.12.0"), nil)
 	dk2 := newUpdDesktop(t, g2)
 	code, st = panelDo(t, dk2, "POST", "/api/local/update/settings", map[string]bool{"enabled": false})
@@ -833,18 +833,18 @@ func TestUpdateRoutes(t *testing.T) {
 	if code != 200 || st["enabled"] != false || st["available"] == true || g2.apiHits.Load() != 0 {
 		t.Errorf("wyłączone sprawdzanie nie może pytać GitHuba: %d %v (żądań: %d)", code, st, g2.apiHits.Load())
 	}
-	// „odłącz serwer” nie włącza sprawdzania z powrotem
+	// "disconnect server" does not turn the check back on
 	panelDo(t, dk2, "POST", "/api/local/disconnect", nil)
 	if !dk2.get().NoUpdateCheck {
 		t.Error("disconnect zgubił ustawienie sprawdzania")
 	}
-	// jawne „Sprawdź teraz” działa mimo wyłączenia sprawdzania w tle
+	// an explicit "Sprawdź teraz" works despite the background check being disabled
 	code, st = panelDo(t, dk2, "POST", "/api/local/update/check", nil)
 	if code != 200 || st["available"] != true || st["enabled"] != false || g2.apiHits.Load() != 1 {
 		t.Errorf("check przy wyłączonym: %d %v", code, st)
 	}
 
-	// pobranie: zła wersja → 409, dobra → 202 i pobrany plik
+	// download: wrong version -> 409, correct -> 202 and the downloaded file
 	code, st = panelDo(t, dk, "POST", "/api/local/update/download", map[string]any{"version": "0.13.0"})
 	if code != 409 {
 		t.Errorf("download złej wersji: %d %v", code, st)
@@ -885,7 +885,7 @@ func TestUpdateRouteNoSumNeedsConsent(t *testing.T) {
 	waitDL(t, dk.upd)
 }
 
-// Trasy aktualizacji są tylko w panelu (za guard()): nasłuch czytników i tryb serwera ich nie mają.
+// Update routes exist only in the panel (behind guard()): the reader listener and server mode do not have them.
 func TestUpdateRoutesOnlyInPanel(t *testing.T) {
 	dk := newTestDesktop(t)
 	dk.startDevices()
@@ -894,7 +894,7 @@ func TestUpdateRoutesOnlyInPanel(t *testing.T) {
 			t.Errorf("nasłuch czytników: %s → %d, chcę 404", p, c)
 		}
 	}
-	// obcy Host (DNS rebinding) i brak nagłówka są odrzucane przez guard()
+	// foreign Host (DNS rebinding) and a missing header are rejected by guard()
 	for _, c := range []struct {
 		host string
 		hdr  bool
@@ -910,7 +910,7 @@ func TestUpdateRoutesOnlyInPanel(t *testing.T) {
 			t.Errorf("host %s, nagłówek %v → %d, chcę 403", c.host, c.hdr, rec.Code)
 		}
 	}
-	// POST bez Origin też
+	// POST without Origin too
 	req := httptest.NewRequest("POST", "/api/local/update/download", strings.NewReader(`{"version":"0.12.0"}`))
 	req.Host = fmt.Sprintf("127.0.0.1:%d", DesktopPort)
 	req.Header.Set(guardHeader, "1")
@@ -940,14 +940,14 @@ func TestUpdateStatusEnglishErrors(t *testing.T) {
 	}
 }
 
-// ---- Sparkle (macOS, TASK-76 etap 2): aktualizacjami zarządza aplikacja ----
+// ---- Sparkle (macOS, TASK-76 stage 2): updates are managed by the app ----
 
 func TestNewUpdaterManagedFromEnv(t *testing.T) {
 	t.Setenv("KOLIGILO_UPDATES", "sparkle")
 	if got := NewUpdater().managed; got != "sparkle" {
 		t.Errorf("KOLIGILO_UPDATES=sparkle → managed %q", got)
 	}
-	for _, v := range []string{"", "off", "Sparkle", "1", "sparkle "} { // tylko dokładna wartość
+	for _, v := range []string{"", "off", "Sparkle", "1", "sparkle "} { // only the exact value
 		t.Setenv("KOLIGILO_UPDATES", v)
 		if got := NewUpdater().managed; got != "" {
 			t.Errorf("KOLIGILO_UPDATES=%q → managed %q, chcę puste", v, got)
@@ -987,7 +987,7 @@ func TestManagedUpdateRoutes(t *testing.T) {
 	dk.upd.managed = updManagedSparkle
 	dk.upd.goos, dk.upd.goarch = "darwin", "arm64"
 
-	// NoUpdateCheck nie ma znaczenia: GET zawsze daje „managed”, bez zapytań
+	// NoUpdateCheck does not matter: GET always gives "managed", no requests
 	for _, off := range []bool{false, true} {
 		if err := dk.update(func(c *LocalConfig) { c.NoUpdateCheck = off }); err != nil {
 			t.Fatal(err)
@@ -1016,11 +1016,11 @@ func TestManagedUpdateRoutes(t *testing.T) {
 	if g.apiHits.Load() != 0 || g.fileHits.Load() != 0 {
 		t.Errorf("managed nie może pytać GitHuba: api %d, pliki %d", g.apiHits.Load(), g.fileHits.Load())
 	}
-	// ustawienie z panelu nie zostało zmienione przez zablokowany POST
+	// the setting from the panel was not changed by the blocked POST
 	if dk.get().NoUpdateCheck {
 		t.Error("POST settings w trybie managed zmienił konfigurację")
 	}
-	// kanał beta to jedyne ustawienie, które Sparkle czyta z konfiguracji — przechodzi, reszta bez zmian
+	// the beta channel is the only setting Sparkle reads from the configuration - it passes, the rest unchanged
 	code, st := panelDo(t, dk, "POST", "/api/local/update/settings", map[string]any{"enabled": false, "channel": "beta"})
 	if code != 200 || st["managed"] != "sparkle" || st["channel"] != "beta" || dk.get().UpdateChannel != ChannelBeta {
 		t.Errorf("kanał w trybie managed: %d %v", code, st)

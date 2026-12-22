@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// Budowa routerów panikuje przy kolizji wzorców ServeMux — łapiemy to w teście,
-// a nie dopiero przy pierwszym uruchomieniu panelu.
+// Building the routers panics on ServeMux pattern collisions - we catch that in a test,
+// not only on the first panel start.
 func TestRoutesBuild(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -47,7 +47,7 @@ func TestRoutesBuild(t *testing.T) {
 	}
 }
 
-// TASK-30: każda grupa ma kategorię z listy Categories, a każda kategoria ma grupę (panel układa nimi tabelę).
+// TASK-30: every group has a category from the Categories list, and every category has a group (the panel lays out a table with them).
 func TestCatalogCategories(t *testing.T) {
 	known := map[string]bool{}
 	for _, c := range Categories {
@@ -68,42 +68,42 @@ func TestCatalogCategories(t *testing.T) {
 
 func TestCatalogMatches(t *testing.T) {
 	cases := map[string]string{
-		"settings.reader.lua#copt_line_spacing":          "", // TASK-96: interlinia ma grupę „akapit” (Key), stare ID migrowane
+		"settings.reader.lua#copt_line_spacing":          "", // TASK-96: line spacing has the "akapit" group (Key), old IDs migrated
 		"settings.reader.lua|copt_line_spacing":          "akapit",
 		"settings.reader.lua|copt_word_spacing":          "akapit",
 		"settings.reader.lua#copt_font_gamma":            "wyglad",
 		"settings.reader.lua|copt_sync_t_b_page_margins": "uklad",
 		"settings.reader.lua#copt_sync_t_b_page_margins": "",
-		"settings.reader.lua#copt_font_size":             "", // tylko jako Key w „uklad”
+		"settings.reader.lua#copt_font_size":             "", // only as a Key in "uklad"
 		"settings.reader.lua|copt_font_size":             "rozmiar",
-		"settings.reader.lua|copt_visible_pages":         "kolumny", // TASK-96: kolumny osobno od marginesów
-		"settings.reader.lua#copt_visible_pages":         "",        // stare ID (Prefix w „wyglad”) — migrowane w catalog_migrate.go
+		"settings.reader.lua|copt_visible_pages":         "kolumny", // TASK-96: columns separate from margins
+		"settings.reader.lua#copt_visible_pages":         "",        // old ID (Prefix in "wyglad") - migrated in catalog_migrate.go
 		"settings.reader.lua#copt_rotation_mode":         "",
 		"settings/profiles.lua#Nocny v1.2":               "profile",
 		"settings/wallabag.lua|wallabag.password":        "konto_wallabag",
 		"settings/wallabag.lua|wallabag.directory":       "",
 		"settings.reader.lua|device_id":                  "",
 		"settings/kopad.lua|padmap":                      "kopad",
-		"settings/kopad.lua|enabled":                     "", // flaga włączenia KOPada jest lokalna (PC-012)
+		"settings/kopad.lua|enabled":                     "", // the KOPad enable flag is local (PC-012)
 		"settings/kopad.lua#enabled":                     "",
-		"settings/kopad.lua#padmap":                      "", // padmap to wpis Key (|), nie Prefix (#)
+		"settings/kopad.lua#padmap":                      "", // padmap is a Key entry (|), not a Prefix (#)
 		"settings/kopad.lua#anything":                    "",
-		"settings/kopad_device.lua|padmap_layout":        "", // układ pada na tym urządzeniu — lokalny
+		"settings/kopad_device.lua|padmap_layout":        "", // gamepad layout on this device - local
 		"settings/kokeyboard.lua#label_order":            "klawiatura",
 		"settings/assistant.lua|provider":                "asystent",
 		"settings/rosetta.lua|font_size":                 "rosetta_ustawienia",
 		"settings/rosetta.lua|ai_api_key":                "rosetta_klucze",
 		"settings/opds.lua|servers":                      "konto_opds",
-		"settings/opds.lua|downloads":                    "", // stan urządzenia — poza katalogiem
-		"settings/opds.lua|pending_syncs":                "", // kolejka urządzenia — poza katalogiem
-		"settings/opds.lua|settings":                     "", // ustawienia wtyczki (np. sync_dir) — lokalne
-		"settings/opds.lua#servers":                      "", // servers to wpis Key (|), nie Prefix (#)
-		"settings/rosetta.lua|paraligilo_path":           "", // ścieżka urządzenia — celowo poza katalogiem
-		"settings/rosetta.lua|book__x":                   "", // klucze per-książka — celowo poza katalogiem
+		"settings/opds.lua|downloads":                    "", // device state - outside the catalog
+		"settings/opds.lua|pending_syncs":                "", // device queue - outside the catalog
+		"settings/opds.lua|settings":                     "", // plugin settings (e.g. sync_dir) - local
+		"settings/opds.lua#servers":                      "", // servers is a Key entry (|), not a Prefix (#)
+		"settings/rosetta.lua|paraligilo_path":           "", // device path - deliberately outside the catalog
+		"settings/rosetta.lua|book__x":                   "", // per-book keys - deliberately outside the catalog
 		"settings.reader.lua|vortpaf_target_lang":        "vortpaf_ustawienia",
 		"settings.reader.lua|vortpaf_api_key":            "vortpaf_klucze",
 		"settings.reader.lua|vortpaf_ingest_token":       "vortpaf_klucze",
-		"settings.reader.lua|vortpaf_base_url":           "vortpaf_klucze", // adres tylko razem z kluczem
+		"settings.reader.lua|vortpaf_base_url":           "vortpaf_klucze", // the address only together with the key
 		"settings.reader.lua|vortpaf_ingest_url":         "vortpaf_klucze",
 		"settings.reader.lua|vortpaf_sense_lang":         "vortpaf_ustawienia",
 		"settings.reader.lua|vortpaf_hold_opens":         "vortpaf_ustawienia",
@@ -119,9 +119,9 @@ func TestCatalogMatches(t *testing.T) {
 		"settings.reader.lua|vortpaf_dictsync":           "vortpaf_ustawienia",
 		"settings.reader.lua|vortpaf_widen_margin":       "vortpaf_glosy",
 		"settings.reader.lua|vortpaf_numbers_from":       "vortpaf_rozmiary",
-		"settings.reader.lua|vortpaf_book_lang":          "", // język książki — per dokument, nie globalny
-		"settings.reader.lua|vortpaf_db_path":            "", // ścieżka urządzenia — lokalna
-		"settings.reader.lua|vortpaf_export_dir":         "", // j.w.
+		"settings.reader.lua|vortpaf_book_lang":          "", // book language - per document, not global
+		"settings.reader.lua|vortpaf_db_path":            "", // device path - local
+		"settings.reader.lua|vortpaf_export_dir":         "", // ditto
 	}
 	for id, want := range cases {
 		got := ""
@@ -134,9 +134,9 @@ func TestCatalogMatches(t *testing.T) {
 	}
 }
 
-// deviceKeys — kopia Sync.DEVICE_KEYS z plugin/koligilo.koplugin/sync.lua (bez "*").
-// Trzymana osobno, bo Go nie parsuje tu Lua — przy zmianie czarnej listy w sync.lua
-// zaktualizuj też tę mapę.
+// deviceKeys - a copy of Sync.DEVICE_KEYS from plugin/koligilo.koplugin/sync.lua (without "*").
+// Kept separately because Go does not parse Lua here - when changing the blacklist in sync.lua
+// update this map too.
 var deviceKeys = map[string]map[string]bool{
 	"settings.reader.lua": {
 		"device_id": true, "last_migration_date": true,
@@ -163,21 +163,21 @@ var deviceKeys = map[string]map[string]bool{
 	"settings/wallabag.lua": {"wallabag.directory": true, "wallabag.access_token": true, "wallabag.token_expiry": true},
 }
 
-// TASK-4 AC2: żaden wpis Key w Catalog nie może być kluczem urządzenia z
-// czarnej listy pluginu (Sync.DEVICE_KEYS w sync.lua).
+// TASK-4 AC2: no Key entry in the Catalog may be a device key from the
+// plugin blacklist (Sync.DEVICE_KEYS in sync.lua).
 func TestCatalogExcludesDeviceKeys(t *testing.T) {
 	for _, g := range Catalog {
 		for _, e := range g.Entries {
 			if e.Key == "" {
-				continue // wpisy Prefix sprawdzane osobno niżej
+				continue // Prefix entries are checked separately below
 			}
 			if bad, ok := deviceKeys[e.File]; ok && bad[e.Key] {
 				t.Errorf("grupa %q: Key %q w pliku %q jest na czarnej liście DEVICE_KEYS", g.ID, e.Key, e.File)
 			}
 		}
 	}
-	// settings/koligilo.lua jest w całości na czarnej liście (["*"] = true) —
-	// żadna grupa katalogu nie powinna go w ogóle dotykać.
+	// settings/koligilo.lua is entirely on the blacklist (["*"] = true) -
+	// no catalog group should touch it at all.
 	for _, g := range Catalog {
 		for _, e := range g.Entries {
 			if e.File == "settings/koligilo.lua" {

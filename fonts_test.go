@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// fakeFont: nagłówek sfnt + wypełnienie (serwer sprawdza tylko nagłówek i rozmiar).
+// fakeFont: sfnt header + padding (the server checks only the header and size).
 func fakeFont(magic string, tag byte) []byte {
 	return append([]byte(magic+"\x00\x00\x00\x00\x00\x00\x00\x00"), bytes.Repeat([]byte{tag}, 64)...)
 }
@@ -65,7 +65,7 @@ func TestFontUploadRejects(t *testing.T) {
 			t.Errorf("%s: %d, chcę 400", name, c)
 		}
 	}
-	// ścieżka w nagłówku części jest obcinana do nazwy pliku
+	// the path in the part header is cut down to the file name
 	if c, out := e.fontUpload("../../Evil.ttf", ttf); c != 200 || out["font"].(map[string]any)["file"] != "Evil.ttf" {
 		t.Errorf("basename: %d %v", c, out)
 	}
@@ -80,7 +80,7 @@ func TestFontUploadRejects(t *testing.T) {
 	}
 }
 
-// Zgoda tylko z czytnika; pobranie tylko za zgodą; nowsza wersja tej samej nazwy wypiera starą.
+// Consent only from the reader; download only with consent; a newer version of the same name displaces the old one.
 func TestFontSyncConsentAndSupersede(t *testing.T) {
 	e := newPluginEnv(t)
 	d, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -111,13 +111,13 @@ func TestFontSyncConsentAndSupersede(t *testing.T) {
 	if rec := e.do("zly", "GET", "/api/v1/fonts/"+v1, nil, ""); rec.Code != 401 {
 		t.Errorf("zły token urządzenia: %d", rec.Code)
 	}
-	// Cofnięcie zgody znika z zapamiętanego stanu.
+	// Revoking consent disappears from the remembered state.
 	e.syncFonts(tok, false)
 	if e.s.st.S.Devices[d.ID].FontsAllowed {
 		t.Error("zgoda nie cofnięta")
 	}
 
-	// Nowa wersja tej samej nazwy: tylko ona w celu; panel pokazuje, która jest aktywna.
+	// A new version of the same name: only it is in the target; the panel shows which one is active.
 	v2 := e.fontOK("Charis.ttf", fakeFont("\x00\x01\x00\x00", 2))
 	fs, _ = e.syncFonts(tok, true)["fonts"].([]any)
 	if len(fs) != 1 || fs[0].(map[string]any)["sha256"] != v2 {
@@ -130,11 +130,11 @@ func TestFontSyncConsentAndSupersede(t *testing.T) {
 	if active[v1] || !active[v2] {
 		t.Errorf("active: %v", active)
 	}
-	// Ten sam plik drugi raz — ta sama wersja, bez duplikatu.
+	// The same file a second time - the same version, no duplicate.
 	if again := e.fontOK("Inna.ttf", fakeFont("\x00\x01\x00\x00", 2)); again != v2 || len(e.s.st.ListFonts()) != 2 {
 		t.Errorf("duplikat: %s, %d", again, len(e.s.st.ListFonts()))
 	}
-	// Usunięcie: znika z celu i z dysku.
+	// Deletion: disappears from the target and from disk.
 	if rec := e.do(e.admin, "DELETE", "/api/admin/fonts/"+v2, nil, ""); rec.Code != 200 {
 		t.Fatalf("usunięcie: %d", rec.Code)
 	}
@@ -150,7 +150,7 @@ func TestFontSyncConsentAndSupersede(t *testing.T) {
 	}
 }
 
-// Czcionka z czytnika czeka na akceptację w panelu; do tego czasu nikt jej nie dostaje.
+// A font from a reader waits for approval in the panel; until then nobody gets it.
 func TestDeviceFontUploadNeedsApproval(t *testing.T) {
 	e := newPluginEnv(t)
 	_, tok1, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -190,7 +190,7 @@ func TestDeviceFontUploadNeedsApproval(t *testing.T) {
 	}
 }
 
-// Inwentarz od czytnika trafia do stanu (bez śmieci), a panel go widzi.
+// The inventory from the reader goes into the state (without junk), and the panel sees it.
 func TestFontReport(t *testing.T) {
 	e := newPluginEnv(t)
 	d, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -217,7 +217,7 @@ func TestFontReport(t *testing.T) {
 	}
 }
 
-// Przenosiny komputer ↔ serwer (TASK-15) zabierają czcionki, a zmanipulowane archiwum odpada.
+// Computer <-> server migration (TASK-15) carries fonts along, and a tampered archive is rejected.
 func TestFontsExportImport(t *testing.T) {
 	src, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -242,7 +242,7 @@ func TestFontsExportImport(t *testing.T) {
 	if b, err := os.ReadFile(dst.fontPath(f.SHA256)); err != nil || !bytes.Equal(b, fakeFont("\x00\x01\x00\x00", 7)) {
 		t.Errorf("plik po imporcie: %v", err)
 	}
-	// stan z czcionką, której pliku brak w archiwum
+	// state with a font whose file is missing from the archive
 	var bad bytes.Buffer
 	src2, _, _ := OpenStore(t.TempDir())
 	src2.S.Fonts = map[string]*FontFile{f.SHA256: f}
@@ -251,8 +251,8 @@ func TestFontsExportImport(t *testing.T) {
 	}
 }
 
-// Podgląd w panelu (TASK-38): admin pobiera bajty także niezaakceptowanej
-// czcionki, czytnik i brak tokenu — nie; zły sha i nieznana wersja to 404.
+// Preview in the panel (TASK-38): the admin downloads the bytes even of an unapproved
+// font; a reader and no token do not; a wrong sha and an unknown version are 404.
 func TestAdminFontFile(t *testing.T) {
 	e := newPluginEnv(t)
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -300,8 +300,8 @@ func TestFontFamilyName(t *testing.T) {
 	}
 }
 
-// Przydział rodzin (TASK-38): wyłączona rodzina znika ze stanu docelowego i z
-// pobierania tylko u tego czytnika, a włączenie ją przywraca.
+// Family assignment (TASK-38): a disabled family disappears from the target state and from
+// downloads only for that reader, and enabling brings it back.
 func TestFontAssign(t *testing.T) {
 	e := newPluginEnv(t)
 	d1, tok1, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -339,7 +339,7 @@ func TestFontAssign(t *testing.T) {
 	if rec := e.do(tok2, "GET", "/api/v1/fonts/"+shaA, nil, ""); rec.Code != 200 {
 		t.Errorf("pobranie u czytnika bez wyłączenia: %d", rec.Code)
 	}
-	// panel widzi rodzinę z serwera i listę wyłączonych
+	// the panel sees the family from the server and the list of disabled ones
 	var st struct {
 		Devices []struct {
 			ID       string   `json:"id"`
@@ -365,7 +365,7 @@ func TestFontAssign(t *testing.T) {
 			t.Errorf("brak family przy %s", f.File)
 		}
 	}
-	// powtórzenie niczego nie psuje, nieznana rodzina i urządzenie
+	// repeating breaks nothing, unknown family and device
 	if c := assign(d1.ID, "Alfa", false); c != 200 {
 		t.Errorf("powtórne wyłączenie: %d", c)
 	}
@@ -381,7 +381,7 @@ func TestFontAssign(t *testing.T) {
 	if c := assign(d1.ID, "   ", true); c != 400 {
 		t.Errorf("pusta rodzina: %d", c)
 	}
-	// "*" wyłącza u wszystkich, włączenie przywraca
+	// "*" disables for everyone, enabling brings it back
 	if c := assign("*", "Beta", false); c != 200 {
 		t.Fatalf("wyłączenie u wszystkich: %d", c)
 	}

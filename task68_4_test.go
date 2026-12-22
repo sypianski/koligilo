@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// TASK-68.4: poprawki po audycie — nagłówki panelu, limity wysyłki z czytnika,
-// import wtyczek wspólnych, parser liczb, przekierowania z tokenem admina.
+// TASK-68.4: fixes after the audit - panel headers, reader upload limits,
+// shared plugin import, number parser, redirects with the admin token.
 
 func checkSecurityHeaders(t *testing.T, name string, h http.Header) {
 	t.Helper()
@@ -59,7 +59,7 @@ func TestSecurityHeadersDesktopAndServe(t *testing.T) {
 		}
 		checkSecurityHeaders(t, c.name, rec.Header())
 	}
-	// nasłuch czytników w trybie komputera
+	// reader listener in desktop mode
 	dev := newHTTPServer(dk.devMux).Handler
 	rec := httptest.NewRecorder()
 	dev.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/ping", nil))
@@ -84,7 +84,7 @@ func TestSecurityHeadersDesktopAndServe(t *testing.T) {
 	}
 }
 
-// „Mój serwer”: proxy nie dubluje nagłówków, które ustawia też zdalny serwer.
+// "Mój serwer": the proxy does not duplicate headers that the remote server also sets.
 func TestSecurityHeadersProxyNotDuplicated(t *testing.T) {
 	dk := newTestDesktop(t)
 	st, admin, err := OpenStore(t.TempDir())
@@ -105,7 +105,7 @@ func TestSecurityHeadersProxyNotDuplicated(t *testing.T) {
 	checkSecurityHeaders(t, "proxy", rec.Header())
 }
 
-// guard(): /api/* ładowane w ramce albo jako obiekt to cudza strona.
+// guard(): /api/* loaded in a frame or as an object is someone else's page.
 func TestGuardRejectsFramedAPI(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	g := guard(47497, ok)
@@ -122,7 +122,7 @@ func TestGuardRejectsFramedAPI(t *testing.T) {
 			t.Errorf("Sec-Fetch-Dest=%q → %d, chcę %d", dest, rec.Code, want)
 		}
 	}
-	// statyk w ramce i tak zablokuje przeglądarka (frame-ancestors) — guard go przepuszcza
+	// the browser will block static files in a frame anyway (frame-ancestors) - guard lets them through
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Host = "127.0.0.1:47497"
 	req.Header.Set("Sec-Fetch-Dest", "iframe")
@@ -133,8 +133,8 @@ func TestGuardRejectsFramedAPI(t *testing.T) {
 	}
 }
 
-// Limity wtyczek z czytników czekających na akceptację: per czytnik i globalnie;
-// panel dalej dodaje, a odrzucona wysyłka nie zostawia pliku.
+// Limits for plugins from readers waiting for approval: per reader and globally;
+// the panel can still add, and a rejected upload leaves no file.
 func TestDevicePluginUploadLimits(t *testing.T) {
 	e := newPluginEnv(t)
 	var toks []string
@@ -161,11 +161,11 @@ func TestDevicePluginUploadLimits(t *testing.T) {
 	if c != 429 || !strings.Contains(fmt.Sprint(out["error"]), "z tego czytnika") {
 		t.Fatalf("ponad limit czytnika: %d %v, chcę 429", c, out)
 	}
-	// ta sama treść drugi raz to nic nowego — bez 429
+	// the same content a second time is nothing new - no 429
 	if c, out := e.deviceUpload(toks[0], goodZip(t, "p001.koplugin")); c != 200 {
 		t.Errorf("powtórka tej samej wersji: %d %v", c, out)
 	}
-	// inne czytniki dochodzą do limitu globalnego
+	// other readers reach the global limit
 	for _, tok := range toks[1:3] {
 		for i := 0; i < devPendingPluginsMax; i++ {
 			if c, out := e.deviceUpload(tok, next()); c != 200 {
@@ -177,21 +177,21 @@ func TestDevicePluginUploadLimits(t *testing.T) {
 	if c != 429 || !strings.Contains(fmt.Sprint(out["error"]), "z czytników") {
 		t.Fatalf("ponad limit globalny: %d %v, chcę 429", c, out)
 	}
-	// panel i galeria nie są blokowane przez czekające z czytników
+	// the panel and gallery are not blocked by those waiting from readers
 	e.uploadOK(goodZip(t, "zpanelu.koplugin"))
-	// akceptacja zwalnia miejsce temu czytnikowi
+	// approval frees a slot for that reader
 	if c, _ := e.jsonDo(e.admin, "POST", "/api/admin/plugins/"+first+"/approve", nil); c != 200 {
 		t.Fatalf("akceptacja: %d", c)
 	}
 	if c, out := e.deviceUpload(toks[0], next()); c != 200 {
 		t.Errorf("po akceptacji: %d %v", c, out)
 	}
-	// odrzucone wysyłki nie zostawiły plików w magazynie
+	// rejected uploads left no files in the store
 	ents, _ := os.ReadDir(e.s.st.pluginDir())
 	if len(ents) != len(e.s.st.ListPlugins()) {
 		t.Errorf("plików %d, wersji %d — odrzucona wysyłka zostawiła plik", len(ents), len(e.s.st.ListPlugins()))
 	}
-	// limit rozmiaru
+	// size limit
 	e.s.st.mu.Lock()
 	err := e.s.st.checkPendingPluginsLocked("nowy", devPendingPluginBytesMax+1)
 	e.s.st.mu.Unlock()
@@ -201,7 +201,7 @@ func TestDevicePluginUploadLimits(t *testing.T) {
 	}
 }
 
-// Wpisy sprzed pola Dev liczą się do czytnika po końcówce „(ID)” w SourceRef.
+// Entries from before the Dev field count toward the reader by the trailing "(ID)" in SourceRef.
 func TestFromDeviceLegacyRef(t *testing.T) {
 	if !fromDevice("", "Kobo (abc123)", "abc123") || fromDevice("", "Kobo (abc1234)", "abc123") ||
 		!fromDevice("abc123", "", "abc123") || fromDevice("inny", "Kobo (abc123)", "abc123") || fromDevice("", "x ()", "") {
@@ -242,7 +242,7 @@ func TestDeviceFontUploadLimits(t *testing.T) {
 	if c, out := post(toks[3]); c != 429 {
 		t.Fatalf("ponad limit globalny: %d %v, chcę 429", c, out)
 	}
-	// panel dalej dodaje
+	// the panel can still add
 	e.fontOK("ZPanelu.otf", fakeFont("OTTO", 250))
 	ents, _ := os.ReadDir(e.s.st.fontDir())
 	if len(ents) != len(e.s.st.ListFonts()) {
@@ -250,8 +250,8 @@ func TestDeviceFontUploadLimits(t *testing.T) {
 	}
 }
 
-// fontMaxCount liczy tylko zaakceptowane: czekające z czytnika nie blokują panelu,
-// a pełny magazyn zaakceptowanych nie blokuje (limitowanej osobno) wysyłki z czytnika.
+// fontMaxCount counts only approved ones: those waiting from a reader do not block the panel,
+// and a full store of approved ones does not block (separately limited) uploads from a reader.
 func TestFontMaxCountOnlyApproved(t *testing.T) {
 	e := newPluginEnv(t)
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -270,7 +270,7 @@ func TestFontMaxCountOnlyApproved(t *testing.T) {
 	}
 }
 
-// ReportPlugins: katalogi i sumy od czytnika walidowane, a nie przycinane.
+// ReportPlugins: directories and checksums from the reader are validated, not trimmed.
 func TestReportPluginsValidatesDirAndSHA(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -312,8 +312,8 @@ func TestReportPluginsValidatesDirAndSHA(t *testing.T) {
 	}
 }
 
-// Eksport → import przenosi wtyczki wspólne (tylko zaakceptowane wersje, które
-// przyjechały w archiwum) i naprawia urządzenia z `"groups": null`.
+// Export -> import carries shared plugins (only approved versions that
+// arrived in the archive) and repairs devices with `"groups": null`.
 func TestImportKeepsSharedPluginsAndFillsMaps(t *testing.T) {
 	e := newPluginEnv(t)
 	foo := e.uploadOK(goodZip(t, "foo.koplugin"))["sha256"].(string)
@@ -327,7 +327,7 @@ func TestImportKeepsSharedPluginsAndFillsMaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	src.mu.Lock()
-	// ręcznie popsuta lista (np. edytowane archiwum): niezaakceptowana, nieznana, zły katalog
+	// a hand-broken list (e.g. an edited archive): unapproved, unknown, bad directory
 	src.S.SharedPlugins["baz.koplugin"] = baz.SHA256
 	src.S.SharedPlugins["duch.koplugin"] = strings.Repeat("0", 64)
 	src.S.SharedPlugins["inny.koplugin"] = foo
@@ -352,12 +352,12 @@ func TestImportKeepsSharedPluginsAndFillsMaps(t *testing.T) {
 	if err := dst.SetGroup(d.ID, Catalog[0].ID, true); err != nil {
 		t.Errorf("SetGroup po imporcie: %v", err)
 	}
-	// nowy czytnik na celu dostaje wtyczki wspólne
+	// a new reader on the target gets the shared plugins
 	nd, _, _ := dst.Provision("Kindle", "", "", "")
 	if got := dst.S.Devices[nd.ID].Plugins; !reflect.DeepEqual(got, map[string]string{"foo.koplugin": foo}) {
 		t.Errorf("nowy czytnik na celu: %v", got)
 	}
-	// stan zapisany na dysku też ma listę
+	// the state saved on disk has the list too
 	dst.Close()
 	again, _, err := OpenStore(dst.Dir())
 	if err != nil {
@@ -368,8 +368,8 @@ func TestImportKeepsSharedPluginsAndFillsMaps(t *testing.T) {
 	}
 }
 
-// decodeLua przyjmuje liczby dokładnie jak Sync.deserialize (wzorzec
-// `^-?%d+%.?%d*[eE]?[-+]?%d*` + tonumber), bez nieskończoności i NaN.
+// decodeLua accepts numbers exactly like Sync.deserialize (pattern
+// `^-?%d+%.?%d*[eE]?[-+]?%d*` + tonumber), without infinity and NaN.
 func TestDecodeLuaNumbersMatchPlugin(t *testing.T) {
 	for in, want := range map[string]float64{
 		"1": 1, "-1": -1, "1.5": 1.5, "-3": -3, "1e+20": 1e20, "1E5": 1e5, "1e-3": 1e-3,
@@ -390,8 +390,8 @@ func TestDecodeLuaNumbersMatchPlugin(t *testing.T) {
 	}
 }
 
-// Zapytania z tokenem administratora nie idą za przekierowaniami: token nie
-// trafia pod adres docelowy, a człowiek dostaje komunikat z adresem.
+// Requests with the admin token do not follow redirects: the token does not
+// reach the target address, and the human gets a message with the address.
 func TestAdminRequestsDoNotFollowRedirects(t *testing.T) {
 	var leaked atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -426,7 +426,7 @@ func TestAdminRequestsDoNotFollowRedirects(t *testing.T) {
 		t.Errorf("token administratora trafił pod adres przekierowania %d razy", n)
 	}
 
-	// adres wpisany bez https, serwer przekierowuje już na pingu → podpowiedź adresu
+	// address typed without https, the server already redirects on the ping -> an address hint
 	httpOnly := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://koligilo.example"+r.URL.Path, http.StatusMovedPermanently)
 	}))
@@ -434,7 +434,7 @@ func TestAdminRequestsDoNotFollowRedirects(t *testing.T) {
 	if err := checkServer(httpOnly.URL, "kol-tajny"); err == nil || !strings.Contains(err.Error(), "przekierowuje na https://koligilo.example —") {
 		t.Errorf("checkServer (przekierowanie pingu): %v", err)
 	}
-	// angielski panel dostaje przetłumaczony komunikat
+	// the English panel gets a translated message
 	if got := tr("en", "serwer przekierowuje na https://x — wpisz w panelu ten adres serwera"); !strings.HasPrefix(got, "The server redirects to https://x") {
 		t.Errorf("tłumaczenie: %q", got)
 	}

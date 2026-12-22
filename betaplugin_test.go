@@ -12,10 +12,10 @@ import (
 	"time"
 )
 
-// TASK-98: wtyczka beta pobierana przez serwer z wydań dla czytników na kanale beta.
-// Nigdzie prawdziwa sieć: GitHub udaje fakeGitHub z selfupdate_test.go.
+// TASK-98: the beta plugin is downloaded by the server from releases for readers on the beta channel.
+// No real network anywhere: GitHub is faked by fakeGitHub from selfupdate_test.go.
 
-// betaZip składa ZIP wtyczki; mod pozwala zepsuć zawartość.
+// betaZip builds a plugin ZIP; mod lets you corrupt the contents.
 func betaZip(t *testing.T, ver string, mod func(files map[string]string) map[string]string) []byte {
 	t.Helper()
 	files := map[string]string{
@@ -83,7 +83,7 @@ func TestCheckPluginZip(t *testing.T) {
 	if err := checkPluginZip([]byte("to nie zip"), "0.14.0-beta.1"); err == nil {
 		t.Error("śmieci zamiast zipa")
 	}
-	// bomba rozpakowania: jeden plik większy niż limit
+	// decompression bomb: one file larger than the limit
 	big := betaZip(t, "0.14.0-beta.1", func(f map[string]string) map[string]string {
 		f["koligilo.koplugin/duzy.bin"] = strings.Repeat("a", betaMaxUnz+1)
 		return f
@@ -93,7 +93,7 @@ func TestCheckPluginZip(t *testing.T) {
 	}
 }
 
-// betaGitHub: wydania z betą i stabilną; plik wtyczki w assecie `koligilo.koplugin.zip`.
+// betaGitHub: releases with a beta and a stable one; the plugin file is in the asset `koligilo.koplugin.zip`.
 func betaGitHub(t *testing.T, ver string, zipBody []byte, digest bool) *fakeGitHub {
 	t.Helper()
 	d := ""
@@ -137,7 +137,7 @@ func TestBetaPluginRefresh(t *testing.T) {
 	if st == nil || st.Version != "0.14.0-beta.1" || st.Error != "" || st.CheckedAt == "" {
 		t.Errorf("status: %+v", st)
 	}
-	// plik zostaje na dysku (tylko ta wersja) i wraca po restarcie bez sieci
+	// the file stays on disk (only this version) and comes back after a restart without network
 	ents, _ := os.ReadDir(filepath.Join(dir, "selfupdate"))
 	if len(ents) != 1 || ents[0].Name() != "koligilo.koplugin-0.14.0-beta.1.zip" {
 		t.Errorf("katalog roboczy: %v", ents)
@@ -146,7 +146,7 @@ func TestBetaPluginRefresh(t *testing.T) {
 	if again.Info() == nil || again.Info()["version"] != "0.14.0-beta.1" {
 		t.Errorf("po restarcie: %v", again.Info())
 	}
-	// kolejne sprawdzenie tej samej wersji nie pobiera pliku drugi raz
+	// a subsequent check of the same version does not download the file a second time
 	files := g.fileHits.Load()
 	bp.refresh(context.Background())
 	if g.fileHits.Load() != files {
@@ -158,7 +158,7 @@ func TestBetaPluginRejects(t *testing.T) {
 	ctx := context.Background()
 	zb := betaZip(t, "0.14.0-beta.1", nil)
 
-	// bez sumy w wydaniu: to kod, więc żadnego „pobierz bez weryfikacji”
+	// no checksum in the release: this is code, so no "download without verification"
 	g := betaGitHub(t, "0.14.0-beta.1", zb, false)
 	bp, _ := newTestBeta(t, g)
 	bp.refresh(ctx)
@@ -166,7 +166,7 @@ func TestBetaPluginRejects(t *testing.T) {
 		t.Errorf("bez sumy: info %v, status %+v", bp.Info(), bp.Status())
 	}
 
-	// plik nie zgadza się z sumą z wydania
+	// the file does not match the checksum from the release
 	g = betaGitHub(t, "0.14.0-beta.1", zb, true)
 	g.files["v0.14.0-beta.1/koligilo.koplugin.zip"] = append(append([]byte{}, zb...), 'x')
 	bp, _ = newTestBeta(t, g)
@@ -175,7 +175,7 @@ func TestBetaPluginRejects(t *testing.T) {
 		t.Errorf("zła suma: %v %+v", bp.Info(), bp.Status())
 	}
 
-	// wersja w _meta.lua inna niż tag wydania
+	// version in _meta.lua differs from the release tag
 	bad := betaZip(t, "0.99.0", nil)
 	g = betaGitHub(t, "0.14.0-beta.1", bad, true)
 	bp, dir := newTestBeta(t, g)
@@ -187,7 +187,7 @@ func TestBetaPluginRejects(t *testing.T) {
 		t.Errorf("odrzucony plik nie może zostać na dysku: %v", ents)
 	}
 
-	// wydanie bez pliku wtyczki
+	// release without the plugin file
 	g = betaGitHub(t, "0.14.0-beta.1", zb, true)
 	g.list = `[{"tag_name":"v0.14.0-beta.1","prerelease":true,"assets":[` + assetJSON("koligilo.dmg", 3, "") + `]}]`
 	bp, _ = newTestBeta(t, g)
@@ -196,7 +196,7 @@ func TestBetaPluginRejects(t *testing.T) {
 		t.Errorf("brak assetu: %v %+v", bp.Info(), bp.Status())
 	}
 
-	// uszkodzony plik na dysku nie wraca po restarcie
+	// a corrupted file on disk does not come back after a restart
 	dir2 := t.TempDir()
 	os.MkdirAll(filepath.Join(dir2, "selfupdate"), 0o755)
 	os.WriteFile(filepath.Join(dir2, "selfupdate", "koligilo.koplugin-0.14.0-beta.1.zip"), []byte("śmieci"), 0o644)
@@ -214,19 +214,19 @@ func TestBetaPluginNoDowngrade(t *testing.T) {
 	if bp.Info()["version"] != "0.14.0-beta.2" {
 		t.Fatal("beta.2")
 	}
-	// GitHub chwilowo pokazuje tylko starszą betę: zostajemy przy beta.2
+	// GitHub temporarily shows only an older beta: we stay on beta.2
 	older := betaZip(t, "0.14.0-beta.1", nil)
 	g.list = `[{"tag_name":"v0.14.0-beta.1","prerelease":true,"assets":[` + assetJSON(betaAsset, len(older), shaHex(older)) + `]}]`
 	g.files["v0.14.0-beta.1/koligilo.koplugin.zip"] = older
 	bp.up.SetChannel(ChannelStable)
-	bp.up.SetChannel(ChannelBeta) // kasuje cache Updatera, jak po upływie 6 h
+	bp.up.SetChannel(ChannelBeta) // clears the Updater cache, as after 6 h have passed
 	bp.refresh(ctx)
 	if bp.Info()["version"] != "0.14.0-beta.2" {
 		t.Errorf("cofnięcie do starszej bety: %v", bp.Info())
 	}
 }
 
-// stableBuild: udaje serwer zbudowany ze stabilnej wersji, niezależnie od numeru bieżącego buildu.
+// stableBuild: pretends to be a server built from a stable version, regardless of the current build number.
 func stableBuild(t *testing.T) {
 	t.Helper()
 	old := embeddedVersion
@@ -243,7 +243,7 @@ func TestSelfUpdateFor(t *testing.T) {
 	embVer := emb["version"].(string)
 	s := &Server{}
 
-	// bez bety: kanał beta dostaje wbudowaną, tak samo stabilny
+	// no beta: the beta channel gets the built-in one, and so does the stable channel
 	if got := s.selfUpdateFor(true); got["url"] != "/koligilo.koplugin.zip" {
 		t.Errorf("beta bez pobranej bety: %v", got)
 	}
@@ -251,7 +251,7 @@ func TestSelfUpdateFor(t *testing.T) {
 		t.Errorf("stabilny: %v", got)
 	}
 
-	// pobrana beta nowsza niż wbudowana: tylko dla kanału beta
+	// downloaded beta newer than the built-in: only for the beta channel
 	bp := &betaPlugin{zip: []byte("zip"), sha: strings.Repeat("a", 64), version: "99.0.0-beta.1"}
 	s.beta = bp
 	if got := s.selfUpdateFor(true); got["version"] != "99.0.0-beta.1" || got["url"] != betaZipPath {
@@ -260,20 +260,20 @@ func TestSelfUpdateFor(t *testing.T) {
 	if got := s.selfUpdateFor(false); got["version"] != embVer || got["url"] != "/koligilo.koplugin.zip" {
 		t.Errorf("czytnik stabilny nie może dostać bety: %v", got)
 	}
-	// pobrana beta starsza niż wbudowana: wbudowana wygrywa
+	// downloaded beta older than the built-in: the built-in wins
 	bp.version = "0.0.1-beta.1"
 	if got := s.selfUpdateFor(true); got["version"] != embVer {
 		t.Errorf("starsza beta: %v", got)
 	}
-	// ta sama wersja: wbudowana (bez pobierania z sieci)
+	// same version: the built-in one (no download from the network)
 	bp.version = embVer
 	if got := s.selfUpdateFor(true); got["url"] != "/koligilo.koplugin.zip" {
 		t.Errorf("remis: %v", got)
 	}
 }
 
-// Czytnik prosi o betę parametrem update_channel; serwer zapamiętuje wybór (panel pokazuje plakietkę),
-// podaje betę pod osobnym adresem i nie podaje jej nikomu innemu.
+// The reader asks for the beta via the update_channel parameter; the server remembers the choice (the panel shows a badge),
+// serves the beta at a separate address and serves it to no one else.
 func TestSyncServesBetaToBetaReaders(t *testing.T) {
 	stableBuild(t)
 	e := newPluginEnv(t)
@@ -282,7 +282,7 @@ func TestSyncServesBetaToBetaReaders(t *testing.T) {
 	bp := &betaPlugin{zip: betaZip(t, "99.0.0-beta.1", func(f map[string]string) map[string]string {
 		f["koligilo.koplugin/_meta.lua"] = `return { name = "koligilo", version = "99.0.0-beta.1" }` + "\n"
 		return f
-	}), sha: strings.Repeat("b", 64), version: "99.0.0-beta.1", lastPoke: time.Now()} // lastPoke: bez wyjścia do sieci
+	}), sha: strings.Repeat("b", 64), version: "99.0.0-beta.1", lastPoke: time.Now()} // lastPoke: no network access
 	e.s.beta = bp
 
 	syncInfo := func(q string) map[string]any {
@@ -315,11 +315,11 @@ func TestSyncServesBetaToBetaReaders(t *testing.T) {
 	if deviceChannel() != "beta" {
 		t.Errorf("stan urządzenia: %v", deviceChannel())
 	}
-	// bez zgody na samoaktualizację serwer niczego nie wskazuje, ale kanał i tak jest zapamiętany
+	// without consent to self-update the server points to nothing, but the channel is remembered anyway
 	if su := syncInfo("?update_channel=beta"); su != nil {
 		t.Errorf("bez self_update: %v", su)
 	}
-	// nieznana wartość = stabilny
+	// unknown value = stable
 	if su := syncInfo("?self_update=1&update_channel=nightly"); su == nil || su["url"] != "/koligilo.koplugin.zip" {
 		t.Errorf("nieznany kanał: %v", su)
 	}
@@ -327,27 +327,27 @@ func TestSyncServesBetaToBetaReaders(t *testing.T) {
 		t.Errorf("nieznany kanał nie może trafić do stanu: %v", deviceChannel())
 	}
 
-	// pobieranie bety: stały adres, bez uwierzytelnienia jak /koligilo.koplugin.zip
+	// downloading the beta: fixed address, unauthenticated like /koligilo.koplugin.zip
 	rec := e.do("", "GET", betaZipPath, nil, "")
 	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), bp.zip) || rec.Header().Get("Content-Type") != "application/zip" {
 		t.Errorf("GET beta: %d %s", rec.Code, rec.Header().Get("Content-Type"))
 	}
-	// admin state niesie status bety
+	// admin state carries the beta status
 	rec = e.do(e.admin, "GET", "/api/admin/state", nil, "")
 	var out map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &out)
 	if bpst, _ := out["beta_plugin"].(map[string]any); bpst["version"] != "99.0.0-beta.1" {
 		t.Errorf("beta_plugin w stanie: %v", out["beta_plugin"])
 	}
-	// serwer bez bety: 404
+	// server without a beta: 404
 	e.s.beta = nil
 	if rec := e.do("", "GET", betaZipPath, nil, ""); rec.Code != 404 {
 		t.Errorf("brak bety: %d", rec.Code)
 	}
 }
 
-// Serwer zbudowany z bety: jego wbudowana wtyczka to beta, więc dostają ją tylko czytniki, które same
-// wybrały kanał beta; czytnik na stabilnym nie dostaje nic (jego wybór ma być uszanowany).
+// A server built from a beta: its built-in plugin is a beta, so only readers that chose the beta channel
+// themselves get it; a reader on stable gets nothing (its choice is to be respected).
 func TestSelfUpdateForBetaBuild(t *testing.T) {
 	old := embeddedVersion
 	embeddedVersion = func() string { return "0.14.0-beta.1" }
@@ -359,7 +359,7 @@ func TestSelfUpdateForBetaBuild(t *testing.T) {
 	if got := s.selfUpdateFor(true); got == nil || got["version"] != "0.14.0-beta.1" || got["url"] != "/koligilo.koplugin.zip" {
 		t.Errorf("beta czytnik przy serwerze beta: %v", got)
 	}
-	// pobrana nowsza beta wygrywa z wbudowaną
+	// a downloaded newer beta wins over the built-in one
 	s.beta = &betaPlugin{zip: []byte("z"), sha: strings.Repeat("c", 64), version: "0.14.0-beta.2"}
 	if got := s.selfUpdateFor(true); got["version"] != "0.14.0-beta.2" {
 		t.Errorf("nowsza pobrana beta: %v", got)

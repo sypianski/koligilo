@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// TASK-15: komputer jako serwer, „Mój serwer”, przenosiny danych.
+// TASK-15: computer as server, "Mój serwer" (own server), data migration.
 
 func newTestDesktop(t *testing.T) *Desktop {
 	t.Helper()
@@ -26,7 +26,7 @@ func newTestDesktop(t *testing.T) *Desktop {
 	return dk
 }
 
-// panelDo: żądanie do panelu tak, jak robi je app.js (Host, X-Koligilo, Origin).
+// panelDo: a request to the panel the way app.js makes it (Host, X-Koligilo, Origin).
 func panelDo(t *testing.T, dk *Desktop, method, path string, in any) (int, map[string]any) {
 	t.Helper()
 	var body io.Reader
@@ -64,8 +64,8 @@ func devGet(t *testing.T, base, path, tok string) (int, map[string]any) {
 
 func devBase(dk *Desktop) string { return fmt.Sprintf("http://127.0.0.1:%d", dk.devPort) }
 
-// AC1+AC4: jeden proces — nasłuch czytników w sieci obsługuje tylko /api/v1/*,
-// panel admina działa bez tokenu wyłącznie za guard() (obcy Host → 403).
+// AC1+AC4: a single process - the reader listener on the network serves only /api/v1/*,
+// the admin panel works without a token only behind guard() (foreign Host -> 403).
 func TestLocalListenerSplit(t *testing.T) {
 	dk := newTestDesktop(t)
 	dk.startDevices()
@@ -81,12 +81,12 @@ func TestLocalListenerSplit(t *testing.T) {
 	if c, _ := devGet(t, base, "/api/v1/ping", ""); c != 200 {
 		t.Errorf("ping → %d", c)
 	}
-	// czytnik paruje się z wbudowanym serwerem i synchronizuje
+	// the reader pairs with the built-in server and syncs
 	d, tok, _ := dk.st.Provision("Kobo", "Kobo", "Kobo", "")
 	if c, out := devGet(t, base, "/api/v1/sync", tok); c != 200 || out["device"] == nil {
 		t.Errorf("sync z wbudowanym serwerem → %d %v", c, out)
 	}
-	// panel: własny Host → 200 bez tokenu, obcy Host → 403
+	// panel: own Host -> 200 without a token, foreign Host -> 403
 	if c, out := panelDo(t, dk, "GET", "/api/admin/state", nil); c != 200 || len(out["devices"].([]any)) != 1 {
 		t.Errorf("panel lokalny /api/admin/state → %d", c)
 	}
@@ -101,7 +101,7 @@ func TestLocalListenerSplit(t *testing.T) {
 	_ = d
 }
 
-// Migracja: istniejąca konfiguracja z serwerem zostaje w trybie „Mój serwer”.
+// Migration: an existing configuration with a server stays in "Mój serwer" mode.
 func TestConfigMigration(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
@@ -119,7 +119,7 @@ func TestConfigMigration(t *testing.T) {
 	}
 }
 
-// remoteServer: „VPS” w teście — zwykły koligilo serve.
+// remoteServer: the "VPS" in the test - a plain koligilo serve.
 func remoteServer(t *testing.T) (*httptest.Server, *Store, string) {
 	st, admin, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -132,7 +132,7 @@ func remoteServer(t *testing.T) (*httptest.Server, *Store, string) {
 	return ts, st, admin
 }
 
-// AC2: przełączenie na „Mój serwer” i z powrotem bez restartu i bez utraty danych.
+// AC2: switching to "Mój serwer" and back without a restart and without losing data.
 func TestModeSwitch(t *testing.T) {
 	dk := newTestDesktop(t)
 	dk.startDevices()
@@ -150,7 +150,7 @@ func TestModeSwitch(t *testing.T) {
 	if c, out := panelDo(t, dk, "GET", "/api/admin/state", nil); c != 200 || len(out["devices"].([]any)) != 0 {
 		t.Errorf("proxy do serwera → %d, urządzeń %v (chcę 0 — to inny serwer)", c, out["devices"])
 	}
-	// w trybie „Mój serwer” komputer nie przyjmuje synchronizacji
+	// in "Mój serwer" mode the computer does not accept syncs
 	if c, _ := devGet(t, devBase(dk), "/api/v1/sync", tok); c != 503 {
 		t.Errorf("sync na komputerze w trybie remote → %d, chcę 503", c)
 	}
@@ -168,8 +168,8 @@ func TestModeSwitch(t *testing.T) {
 	}
 }
 
-// AC3: komputer → serwer → komputer; czytnik synchronizuje się starym tokenem,
-// stary adres odsyła 410 {moved_to}.
+// AC3: computer -> server -> computer; the reader syncs with the old token,
+// the old address returns 410 {moved_to}.
 func TestMoveOutAndBack(t *testing.T) {
 	dk := newTestDesktop(t)
 	dk.startDevices()
@@ -182,7 +182,7 @@ func TestMoveOutAndBack(t *testing.T) {
 	}
 	remote, rst, admin := remoteServer(t)
 
-	// na serwerze są już dane → bez potwierdzenia odmowa
+	// the server already has data -> without confirmation, a refusal
 	rst.Provision("Inny", "", "", "")
 	if c, out := panelDo(t, dk, "POST", "/api/local/move", map[string]any{"server": remote.URL, "admin_token": admin}); c != 409 || out["needs_replace"] != true {
 		t.Fatalf("przenosiny na niepusty serwer → %d %v, chcę 409", c, out)
@@ -200,7 +200,7 @@ func TestMoveOutAndBack(t *testing.T) {
 	if !rst.CheckAdmin(admin) {
 		t.Errorf("import nie może zmienić tokenu administratora celu")
 	}
-	// serwer: ten sam czytnik, ten sam token, wartości i wtyczka
+	// server: the same reader, the same token, values and plugin
 	c, sync := devGet(t, remote.URL, "/api/v1/sync", tok)
 	if c != 200 || sync["values"].(map[string]any)["settings.reader.lua|copt_line_spacing"] != "110" {
 		t.Errorf("sync starym tokenem na serwerze → %d %v", c, sync)
@@ -214,7 +214,7 @@ func TestMoveOutAndBack(t *testing.T) {
 	if len(rst.ListPlugins()) != 1 {
 		t.Errorf("wtyczek na serwerze %d, chcę 1", len(rst.ListPlugins()))
 	}
-	// komputer: 410 z nowym adresem dla znanego tokenu, 401 dla obcego
+	// computer: 410 with the new address for a known token, 401 for a foreign one
 	c, moved := devGet(t, devBase(dk), "/api/v1/sync", tok)
 	if c != 410 || moved["moved_to"] != remote.URL {
 		t.Errorf("stary adres → %d %v, chcę 410 moved_to", c, moved)
@@ -222,12 +222,12 @@ func TestMoveOutAndBack(t *testing.T) {
 	if c, _ := devGet(t, devBase(dk), "/api/v1/sync", "dev-obcy"); c != 401 {
 		t.Errorf("obcy token → %d, chcę 401", c)
 	}
-	// kopia stanu sprzed importu na serwerze
+	// copy of the state from before the import on the server
 	if m, _ := filepath.Glob(filepath.Join(rst.Dir(), ".pre-import-*", "state.json")); len(m) != 1 {
 		t.Errorf("brak kopii .pre-import: %v", m)
 	}
 
-	// i z powrotem: serwer → komputer
+	// and back: server -> computer
 	dk.update(func(c *LocalConfig) { c.PublicURL = "http://192.168.1.5:7210" })
 	w := "120"
 	rst.SetFromPanel(map[string]*string{"settings.reader.lua|copt_line_spacing": &w})
@@ -246,7 +246,7 @@ func TestMoveOutAndBack(t *testing.T) {
 	}
 }
 
-// Import odrzuca archiwum z podmienioną wtyczką (suma się nie zgadza).
+// Import rejects an archive with a swapped plugin (checksum does not match).
 func TestImportRejectsTampered(t *testing.T) {
 	st, _, _ := OpenStore(t.TempDir())
 	pv, _ := st.AddPlugin(goodZip(t, "e2e.koplugin"), SrcUpload, "", "")

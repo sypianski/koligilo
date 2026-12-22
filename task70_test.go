@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// TASK-70: blokada katalogu danych — drugi proces (tu: drugi OpenStore) dostaje
-// czytelny błąd zamiast nadpisać stan; odczyt (export) idzie bez blokady.
+// TASK-70: data directory lock - a second process (here: a second OpenStore) gets
+// a readable error instead of overwriting the state; reading (export) goes without the lock.
 func TestOpenStoreLocksDataDir(t *testing.T) {
 	dir := t.TempDir()
 	st, _, err := OpenStore(dir)
@@ -39,10 +39,10 @@ func TestOpenStoreLocksDataDir(t *testing.T) {
 		t.Fatalf("po Close blokada powinna być wolna: %v", err)
 	}
 	st2.Close()
-	st2.Close() // idempotentne
+	st2.Close() // idempotent
 }
 
-// Nieudane otwarcie (uszkodzony state.json) zwalnia blokadę.
+// A failed open (corrupted state.json) releases the lock.
 func TestOpenStoreFailureReleasesLock(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(dir+"/state.json", []byte("{nie json"), 0o600); err != nil {
@@ -59,8 +59,8 @@ func TestOpenStoreFailureReleasesLock(t *testing.T) {
 	st.Close()
 }
 
-// Pending()/PollPair oddają kopie: równoległe Decide nie ściga się z JSON-em
-// serializowanym po zwolnieniu zamka (sens ma pod -race).
+// Pending()/PollPair return copies: a parallel Decide does not race with JSON
+// serialized after the lock is released (meaningful under -race).
 func TestPendingReturnsCopies(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -81,7 +81,7 @@ func TestPendingReturnsCopies(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for _, q := range list {
-			_ = q.Status // czytane bez zamka, jak robi to adminState
+			_ = q.Status // read without the lock, as adminState does
 		}
 	}()
 	wg.Wait()
@@ -134,8 +134,8 @@ func TestSanitizeDictNameAlwaysValid(t *testing.T) {
 	}
 }
 
-// FAT/macOS nie rozróżniają wielkości liter: dwie czcionki „Foo.ttf”/„foo.ttf”
-// nie mogą być aktywne naraz.
+// FAT/macOS do not distinguish letter case: two fonts "Foo.ttf"/"foo.ttf"
+// cannot be active at the same time.
 func TestFontCaseCollisionOneActive(t *testing.T) {
 	e := newPluginEnv(t)
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -185,7 +185,7 @@ func TestGHRedirectRefusesDowngradeWithToken(t *testing.T) {
 	if err := ghCheckRedirect(mk("https://api.github.com/z"), via); err == nil {
 		t.Error("za długi łańcuch przekierowań")
 	}
-	// test lokalny (http→http) nadal działa
+	// the local test (http->http) still works
 	if err := ghCheckRedirect(mk("http://127.0.0.1/b"), []*http.Request{mk("http://127.0.0.1/a")}); err != nil {
 		t.Errorf("http→http: %v", err)
 	}
@@ -207,8 +207,8 @@ func TestGalleryZipballEntryLimit(t *testing.T) {
 	}
 }
 
-// moveHere: komputer włącza na serwerze stan „przenoszę” — czytniki dostają 503,
-// aż serwer dostanie „moved” (wtedy 410) albo komputer wyłączy stan.
+// moveHere: the computer sets the "migrating" state on the server - readers get 503,
+// until the server gets "moved" (then 410) or the computer turns the state off.
 func TestServerMovingState(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, tok, _ := e.s.st.Provision("Deck", "", "", "")
@@ -228,7 +228,7 @@ func TestServerMovingState(t *testing.T) {
 	if c, _ := e.do("GET", "/api/v1/sync", nil, tok, ""); c != 200 {
 		t.Errorf("po wyłączeniu: %d", c)
 	}
-	// „moved” kończy stan przenoszenia i przechodzi na 410
+	// "moved" ends the migration state and switches to 410
 	e.adm("POST", "/api/admin/moving", map[string]bool{"on": true})
 	if c, _ := e.adm("POST", "/api/admin/moved", map[string]string{"moved_to": "http://192.168.1.5:7210"}); c != 200 {
 		t.Fatalf("moved: %d", c)

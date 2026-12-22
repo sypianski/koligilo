@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// TASK-71: długi kod (8 znaków) tylko dla czytnika, który o niego prosi; bez code_len
-// punkt kontaktowy daje 6 cyfr jak dotąd (starszy plugin/panel).
+// TASK-71: a long code (8 characters) only for a reader that asks for it; without code_len
+// the rendezvous point gives 6 digits as before (older plugin/panel).
 func (e *pairEnv) readerStartsRVLong(name string) (id, code string) {
 	e.t.Helper()
 	c, out := e.do("POST", "/api/v1/rv", map[string]string{"name": name, "model": "Libra", "code_len": "8"}, "", ipB)
@@ -30,7 +30,7 @@ func TestLongCodeFormatAndNegotiation(t *testing.T) {
 	if _, code := e.readerStartsRV("Stary plugin"); !regexp.MustCompile(`^\d{6}$`).MatchString(code) {
 		t.Errorf("bez code_len oczekiwałem 6 cyfr, jest %q", code)
 	}
-	// code_len o innej wartości = krótki kod
+	// code_len with another value = short code
 	if c, out := e.do("POST", "/api/v1/rv", map[string]string{"code_len": "12"}, "", ipB); c != 200 || len(out["code"].(string)) != 6 {
 		t.Errorf("code_len=12: %d %v", c, out)
 	}
@@ -53,7 +53,7 @@ func TestNormCodeAndIsLongCode(t *testing.T) {
 	}
 }
 
-// Pełny przepływ z długim kodem: wpisanie małymi literami ze spacją, claim, odbiór.
+// Full flow with a long code: typing in lowercase with a space, claim, pickup.
 func TestLongCodeFullFlow(t *testing.T) {
 	e := newPairEnv(t, "")
 	id, code := e.readerStartsRVLong("Kobo Libra")
@@ -70,8 +70,8 @@ func TestLongCodeFullFlow(t *testing.T) {
 	}
 }
 
-// Liczniki globalne są osobne: zalew błędnych krótkich kodów nie blokuje parowania długim kodem
-// i odwrotnie; długi licznik ma wyższy próg.
+// Global counters are separate: a flood of wrong short codes does not block pairing with a long code
+// and vice versa; the long counter has a higher threshold.
 func TestGlobalLimitsAreSeparatePerFormat(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, short := e.readerStartsRV("Stary")
@@ -86,7 +86,7 @@ func TestGlobalLimitsAreSeparatePerFormat(t *testing.T) {
 	if c, _ := e.do("GET", "/api/v1/rv/code/"+long, nil, "", "192.0.2.77:4000"); c != 200 {
 		t.Fatalf("długi kod nie powinien zależeć od licznika krótkiego: %d", c)
 	}
-	// licznik długich: rvGlobalFailsLong błędów (z wielu adresów) → 429, także dla poprawnego
+	// long counter: rvGlobalFailsLong errors (from many addresses) -> 429, also for a correct one
 	wrongLong := "AAAAAAAA"
 	if wrongLong == long {
 		wrongLong = "BBBBBBBB"

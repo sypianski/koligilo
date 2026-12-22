@@ -14,9 +14,9 @@ import (
 	"time"
 )
 
-// TASK-53: parowanie, punkt kontaktowy (rendezvous) i zarządzanie urządzeniami.
-// Do tej pory pokrywał je tylko tests/run_e2e.sh — zmiana limitu prób albo
-// jednorazowości tokenu nie łamała żadnego testu Go.
+// TASK-53: pairing, rendezvous point and device management.
+// So far only tests/run_e2e.sh covered them - a change to the attempt limit or to
+// the one-time nature of the token did not break any Go test.
 
 const (
 	ipA = "198.51.100.7:4000"
@@ -30,8 +30,8 @@ type pairEnv struct {
 	admin string
 }
 
-// newPairEnv: prawdziwy Server bez wstrzykiwania tokenu (w odróżnieniu od
-// harness), żeby dało się sprawdzać odmowy dostępu.
+// newPairEnv: a real Server without token injection (unlike
+// harness), so that access denials can be checked.
 func newPairEnv(t *testing.T, publicURL string) *pairEnv {
 	t.Helper()
 	st, admin, err := OpenStore(t.TempDir())
@@ -59,7 +59,7 @@ func (e *pairEnv) serve(r *http.Request) (int, map[string]any) {
 	return rec.Code, out
 }
 
-// do: żądanie z opcjonalnym tokenem Bearer i adresem zdalnym.
+// do: a request with an optional Bearer token and remote address.
 func (e *pairEnv) do(method, path string, body any, bearer, remote string) (int, map[string]any) {
 	r := e.req(method, path, body)
 	if bearer != "" {
@@ -75,7 +75,7 @@ func (e *pairEnv) adm(method, path string, body any) (int, map[string]any) {
 	return e.do(method, path, body, e.admin, "")
 }
 
-// readerStartsRV: czytnik prosi punkt kontaktowy o kod.
+// readerStartsRV: the reader asks the rendezvous point for a code.
 func (e *pairEnv) readerStartsRV(name string) (id, code string) {
 	e.t.Helper()
 	c, out := e.do("POST", "/api/v1/rv", map[string]string{"name": name, "model": "Libra"}, "", ipB)
@@ -103,7 +103,7 @@ func TestRendezvousFullFlowAndRepeatableDelivery(t *testing.T) {
 	if c, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); c != 200 || out["status"] != "waiting" {
 		t.Fatalf("przed claim: %d %v", c, out)
 	}
-	// człowiek wpisuje kod z separatorem — normCode go oczyszcza
+	// a human types the code with a separator - normCode cleans it up
 	c, info := e.do("GET", "/api/v1/rv/code/"+code[:3]+"-"+code[3:], nil, "", ipA)
 	if c != 200 || info["name"] != "Kobo Libra" {
 		t.Fatalf("lookup: %d %v", c, info)
@@ -116,15 +116,15 @@ func TestRendezvousFullFlowAndRepeatableDelivery(t *testing.T) {
 	if c != 200 || out["status"] != "ready" || out["token"] != "tok-1" || out["server"] != "https://s.test" || out["device_id"] != "dev-1" {
 		t.Fatalf("po claim: %d %v", c, out)
 	}
-	// TASK-83: zgubiona odpowiedź nie gubi tokenu — ten sam adres i klucz do końca terminu
+	// TASK-83: a lost response does not lose the token - the same address and key until the deadline
 	if c, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); c != 200 || out["status"] != "ready" || out["token"] != "tok-1" {
 		t.Errorf("drugi odbiór: %d %v, chcę ten sam token", c, out)
 	}
-	// kod po przejęciu już nie działa (409 „użyty”, bez doliczania błędu)
+	// the code no longer works after claiming (409 "used", without counting an error)
 	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipA); c != 409 {
 		t.Errorf("kod po odbiorze: %d, chcę 409", c)
 	}
-	// po terminie sesja znika razem z kodem
+	// after the deadline the session disappears together with the code
 	e.s.rv.mu.Lock()
 	e.s.rv.byID[id].created = time.Now().Add(-2 * rvTTL)
 	e.s.rv.mu.Unlock()
@@ -150,7 +150,7 @@ func TestRendezvousClaimedCodeCannotBeClaimedTwice(t *testing.T) {
 	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipA); c != 409 {
 		t.Errorf("lookup zajętego kodu: %d, chcę 409", c)
 	}
-	// użyty kod to nie zgadywanie: nie liczy się do blokady (TASK-83)
+	// a used code is not guessing: it does not count toward the block (TASK-83)
 	e.s.rv.mu.Lock()
 	fails := len(e.s.rv.failures[addrKey(clientIPHost(ipA))]) + len(e.s.rv.global)
 	tok := e.s.rv.byCode[code].token
@@ -175,7 +175,7 @@ func TestRendezvousClaimValidation(t *testing.T) {
 			t.Errorf("claim %v: %d, chcę 400", bad, c)
 		}
 	}
-	// odrzucone claimy nie zajmują sesji
+	// rejected claims do not occupy a session
 	if c, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); out["status"] != "waiting" {
 		t.Fatalf("sesja po złych claimach: %d %v", c, out)
 	}
@@ -185,8 +185,8 @@ func TestRendezvousClaimValidation(t *testing.T) {
 	}
 }
 
-// Jedyna ochrona 6-cyfrowego kodu: >=10 nieudanych prób z jednego adresu
-// w ciągu rvTTL blokuje ten adres — nawet dla poprawnego kodu.
+// The only protection of a 6-digit code: >=10 failed attempts from one address
+// within rvTTL block that address - even for a correct code.
 func TestRendezvousBruteForceLockout(t *testing.T) {
 	e := newPairEnv(t, "")
 	id, code := e.readerStartsRV("Kobo")
@@ -206,11 +206,11 @@ func TestRendezvousBruteForceLockout(t *testing.T) {
 	if _, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); out["status"] != "waiting" {
 		t.Errorf("zablokowany claim nie może zająć sesji: %v", out)
 	}
-	// inny adres nie jest blokowany
+	// another address is not blocked
 	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipB); c != 200 {
 		t.Errorf("inny adres: %d, chcę 200", c)
 	}
-	// po rvTTL próby się przedawniają
+	// after rvTTL the attempts expire
 	old := time.Now().Add(-2 * rvTTL)
 	e.s.rv.mu.Lock()
 	for i := range e.s.rv.failures[clientIPHost(ipA)] {
@@ -224,7 +224,7 @@ func TestRendezvousBruteForceLockout(t *testing.T) {
 
 func clientIPHost(addr string) string { return strings.Split(addr, ":")[0] }
 
-// Błędne claimy liczą się tak samo jak błędne lookupy.
+// Wrong claims count the same as wrong lookups.
 func TestRendezvousBruteForceCountsClaims(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, code := e.readerStartsRV("Kobo")
@@ -238,7 +238,7 @@ func TestRendezvousBruteForceCountsClaims(t *testing.T) {
 	}
 }
 
-// Obcy klient nie omija limitu, podstawiając X-Forwarded-For.
+// A foreign client does not bypass the limit by spoofing X-Forwarded-For.
 func TestRendezvousForwardedForCannotBypassLockout(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, code := e.readerStartsRV("Kobo")
@@ -259,10 +259,10 @@ func TestRendezvousForwardedForCannotBypassLockout(t *testing.T) {
 
 func TestClientIP(t *testing.T) {
 	for _, tc := range []struct{ remote, xff, want string }{
-		{"198.51.100.7:1", "1.1.1.1", "198.51.100.7"},                // nie z proxy: nagłówek ignorowany
-		{"127.0.0.1:1", "203.0.113.9, 198.51.100.4", "198.51.100.4"}, // lokalny nginx: OSTATNI z XFF (dopisany przez proxy)
+		{"198.51.100.7:1", "1.1.1.1", "198.51.100.7"},                // not from the proxy: the header is ignored
+		{"127.0.0.1:1", "203.0.113.9, 198.51.100.4", "198.51.100.4"}, // local nginx: the LAST one from XFF (appended by the proxy)
 		{"127.0.0.1:1", "", "127.0.0.1"},
-		{"127.0.0.1:1", "203.0.113.9, ", "127.0.0.1"}, // pusty ostatni element: nie zgadujemy z wcześniejszych
+		{"127.0.0.1:1", "203.0.113.9, ", "127.0.0.1"}, // empty last element: we do not guess from the earlier ones
 		{"[::1]:5", "203.0.113.9", "203.0.113.9"},
 		{"[2001:db8::1]:5", "203.0.113.9", "2001:db8::1"},
 	} {
@@ -279,7 +279,7 @@ func TestClientIP(t *testing.T) {
 
 func TestNormCode(t *testing.T) {
 	for in, want := range map[string]string{
-		"123456": "123456", "123-456": "123456", " 12 34 56 ": "123456", "abc": "ABC", "": "", "---": "", // TASK-71: litery liczą się (kod długi), wielkość nie
+		"123456": "123456", "123-456": "123456", " 12 34 56 ": "123456", "abc": "ABC", "": "", "---": "", // TASK-71: letters count (long code), letter case does not
 	} {
 		if got := normCode(in); got != want {
 			t.Errorf("normCode(%q) = %q, chcę %q", in, got, want)
@@ -317,7 +317,7 @@ func TestRendezvousSessionExpires(t *testing.T) {
 	}
 }
 
-// --- parowanie z kodu pokazanego na czytniku (pairStart / pairPoll / Decide) ---
+// --- pairing from a code shown on the reader (pairStart / pairPoll / Decide) ---
 
 func TestPairStartValidation(t *testing.T) {
 	e := newPairEnv(t, "")
@@ -339,7 +339,7 @@ func TestPairStartValidation(t *testing.T) {
 	if out["expires_in"] != float64(pairTTL.Seconds()) {
 		t.Errorf("expires_in = %v", out["expires_in"])
 	}
-	// brak nazwy → nazwa z modelu
+	// no name -> name from the model
 	if p := e.s.st.Pending(); len(p) != 1 || p[0].Name != "Libra" {
 		t.Errorf("oczekujące: %+v", p)
 	}
@@ -348,7 +348,7 @@ func TestPairStartValidation(t *testing.T) {
 func TestPairPendingLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	var first string
-	// każda prośba z innego adresu — limit per adres (pairPerAddr) sprawdza osobny test
+	// each request from a different address - the per-address limit (pairPerAddr) is checked by a separate test
 	addr := func(i int) string { return fmt.Sprintf("198.51.100.%d:4000", 50+i) }
 	for i := 0; i < 5; i++ {
 		c, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", addr(i))
@@ -362,7 +362,7 @@ func TestPairPendingLimit(t *testing.T) {
 	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", addr(5)); c != 429 {
 		t.Errorf("szósta oczekująca: %d, chcę 429", c)
 	}
-	// odrzucenie zwalnia miejsce
+	// rejection frees up a slot
 	e.adm("POST", "/api/admin/pair/"+first, map[string]bool{"approve": false})
 	if c, _ := e.do("POST", "/api/v1/pair", map[string]string{"name": "K"}, "", addr(6)); c != 200 {
 		t.Errorf("po odrzuceniu jednej: %d, chcę 200", c)
@@ -391,18 +391,18 @@ func TestPairApproveTokenRedeliveredUntilUsed(t *testing.T) {
 	if tok == "" || devID == "" {
 		t.Fatalf("brak tokenu/id: %v", out)
 	}
-	// TASK-83: odpowiedź mogła zginąć — ponowne odpytanie daje ten sam token
+	// TASK-83: the response may have been lost - polling again gives the same token
 	if c, out := e.do("GET", "/api/v1/pair/"+id, nil, "", ""); c != 200 || out["token"] != tok || out["device_id"] != devID {
 		t.Errorf("ponowny odbiór: %d %v, chcę ten sam token", c, out)
 	}
 	if c, _ := e.do("GET", "/api/v1/sync", nil, tok, ""); c != 200 {
 		t.Errorf("token z parowania nie działa: %d", c)
 	}
-	// po pierwszym użyciu tokenu prośba znika, a token nie wycieka
+	// after the first use of the token the request disappears, and the token does not leak
 	if c, out := e.do("GET", "/api/v1/pair/"+id, nil, "", ""); c != 404 || out["token"] != nil {
 		t.Errorf("odbiór po użyciu tokenu: %d %v, chcę 404 bez tokenu", c, out)
 	}
-	// na dysku tylko hash, i token przeżywa restart
+	// only the hash on disk, and the token survives a restart
 	raw, err := os.ReadFile(e.s.st.path)
 	if err != nil {
 		t.Fatal(err)
@@ -477,7 +477,7 @@ func TestPairRequestExpires(t *testing.T) {
 	}
 }
 
-// --- granica admin / urządzenie ---
+// --- admin / device boundary ---
 
 func TestAdminEndpointsRequireAdminToken(t *testing.T) {
 	e := newPairEnv(t, "https://s.test")
@@ -503,12 +503,12 @@ func TestAdminEndpointsRequireAdminToken(t *testing.T) {
 			}
 		}
 	}
-	// odmowy niczego nie zmieniły
+	// refusals changed nothing
 	got := e.s.st.S.Devices[d.ID]
 	if got == nil || got.Name != "Deck" || got.Groups["kopad"] {
 		t.Errorf("urządzenie po odrzuconych żądaniach: %+v", got)
 	}
-	// i w drugą stronę: token admina nie jest tokenem urządzenia
+	// and the other way round: the admin token is not a device token
 	for _, tok := range []string{"", e.admin} {
 		if c, _ := e.do("GET", "/api/v1/sync", nil, tok, ""); c != 401 {
 			t.Errorf("sync z tokenem %q: %d, chcę 401", tok, c)
@@ -561,7 +561,7 @@ func TestForgetDeviceRevokesToken(t *testing.T) {
 	if st2.DeviceByToken(tok) != nil {
 		t.Error("usunięte urządzenie wróciło po ponownym otwarciu stanu")
 	}
-	// idempotentne: panel może kliknąć dwa razy
+	// idempotent: the panel may click twice
 	if c, _ := e.adm("DELETE", "/api/admin/devices/"+d.ID, nil); c != 200 {
 		t.Errorf("powtórne usunięcie: %d, chcę 200", c)
 	}
@@ -606,7 +606,7 @@ func TestResetAdminReplacesToken(t *testing.T) {
 	}
 }
 
-// --- admin: czytnik z kodem → nowe urządzenie ---
+// --- admin: reader with a code -> new device ---
 
 func TestAdminRVClaimProvisionsDevice(t *testing.T) {
 	e := newPairEnv(t, "https://s.test")
@@ -645,8 +645,8 @@ func TestAdminRVClaimWithoutPublicURLOrCode(t *testing.T) {
 	}
 }
 
-// Gdy zdalny punkt kontaktowy odmówi claim, utworzone urządzenie jest
-// wycofywane — czytnik nigdy nie odbierze jego tokenu.
+// When the remote rendezvous point refuses the claim, the created device is
+// rolled back - the reader never receives its token.
 func TestAdminRVClaimRollsBackDeviceOnRemoteFailure(t *testing.T) {
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
@@ -667,15 +667,15 @@ func TestAdminRVClaimRollsBackDeviceOnRemoteFailure(t *testing.T) {
 	}
 }
 
-// TASK-56: zawieszony zdalny punkt kontaktowy nie wiesza panelu — po limicie
-// czasu lookup i claim kończą się 502.
+// TASK-56: a hung remote rendezvous point does not hang the panel - after the time
+// limit lookup and claim end with 502.
 func TestRVClientTimesOutOnHungRemote(t *testing.T) {
 	release := make(chan struct{})
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-release
 	}))
 	defer remote.Close()
-	defer close(release) // najpierw zwolnij handlery, inaczej Close czeka na nie
+	defer close(release) // first release the handlers, otherwise Close waits for them
 
 	old := rvHTTP
 	rvHTTP = &http.Client{Timeout: 100 * time.Millisecond}
@@ -694,7 +694,7 @@ func TestRVClientTimesOutOnHungRemote(t *testing.T) {
 	}
 }
 
-// Cała odpowiedź zdalnego punktu nie jest czytana ponad rvMaxReply.
+// The whole response of a remote rendezvous point is not read beyond rvMaxReply.
 func TestRVClientIgnoresOversizedReply(t *testing.T) {
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
@@ -703,8 +703,8 @@ func TestRVClientIgnoresOversizedReply(t *testing.T) {
 		w.Write([]byte(`"}`))
 	}))
 	defer remote.Close()
-	// TASK-81: ucięta odpowiedź to nie jest obiekt JSON, więc lookup kończy się 502
-	// (wcześniej „sukces” z pustymi polami i urządzenie bez nazwy).
+	// TASK-81: a truncated response is not a JSON object, so the lookup ends with 502
+	// (previously a "success" with empty fields and a device without a name).
 	out, status := rvClient{remote: remote.URL}.lookup("1.2.3.4", "123456")
 	if status != 502 || out["error"] == "" {
 		t.Fatalf("status %d %v, chcę 502 z komunikatem", status, out["error"])

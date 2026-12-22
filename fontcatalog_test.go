@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// Dane katalogu: każdy wpis musi dać się przyjąć przez AddFont i nie może kolidować nazwą.
+// Catalog data: every entry must be acceptable to AddFont and must not collide by name.
 func TestFontCatalogIntegrity(t *testing.T) {
 	commit := regexp.MustCompile(`^/[^/]+/[^/]+/[0-9a-f]{40}/`)
 	ids, files := map[string]bool{}, map[string]string{}
@@ -54,10 +54,10 @@ type catEnv struct {
 	*pluginEnv
 	hits *int32
 	srv  *httptest.Server
-	body map[string][]byte // ścieżka → treść
+	body map[string][]byte // path -> content
 }
 
-// newCatEnv: serwer udający hosta czcionek i katalog z jedną rodziną dwóch stylów.
+// newCatEnv: a server posing as the font host and a catalog with one family of two styles.
 func newCatEnv(t *testing.T) *catEnv {
 	e := &catEnv{pluginEnv: newPluginEnv(t), hits: new(int32), body: map[string][]byte{}}
 	e.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +92,7 @@ func newCatEnv(t *testing.T) *catEnv {
 		{ID: "obcy-host", Name: "Obca", License: "OFL-1.1", Fonts: []CatalogFont{{File: "Obca.ttf", URL: "https://evil.example/Obca.ttf", SHA256: strings.Repeat("a", 64), Size: 100}}},
 		{ID: "redirect", Name: "Przekierowana", License: "OFL-1.1", Fonts: []CatalogFont{{File: "Redir.ttf", URL: e.srv.URL + "/redir", SHA256: strings.Repeat("b", 64), Size: 100}}},
 	}
-	// zły sha: serwer oddaje inne bajty niż w katalogu
+	// bad sha: the server returns different bytes than in the catalog
 	e.body["/x/y/Zla-Regular.ttf"] = fakeFont("\x00\x01\x00\x00", 'Z')
 	return e
 }
@@ -117,7 +117,7 @@ func TestFontCatalogAdd(t *testing.T) {
 	if len(list) != 2 || !list[0].Approved || list[0].Source != SrcCatalog || list[0].SourceRef != "Dobra" || !list[0].Active {
 		t.Fatalf("magazyn po dodaniu: %+v", list)
 	}
-	// Drugi raz: nic nie pobiera.
+	// The second time: nothing is downloaded.
 	before := atomic.LoadInt32(e.hits)
 	if c, out = e.jsonDo(e.admin, "POST", "/api/admin/font-catalog/ok", nil); c != 200 || out["added"] != float64(0) || out["had"] != float64(2) {
 		t.Fatalf("ponowne dodanie: %d %v", c, out)
@@ -128,7 +128,7 @@ func TestFontCatalogAdd(t *testing.T) {
 	if _, out = e.jsonDo(e.admin, "GET", "/api/admin/font-catalog", nil); out["families"].([]any)[0].(map[string]any)["have"] != float64(2) {
 		t.Errorf("have po dodaniu: %v", out)
 	}
-	// Dodana z katalogu trafia do celu czytnika za zgodą.
+	// One added from the catalog goes to the reader's target with consent.
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
 	if fs, _ := e.syncFonts(tok, true)["fonts"].([]any); len(fs) != 2 {
 		t.Errorf("cel czytnika: %v", fs)
@@ -149,11 +149,11 @@ func TestFontCatalogRejects(t *testing.T) {
 	if c, _ := e.jsonDo(e.admin, "POST", "/api/admin/font-catalog/nie-ma", nil); c != 404 {
 		t.Errorf("nieznana rodzina: %d", c)
 	}
-	// Obcy host nie jest w ogóle odpytywany, przekierowanie nie jest wykonywane.
+	// A foreign host is not queried at all, the redirect is not followed.
 	if rec := e.do("zly", "POST", "/api/admin/font-catalog/ok", nil, ""); rec.Code != 401 {
 		t.Errorf("zły token: %d", rec.Code)
 	}
-	// Czcionka wcześniej wysłana z czytnika, potem potwierdzona przez katalog.
+	// A font previously sent from a reader, then confirmed by the catalog.
 	cf := fontCatalogList[0].Fonts[0]
 	if _, err := e.s.st.AddFont(e.body["/x/y/"+cf.File], cf.File, SrcDevice, "Kobo"); err != nil {
 		t.Fatal(err)

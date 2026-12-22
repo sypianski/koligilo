@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// TASK-90: grupy czytników — osobne wartości wybranych grup katalogu, reszta wspólna.
+// TASK-90: reader groups - separate values of selected catalog groups, the rest shared.
 
 var (
-	rgSizeID  = readerFile + "|copt_t_page_margin" // grupa katalogu „uklad” = marginesy (osobna w grupie domyślnej)
-	rgStyleID = "settings/gestures.lua|gesture_fm" // grupa katalogu „gesty” (poza domyślnym zakresem)
+	rgSizeID  = readerFile + "|copt_t_page_margin" // catalog group "uklad" = margins (separate in the default group)
+	rgStyleID = "settings/gestures.lua|gesture_fm" // catalog group "gesty" (outside the default scope)
 	rgLineID  = readerFile + "|copt_line_spacing"
 )
 
@@ -49,14 +49,14 @@ func TestReaderGroupSeparatesScopedValuesOnly(t *testing.T) {
 	st.SetDeviceReaderGroup(small.ID, g1.ID)
 	st.SetDeviceReaderGroup(big.ID, g2.ID)
 
-	// Rozdzielenie niczego nie zmienia czytnikom: grupy dostały kopię wartości wspólnych.
+	// Splitting changes nothing for readers: the groups got a copy of the shared values.
 	for _, d := range []*Device{small, big, loose} {
 		if got := st.Snapshot(d)[rgSizeID]; got == nil || *got != "20" {
 			t.Fatalf("%s zaraz po rozdzieleniu widzi %v, chcę 20", d.Name, got)
 		}
 	}
 
-	// Czytnik z grupy zmienia margines: widzą go tylko członkowie tej grupy.
+	// A reader from the group changes the margin: only members of that group see it.
 	if _, err := st.Apply(small, map[string]*string{rgSizeID: strp("14"), rgStyleID: strp("{x=1}")}, 0, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestReaderGroupSeparatesScopedValuesOnly(t *testing.T) {
 	if got := *st.Snapshot(loose)[rgSizeID]; got != "20" {
 		t.Errorf("czytnik bez grupy powinien zostać przy 20, ma %s", got)
 	}
-	// Ustawienie spoza zakresu grupy jest wspólne dla wszystkich.
+	// A setting outside the group scope is shared by everyone.
 	for _, d := range []*Device{big, loose} {
 		if got := *st.Snapshot(d)[rgStyleID]; got != "{x=1}" {
 			t.Errorf("%s: wspólne style = %s, chcę {x=1}", d.Name, got)
@@ -100,7 +100,7 @@ func TestReaderGroupPanelWritesFromGroupView(t *testing.T) {
 	if got := st.Snapshot(d); *got[rgSizeID] != "16" || *got[rgStyleID] != "{}" {
 		t.Errorf("czytnik widzi %v", got)
 	}
-	// Pełna wartość z punktu widzenia grupy.
+	// Full value from the group's point of view.
 	c, out = hh.call("GET", "/api/admin/values/"+rgSizeID+"?group="+g.ID, nil)
 	if c != 200 || out["value"] != "16" {
 		t.Errorf("odczyt grupy: %d %v", c, out)
@@ -108,14 +108,14 @@ func TestReaderGroupPanelWritesFromGroupView(t *testing.T) {
 	if c, _ = hh.call("GET", "/api/admin/values/"+rgSizeID, nil); c != 404 {
 		t.Errorf("odczyt wspólny: %d, chcę 404", c)
 	}
-	// Usunięcie w grupie = nagrobek tylko w grupie.
+	// Deletion in a group = a tombstone only in the group.
 	if c, _ = hh.call("POST", "/api/admin/values", map[string]any{"group": g.ID, "delete": []string{rgSizeID}}); c != 200 {
 		t.Fatal(c)
 	}
 	if v, ok := st.Snapshot(d)[rgSizeID]; !ok || v != nil {
 		t.Errorf("czytnik grupy ma dostać nagrobek, mam %v %v", v, ok)
 	}
-	// Nieznana grupa.
+	// Unknown group.
 	if c, _ = hh.call("POST", "/api/admin/values", map[string]any{"group": "deadbeef", "set": map[string]string{rgSizeID: "1"}}); c != 400 {
 		t.Errorf("nieznana grupa: %d, chcę 400", c)
 	}
@@ -154,7 +154,7 @@ func TestReaderGroupScopeRules(t *testing.T) {
 	if _, err := st.CreateReaderGroup("Za dużo", nil); err == nil {
 		t.Error("limit grup")
 	}
-	// Konta zostają wspólne także przy zapisie z widoku grupy.
+	// Accounts stay shared also when saving from the group view.
 	d, _, _ := st.Provision("d", "", "", "")
 	st.SetDeviceReaderGroup(d.ID, g.ID)
 	if c, out := hh.call("POST", "/api/admin/values", map[string]any{"group": g.ID, "set": map[string]string{kosyncFile + "username": `"u"`}}); c != 200 {
@@ -175,7 +175,7 @@ func TestReaderGroupRescopeSeedsAndKeepsDormant(t *testing.T) {
 	if _, ok := st.Snapshot(d)[rgLineID]; !ok || *st.Snapshot(d)[rgLineID] != "1.2" {
 		t.Fatal("wyglad jest wspólny, czytnik grupy ma go widzieć")
 	}
-	// Dodanie „akapit” do zakresu kopiuje bieżące wartości wspólne.
+	// Adding "akapit" to the scope copies the current shared values.
 	if err := st.UpdateReaderGroup(g.ID, "", []string{"akapit", "uklad"}); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestReaderGroupRescopeSeedsAndKeepsDormant(t *testing.T) {
 	if *st.S.Values[rgLineID].V != "1.2" {
 		t.Error("wspólna wartość nie może się zmienić")
 	}
-	// Zdjęcie z zakresu: czytnik wraca do wspólnej, wartość grupy czeka w uśpieniu.
+	// Removal from the scope: the reader returns to shared, the group value sleeps.
 	st.UpdateReaderGroup(g.ID, "", []string{"uklad"})
 	if got := *st.Snapshot(d)[rgLineID]; got != "1.2" {
 		t.Errorf("po zdjęciu z zakresu = %s, chcę wspólną 1.2", got)
@@ -287,7 +287,7 @@ func TestReaderGroupSurvivesRestartAndImport(t *testing.T) {
 		t.Errorf("po restarcie: %s", got)
 	}
 
-	// Archiwum niezaufane: wskazanie na nieistniejącą grupę, grupa z kontami w zakresie.
+	// Untrusted archive: a reference to a nonexistent group, a group with accounts in the scope.
 	var s State
 	raw := `{"devices":{"a":{"id":"a","reader_group":"zzzzzzzz"},"b":{"id":"b","reader_group":"0badf00d"}},
 	  "reader_groups":{"0badf00d":{"id":"0badf00d","name":"","scoped":["konto_kosync","uklad","nie_ma"],"values":{"x":null}},"zle":{"id":"zle"},"11111111":null}}`
@@ -302,7 +302,7 @@ func TestReaderGroupSurvivesRestartAndImport(t *testing.T) {
 		t.Fatalf("grupy: %v", s.ReaderGroups)
 	}
 	g2 := s.ReaderGroups["0badf00d"]
-	// archiwum sprzed TASK-96 (bez catalog_rev): „uklad” w zakresie dostaje też „rozmiar”
+	// archive from before TASK-96 (no catalog_rev): "uklad" in the scope also gets "rozmiar"
 	if !reflect.DeepEqual(g2.Scoped, []string{"rozmiar", "uklad"}) || g2.Name != "0badf00d" || len(g2.Values) != 0 {
 		t.Errorf("oczyszczona grupa: %+v", g2)
 	}

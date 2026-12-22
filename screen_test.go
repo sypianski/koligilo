@@ -14,10 +14,10 @@ func TestParseScreen(t *testing.T) {
 		"1280x800@216":    {W: 1280, H: 800, DPI: 216},
 		"":                nil,
 		"1404x1872":       nil,
-		"100x1872@227":    nil, // za wąski
+		"100x1872@227":    nil, // too narrow
 		"1404x99999@227":  nil,
 		"1404x1872@5":     nil,
-		"1404x1872@227x":  nil, // śmieci za liczbami
+		"1404x1872@227x":  nil, // junk after the numbers
 		"1404x1872@227,d": nil,
 		"axb@c":           nil,
 	} {
@@ -28,8 +28,8 @@ func TestParseScreen(t *testing.T) {
 	}
 }
 
-// Czytnik zgłasza ekran przy synchronizacji; panel dostaje go w stanie, a state.json
-// zmienia się tylko wtedy, gdy ekran się zmienił.
+// The reader reports its screen during sync; the panel gets it in state, and state.json
+// changes only when the screen changed.
 func TestScreenReportedOnSync(t *testing.T) {
 	e := newPluginEnv(t)
 	d, tok, err := e.s.st.Provision("Nowy", "Nowy 1", "Android", "v2026.07")
@@ -58,7 +58,7 @@ func TestScreenReportedOnSync(t *testing.T) {
 		t.Errorf("panel nie dostał ekranu: %s", raw)
 	}
 
-	// Zły parametr nie kasuje zapisanego ekranu; brak parametru (stary plugin) też nie.
+	// A bad parameter does not delete the saved screen; neither does a missing parameter (old plugin).
 	for _, q := range []string{"?screen=bzdura", "?screen=1x1@1", ""} {
 		if rec := e.do(tok, "GET", "/api/v1/sync"+q, nil, ""); rec.Code != 200 {
 			t.Fatalf("sync%s: %d", q, rec.Code)
@@ -68,7 +68,7 @@ func TestScreenReportedOnSync(t *testing.T) {
 		}
 	}
 
-	// Ten sam ekran nie przepisuje pliku; inny (obrót) go aktualizuje.
+	// The same screen does not rewrite the file; a different one (rotation) updates it.
 	path := filepath.Join(e.s.st.Dir(), "state.json")
 	before, _ := os.Stat(path)
 	e.do(tok, "GET", "/api/v1/sync?screen=1404x1872@227,c", nil, "")

@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// TestGuard pokrywa TASK-14 AC1/AC2: proxy panelu desktopowego musi odrzucić
-// żądania spoza siebie (obcy Origin/brak nagłówka X-Koligilo dla mutacji,
-// obcy Host nawet dla GET — DNS rebinding), a przepuścić własne żądania.
+// TestGuard covers TASK-14 AC1/AC2: the desktop panel proxy must reject
+// requests from outside itself (foreign Origin / missing X-Koligilo header for mutations,
+// foreign Host even for GET - DNS rebinding), and let its own requests through.
 func TestGuard(t *testing.T) {
 	const port = 47499
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
@@ -59,8 +59,8 @@ func TestGuard(t *testing.T) {
 	}
 }
 
-// TestGuardNoStaticLeak: żądanie do statyku ("/") z obcym Origin przy GET nadal
-// przechodzi — nagłówek Origin jest sprawdzany tylko dla metod innych niż GET/HEAD.
+// TestGuardNoStaticLeak: a request for static files ("/") with a foreign Origin on GET still
+// passes - the Origin header is checked only for methods other than GET/HEAD.
 func TestGuardStaticIgnoresOrigin(t *testing.T) {
 	const port = 47498
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })

@@ -2,9 +2,9 @@ package main
 
 import "testing"
 
-// Ciało bez pola "plugins" (np. goła mapa katalog → sha256) nie może wyzerować przypisań:
-// 2026-12-18 skrypt wdrożeniowy wysłał gołą mapę, serwer zdekodował ją jako pusty zestaw
-// i wszystkie czytniki dostały polecenie odinstalowania swoich wtyczek.
+// A body without the "plugins" field (e.g. a bare catalog -> sha256 map) must not wipe the assignments:
+// on 2026-12-18 a deployment script sent a bare map, the server decoded it as an empty set
+// and all readers got a command to uninstall their plugins.
 func TestPluginSetRequiresPluginsField(t *testing.T) {
 	e := newPluginEnv(t)
 	foo := e.uploadOK(goodZip(t, "foo.koplugin"))["sha256"].(string)
@@ -27,7 +27,7 @@ func TestPluginSetRequiresPluginsField(t *testing.T) {
 	if got := e.s.st.S.Devices[d.ID].Plugins["foo.koplugin"]; got != foo {
 		t.Fatalf("odrzucone żądanie zmieniło przypisanie: %q", got)
 	}
-	// świadome czyszczenie dalej działa
+	// deliberate clearing still works
 	if c, _ := e.jsonDo(e.admin, "POST", assign, map[string]any{"plugins": map[string]string{}}); c != 200 {
 		t.Fatalf("pusty zestaw: %d, chcę 200", c)
 	}

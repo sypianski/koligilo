@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-// newLocalHarness: panel w trybie komputera (trustAdmin) — bez blokady adresów,
-// więc testy mogą łączyć się z serwerami httptest na 127.0.0.1.
+// newLocalHarness: the panel in desktop mode (trustAdmin) - no address blocking,
+// so tests can connect to httptest servers on 127.0.0.1.
 func newLocalHarness(t *testing.T) *harness {
 	hh := newHarness(t)
 	hh.s.trustAdmin = true
@@ -38,7 +38,7 @@ func testResult(t *testing.T, hh *harness, path string) (int, bool, string) {
 	return c, ok, msg
 }
 
-// Bez zapisanego konta nic nie jest testowane (i nie ma dokąd wysłać żądania).
+// Without a saved account nothing is tested (and there is nowhere to send the request).
 func TestConnCheckNeedsSavedAccount(t *testing.T) {
 	hh := newHarness(t)
 	for _, p := range []string{"/api/admin/accounts/kosync/test", "/api/admin/accounts/wallabag/test", "/api/admin/accounts/cloud/0/test",
@@ -135,7 +135,7 @@ func TestConnCheckDropbox(t *testing.T) {
 	if _, ok, msg := testResult(t, hh, "/api/admin/accounts/cloud/0/test"); ok || !strings.Contains(msg, "połącz konto ponownie") {
 		t.Errorf("cofnięty token: %v %q", ok, msg)
 	}
-	// token sesji KOReadera (username=true) nie jest testowany jako dobry
+	// a KOReader session token (username=true) is not tested as a good one
 	broken := `{[1]={["address"]="K:S",["name"]="Z",["password"]="krotki",["type"]="dropbox",["url"]="/",["username"]=true}}`
 	hh.s.st.SetFromPanel(map[string]*string{cloudID: &broken})
 	if _, ok, msg := testResult(t, hh, "/api/admin/accounts/cloud/0/test"); ok || !strings.Contains(msg, "krótkotrwały") {
@@ -181,7 +181,7 @@ func TestConnCheckWebDAV(t *testing.T) {
 	}
 }
 
-// Minimalny serwer FTP: 220, USER, PASS → 230 albo 530, QUIT.
+// Minimal FTP server: 220, USER, PASS -> 230 or 530, QUIT.
 func fakeFTP(t *testing.T, user, pass string) string {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -243,13 +243,13 @@ func TestConnCheckFTP(t *testing.T) {
 	}
 }
 
-// Nikt nie słucha / serwer milczy: wynik to czytelny komunik, bez wiszenia i bez adresu z danymi.
+// Nobody listening / the server is silent: the result is a readable message, no hanging and no address with data.
 func TestConnCheckUnreachable(t *testing.T) {
 	old := checkTimeout
 	checkTimeout = 300 * time.Millisecond
 	defer func() { checkTimeout = old }()
 
-	ln, _ := net.Listen("tcp", "127.0.0.1:0") // przyjmuje połączenia, nie mówi nic
+	ln, _ := net.Listen("tcp", "127.0.0.1:0") // accepts connections, says nothing
 	defer ln.Close()
 	go func() {
 		for {
@@ -279,7 +279,7 @@ func TestConnCheckUnreachable(t *testing.T) {
 	}
 }
 
-// Przekierowanie na obcy host nie dostaje haseł ani nagłówków: test się na nim zatrzymuje.
+// A redirect to a foreign host gets no passwords or headers: the test stops on it.
 func TestConnCheckDoesNotFollowRedirects(t *testing.T) {
 	hits := 0
 	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
@@ -304,8 +304,8 @@ func TestConnCheckDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
-// Rosetta: sukces, zły klucz (401), błąd sieci, brak konta (409). Odpowiedź nie zawiera klucza,
-// a żądanie idzie na zapisany adres z nagłówkiem Bearer i krótkim chat/completions.
+// Rosetta: success, wrong key (401), network error, no account (409). The response does not contain the key,
+// and the request goes to the saved address with a Bearer header and a short chat/completions.
 func TestConnCheckRosetta(t *testing.T) {
 	hh := newLocalHarness(t)
 	var got map[string]any
@@ -327,7 +327,7 @@ func TestConnCheckRosetta(t *testing.T) {
 	put := func(base, key string) {
 		hh.call("PUT", "/api/admin/accounts/rosetta", map[string]string{"ai_base_url": base, "ai_model": "m-1", "api_key": key})
 	}
-	// brak zapisanego klucza
+	// no saved key
 	if c, _, _ := testResult(t, hh, p); c != 409 {
 		t.Fatalf("bez konta: %d, chcę 409", c)
 	}
@@ -339,18 +339,18 @@ func TestConnCheckRosetta(t *testing.T) {
 	if got["model"] != "m-1" || got["max_tokens"] != float64(5) {
 		t.Errorf("żądanie: %v", got)
 	}
-	// zły klucz: wynik, nie błąd żądania; komunikat nie przepisuje odpowiedzi dostawcy (z kluczem)
+	// wrong key: a result, not a request error; the message does not copy the provider's response (with the key)
 	put(srv.URL+"/v1/chat/completions", "sk-zly-klucz-999")
 	c, ok, msg = testResult(t, hh, p)
 	if c != 200 || ok || !strings.Contains(msg, "klucz") || strings.Contains(msg, "sk-") {
 		t.Errorf("zły klucz: %d %v %q", c, ok, msg)
 	}
-	// zły adres (404)
+	// wrong address (404)
 	put(srv.URL+"/inne", "sk-tajny-klucz-123")
 	if _, ok, msg = testResult(t, hh, p); ok || !strings.Contains(msg, "404") {
 		t.Errorf("zły adres: %v %q", ok, msg)
 	}
-	// błąd sieci
+	// network error
 	dead := httptest.NewServer(http.NotFoundHandler())
 	deadURL := dead.URL
 	dead.Close()
@@ -359,7 +359,7 @@ func TestConnCheckRosetta(t *testing.T) {
 	if c != 200 || ok || !strings.Contains(msg, "Nie mogę połączyć") || strings.Contains(msg, "sk-") {
 		t.Errorf("sieć: %d %v %q", c, ok, msg)
 	}
-	// odpowiedź 200 bez choices
+	// a 200 response without choices
 	odd := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>")) }))
 	defer odd.Close()
 	put(odd.URL, "sk-tajny-klucz-123")
@@ -368,7 +368,7 @@ func TestConnCheckRosetta(t *testing.T) {
 	}
 }
 
-// Rosetta bez własnego adresu i modelu używa domyślnych wtyczki (tu: podmienione na serwer testowy).
+// Rosetta without its own address and model uses the plugin defaults (here: replaced with the test server).
 func TestConnCheckRosettaDefaults(t *testing.T) {
 	var model string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -384,8 +384,8 @@ func TestConnCheckRosettaDefaults(t *testing.T) {
 	}
 }
 
-// Folder celu statystyk/słowniczka: WebDAV (OK, brak folderu, zły login), Dropbox/FTP bez wsparcia,
-// brak zapisanego celu (409), wynik bez haseł.
+// Statistics/vocabulary target folder: WebDAV (OK, missing folder, wrong login), Dropbox/FTP unsupported,
+// no saved target (409), result without passwords.
 func TestConnCheckTargetFolder(t *testing.T) {
 	hh := newLocalHarness(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -442,9 +442,9 @@ func TestConnCheckTargetFolder(t *testing.T) {
 	}
 }
 
-// TASK-68.3: na serwerze (koligilo serve) adres konta mógł przyjść z czytnika —
-// test nie łączy się z loopbackiem ani link-local (także po nazwie i w zapisie IPv6),
-// a komunikat nie zdradza adresu ani portu. Ten sam serwer w trybie komputera działa.
+// TASK-68.3: on the server (koligilo serve) an account address could have come from a reader -
+// the test does not connect to loopback or link-local (also by name and in IPv6 notation),
+// and the message does not reveal the address or port. The same server in desktop mode works.
 func TestConnCheckServeBlocksLoopback(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -456,7 +456,7 @@ func TestConnCheckServeBlocksLoopback(t *testing.T) {
 	ftpAddr := fakeFTP(t, "jan", "sekret")
 
 	for _, base := range []string{srv.URL, "http://localhost:" + port, "http://[::ffff:127.0.0.1]:" + port, "http://169.254.169.254", "http://0.0.0.0:" + port} {
-		hh := newHarness(t) // tryb serwera
+		hh := newHarness(t) // server mode
 		hh.call("PUT", "/api/admin/accounts/kosync", map[string]string{"server": base, "username": "jakub", "password": "tajne"})
 		hh.call("PUT", "/api/admin/accounts/wallabag", map[string]string{"server_url": base, "client_id": "id", "client_secret": "cs", "username": "u", "password": "pw"})
 		hh.call("PUT", "/api/admin/accounts/rosetta", map[string]string{"ai_base_url": base + "/v1/chat/completions", "ai_model": "m", "api_key": "k"})
@@ -478,19 +478,19 @@ func TestConnCheckServeBlocksLoopback(t *testing.T) {
 		t.Errorf("serwer na loopbacku dostał %d żądań", n)
 	}
 
-	// Tryb komputera: kosync na localhost jest legalny.
+	// Desktop mode: kosync on localhost is legitimate.
 	hh := newLocalHarness(t)
 	hh.call("PUT", "/api/admin/accounts/kosync", map[string]string{"server": srv.URL, "username": "jakub", "password": "tajne"})
 	if _, ok, msg := testResult(t, hh, "/api/admin/accounts/kosync/test"); !ok {
 		t.Errorf("tryb komputera: %q", msg)
 	}
-	// Kontekst bez polityki = polityka serwera (bezpieczniej), nie „wszystko wolno”.
+	// Context without a policy = the server policy (safer), not "everything allowed".
 	if res := checkKosync(context.Background(), srv.URL, "jakub", "x"); res.OK || !strings.Contains(res.Message, "adres niedozwolony") {
 		t.Errorf("kontekst bez polityki: %+v", res)
 	}
 }
 
-// netReason nie przepisuje err.Error(): żadnego adresu ani portu w komunikacie.
+// netReason does not copy err.Error(): no address or port in the message.
 func TestNetReasonHidesAddress(t *testing.T) {
 	addr := &net.TCPAddr{IP: net.ParseIP("10.0.0.5"), Port: 2222}
 	cases := map[string]error{
@@ -507,7 +507,7 @@ func TestNetReasonHidesAddress(t *testing.T) {
 			t.Errorf("%v → %q, chcę %q bez adresu", err, got, want)
 		}
 	}
-	// Prawdziwa odmowa połączenia (tryb komputera, nikt nie słucha).
+	// A real connection refusal (desktop mode, nobody listening).
 	dead, _ := net.Listen("tcp", "127.0.0.1:0")
 	deadAddr := dead.Addr().String()
 	dead.Close()
@@ -518,8 +518,8 @@ func TestNetReasonHidesAddress(t *testing.T) {
 	}
 }
 
-// FTP: login/hasło z CR/LF/NUL nie trafia do serwera (wstrzyknięcie komendy),
-// a panel nie pozwala zapisać takiego konta.
+// FTP: a login/password with CR/LF/NUL does not reach the server (command injection),
+// and the panel does not let such an account be saved.
 func TestConnCheckFTPRejectsCRLF(t *testing.T) {
 	var (
 		mu    sync.Mutex
@@ -578,7 +578,7 @@ func TestConnCheckFTPRejectsCRLF(t *testing.T) {
 			t.Errorf("zapis %v: %d %v", in["name"], c, out)
 		}
 	}
-	// zwykłe konto FTP nadal się zapisuje
+	// a regular FTP account is still saved
 	if c, out := hh.call("POST", "/api/admin/accounts/cloud", map[string]any{"index": -1, "type": "ftp", "name": "F3", "address": "ftp://example.org", "username": "jan", "password": "p"}); c != 200 {
 		t.Errorf("zwykłe konto: %d %v", c, out)
 	}

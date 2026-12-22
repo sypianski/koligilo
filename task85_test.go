@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// TASK-85: kabel USB — atomowa wymiana pluginu i konfiguracji, zachowane lokalne
-// wybory, jedno skanowanie i jedno parowanie naraz.
+// TASK-85: USB cable - atomic swap of the plugin and configuration, kept local
+// choices, one scan and one pairing at a time.
 
 func embeddedPluginFile(t *testing.T, name string) []byte {
 	t.Helper()
@@ -53,7 +53,7 @@ func TestInstallPluginDirReplacesWholeDirectory(t *testing.T) {
 		t.Error("plik usunięty w nowej wersji został na czytniku")
 	}
 	noWorkDirs(t, plugins)
-	// świeży czytnik (bez starego katalogu)
+	// fresh reader (without an old directory)
 	fresh := t.TempDir()
 	if err := installPluginDir(fresh); err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestPairDiskKeepsLocalChoicesOnly(t *testing.T) {
 		t.Error("został plik tymczasowy konfiguracji")
 	}
 	noWorkDirs(t, filepath.Join(dir, "plugins"))
-	// świeży czytnik: same wymagane klucze
+	// fresh reader: only the required keys
 	fresh := t.TempDir()
 	os.MkdirAll(filepath.Join(fresh, "plugins"), 0o755)
 	if err := pairDisk(fresh, "http://192.168.1.9:7210", "dev-x", "id"); err != nil {
@@ -228,8 +228,8 @@ func TestDedupRoots(t *testing.T) {
 	}
 }
 
-// Dysk czytnika z podłożonymi dowiązaniami: zapis nie może wyjść poza dysk (uwaga
-// z automatycznego przeglądu bezpieczeństwa do TASK-85).
+// A reader disk with planted symlinks: writing must not escape the disk (a note
+// from the automatic security review for TASK-85).
 func TestPairDiskRefusesSymlinks(t *testing.T) {
 	outside := t.TempDir()
 	victim := filepath.Join(outside, "ofiara.txt")
@@ -263,7 +263,7 @@ func TestPairDiskRefusesSymlinks(t *testing.T) {
 	}
 }
 
-// Podłożone dowiązanie w miejscu pliku tymczasowego jest usuwane, a nie śledzone.
+// A planted symlink in place of the temporary file is removed, not followed.
 func TestWriteFileAtomicIgnoresTmpSymlink(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "ofiara.txt")
 	os.WriteFile(outside, []byte("nietknięte"), 0o644)

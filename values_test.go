@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// TASK-1: POST /api/admin/values — zapis i usuwanie wartości wprost z panelu.
+// TASK-1: POST /api/admin/values - saving and deleting values directly from the panel.
 
 func TestAdminValuesSet(t *testing.T) {
 	hh := newHarness(t)
-	id := readerFile + "|copt_font_size" // grupa "uklad"
+	id := readerFile + "|copt_font_size" // group "uklad"
 	c, out := hh.call("POST", "/api/admin/values", map[string]any{"set": map[string]string{id: "24"}})
 	if c != 200 {
 		t.Fatalf("zapis: %d %v", c, out)
@@ -45,7 +45,7 @@ func TestAdminValuesDelete(t *testing.T) {
 
 func TestAdminValuesRejectUnknownID(t *testing.T) {
 	hh := newHarness(t)
-	id := readerFile + "|device_id" // spoza katalogu (patrz TestCatalogMatches)
+	id := readerFile + "|device_id" // outside the catalog (see TestCatalogMatches)
 	c, out := hh.call("POST", "/api/admin/values", map[string]any{"set": map[string]string{id: `"hack"`}})
 	if c != 400 {
 		t.Fatalf("ID spoza katalogu: %d %v, chcę 400", c, out)
@@ -69,11 +69,11 @@ func TestAdminValuesRejectBadLiteral(t *testing.T) {
 
 func TestAdminValuesSecretNeverLeaks(t *testing.T) {
 	hh := newHarness(t)
-	id := kosyncFile + "username" // grupa "konto_kosync" — Secret
+	id := kosyncFile + "username" // group "konto_kosync" - Secret
 	if c, out := hh.call("POST", "/api/admin/values", map[string]any{"set": map[string]string{id: `"jakub"`}}); c != 200 {
 		t.Fatalf("zapis sekretu: %d %v", c, out)
 	}
-	// Wallabag i Rosetta — reszta grup Secret (TASK-21 AC3).
+	// Wallabag and Rosetta - the rest of the Secret groups (TASK-21 AC3).
 	hh.call("PUT", "/api/admin/accounts/wallabag", map[string]string{
 		"server_url": "wb.example.com", "client_id": "id", "client_secret": "cs", "username": "u", "password": "sekretne-haslo"})
 	hh.call("PUT", "/api/admin/accounts/rosetta", map[string]string{"api_key": "sk-tajny-klucz"})
@@ -87,7 +87,7 @@ func TestAdminValuesSecretNeverLeaks(t *testing.T) {
 			t.Errorf("adminState nie może zdradzać treści grupy Secret (znaleziono %q)", secret)
 		}
 	}
-	// GET pojedynczej wartości też odmawia
+	// GET of a single value refuses too
 	c, out := hh.call("GET", "/api/admin/values/"+id, nil)
 	if c != 403 {
 		t.Errorf("GET wartości Secret: %d %v, chcę 403", c, out)
@@ -102,7 +102,7 @@ func TestAdminValuesSecretNeverLeaks(t *testing.T) {
 		t.Errorf("GET listy katalogów OPDS: %d %v, chcę 403", c, out)
 	}
 
-	// /api/admin/accounts też nie może zdradzać sekretów, tylko flagi has_*.
+	// /api/admin/accounts must not reveal secrets either, only has_* flags.
 	_, acc := hh.call("GET", "/api/admin/accounts", nil)
 	accBody := mustJSON(acc)
 	for _, secret := range []string{"sekretne-haslo", "sk-tajny-klucz", "opds-haslo-xyz"} {
@@ -112,10 +112,10 @@ func TestAdminValuesSecretNeverLeaks(t *testing.T) {
 	}
 }
 
-// TASK-21 AC1: grupy Secret nie mają się pojawiać w widoku wspólnych
-// ustawień (odfiltrowane po stronie web/app.js) — tu pilnujemy tylko, że
-// adminState oznacza je jako sekret w katalogu, żeby front-end miał po czym
-// filtrować (marker "secret" na Group).
+// TASK-21 AC1: Secret groups must not appear in the shared settings
+// view (filtered out on the web/app.js side) - here we only check that
+// adminState marks them as secret in the catalog, so the front end has
+// something to filter on (the "secret" marker on Group).
 func TestAdminStateMarksSecretGroups(t *testing.T) {
 	hh := newHarness(t)
 	_, st := hh.call("GET", "/api/admin/state", nil)
@@ -150,8 +150,8 @@ func TestAdminValuesGetFull(t *testing.T) {
 	}
 }
 
-// Ochrona przed CSRF z formularza w obcej karcie: bez application/json
-// żądanie nie przechodzi, nawet z poprawnym tokenem admina w nagłówku.
+// Protection against CSRF from a form in a foreign tab: without application/json
+// the request does not pass, even with a correct admin token in the header.
 func TestAdminValuesRequiresJSONContentType(t *testing.T) {
 	hh := newHarness(t)
 	id := readerFile + "|copt_font_size"

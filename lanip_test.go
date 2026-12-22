@@ -7,7 +7,7 @@ import (
 
 func ifa(name, cidr string) ifAddr {
 	ip, n, _ := net.ParseCIDR(cidr)
-	n.IP = ip // zachowaj adres interfejsu, nie samą sieć
+	n.IP = ip // keep the interface address, not just the network
 	return ifAddr{net: n, name: name}
 }
 
@@ -55,11 +55,11 @@ func TestSeenHostTracksReaderAddress(t *testing.T) {
 	if got := st.S.Devices[d.ID].SeenHost; got != "100.101.102.103:7210" {
 		t.Fatalf("po parowaniu SeenHost = %q", got)
 	}
-	st.SetSeenHost(d.ID, "192.168.1.20:7210") // czytnik dotarł już innym adresem
+	st.SetSeenHost(d.ID, "192.168.1.20:7210") // the reader has already arrived by another address
 	if got := st.S.Devices[d.ID].SeenHost; got != "192.168.1.20:7210" {
 		t.Fatalf("po synchronizacji SeenHost = %q", got)
 	}
-	st.SetSeenHost(d.ID, "") // pusty host niczego nie kasuje
+	st.SetSeenHost(d.ID, "") // an empty host clears nothing
 	st.SetSeenHost("nie-ma", "x:1")
 	if got := st.S.Devices[d.ID].SeenHost; got != "192.168.1.20:7210" {
 		t.Fatalf("pusty host nadpisał adres: %q", got)

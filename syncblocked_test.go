@@ -17,8 +17,8 @@ func TestParseSyncBlocked(t *testing.T) {
 	}
 }
 
-// TASK-50: wstrzymana synchronizacja jest zgłaszana lekkim żądaniem, widać ją w panelu
-// i znika po udanej synchronizacji.
+// TASK-50: a blocked sync is reported with a light request, visible in the panel
+// and disappears after a successful sync.
 func TestSyncBlockedReported(t *testing.T) {
 	e := newPluginEnv(t)
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -35,12 +35,12 @@ func TestSyncBlockedReported(t *testing.T) {
 	}
 	blocked := func() map[string]any { b, _ := dev()["sync_blocked"].(map[string]any); return b }
 
-	// pełna synchronizacja z zapamiętaną liczbą: zapis
+	// full sync with a remembered count: saved
 	get("?plugin_version=0.8.1&sync_blocked=7")
 	if b := blocked(); b == nil || b["count"] != float64(7) {
 		t.Fatalf("zgłoszenie w pełnym GET: %v", dev())
 	}
-	// TASK-70: rodzaj wstrzymania (nagrobki z serwera) dociera do panelu; inna wartość = brak rodzaju
+	// TASK-70: the hold kind (tombstones from the server) reaches the panel; another value = no kind
 	get("?plugin_version=0.8.1&sync_blocked=7&sync_blocked_kind=remote")
 	if b := blocked(); b == nil || b["count"] != float64(7) || b["kind"] != "remote" {
 		t.Fatalf("rodzaj remote: %v", blocked())
@@ -49,12 +49,12 @@ func TestSyncBlockedReported(t *testing.T) {
 	if b := blocked(); b == nil || b["kind"] != nil {
 		t.Errorf("obcy rodzaj nie powinien się zapisać: %v", blocked())
 	}
-	// brak parametru = czyszczenie
+	// no parameter = clearing
 	get("?plugin_version=0.8.1")
 	if blocked() != nil {
 		t.Error("brak parametru nie wyczyścił zgłoszenia")
 	}
-	// lekkie zgłoszenie: zapis liczby i NIE rusza danych o wtyczce
+	// light report: saves the count and does NOT touch plugin data
 	get("?plugin_version=0.8.1&self_update=1&merge_after_sync=1")
 	get("?report_only=1&sync_blocked=12")
 	if b := blocked(); b == nil || b["count"] != float64(12) {
@@ -63,13 +63,13 @@ func TestSyncBlockedReported(t *testing.T) {
 	if d := dev(); d["plugin_version"] != "0.8.1" || d["self_update_allowed"] != true || d["merge_after_sync"] != true {
 		t.Errorf("report_only zepsuł dane o wtyczce: %v", d)
 	}
-	// powtórka tej samej liczby nie zmienia czasu pierwszego zgłoszenia
+	// repeating the same count does not change the time of the first report
 	at := blocked()["at"]
 	get("?report_only=1&sync_blocked=12")
 	if blocked()["at"] != at {
 		t.Error("powtórne zgłoszenie odświeżyło czas")
 	}
-	// zła wartość = czyszczenie (nigdy nie zapisuj śmieci)
+	// bad value = clearing (never save junk)
 	for _, bad := range []string{"0", "-1", "abc", "1000001", "1.5", "5%0A"} {
 		get("?report_only=1&sync_blocked=12")
 		get("?report_only=1&sync_blocked=" + bad)
@@ -78,11 +78,11 @@ func TestSyncBlockedReported(t *testing.T) {
 		}
 	}
 	get("?report_only=1&sync_blocked=12")
-	get("?report_only=1") // zero/brak = czyść
+	get("?report_only=1") // zero/missing = clear
 	if blocked() != nil {
 		t.Error("report_only bez liczby nie wyczyścił")
 	}
-	// udana synchronizacja (POST) czyści zgłoszenie
+	// a successful sync (POST) clears the report
 	get("?report_only=1&sync_blocked=3")
 	if rec := e.do(tok, "POST", "/api/v1/sync", strings.NewReader(`{"received":0}`), "application/json"); rec.Code != 200 {
 		t.Fatalf("POST: %d %s", rec.Code, rec.Body.String())
@@ -92,7 +92,7 @@ func TestSyncBlockedReported(t *testing.T) {
 	}
 }
 
-// TASK-46: zgoda na scalanie statystyk — zgłasza ją czytnik, stary plugin zeruje.
+// TASK-46: consent to merging statistics - reported by the reader, an old plugin resets it.
 func TestMergeAfterSyncReported(t *testing.T) {
 	e := newPluginEnv(t)
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -119,13 +119,13 @@ func TestMergeAfterSyncReported(t *testing.T) {
 		}
 	}
 	get("?merge_after_sync=1")
-	get("") // stary plugin
+	get("") // old plugin
 	if dev()["merge_after_sync"] != false {
 		t.Error("stary plugin nie zerował zgody")
 	}
 }
 
-// TASK-45: zgoda na pobieranie artykułów Wallabag — zgłasza ją czytnik, stary plugin zeruje.
+// TASK-45: consent to downloading Wallabag articles - reported by the reader, an old plugin resets it.
 func TestWallabagAfterSyncReported(t *testing.T) {
 	e := newPluginEnv(t)
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -152,7 +152,7 @@ func TestWallabagAfterSyncReported(t *testing.T) {
 		}
 	}
 	get("?wallabag_after_sync=1")
-	get("") // stary plugin
+	get("") // old plugin
 	if dev()["wallabag_after_sync"] != false {
 		t.Error("stary plugin nie zerował zgody")
 	}

@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Jeden adres nie może zapchać punktu kontaktowego: po rvPerIP sesjach
-// dostaje 429, a inny adres dalej otwiera sesje.
+// One address cannot clog the rendezvous point: after rvPerIP sessions
+// it gets 429, and another address can still open sessions.
 func TestRendezvousPerIPLimit(t *testing.T) {
 	mux := http.NewServeMux()
 	NewRendezvous().Routes(mux)
@@ -34,7 +34,7 @@ func TestRendezvousPerIPLimit(t *testing.T) {
 	}
 }
 
-// --- TASK-68.2: klucz adresu, limit globalny, sprzątanie, XFF, limity per adres ---
+// --- TASK-68.2: address key, global limit, cleanup, XFF, per-address limits ---
 
 func TestAddrKey(t *testing.T) {
 	for in, want := range map[string]string{
@@ -56,7 +56,7 @@ func TestAddrKey(t *testing.T) {
 	}
 }
 
-// Adresy z jednego /64 dzielą limit błędnych prób; sąsiednie /64 nie.
+// Addresses from one /64 share the failed-attempts limit; neighboring /64s do not.
 func TestRendezvousIPv6Slash64SharesFailLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, code := e.readerStartsRV("Kobo")
@@ -75,7 +75,7 @@ func TestRendezvousIPv6Slash64SharesFailLimit(t *testing.T) {
 	}
 }
 
-// IPv4-mapped IPv6 to ten sam klucz co zwykły IPv4.
+// IPv4-mapped IPv6 is the same key as a plain IPv4.
 func TestRendezvousIPv4MappedSharesFailLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, code := e.readerStartsRV("Kobo")
@@ -88,9 +88,9 @@ func TestRendezvousIPv4MappedSharesFailLimit(t *testing.T) {
 	}
 }
 
-// Wiele adresów, każdy poniżej własnego limitu, razem wyczerpuje limit
-// globalny: wtedy 429 dostaje każdy, także z poprawnym kodem; po wyjściu
-// prób z okna parowanie wraca.
+// Many addresses, each below its own limit, together exhaust the global
+// limit: then everyone gets 429, also with a correct code; once the
+// attempts leave the window, pairing returns.
 func TestRendezvousGlobalFailLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	id, code := e.readerStartsRV("Kobo")
@@ -112,7 +112,7 @@ func TestRendezvousGlobalFailLimit(t *testing.T) {
 	if _, out := e.do("GET", "/api/v1/rv/"+id, nil, "", ""); out["status"] != "waiting" {
 		t.Errorf("zablokowany claim zajął sesję: %v", out)
 	}
-	// próby przy blokadzie nie są zapisywane — licznik nie rośnie ponad limit
+	// attempts during a block are not recorded - the counter does not grow above the limit
 	e.s.rv.mu.Lock()
 	n := len(e.s.rv.global)
 	old := time.Now().Add(-2 * rvGlobalWindow)
@@ -128,7 +128,7 @@ func TestRendezvousGlobalFailLimit(t *testing.T) {
 	}
 }
 
-// Stare wpisy failures znikają przy kolejnym żądaniu, a mapa ma twardy sufit.
+// Old failures entries disappear on the next request, and the map has a hard ceiling.
 func TestRendezvousFailuresMapCleanup(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, code := e.readerStartsRV("Kobo")
@@ -146,11 +146,11 @@ func TestRendezvousFailuresMapCleanup(t *testing.T) {
 		e.s.rv.failures[k] = []time.Time{old}
 	}
 	e.s.rv.mu.Unlock()
-	// dowolne żądanie, które woła expireLocked
+	// any request that calls expireLocked
 	e.do("GET", "/api/v1/rv/nie-ma", nil, "", "")
 	e.s.rv.mu.Lock()
 	n := len(e.s.rv.failures)
-	// sufit: mapa pełna świeżych kluczy nie przyjmuje nowych, licznik globalny nadal liczy
+	// ceiling: a map full of fresh keys accepts no new ones, the global counter still counts
 	for i := 0; i < rvMaxFailKeys; i++ {
 		e.s.rv.failures[fmt.Sprintf("k%d", i)] = []time.Time{time.Now()}
 	}
@@ -170,8 +170,8 @@ func TestRendezvousFailuresMapCleanup(t *testing.T) {
 	}
 }
 
-// Za lokalnym proxy liczy się OSTATNI element X-Forwarded-For: klient,
-// który dokleja własne adresy na początku, nie omija blokady.
+// Behind a local proxy the LAST element of X-Forwarded-For counts: a client
+// that prepends its own addresses does not bypass the block.
 func TestRendezvousForwardedForLastElement(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, code := e.readerStartsRV("Kobo")
@@ -194,7 +194,7 @@ func TestRendezvousForwardedForLastElement(t *testing.T) {
 	}
 }
 
-// Limit otwartych sesji liczy się per /64, nie per pełny adres IPv6.
+// The open-session limit is counted per /64, not per full IPv6 address.
 func TestRendezvousPerSlash64SessionLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	for i := 1; i <= rvPerIP; i++ {
@@ -211,10 +211,10 @@ func TestRendezvousPerSlash64SessionLimit(t *testing.T) {
 	}
 }
 
-// /api/v1/pair: jeden adres zajmuje najwyżej pairPerAddr z pairMaxPending
-// miejsc; inny adres dalej może prosić. Od TASK-83 kolejna prośba z tego samego
-// adresu zastępuje najstarszą (zamiast 429), więc limit nadal trzyma, a przerwane
-// próby nie blokują parowania.
+// /api/v1/pair: one address occupies at most pairPerAddr of pairMaxPending
+// slots; another address can still ask. Since TASK-83 the next request from the same
+// address replaces the oldest (instead of 429), so the limit still holds, and abandoned
+// attempts do not block pairing.
 func TestPairPerAddrLimit(t *testing.T) {
 	e := newPairEnv(t, "")
 	var first string
@@ -228,7 +228,7 @@ func TestPairPerAddrLimit(t *testing.T) {
 			first = out["id"].(string)
 		}
 	}
-	// najstarsza musi być wyraźnie starsza (kolejność po Created)
+	// the oldest must be clearly older (order by Created)
 	e.s.st.mu.Lock()
 	e.s.st.S.pending[first].Created = time.Now().Add(-time.Minute)
 	e.s.st.mu.Unlock()

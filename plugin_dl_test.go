@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TASK-39: serwer wskazuje wersję pluginu tylko czytnikowi ze zgodą, a suma w
-// synchronizacji zgadza się co do bajta z tym, co serwuje /koligilo.koplugin.zip.
+// TASK-39: the server points to the plugin version only for a reader with consent, and the checksum in
+// the sync matches byte for byte what /koligilo.koplugin.zip serves.
 func TestSelfUpdateInfoMatchesServedZip(t *testing.T) {
 	stableBuild(t)
 	e := newPluginEnv(t)
@@ -18,7 +18,7 @@ func TestSelfUpdateInfoMatchesServedZip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Bez zgody nic o aktualizacji nie wychodzi.
+	// Without consent nothing about the update goes out.
 	rec := e.do(tok, "GET", "/api/v1/sync", nil, "")
 	var plain map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &plain)
@@ -43,7 +43,7 @@ func TestSelfUpdateInfoMatchesServedZip(t *testing.T) {
 		t.Fatalf("self_update = %+v", su)
 	}
 
-	// Zip serwowany bez zgody i bez tokenu (jak dotąd), ale z tą samą sumą.
+	// The zip is served without consent and without a token (as before), but with the same checksum.
 	r := httptest.NewRequest("GET", su.URL, nil)
 	w := httptest.NewRecorder()
 	e.mux.ServeHTTP(w, r)
@@ -54,7 +54,7 @@ func TestSelfUpdateInfoMatchesServedZip(t *testing.T) {
 	if got := hex.EncodeToString(sum[:]); got != su.SHA256 || w.Body.Len() != su.Size {
 		t.Errorf("zip: sha %s rozmiar %d, a synchronizacja zapowiedziała %s i %d", got, w.Body.Len(), su.SHA256, su.Size)
 	}
-	// Dwa pobrania dają te same bajty (bez tego suma by się rozjeżdżała).
+	// Two downloads give the same bytes (without this the checksum would drift).
 	w2 := httptest.NewRecorder()
 	e.mux.ServeHTTP(w2, httptest.NewRequest("GET", su.URL, nil))
 	if w2.Body.String() != w.Body.String() {
@@ -62,8 +62,8 @@ func TestSelfUpdateInfoMatchesServedZip(t *testing.T) {
 	}
 }
 
-// Wersja w _meta.lua to jedyne źródło prawdy dla czytnika; stała Version (nagłówek,
-// nazwa pliku do pobrania) musi się z nią zgadzać, inaczej bump zostanie pominięty.
+// The version in _meta.lua is the only source of truth for the reader; the Version constant (header,
+// download file name) must match it, otherwise the bump will be missed.
 func TestVersionMatchesPluginMeta(t *testing.T) {
 	info := selfUpdateInfo()
 	if info == nil {
@@ -74,8 +74,8 @@ func TestVersionMatchesPluginMeta(t *testing.T) {
 	}
 }
 
-// TASK-49: czytnik zgłasza wersję wtyczki i zgodę na samoaktualizację; panel dostaje je
-// w state razem z wersją wtyczki wbudowanej w serwer.
+// TASK-49: the reader reports the plugin version and the self-update consent; the panel gets them
+// in state together with the version of the plugin built into the server.
 func TestPluginVersionReported(t *testing.T) {
 	e := newPluginEnv(t)
 	d, tok, _ := e.s.st.Provision("Kobo", "", "", "")
@@ -95,13 +95,13 @@ func TestPluginVersionReported(t *testing.T) {
 		}
 	}
 
-	// stary plugin: bez parametrów — pola puste, nic się nie psuje
+	// old plugin: no parameters - fields empty, nothing breaks
 	sync("")
 	out, dev := state()
 	if _, has := dev["plugin_version"]; has || dev["self_update_allowed"] != false {
 		t.Errorf("bez parametrów: %v", dev)
 	}
-	// AC2: wersja wbudowanego pluginu = _meta.lua (= Version, pilnuje TestVersionMatchesPluginMeta)
+	// AC2: the version of the built-in plugin = _meta.lua (= Version, guarded by TestVersionMatchesPluginMeta)
 	if out["server_plugin_version"] != selfUpdateInfo()["version"] || out["server_plugin_version"] == "" {
 		t.Errorf("server_plugin_version: %v", out["server_plugin_version"])
 	}
@@ -114,13 +114,13 @@ func TestPluginVersionReported(t *testing.T) {
 	if !e.s.st.S.Devices[d.ID].SelfUpdateAllowed {
 		t.Error("zgoda nie zapamiętana")
 	}
-	// wersja bez zgody: zgoda cofnięta
+	// version without consent: consent revoked
 	sync("?plugin_version=0.10.0")
 	_, dev = state()
 	if dev["plugin_version"] != "0.10.0" || dev["self_update_allowed"] != false {
 		t.Errorf("cofnięta zgoda: %v", dev)
 	}
-	// dane z czytnika są niezaufane: zły format = puste pole
+	// data from the reader is untrusted: a bad format = an empty field
 	for _, bad := range []string{"1.2", "1.2.3.4", "abc", "1.2.3-beta", "12345.1.1", "1.2.3%0A", "%3Cscript%3E"} {
 		sync("?plugin_version=" + bad)
 		if _, dev = state(); dev["plugin_version"] != nil {

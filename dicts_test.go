@@ -26,7 +26,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// starDict: minimalny, ale kompletny słownik StarDict (ifo + idx + dict.dz).
+// starDict: a minimal but complete StarDict dictionary (ifo + idx + dict.dz).
 func starDict(base, title string) map[string][]byte {
 	return map[string][]byte{
 		base + ".ifo":     []byte("StarDict's dict ifo file\nversion=2.4.2\nwordcount=2\nidxfilesize=20\nbookname=" + title + "\nsametypesequence=h\n"),
@@ -104,7 +104,7 @@ func withPrefix(prefix string, f map[string][]byte) fileSet {
 	return out
 }
 
-// normalize zapisuje bajty do pliku i woła normalizeDict; zwraca wpisy powstałego ZIP-a.
+// normalize writes the bytes to a file and calls normalizeDict; returns the entries of the resulting ZIP.
 func normalize(t *testing.T, raw []byte, name string) (map[string][]byte, dictMeta, error) {
 	t.Helper()
 	dir := t.TempDir()
@@ -174,22 +174,22 @@ func TestDictNormalizeFormats(t *testing.T) {
 	}
 }
 
-// Ta sama zawartość i kolejność → ten sam sha (idempotentne dodawanie).
+// The same content and order -> the same sha (idempotent adding).
 func TestDictNormalizeDeterministic(t *testing.T) {
 	raw := zipOf(t, withPrefix("d/", starDict("d", "D")))
 	dir := t.TempDir()
 	src := filepath.Join(dir, "s")
 	os.WriteFile(src, raw, 0o600)
 	a, _, err1 := normalizeDict(context.Background(), src, filepath.Join(dir, "a.zip"), "D")
-	time.Sleep(1100 * time.Millisecond) // zegar nie może wchodzić do ZIP-a
+	time.Sleep(1100 * time.Millisecond) // the clock must not get into the ZIP
 	b, _, err2 := normalizeDict(context.Background(), src, filepath.Join(dir, "b.zip"), "D")
 	if err1 != nil || err2 != nil || a != b {
 		t.Fatalf("sha: %v %v (%v %v)", a, b, err1, err2)
 	}
 }
 
-// Pliki .lua KOReader wykonuje jako kod (fix_html_func) — muszą zniknąć, także w
-// wariantach zapisu, które po drodze (FAT, wielkość liter, podwójne rozszerzenie) dają .lua.
+// KOReader executes .lua files as code (fix_html_func) - they must disappear, also in
+// the spellings that on the way (FAT, letter case, double extension) end up as .lua.
 func TestDictDropsLua(t *testing.T) {
 	files := withPrefix("d/", starDict("d", "D"))
 	for _, n := range []string{"d/d.lua", "d/d.LUA", "d/d.Lua", "d/d.lua.gz", "d/d.lua.dz", "d/run.sh", "d/x.so"} {
@@ -219,7 +219,7 @@ func TestDictDropsLua(t *testing.T) {
 	}
 }
 
-// Nazwy, które FAT/NTFS skracają do .lua albo zmieniają, odrzucamy w całości.
+// Names that FAT/NTFS shorten to .lua or alter are rejected as a whole.
 func TestDictRejectsFilesystemTricks(t *testing.T) {
 	bad := []string{
 		"d/d.lua.", "d/d.lua ", "d/d.lua. .", "d/a:b.ifo", "d/d.lua:x", "d/d*.idx", "d/d?.idx",
@@ -371,14 +371,14 @@ func TestDictUploadSyncAndConsent(t *testing.T) {
 	}
 	sha := d["sha256"].(string)
 
-	// Bez zgody czytnika: ani lista, ani plik.
+	// Without the reader's consent: neither the list nor the file.
 	if out := e.syncDicts(tok, false); out["dicts"] != nil {
 		t.Errorf("bez zgody lista nie powinna wracać: %v", out["dicts"])
 	}
 	if rec := e.do(tok, "GET", "/api/v1/dicts/"+sha, bytes.NewReader(nil), ""); rec.Code != 403 {
 		t.Errorf("pobranie bez zgody: %d", rec.Code)
 	}
-	// Za zgodą: lista i plik, a plik zgadza się z sha256.
+	// With consent: the list and the file, and the file matches its sha256.
 	ds, _ := e.syncDicts(tok, true)["dicts"].([]any)
 	if len(ds) != 1 {
 		t.Fatalf("cel czytnika: %v", ds)
@@ -397,7 +397,7 @@ func TestDictUploadSyncAndConsent(t *testing.T) {
 			t.Errorf("pobranie %q: %d", bad, rec.Code)
 		}
 	}
-	// Zgoda jest zapamiętana w urządzeniu, a wycofanie jej też.
+	// Consent is remembered on the device, and so is revoking it.
 	if !e.s.st.S.Devices[firstDev(e.s.st)].DictsAllowed {
 		t.Error("zgoda niezapisana")
 	}
@@ -405,7 +405,7 @@ func TestDictUploadSyncAndConsent(t *testing.T) {
 	if e.s.st.S.Devices[firstDev(e.s.st)].DictsAllowed {
 		t.Error("wycofana zgoda nadal zapisana")
 	}
-	// Bez tokenu urządzenia i admina: 401.
+	// Without a device or admin token: 401.
 	if rec := e.do("nope", "GET", "/api/v1/dicts/"+sha, bytes.NewReader(nil), ""); rec.Code != 401 {
 		t.Errorf("zły token: %d", rec.Code)
 	}
@@ -423,7 +423,7 @@ func firstDev(st *Store) string {
 	return ""
 }
 
-// Nowa wersja o tej samej nazwie zastępuje starą (z plikiem), a usunięcie czyści magazyn.
+// A new version with the same name replaces the old one (with its file), and deletion cleans the store.
 func TestDictSupersedeAndDelete(t *testing.T) {
 	e := newPluginEnv(t)
 	v1 := e.dictOK("a.zip", zipOf(t, withPrefix("x/", starDict("x", "Stary"))), "Słownik")["sha256"].(string)
@@ -472,15 +472,15 @@ func TestDictLooseFilesUpload(t *testing.T) {
 	if d["name"] != "wordnet" || d["title"] != "WordNet" {
 		t.Errorf("wpis: %v", d)
 	}
-	// Niekompletny zestaw → 400.
+	// Incomplete set -> 400.
 	if c, _ := e.dictUpload(nil, [2]string{"a.ifo", string(sd["wordnet.ifo"])}, [2]string{"a.idx", "x"}); c != 400 {
 		t.Errorf("niekompletne: %d", c)
 	}
-	// Nie archiwum, jedna część → 400.
+	// Not an archive, a single part -> 400.
 	if c, _ := e.dictUpload(nil, [2]string{"a.txt", "to nie archiwum, ale wystarczająco długi tekst"}); c != 400 {
 		t.Errorf("tekst: %d", c)
 	}
-	// Brak pola file → 400. Zła nazwa z pola → 400.
+	// Missing file field -> 400. Bad name from the field -> 400.
 	if c, _ := e.dictUpload(map[string]string{"name": "../x"}, [2]string{"a.zip", string(zipOf(t, starDict("a", "A")))}); c != 400 {
 		t.Errorf("zła nazwa: %d", c)
 	}
@@ -506,7 +506,7 @@ func TestDictReport(t *testing.T) {
 	}
 }
 
-// Słowniki nie jadą w archiwum przenosin (PC-020), a import ich nie kasuje.
+// Dictionaries do not travel in the migration archive (PC-020), and import does not delete them.
 func TestDictsStayOutOfTransfer(t *testing.T) {
 	e := newPluginEnv(t)
 	e.dictOK("a.zip", zipOf(t, starDict("a", "A")), "A")
@@ -526,7 +526,7 @@ func TestDictsStayOutOfTransfer(t *testing.T) {
 	}
 }
 
-// --- katalog ---
+// --- catalog ---
 
 func TestDictCatalogIntegrity(t *testing.T) {
 	if len(dictCatalogList) < 100 {
@@ -561,7 +561,7 @@ type dictCatEnv struct {
 	body map[string][]byte
 }
 
-// newDictCatEnv: serwer udający hosta słowników + katalog z kilkoma pozycjami.
+// newDictCatEnv: a server posing as the dictionary host + a catalog with a few entries.
 func newDictCatEnv(t *testing.T) *dictCatEnv {
 	e := &dictCatEnv{pluginEnv: newPluginEnv(t), body: map[string][]byte{}}
 	e.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -611,7 +611,7 @@ func newDictCatEnv(t *testing.T) *dictCatEnv {
 	return e
 }
 
-// waitJob czeka, aż zadanie zniknie (sukces) albo skończy się błędem.
+// waitJob waits until the job disappears (success) or ends with an error.
 func (e *dictCatEnv) waitJob(id string) (map[string]any, bool) {
 	e.t.Helper()
 	for i := 0; i < 400; i++ {
@@ -656,7 +656,7 @@ func TestDictCatalogDownload(t *testing.T) {
 	if d.Source != SrcCatalog || d.SourceRef != "ok" || d.Title != "Z katalogu" || !d.Approved || !d.Active {
 		t.Errorf("wpis z katalogu: %+v", d)
 	}
-	// Idzie na czytnik za zgodą.
+	// It goes to the reader with consent.
 	_, tok, _ := e.s.st.Provision("Kobo", "", "", "")
 	if ds, _ := e.syncDicts(tok, true)["dicts"].([]any); len(ds) != 2 {
 		t.Errorf("cel czytnika: %v", ds)
@@ -669,9 +669,9 @@ func TestDictCatalogRejects(t *testing.T) {
 		t.Errorf("nieznane id: %d", c)
 	}
 	for id, want := range map[string]string{
-		"evil":    "dozwolonych hostów", // przekierowanie poza listę
-		"obcy":    "dozwolonych hostów", // adres katalogu poza listą
-		"junk":    "StarDict",           // nie archiwum
+		"evil":    "dozwolonych hostów", // redirect outside the list
+		"obcy":    "dozwolonych hostów", // catalog address outside the list
+		"junk":    "StarDict",           // not an archive
 		"missing": "404",
 		"huge":    "MB",
 	} {
@@ -690,7 +690,7 @@ func TestDictCatalogRejects(t *testing.T) {
 	if n := len(e.s.st.ListDicts()); n != 0 {
 		t.Errorf("odrzucone weszły do magazynu: %d", n)
 	}
-	// Ponowna próba po błędzie działa (zadanie z błędem nie blokuje).
+	// Retrying after an error works (a failed job does not block).
 	e.body["/nie-ma.zip"] = zipOf(t, withPrefix("kat/", starDict("kat", "Już jest")))
 	e.jsonDo(e.admin, "POST", "/api/admin/dict-catalog/missing", nil)
 	if j, ok := e.waitJob("missing"); !ok {
@@ -701,7 +701,7 @@ func TestDictCatalogRejects(t *testing.T) {
 	}
 }
 
-// Dwa kliknięcia pod rząd nie startują dwóch pobrań.
+// Two clicks in a row do not start two downloads.
 func TestDictCatalogJobIdempotent(t *testing.T) {
 	e := newDictCatEnv(t)
 	gate := make(chan struct{})
@@ -731,7 +731,7 @@ func TestDictHostOK(t *testing.T) {
 		"https://user@github.com/a":               false,
 		"https://evil.example/a":                  false,
 		"https://github.com.evil.example/a":       false,
-		"https://objects.githubusercontent.com/x": false, // start tylko z listy
+		"https://objects.githubusercontent.com/x": false, // start only from the list
 		"https://127.0.0.1/a":                     false,
 	} {
 		u, _ := url.Parse(raw)
@@ -745,11 +745,11 @@ func TestDictHostOK(t *testing.T) {
 	}
 }
 
-// --- TASK-68.3: bomby dekompresji ---
+// --- TASK-68.3: decompression bombs ---
 
-// tarWithHuge: kompletny słownik + nagłówek pliku o ogromnym zadeklarowanym rozmiarze,
-// bez danych (archiwum ucięte). Stary kod przeskakiwał taki pomijany wpis, dekompresując
-// wszystko; teraz odrzuca go już po nagłówku z komunikatem o limicie.
+// tarWithHuge: a complete dictionary + a file header with a huge declared size,
+// without data (archive truncated). The old code skipped such a skipped entry while decompressing
+// everything; now it rejects it right after the header with a limit message.
 func tarWithHuge(t *testing.T, name string) []byte {
 	t.Helper()
 	var b bytes.Buffer
@@ -762,7 +762,7 @@ func tarWithHuge(t *testing.T, name string) []byte {
 	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: dictMaxUnpacked + 1, Typeflag: tar.TypeReg}); err != nil {
 		t.Fatal(err)
 	}
-	return b.Bytes() // bez Close: danych wpisu nie ma
+	return b.Bytes() // no Close: there is no entry data
 }
 
 func TestDictSkippedEntriesCountToLimits(t *testing.T) {
@@ -774,7 +774,7 @@ func TestDictSkippedEntriesCountToLimits(t *testing.T) {
 			}
 		}
 	}
-	// Tysiące pomijanych wpisów też liczą się do limitu liczby plików.
+	// Thousands of skipped entries also count toward the file count limit.
 	many := withPrefix("d/", starDict("d", "D"))
 	for i := 0; i < dictMaxFiles; i++ {
 		many[fmt.Sprintf("__MACOSX/d/._%d", i)] = nil
@@ -789,7 +789,7 @@ func TestDictSkippedEntriesCountToLimits(t *testing.T) {
 	if _, _, err := normalize(t, zipOf(t, dropped), "D"); err == nil || !strings.Contains(err.Error(), "limit") {
 		t.Errorf("zip z tysiącami odrzuconych: %v", err)
 	}
-	// Mały słownik z kilkoma pomijanymi plikami przechodzi jak dotąd.
+	// A small dictionary with a few skipped files passes as before.
 	ok := withPrefix("d/", starDict("d", "D"))
 	ok["d/.DS_Store"], ok["d/x.lua"] = []byte("x"), []byte("x")
 	if _, meta, err := normalize(t, gzOf(tarOf(t, ok)), "D"); err != nil || meta.Dropped != 1 || meta.Unpacked != 40+64+int64(len(ok["d/d.ifo"])) {
@@ -797,7 +797,7 @@ func TestDictSkippedEntriesCountToLimits(t *testing.T) {
 	}
 }
 
-// ZIP z tysiącami wpisów odpada na katalogu centralnym, zanim archive/zip go wczyta.
+// A ZIP with thousands of entries is rejected at the central directory, before archive/zip reads it.
 func TestDictZipEntryLimit(t *testing.T) {
 	files := withPrefix("d/", starDict("d", "D"))
 	var b bytes.Buffer
@@ -835,7 +835,7 @@ func TestDictZipEntryLimit(t *testing.T) {
 	}
 }
 
-// Licznik za dekompresorem przerywa niezależnie od nagłówków, a kontekst — po czasie.
+// The counter behind the decompressor aborts regardless of headers, and the context - after the timeout.
 func TestDictBudgetAndContext(t *testing.T) {
 	b := &dictBudget{ctx: context.Background(), left: 10}
 	if _, err := io.ReadAll(&budgetReader{r: bytes.NewReader(make([]byte, 11)), b: b}); err == nil || !strings.Contains(err.Error(), "limit") {
@@ -862,7 +862,7 @@ func TestDictBudgetAndContext(t *testing.T) {
 	}
 }
 
-// Rozmiar wynikowego ZIP-a jest pilnowany w trakcie zapisu.
+// The size of the resulting ZIP is enforced during writing.
 func TestDictZipWriterLimit(t *testing.T) {
 	cw := &countWriter{w: io.Discard, max: 10}
 	if _, err := cw.Write(make([]byte, 6)); err != nil {
@@ -875,7 +875,7 @@ func TestDictZipWriterLimit(t *testing.T) {
 	}
 }
 
-// Stare resztki w dicts/.tmp znikają, świeże pliki (trwające operacje) zostają.
+// Old leftovers in dicts/.tmp disappear, fresh files (operations in progress) stay.
 func TestDictTmpCleanup(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {

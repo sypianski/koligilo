@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// rawCall: ciało wysłane bajt w bajt (call() koduje JSON, więc nie nadaje się
-// do zepsutego ciała).
+// rawCall: body sent byte for byte (call() encodes JSON, so it is not suitable
+// for a broken body).
 func (hh *harness) rawCall(method, path, body string) int {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -18,7 +18,7 @@ func (hh *harness) rawCall(method, path, body string) int {
 	return rec.Code
 }
 
-// TASK-52: zepsute ciało to 400, a nie ciche „odrzuć czytnik” (Approve=false).
+// TASK-52: a broken body is a 400, not a silent "reject reader" (Approve=false).
 func TestAdminHandlersRejectBadJSON(t *testing.T) {
 	hh := newHarness(t)
 	d, _, err := hh.s.st.Provision("Deck", "", "", "")
@@ -47,13 +47,13 @@ func TestAdminHandlersRejectBadJSON(t *testing.T) {
 			t.Errorf("%s: puste ciało dało %d, chcę 400", tc.name, got)
 		}
 	}
-	// prośba o parowanie nie została po cichu odrzucona
+	// the pairing request was not silently rejected
 	if p := hh.s.st.Pending(); len(p) != 1 {
 		t.Errorf("prośba o parowanie powinna nadal czekać, jest %d", len(p))
 	}
 }
 
-// TASK-52: mapa nieudanych prób nie zatrzymuje IP, które już się uspokoiły.
+// TASK-52: the failed-attempts map does not hold on to IPs that have already calmed down.
 func TestTooManyDropsExpiredIPs(t *testing.T) {
 	rv := NewRendezvous()
 	rv.failures["1.2.3.4"] = []time.Time{time.Now().Add(-2 * rvTTL)}
@@ -82,7 +82,7 @@ func TestNewHTTPServerHasLimits(t *testing.T) {
 	}
 }
 
-// TASK-52: zapis przez plik tymczasowy zostawia czysty katalog i dane do odczytu.
+// TASK-52: writing via a temporary file leaves a clean directory and readable data.
 func TestSaveLockedPersistsWithoutLeftovers(t *testing.T) {
 	dir := t.TempDir()
 	st, _, err := OpenStore(dir)

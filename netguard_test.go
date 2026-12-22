@@ -7,19 +7,19 @@ import (
 	"testing"
 )
 
-// Obie polityki: serwerowa „Sprawdź połączenie” blokuje tylko adresy samego serwera
-// (prywatne i Tailscale zostają), słownikowa — wszystko poza publicznym internetem.
+// Both policies: the server one ("Sprawdź połączenie") blocks only the server's own addresses
+// (private and Tailscale stay), the dictionary one - everything except the public internet.
 func TestDialPolicies(t *testing.T) {
 	type c struct {
 		addr       string
-		conn, dict bool // czy zablokowany
+		conn, dict bool // whether blocked
 	}
 	for _, x := range []c{
 		{"127.0.0.1", true, true},
 		{"127.8.9.10", true, true},
 		{"::1", true, true},
-		{"::ffff:127.0.0.1", true, true}, // IPv4 w zapisie IPv6
-		{"169.254.169.254", true, true},  // metadane chmury
+		{"::ffff:127.0.0.1", true, true}, // IPv4 in IPv6 notation
+		{"169.254.169.254", true, true},  // cloud metadata
 		{"fe80::1%eth0", true, true},
 		{"fd00:ec2::254", true, true},
 		{"0.0.0.0", true, true},
@@ -56,7 +56,7 @@ func TestDialPolicies(t *testing.T) {
 	if none.blocked(netip.MustParseAddr("127.0.0.1")) || none.dialer(0).Control != nil {
 		t.Error("polityka nil ma przepuszczać wszystko")
 	}
-	// Control dostaje „ip:port” po rozwiązaniu DNS; śmieci = odmowa.
+	// Control gets "ip:port" after DNS resolution; garbage = refusal.
 	for addr, want := range map[string]error{"127.0.0.1:80": errAddrBlocked, "[::1]:443": errAddrBlocked, "8.8.8.8:53": nil, "nie-adres": errAddrBlocked} {
 		if err := connServePolicy.control("tcp", addr, nil); !errors.Is(err, want) && !(want == nil && err == nil) {
 			t.Errorf("control(%s) = %v, chcę %v", addr, err, want)
@@ -64,7 +64,7 @@ func TestDialPolicies(t *testing.T) {
 	}
 }
 
-// TASK-72: „Sprawdź połączenie” na serwerze nie sięga pod własne adresy interfejsów.
+// TASK-72: "Sprawdź połączenie" on the server does not reach the interface's own addresses.
 func TestConnServePolicyBlocksOwnAddresses(t *testing.T) {
 	old := selfAddrs
 	defer func() { selfAddrs = old }()
@@ -80,18 +80,18 @@ func TestConnServePolicyBlocksOwnAddresses(t *testing.T) {
 			t.Errorf("%s: zablokowany=%v, chcę %v", addr, got, blocked)
 		}
 	}
-	// bazowa lista nie została zmieniona przez dopisanie adresów (kopia, nie append w miejscu)
+	// the base list was not changed by appending the addresses (a copy, not an in-place append)
 	if connServePolicy.blocked(netip.MustParseAddr("203.0.113.5")) {
 		t.Error("connServePolicyNow zmodyfikował connServePolicy")
 	}
-	// prawdziwe interfejsy: żaden adres tej maszyny nie przechodzi
+	// real interfaces: no address of this machine passes
 	selfAddrs = old
 	for _, a := range old() {
 		if !connServePolicyNow().blocked(a) {
 			t.Errorf("własny adres %s nie jest blokowany", a)
 		}
 	}
-	// brak polityki w kontekście = polityka serwera (też z adresami własnymi)
+	// no policy in the context = the server policy (also with own addresses)
 	if !dialPolicyFrom(context.Background()).blocked(netip.MustParseAddr("127.0.0.1")) {
 		t.Error("domyślna polityka powinna blokować loopback")
 	}

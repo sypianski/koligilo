@@ -31,7 +31,7 @@ w dwóch liniach.]]),
 
 type zent struct {
 	name, body string
-	mode       os.FileMode // 0 = zwykły plik
+	mode       os.FileMode // 0 = regular file
 }
 
 func mkZip(t *testing.T, ents ...zent) []byte {
@@ -69,15 +69,15 @@ func TestPluginMetaParser(t *testing.T) {
 	if m.Name != "a]]b" || m.Version != "2.0" {
 		t.Errorf("meta2 = %+v", m)
 	}
-	// Kod zamiast literału — nic nie wykonujemy, pola puste.
+	// Code instead of a literal - we execute nothing, fields empty.
 	m = parsePluginMeta(`os.execute("rm -rf /") return { name = os.getenv("X") }`)
 	if m != (pluginMeta{}) {
 		t.Errorf("meta3 = %+v", m)
 	}
-	parsePluginMeta(`return { name = "niedomknięty`) // bez paniki
+	parsePluginMeta(`return { name = "niedomknięty`) // no panic
 }
 
-// pluginEnv: serwer, token admina i funkcja do żądań z dowolnym Bearerem.
+// pluginEnv: server, admin token and a function for requests with an arbitrary Bearer.
 type pluginEnv struct {
 	t     *testing.T
 	s     *Server
@@ -152,7 +152,7 @@ func TestPluginUpload(t *testing.T) {
 	if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != sha {
 		t.Error("sha256 nie zgadza się z bajtami w magazynie")
 	}
-	// Normalizacja: inna kolejność, inne czasy, śmieci Findera → ten sam sha.
+	// Normalization: different order, different times, Finder junk -> the same sha.
 	again := e.uploadOK(mkZip(t,
 		zent{name: "__MACOSX/foo.koplugin/._main.lua", body: "x"},
 		zent{name: "foo.koplugin/", mode: os.ModeDir | 0o755},
@@ -168,12 +168,12 @@ func TestPluginUpload(t *testing.T) {
 	if c != 200 || len(list["plugins"].([]any)) != 1 {
 		t.Errorf("lista: %d %v", c, list)
 	}
-	// Brak pól w _meta.lua → puste, ale przyjęte.
+	// No fields in _meta.lua -> empty, but accepted.
 	p2 := e.uploadOK(mkZip(t, zent{name: "bar.koplugin/_meta.lua", body: "return {}"}, zent{name: "bar.koplugin/main.lua", body: ""}))
 	if p2["name"] != "" || p2["version"] != "" {
 		t.Errorf("puste meta = %v", p2)
 	}
-	// DELETE nieprzypisanej wersji usuwa też plik.
+	// DELETE of an unassigned version also deletes the file.
 	if c, _ := e.jsonDo(e.admin, "DELETE", "/api/admin/plugins/"+p2["sha256"].(string), nil); c != 200 {
 		t.Errorf("delete: %d", c)
 	}
@@ -225,7 +225,7 @@ func TestPluginUploadRejects(t *testing.T) {
 	}
 }
 
-// TASK-6 AC3, TASK-7 AC1–AC3
+// TASK-6 AC3, TASK-7 AC1-AC3
 func TestPluginAssignSyncReport(t *testing.T) {
 	e := newPluginEnv(t)
 	foo := e.uploadOK(goodZip(t, "foo.koplugin"))["sha256"].(string)
@@ -234,7 +234,7 @@ func TestPluginAssignSyncReport(t *testing.T) {
 	_, tok2, _ := e.s.st.Provision("Kindle", "", "", "")
 	assign := "/api/admin/devices/" + d1.ID + "/plugins"
 
-	// Walidacja przypisania.
+	// Assignment validation.
 	for name, body := range map[string]map[string]string{
 		"nieznany sha":    {"foo.koplugin": strings.Repeat("0", 64)},
 		"zły katalog":     {"bar.koplugin": foo},
@@ -247,14 +247,14 @@ func TestPluginAssignSyncReport(t *testing.T) {
 			t.Errorf("przypisanie %s: %d, chcę 400", name, c)
 		}
 	}
-	// Panel nie może włączyć zgody czytnika — pole jest ignorowane.
+	// The panel cannot turn on the reader's consent - the field is ignored.
 	if c, _ := e.jsonDo(e.admin, "POST", assign, map[string]any{"plugins": map[string]string{"foo.koplugin": foo}, "plugins_allowed": true}); c != 200 {
 		t.Fatalf("przypisanie: %d", c)
 	}
 	if e.s.st.S.Devices[d1.ID].PluginsAllowed {
 		t.Fatal("panel włączył plugins_allowed")
 	}
-	// Wersja z urządzenia czeka na akceptację — nie da się jej przypisać.
+	// A version from a device waits for approval - it cannot be assigned.
 	dv, err := e.s.st.AddPlugin(goodZip(t, "baz.koplugin"), SrcDevice, d1.ID, "")
 	if err != nil || dv.Approved {
 		t.Fatalf("wersja z urządzenia: %v %+v", err, dv)
@@ -263,7 +263,7 @@ func TestPluginAssignSyncReport(t *testing.T) {
 		t.Errorf("niezaakceptowana wersja przypisana: %d", c)
 	}
 
-	// AC1: bez plugins_allowed nie ma pola plugins i nie ma pobierania.
+	// AC1: without plugins_allowed there is no plugins field and no download.
 	c, out := e.jsonDo(tok1, "GET", "/api/v1/sync", nil)
 	if _, ok := out["plugins"]; c != 200 || ok {
 		t.Errorf("sync bez zgody: %d, plugins obecne=%v", c, ok)
@@ -272,7 +272,7 @@ func TestPluginAssignSyncReport(t *testing.T) {
 		t.Errorf("pobranie bez zgody: %d, chcę 403", rec.Code)
 	}
 
-	// Ze zgodą: pole plugins i pobranie przypisanej wersji.
+	// With consent: the plugins field and the download of the assigned version.
 	c, out = e.jsonDo(tok1, "GET", "/api/v1/sync?plugins_allowed=1", nil)
 	pl, _ := out["plugins"].([]any)
 	if c != 200 || len(pl) != 1 {
@@ -287,7 +287,7 @@ func TestPluginAssignSyncReport(t *testing.T) {
 	if rec.Code != 200 || hex.EncodeToString(sum[:]) != foo || rec.Header().Get("Content-Type") != "application/zip" {
 		t.Errorf("pobranie: %d, sha zgodny=%v", rec.Code, hex.EncodeToString(sum[:]) == foo)
 	}
-	// TASK-6 AC3: nieprzypisana wersja i cudze urządzenie → 403.
+	// TASK-6 AC3: an unassigned version and another device's -> 403.
 	if rec := e.do(tok1, "GET", "/api/v1/plugins/"+bar+".zip", nil, ""); rec.Code != 403 {
 		t.Errorf("nieprzypisana: %d, chcę 403", rec.Code)
 	}
@@ -301,12 +301,12 @@ func TestPluginAssignSyncReport(t *testing.T) {
 	if rec := e.do(tok1, "GET", "/api/v1/plugins/..%2fstate.json", nil, ""); rec.Code != 404 {
 		t.Errorf("dziwna nazwa: %d, chcę 404", rec.Code)
 	}
-	// Przypisanej wersji nie można skasować z magazynu.
+	// An assigned version cannot be deleted from the store.
 	if c, _ := e.jsonDo(e.admin, "DELETE", "/api/admin/plugins/"+foo, nil); c != 409 {
 		t.Errorf("delete przypisanej: %d, chcę 409", c)
 	}
 
-	// Raport od czytnika → widoczny w panelu (AC2).
+	// Report from the reader -> visible in the panel (AC2).
 	rep := map[string]any{
 		"set": map[string]string{}, "delete": []string{}, "received": 0,
 		"plugins": map[string]any{
@@ -324,10 +324,10 @@ func TestPluginAssignSyncReport(t *testing.T) {
 	if c, out := e.jsonDo(tok1, "POST", "/api/v1/sync", rep); c != 200 {
 		t.Fatalf("raport: %d %v", c, out)
 	}
-	// Kolejny sync bez wyników nie kasuje ostatniego wyniku instalacji.
+	// A subsequent sync without results does not delete the last install result.
 	rep["plugins"] = map[string]any{"installed": []map[string]any{{"dir": "foo.koplugin", "fullname": "  Foo — coś  ", "version": "1.2", "managed": true}}}
 	e.jsonDo(tok1, "POST", "/api/v1/sync", rep)
-	// Sync bez pola plugins (stary plugin) nie rusza inwentarza.
+	// A sync without the plugins field (old plugin) does not touch the inventory.
 	e.jsonDo(tok1, "POST", "/api/v1/sync", map[string]any{"set": map[string]string{}})
 
 	_, st := e.jsonDo(e.admin, "GET", "/api/admin/state", nil)
@@ -345,7 +345,7 @@ func TestPluginAssignSyncReport(t *testing.T) {
 	if len(inv) == 1 && inv[0].(map[string]any)["fullname"] != "Foo — coś" {
 		t.Errorf("fullname z czytnika = %v, chcę przyciętą nazwę", inv[0])
 	}
-	// TASK-66: wyniki łączone per katalog (posortowane po katalogu), nie w kolejności raportu
+	// TASK-66: results merged per directory (sorted by directory), not in report order
 	resBy := map[string]string{}
 	for _, r := range res {
 		resBy[r.(map[string]any)["dir"].(string)] = r.(map[string]any)["status"].(string)
@@ -357,12 +357,12 @@ func TestPluginAssignSyncReport(t *testing.T) {
 		t.Errorf("urządzenie w panelu = %v", dev)
 	}
 
-	// Czytnik cofa zgodę → pobieranie znów 403.
+	// The reader revokes consent -> download is 403 again.
 	e.jsonDo(tok1, "GET", "/api/v1/sync", nil)
 	if rec := e.do(tok1, "GET", "/api/v1/plugins/"+foo+".zip", nil, ""); rec.Code != 403 {
 		t.Errorf("po cofnięciu zgody: %d, chcę 403", rec.Code)
 	}
-	// Odpięcie wszystkiego = pusty zbiór docelowy; wtedy wersję można skasować.
+	// Unassigning everything = an empty target set; then the version can be deleted.
 	if c, _ := e.jsonDo(e.admin, "POST", assign, map[string]any{"plugins": map[string]string{}}); c != 200 {
 		t.Errorf("odpięcie: %d", c)
 	}
@@ -371,7 +371,7 @@ func TestPluginAssignSyncReport(t *testing.T) {
 	}
 }
 
-// devicePluginUpload: ZIP jako surowe ciało żądania (nie multipart).
+// devicePluginUpload: a ZIP as the raw request body (not multipart).
 func (e *pluginEnv) deviceUpload(tok string, zipb []byte) (int, map[string]any) {
 	rec := e.do(tok, "POST", "/api/v1/plugins", bytes.NewReader(zipb), "application/zip")
 	var out map[string]any
@@ -379,8 +379,8 @@ func (e *pluginEnv) deviceUpload(tok string, zipb []byte) (int, map[string]any) 
 	return rec.Code, out
 }
 
-// TASK-13 AC2: wtyczka wysłana z czytnika czeka na akceptację admina, zanim
-// da się ją przypisać innemu urządzeniu; po akceptacji przypisanie działa.
+// TASK-13 AC2: a plugin sent from a reader waits for admin approval before it
+// can be assigned to another device; after approval the assignment works.
 func TestDevicePluginUpload(t *testing.T) {
 	e := newPluginEnv(t)
 	d1, tok1, err := e.s.st.Provision("Kobo", "", "", "")
@@ -403,54 +403,54 @@ func TestDevicePluginUpload(t *testing.T) {
 	}
 	sha := p["sha256"].(string)
 
-	// AC2: nie da się przypisać przed akceptacją, ani nawet nadawcy, ani innemu.
+	// AC2: it cannot be assigned before approval, not even to the sender, nor to another one.
 	assign1 := "/api/admin/devices/" + d1.ID + "/plugins"
 	if c, out := e.jsonDo(e.admin, "POST", assign1, map[string]any{"plugins": map[string]string{"kopad.koplugin": sha}}); c != 400 {
 		t.Errorf("przypisanie przed akceptacją: %d %v, chcę 400", c, out)
 	}
 
-	// Akceptacja w panelu.
+	// Approval in the panel.
 	c, out = e.jsonDo(e.admin, "POST", "/api/admin/plugins/"+sha+"/approve", nil)
 	if c != 200 || out["plugin"].(map[string]any)["approved"] != true {
 		t.Fatalf("approve: %d %v", c, out)
 	}
-	// Zły sha przy approve → 404.
+	// Wrong sha on approve -> 404.
 	if c, _ := e.jsonDo(e.admin, "POST", "/api/admin/plugins/"+strings.Repeat("0", 64)+"/approve", nil); c != 404 {
 		t.Errorf("approve nieznanej wersji: %d, chcę 404", c)
 	}
 
-	// AC1: po akceptacji można ją przypisać INNEMU urządzeniu i pobrać bez kabla.
+	// AC1: after approval it can be assigned to ANOTHER device and downloaded without a cable.
 	assign2 := "/api/admin/devices/" + d2.ID + "/plugins"
 	if c, out := e.jsonDo(e.admin, "POST", assign2, map[string]any{"plugins": map[string]string{"kopad.koplugin": sha}}); c != 200 {
 		t.Fatalf("przypisanie po akceptacji: %d %v", c, out)
 	}
-	e.jsonDo(tok2, "GET", "/api/v1/sync?plugins_allowed=1", nil) // zgoda czytnika
+	e.jsonDo(tok2, "GET", "/api/v1/sync?plugins_allowed=1", nil) // reader's consent
 	if rec := e.do(tok2, "GET", "/api/v1/plugins/"+sha+".zip", nil, ""); rec.Code != 200 {
 		t.Errorf("pobranie przez drugie urządzenie: %d, chcę 200", rec.Code)
 	}
 
-	// Zły token → 401.
+	// Wrong token -> 401.
 	if c, _ := e.deviceUpload("zly-token", goodZip(t, "x.koplugin")); c != 401 {
 		t.Errorf("upload złym tokenem: %d, chcę 401", c)
 	}
-	// Zły ZIP → 400, źródło się nie zmienia w magazynie admina.
+	// Bad ZIP -> 400, the source does not change in the admin's store.
 	if c, out := e.deviceUpload(tok1, []byte("to nie zip")); c != 400 {
 		t.Errorf("zły ZIP: %d %v, chcę 400", c, out)
 	}
-	// Ten sam ZIP wysłany drugi raz z urządzenia: ten sam sha, wciąż niezaakceptowany
-	// staje się bez znaczenia (już zaakceptowany) — sanity check identyczności treści.
+	// The same ZIP sent a second time from the device: the same sha, still unapproved
+	// becomes irrelevant (already approved) - a sanity check of content identity.
 	c, out = e.deviceUpload(tok1, goodZip(t, "kopad.koplugin"))
 	if c != 200 || out["plugin"].(map[string]any)["sha256"] != sha {
 		t.Errorf("ponowny upload tej samej treści: %d %v", c, out)
 	}
 }
 
-// TASK-20 AC1, AC2: gwiazdka — dodanie/usunięcie, walidacja klucza, widoczność
-// w GET /api/admin/state (skąd czerpie ją panel dla obu zakładek).
+// TASK-20 AC1, AC2: star - adding/removing, key validation, visibility
+// in GET /api/admin/state (where the panel gets it for both tabs).
 func TestFavorites(t *testing.T) {
 	e := newPluginEnv(t)
 
-	// Zły klucz (brak prefiksu, zła postać) → 400, nic nie zapisane.
+	// Bad key (no prefix, bad form) -> 400, nothing saved.
 	for _, bad := range []string{"owner/repo", "gh:owner", "dir:foo", "dir:foo.koplugin/../x", "gh:" + strings.Repeat("a", 200) + "/x", ""} {
 		if c, out := e.jsonDo(e.admin, "PUT", "/api/admin/plugins/favorites", map[string]string{"key": bad}); c != 400 {
 			t.Errorf("PUT favorites klucz %q: %d %v, chcę 400", bad, c, out)
@@ -460,14 +460,14 @@ func TestFavorites(t *testing.T) {
 		t.Errorf("PUT bez tokenu: %d, chcę 401", rec.Code)
 	}
 
-	// Dodanie dwóch (galeria + magazyn), potem GET /api/admin/state je widzi, posortowane.
+	// Adding two (gallery + store), then GET /api/admin/state sees them, sorted.
 	if c, out := e.jsonDo(e.admin, "PUT", "/api/admin/plugins/favorites", map[string]string{"key": "gh:koreader/plugin-example"}); c != 200 {
 		t.Fatalf("PUT gh: %d %v", c, out)
 	}
 	if c, out := e.jsonDo(e.admin, "PUT", "/api/admin/plugins/favorites", map[string]string{"key": "dir:foo.koplugin"}); c != 200 {
 		t.Fatalf("PUT dir: %d %v", c, out)
 	}
-	// Powtórne dodanie tego samego klucza — bez błędu, bez duplikatu.
+	// Adding the same key again - no error, no duplicate.
 	if c, out := e.jsonDo(e.admin, "PUT", "/api/admin/plugins/favorites", map[string]string{"key": "dir:foo.koplugin"}); c != 200 {
 		t.Fatalf("PUT ponowny: %d %v", c, out)
 	}
@@ -477,7 +477,7 @@ func TestFavorites(t *testing.T) {
 		t.Errorf("favorites w state = %v", fav)
 	}
 
-	// Usunięcie jednego.
+	// Removing one.
 	if c, out := e.jsonDo(e.admin, "DELETE", "/api/admin/plugins/favorites", map[string]string{"key": "dir:foo.koplugin"}); c != 200 {
 		t.Fatalf("DELETE: %d %v", c, out)
 	}
@@ -486,17 +486,17 @@ func TestFavorites(t *testing.T) {
 	if len(fav) != 1 || fav[0] != "gh:koreader/plugin-example" {
 		t.Errorf("favorites po DELETE = %v", fav)
 	}
-	// Usunięcie nieobecnego klucza — bez błędu (idempotentne).
+	// Removing an absent key - no error (idempotent).
 	if c, out := e.jsonDo(e.admin, "DELETE", "/api/admin/plugins/favorites", map[string]string{"key": "dir:foo.koplugin"}); c != 200 {
 		t.Errorf("DELETE ponowny: %d %v", c, out)
 	}
-	// Wtyczka o nazwie "favorites" w DELETE /api/admin/plugins/{sha} nie koliduje z trasą.
+	// A plugin named "favorites" in DELETE /api/admin/plugins/{sha} does not collide with the route.
 	if c, _ := e.jsonDo(e.admin, "DELETE", "/api/admin/plugins/"+strings.Repeat("0", 64), nil); c != 404 {
 		t.Errorf("DELETE nieznanego sha: %d, chcę 404 (trasa favorites nie powinna go przechwycić)", c)
 	}
 }
 
-// TASK-20 AC3: ulubione przechodzą przez eksport/import razem z resztą stanu.
+// TASK-20 AC3: favorites pass through export/import together with the rest of the state.
 func TestFavoritesExport(t *testing.T) {
 	src, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -525,7 +525,7 @@ func TestFavoritesExport(t *testing.T) {
 	}
 }
 
-// TASK-43: pochodzenie wtyczki z inwentarza — tylko znane wartości, fallback po nazwie.
+// TASK-43: plugin origin from the inventory - only known values, fallback by name.
 func TestReportPluginsOrigin(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -535,14 +535,14 @@ func TestReportPluginsOrigin(t *testing.T) {
 	rep := &PluginReport{Installed: []InstalledPlugin{
 		{Dir: "reczna.koplugin", Origin: "manual"},
 		{Dir: "calibre.koplugin", Origin: "builtin"},
-		{Dir: "kosync.koplugin"},                                  // stary plugin: fallback po nazwie
-		{Dir: "Calibre.koplugin"},                                 // wielkość liter nie ma znaczenia
-		{Dir: "nieznana.koplugin"},                                // nieznana, bez pochodzenia
-		{Dir: "obca.koplugin", Origin: "<script>"},                // śmieci z czytnika
-		{Dir: "dluga.koplugin", Origin: strings.Repeat("m", 500)}, // przycięte i odrzucone
-		{Dir: "foo.koplugin", Managed: true, Origin: "builtin"},   // czytnik zgłosił, serwer przyjmuje znaną wartość
-		{Dir: "wsparta.koplugin", Managed: true},                  // zarządzana: bez zgadywania
-		{Dir: "statistics.koplugin", Origin: "manual"},            // zgłoszenie czytnika ma pierwszeństwo przed listą
+		{Dir: "kosync.koplugin"},                                  // old plugin: fallback by name
+		{Dir: "Calibre.koplugin"},                                 // letter case does not matter
+		{Dir: "nieznana.koplugin"},                                // unknown, no origin
+		{Dir: "obca.koplugin", Origin: "<script>"},                // junk from the reader
+		{Dir: "dluga.koplugin", Origin: strings.Repeat("m", 500)}, // trimmed and rejected
+		{Dir: "foo.koplugin", Managed: true, Origin: "builtin"},   // the reader reported it, the server accepts a known value
+		{Dir: "wsparta.koplugin", Managed: true},                  // managed: no guessing
+		{Dir: "statistics.koplugin", Origin: "manual"},            // the reader's report takes precedence over the list
 	}}
 	if err := st.ReportPlugins(d, rep); err != nil {
 		t.Fatal(err)
@@ -561,15 +561,15 @@ func TestReportPluginsOrigin(t *testing.T) {
 			t.Errorf("origin %s = %q, chcę %q", dir, got[dir], w)
 		}
 	}
-	// pole origin trafia do JSON-a panelu tylko, gdy jest ustawione
+	// the origin field ends up in the panel JSON only when it is set
 	b, _ := json.Marshal(d.PluginInventory)
 	if !strings.Contains(string(b), `"origin":"manual"`) || strings.Contains(string(b), `"origin":""`) {
 		t.Errorf("JSON inwentarza: %s", b)
 	}
 }
 
-// TASK-66: wyniki z kolejnych raportów łączą się per katalog — nowszy wygrywa, a raport
-// bez wpisu o danym katalogu nie kasuje jego poprzedniego wyniku.
+// TASK-66: results from successive reports merge per directory - the newer wins, and a report
+// without an entry for a given directory does not delete its previous result.
 func TestReportPluginsMergesResults(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -578,7 +578,7 @@ func TestReportPluginsMergesResults(t *testing.T) {
 	d := &Device{}
 	inst := []InstalledPlugin{{Dir: "calibre.koplugin"}}
 	shaKopad, shaVortpaf := strings.Repeat("e97e", 16), strings.Repeat("fedc", 16)
-	// raport 1 (23:20:01 na Decku): błąd kopada z wcześniejszego przebiegu + vortpaf ok
+	// report 1 (23:20:01 on the Deck): a kopad error from an earlier run + vortpaf ok
 	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
 		{Dir: "kopad.koplugin", SHA256: shaKopad, Action: "install", Status: "error", Error: "ręcznie"},
 		{Dir: "vortpaf.koplugin", SHA256: shaVortpaf, Action: "update", Status: "ok"},
@@ -586,7 +586,7 @@ func TestReportPluginsMergesResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := d.PluginResults
-	// raport 2: następny przebieg zainstalował kopada; o vortpaf nic nowego
+	// report 2: the next run installed kopad; nothing new about vortpaf
 	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
 		{Dir: "kopad.koplugin", SHA256: shaKopad, Action: "install", Status: "ok"},
 	}}); err != nil {
@@ -605,7 +605,7 @@ func TestReportPluginsMergesResults(t *testing.T) {
 	if first[0].Status != "error" {
 		t.Fatalf("poprzedni slice zmieniony w miejscu: %+v", first)
 	}
-	// w jednym raporcie późniejszy wpis o tym samym katalogu wygrywa; nieznany status = error
+	// within one report a later entry for the same directory wins; unknown status = error
 	if err := st.ReportPlugins(d, &PluginReport{Installed: inst, Results: []PluginResult{
 		{Dir: "kopad.koplugin", Action: "update", Status: "error", Error: "x"},
 		{Dir: "kopad.koplugin", Action: "update", Status: "rejected"},
@@ -620,7 +620,7 @@ func TestReportPluginsMergesResults(t *testing.T) {
 	if got["kopad.koplugin"].Status != "rejected" || got["obca.koplugin"].Status != "error" {
 		t.Fatalf("kolejność w raporcie / status: %+v", d.PluginResults)
 	}
-	// raport bez wyników nie kasuje niczego
+	// a report without results deletes nothing
 	if err := st.ReportPlugins(d, &PluginReport{Installed: inst}); err != nil {
 		t.Fatal(err)
 	}
@@ -629,8 +629,8 @@ func TestReportPluginsMergesResults(t *testing.T) {
 	}
 }
 
-// TASK-65: ostrzeżenie o katalogu, którego KOReader nie wczytuje — tylko gdy czytnik jawnie
-// zgłosił root_loaded=false; stary plugin (bez pola) i root_loaded=true czyszczą je.
+// TASK-65: a warning about a directory that KOReader does not load - only when the reader explicitly
+// reported root_loaded=false; an old plugin (without the field) and root_loaded=true clear it.
 func TestReportPluginsRootUnloaded(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {
@@ -653,7 +653,7 @@ func TestReportPluginsRootUnloaded(t *testing.T) {
 	if !strings.Contains(string(b), `"plugin_root_unloaded":true`) {
 		t.Fatalf("brak pola w JSON-ie panelu: %s", b)
 	}
-	if err := st.ReportPlugins(d, &PluginReport{Installed: inst}); err != nil { // stary plugin
+	if err := st.ReportPlugins(d, &PluginReport{Installed: inst}); err != nil { // old plugin
 		t.Fatal(err)
 	}
 	if d.PluginRootUnloaded || d.PluginRoot != "" || d.PluginExtraPaths != nil {
@@ -668,8 +668,8 @@ func TestReportPluginsRootUnloaded(t *testing.T) {
 	}
 }
 
-// TASK-97: czytnik zgłasza „pending” (ręczna kopia czeka na zgodę na przejęcie): status
-// zostaje, zastępuje stary błąd „ręcznie zainstalowana”, a późniejszy wynik „ok” zastępuje jego.
+// TASK-97: the reader reports "pending" (a manual copy waits for consent to adoption): the status
+// stays, replaces the old "manually installed" error, and a later "ok" result replaces it.
 func TestReportPluginsPendingAdopt(t *testing.T) {
 	st, _, err := OpenStore(t.TempDir())
 	if err != nil {

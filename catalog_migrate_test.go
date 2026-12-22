@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TASK-96: kolumny wyszły z grupy „wyglad” do własnej grupy „kolumny”.
+// TASK-96: columns moved out of the "wyglad" group into their own "kolumny" group.
 func TestMigrateCatalogColumns(t *testing.T) {
 	const oldID = readerFile + "#copt_visible_pages"
 	const newID = readerFile + "|copt_visible_pages"
@@ -67,7 +67,7 @@ func TestMigrateCatalogColumns(t *testing.T) {
 		t.Error("brak znacznika wersji katalogu")
 	}
 
-	// druga migracja nie robi nic: użytkownik mógł już zdjąć „kolumny” z zakresu
+	// the second migration does nothing: the user may have already removed "kolumny" from the scope
 	g1.Scoped = []string{"wyglad", "uklad"}
 	migrateCatalog(s)
 	if contains(mustJSON(g1.Scoped), "kolumny") {

@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// TASK-83: parowanie bez czytników-sierot.
+// TASK-83: pairing without orphan readers.
 
-// Czytnik wycofuje nierozpatrzoną prośbę; zatwierdzonej wycofać się nie da.
+// The reader withdraws an undecided request; an approved one cannot be withdrawn.
 func TestPairCancel(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "Kobo"}, "", ipA)
@@ -26,7 +26,7 @@ func TestPairCancel(t *testing.T) {
 	if n := len(e.s.st.S.Devices); n != 0 {
 		t.Errorf("wycofana prośba dała %d urządzeń", n)
 	}
-	// nieznane id: dalej 200, bez zdradzania czegokolwiek
+	// unknown id: still 200, without revealing anything
 	if c, _ := e.do("DELETE", "/api/v1/pair/nie-ma", nil, "", ipA); c != 200 {
 		t.Errorf("wycofanie nieznanej: %d, chcę 200", c)
 	}
@@ -49,7 +49,7 @@ func TestRendezvousCancel(t *testing.T) {
 	if c, _ := e.do("GET", "/api/v1/rv/code/"+code, nil, "", ipA); c != 404 {
 		t.Errorf("kod wycofanej sesji: %d, chcę 404", c)
 	}
-	// przejętej sesji DELETE nie rusza
+	// DELETE does not touch a claimed session
 	id, code = e.readerStartsRV("Kobo")
 	claim := map[string]string{"server": "https://s.test", "token": "tok", "device_id": "d"}
 	if c, _ := e.do("POST", "/api/v1/rv/code/"+code+"/claim", claim, "", ipA); c != 200 {
@@ -61,7 +61,7 @@ func TestRendezvousCancel(t *testing.T) {
 	}
 }
 
-// breakSave: zapis stanu kończy się błędem (katalog nie istnieje); zwraca funkcję przywracającą.
+// breakSave: saving the state ends with an error (directory does not exist); returns a restoring function.
 func breakSave(t *testing.T, st *Store) func() {
 	t.Helper()
 	st.mu.Lock()
@@ -71,8 +71,8 @@ func breakSave(t *testing.T, st *Store) func() {
 	return func() { st.mu.Lock(); st.path = old; st.mu.Unlock() }
 }
 
-// Błąd zapisu przy zatwierdzeniu: 500, urządzenie nie zostaje w pamięci,
-// czytnik nie dostaje tokenu, a prośbę da się zatwierdzić po naprawie.
+// A write error on approval: 500, the device does not stay in memory,
+// the reader does not get a token, and the request can be approved after the fix.
 func TestDecideSaveFailureRollsBack(t *testing.T) {
 	e := newPairEnv(t, "")
 	_, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "Kobo"}, "", ipA)
@@ -108,8 +108,8 @@ func TestProvisionSaveFailureRollsBack(t *testing.T) {
 	}
 }
 
-// Zatwierdzenie, przejęcie kodu i parowanie kablem odmawiają w trakcie i po
-// przenosinach; odrzucić prośbę wolno zawsze.
+// Approval, code claiming and cable pairing refuse during and after
+// migration; rejecting a request is always allowed.
 func TestAdminPairingRefusedWhenMovingOrMoved(t *testing.T) {
 	e := newPairEnv(t, "https://s.test")
 	_, out := e.do("POST", "/api/v1/pair", map[string]string{"name": "Kobo"}, "", ipA)
@@ -143,7 +143,7 @@ func TestAdminPairingRefusedWhenMovingOrMoved(t *testing.T) {
 	}
 }
 
-// Limit sesji punktu kontaktowego: rvMaxSessions to sufit, nie rvMaxSessions+1.
+// Rendezvous session limit: rvMaxSessions is a ceiling, not rvMaxSessions+1.
 func TestRendezvousSessionCapExact(t *testing.T) {
 	e := newPairEnv(t, "")
 	e.s.rv.mu.Lock()
@@ -157,8 +157,8 @@ func TestRendezvousSessionCapExact(t *testing.T) {
 	}
 }
 
-// Wypchnąć można tylko prośbę porzuconą (czytnik jej nie odpytuje): ktoś spod tego
-// samego adresu (dom, NAT) nie może usunąć prośby, na którą inny czytnik czeka.
+// Only an abandoned request can be pushed out (the reader is not polling it): someone from the
+// same address (home, NAT) cannot remove a request that another reader is waiting for.
 func TestPairEvictsOnlyAbandoned(t *testing.T) {
 	e := newPairEnv(t, "")
 	var ids []string
@@ -169,7 +169,7 @@ func TestPairEvictsOnlyAbandoned(t *testing.T) {
 		}
 		ids = append(ids, out["id"].(string))
 	}
-	// wszystkie starsze niż próg, ale czytniki je odpytują → żadnej nie wolno wypchnąć
+	// all older than the threshold, but the readers poll them -> none may be pushed out
 	e.s.st.mu.Lock()
 	for _, id := range ids {
 		e.s.st.S.pending[id].Created = time.Now().Add(-time.Minute)
@@ -188,7 +188,7 @@ func TestPairEvictsOnlyAbandoned(t *testing.T) {
 			t.Errorf("żywa prośba %s zniknęła: %d %v", id, c, out)
 		}
 	}
-	// pierwsza milknie (czytnik zamknięty) → nowa ją zastępuje
+	// the first goes quiet (reader closed) -> the new one replaces it
 	e.s.st.mu.Lock()
 	e.s.st.S.pending[ids[0]].polled = time.Now().Add(-2 * pairAbandoned)
 	e.s.st.mu.Unlock()

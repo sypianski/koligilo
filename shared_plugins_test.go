@@ -6,15 +6,15 @@ import (
 	"testing"
 )
 
-// PC-017: wtyczki wspólne trafiają do nowych czytników (parowanie kodem i kablem) oraz,
-// przy zmianie listy, do już sparowanych; usunięcie z listy niczego nie odinstalowuje.
+// PC-017: shared plugins go to new readers (code and cable pairing) and,
+// when the list changes, to already paired ones; removal from the list uninstalls nothing.
 func TestSharedPlugins(t *testing.T) {
 	e := newPluginEnv(t)
 	foo := e.uploadOK(goodZip(t, "foo.koplugin"))["sha256"].(string)
 	bar := e.uploadOK(goodZip(t, "bar.koplugin"))["sha256"].(string)
 	old, _, _ := e.s.st.Provision("Kobo", "", "", "")
 
-	// Walidacja jak przy przypisaniu urządzenia; błędna lista niczego nie zmienia.
+	// Validation as for device assignment; a bad list changes nothing.
 	for name, body := range map[string]map[string]string{
 		"nieznany sha":  {"foo.koplugin": strings.Repeat("0", 64)},
 		"nie ta wersja": {"foo.koplugin": bar},
@@ -36,7 +36,7 @@ func TestSharedPlugins(t *testing.T) {
 		t.Fatalf("odrzucone listy coś zmieniły: %v %v", got, e.s.st.S.Devices[old.ID].Plugins)
 	}
 
-	// Ustawienie listy trafia do już sparowanego czytnika, ale nie włącza jego zgody.
+	// Setting the list reaches an already paired reader, but does not turn on its consent.
 	c, out := e.jsonDo(e.admin, "POST", "/api/admin/shared-plugins", map[string]any{"plugins": map[string]string{"foo.koplugin": foo}})
 	if c != 200 || !reflect.DeepEqual(out["changed"], []any{"Kobo"}) {
 		t.Fatalf("ustawienie wspólnych: %d %v", c, out)
@@ -44,12 +44,12 @@ func TestSharedPlugins(t *testing.T) {
 	if got := e.s.st.S.Devices[old.ID].Plugins; !reflect.DeepEqual(got, map[string]string{"foo.koplugin": foo}) || e.s.st.S.Devices[old.ID].PluginsAllowed {
 		t.Fatalf("stary czytnik: %v, zgoda=%v", got, e.s.st.S.Devices[old.ID].PluginsAllowed)
 	}
-	// Powtórzenie tej samej listy nic nie zmienia.
+	// Repeating the same list changes nothing.
 	if _, out = e.jsonDo(e.admin, "POST", "/api/admin/shared-plugins", map[string]any{"plugins": map[string]string{"foo.koplugin": foo}}); len(out["changed"].([]any)) != 0 {
 		t.Errorf("powtórzenie zmieniło urządzenia: %v", out["changed"])
 	}
 
-	// Nowy czytnik (kablem i kodem) dostaje wspólne od razu, a własne wtyczki starego zostają.
+	// A new reader (by cable and by code) gets the shared ones at once, and the old one's own plugins stay.
 	if err := e.s.st.SetDevicePlugins(old.ID, map[string]string{"foo.koplugin": foo, "bar.koplugin": bar}); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestSharedPlugins(t *testing.T) {
 		t.Errorf("czytnik z kodu: %v", got)
 	}
 
-	// Zmiana wersji we wspólnych (nowa wersja foo) przechodzi do wszystkich, którzy mają inną.
+	// A version change in the shared list (a new version of foo) passes to everyone who has a different one.
 	foo2 := e.uploadOK(mkZip(t,
 		zent{name: "foo.koplugin/_meta.lua", body: strings.Replace(testMeta, "1.2", "1.3", 1)},
 		zent{name: "foo.koplugin/main.lua", body: "return {}"}))["sha256"].(string)
@@ -83,12 +83,12 @@ func TestSharedPlugins(t *testing.T) {
 		t.Errorf("stary po zmianie wersji: %v", got)
 	}
 
-	// Wersja z listy wspólnej nie da się skasować z magazynu.
+	// A version from the shared list cannot be deleted from the store.
 	if c, out := e.jsonDo(e.admin, "DELETE", "/api/admin/plugins/"+foo2, nil); c == 200 || !strings.Contains(out["error"].(string), "wspólne") {
 		t.Errorf("skasowanie wspólnej wersji: %d %v", c, out)
 	}
 
-	// Pusta lista: nowe czytniki nic nie dostają, obecne zachowują cele (to nie odinstalowanie).
+	// Empty list: new readers get nothing, current ones keep their targets (this is not an uninstall).
 	if _, out = e.jsonDo(e.admin, "POST", "/api/admin/shared-plugins", map[string]any{"plugins": map[string]string{}}); len(out["changed"].([]any)) != 0 {
 		t.Errorf("pusta lista zmieniła urządzenia: %v", out["changed"])
 	}
@@ -100,7 +100,7 @@ func TestSharedPlugins(t *testing.T) {
 		t.Errorf("po wyczyszczeniu listy nowy czytnik dostał %v", got)
 	}
 
-	// Lista przeżywa zapis i odczyt stanu.
+	// The list survives saving and reading the state.
 	e.jsonDo(e.admin, "POST", "/api/admin/shared-plugins", map[string]any{"plugins": map[string]string{"bar.koplugin": bar}})
 	if _, st := e.jsonDo(e.admin, "GET", "/api/admin/state", nil); !reflect.DeepEqual(st["shared_plugins"], map[string]any{"bar.koplugin": bar}) {
 		t.Errorf("state.shared_plugins = %v", st["shared_plugins"])

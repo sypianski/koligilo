@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// TASK-81: audyt parowania — scenariusze, które wcześniej nie miały testów.
+// TASK-81: pairing audit - scenarios that previously had no tests.
 
-// Prośba zatwierdzona tuż przed końcem TTL: czytnik odpytuje chwilę później
-// i MUSI dostać token (wcześniej prośba wygasała, a urządzenie zostawało sierotą).
+// A request approved just before the end of the TTL: the reader polls a moment later
+// and MUST get the token (previously the request expired and the device stayed an orphan).
 func TestPairApprovedLateStillDeliversToken(t *testing.T) {
 	e := newPairEnv(t, "")
 	p, err := e.s.st.NewPairRequest("Kindle", "Kindle", "kindle", "")
@@ -24,7 +24,7 @@ func TestPairApprovedLateStillDeliversToken(t *testing.T) {
 	if _, err := e.s.st.Decide(p.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	// czytnik odpytuje „po terminie” pierwotnej prośby
+	// the reader polls "after the deadline" of the original request
 	e.s.st.mu.Lock()
 	created := e.s.st.S.pending[p.ID].Created
 	e.s.st.mu.Unlock()
@@ -37,7 +37,7 @@ func TestPairApprovedLateStillDeliversToken(t *testing.T) {
 	}
 }
 
-// To samo dla kodu przez punkt kontaktowy: przejęcie kodu odnawia termin odbioru.
+// The same for a code via the rendezvous point: claiming a code renews the pickup deadline.
 func TestRendezvousClaimRefreshesDeadline(t *testing.T) {
 	rv := NewRendezvous()
 	s := &rvSession{id: "id1", code: "123456", created: time.Now().Add(-rvTTL + time.Second)}
@@ -50,8 +50,8 @@ func TestRendezvousClaimRefreshesDeadline(t *testing.T) {
 	}
 }
 
-// Zdalny punkt kontaktowy, który na wszystko odpowiada 200 bez JSON-a (zły adres,
-// portal Wi-Fi), nie może dać „Połączono” ani urządzenia bez nazwy.
+// A remote rendezvous point that answers everything with 200 without JSON (wrong address,
+// Wi-Fi portal) must not yield "Connected" or a device without a name.
 func TestRVClientRejectsNonJSONSuccess(t *testing.T) {
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("<html>Zaloguj się do sieci</html>"))
@@ -74,7 +74,7 @@ func TestRVClientRejectsNonJSONSuccess(t *testing.T) {
 	}
 }
 
-// Błąd bez treści (502 z CDN) dostaje własny komunikat zamiast pustego.
+// An error without a body (502 from a CDN) gets its own message instead of an empty one.
 func TestRVClientErrorWithoutBodyGetsMessage(t *testing.T) {
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
@@ -89,7 +89,7 @@ func TestRVClientErrorWithoutBodyGetsMessage(t *testing.T) {
 	}
 }
 
-// Przekierowanie nie może ponieść tokenu urządzenia na inny host.
+// A redirect must not carry the device token to another host.
 func TestRVClientDoesNotFollowRedirects(t *testing.T) {
 	var mu sync.Mutex
 	hits := 0
@@ -118,7 +118,7 @@ func TestRVClientDoesNotFollowRedirects(t *testing.T) {
 	}
 }
 
-// Serwer w trakcie przenosin albo już przeniesiony nie zaczyna parowania.
+// A server during or after migration does not start pairing.
 func TestPairStartRefusedWhenMovingOrMoved(t *testing.T) {
 	e := newPairEnv(t, "")
 	body := map[string]string{"name": "Kobo", "model": "Kobo"}
@@ -138,9 +138,9 @@ func TestPairStartRefusedWhenMovingOrMoved(t *testing.T) {
 	}
 }
 
-// Wyścig z audytu: synchronizacja czytnika czyta grupy urządzenia w chwili, gdy
-// panel je przełącza. Bez zamka Go kończy proces („concurrent map read and map
-// write”); z -race test wyłapuje to wprost.
+// Audit race: a reader's sync reads the device's groups at the moment the
+// panel switches them. Without a lock Go terminates the process ("concurrent map read and map
+// write"); with -race the test catches it directly.
 func TestDeviceEntriesRacesWithSetGroup(t *testing.T) {
 	e := newPairEnv(t, "")
 	d, _, err := e.s.st.Provision("Kobo", "Kobo", "kobo", "")

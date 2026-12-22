@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// TASK-84: adres serwera dla czytników — jedna reguła po obu stronach.
+// TASK-84: the server address for readers - one rule on both sides.
 
-// readerURLCases: TE SAME przypadki są w tests/sync_test.lua (Sync.pairServerURL).
-// Zmieniasz jeden — zmień drugi; "" = adres odrzucony.
+// readerURLCases: THE SAME cases are in tests/sync_test.lua (Sync.pairServerURL).
+// Change one - change the other; "" = address rejected.
 var readerURLCases = []struct{ in, want string }{
 	{"https://koligilo.sypian.ski", "https://koligilo.sypian.ski"},
 	{"https://koligilo.sypian.ski/", "https://koligilo.sypian.ski"},
@@ -66,7 +66,7 @@ func TestServeRendezvous(t *testing.T) {
 	for _, c := range []struct{ flag, public, want string }{
 		{"", "", DefaultRendezvous},
 		{"", "https://koligilo.example.org", DefaultRendezvous},
-		{"", "https://koligilo.sypian.ski", ""}, // sam punkt kontaktowy autora
+		{"", "https://koligilo.sypian.ski", ""}, // the author's own rendezvous point only
 		{"", "https://KOLIGILO.sypian.ski/", ""},
 		{"self", "https://koligilo.example.org", ""},
 		{"https://rv.example.org/", "https://koligilo.sypian.ski", "https://rv.example.org"},
@@ -77,9 +77,9 @@ func TestServeRendezvous(t *testing.T) {
 	}
 }
 
-// Adres, którego czytnik nie przyjmie: przejęcie kodu odmawia ZANIM założy urządzenie.
+// An address the reader will not accept: code claiming refuses BEFORE creating the device.
 func TestAdminRVClaimRejectsBadReaderURL(t *testing.T) {
-	e := newPairEnv(t, "http://koligilo.example.org") // http na hoście publicznym
+	e := newPairEnv(t, "http://koligilo.example.org") // http on a public host
 	_, code := e.readerStartsRV("Kobo")
 	c, out := e.adm("POST", "/api/admin/rv/"+code+"/claim", nil)
 	if c != 409 || !strings.Contains(out["error"].(string), "nie nadaje się") {
@@ -90,7 +90,7 @@ func TestAdminRVClaimRejectsBadReaderURL(t *testing.T) {
 	}
 }
 
-// adminState mówi panelowi, dokąd idzie kod.
+// adminState tells the panel where the code goes.
 func TestAdminStateRendezvous(t *testing.T) {
 	e := newPairEnv(t, "https://s.test")
 	if _, out := e.adm("GET", "/api/admin/state", nil); out["rendezvous"] != "" {
@@ -102,7 +102,7 @@ func TestAdminStateRendezvous(t *testing.T) {
 	}
 }
 
-// „Adres dla czytników” przyjmuje tylko adres zgodny z regułą wtyczki.
+// "Adres dla czytników" accepts only an address consistent with the plugin rule.
 func TestDesktopPublicURLUsesReaderRule(t *testing.T) {
 	dk := newTestDesktop(t)
 	dk.update(func(c *LocalConfig) { c.Mode, c.Chosen = ModeLocal, true })
@@ -116,7 +116,7 @@ func TestDesktopPublicURLUsesReaderRule(t *testing.T) {
 	}
 }
 
-// Nasłuch czytników nie wstał (port zajęty): kabel, kod i wykrywanie odmawiają.
+// The reader listener did not come up (port in use): cable, code and discovery refuse.
 func TestDesktopRefusesWhenDeviceListenerDown(t *testing.T) {
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -146,7 +146,7 @@ func TestDesktopRefusesWhenDeviceListenerDown(t *testing.T) {
 	}
 }
 
-// Wykrywanie w LAN nie odpowiada adresem, którego wtyczka nie przyjmie.
+// LAN discovery does not answer with an address the plugin will not accept.
 func TestDiscoveryAnswerValidates(t *testing.T) {
 	dk := newTestDesktop(t)
 	dk.update(func(c *LocalConfig) { c.Mode, c.Chosen, c.PublicURL = ModeLocal, true, "http://192.168.1.5:7210" })
@@ -154,13 +154,13 @@ func TestDiscoveryAnswerValidates(t *testing.T) {
 	if u := dk.discoveryAnswer(peer); u != "http://192.168.1.5:7210" {
 		t.Errorf("poprawny adres: %q", u)
 	}
-	dk.st.SetMovedTo("http://koligilo.example.org") // http na hoście publicznym
+	dk.st.SetMovedTo("http://koligilo.example.org") // http on a public host
 	if u := dk.discoveryAnswer(peer); u != "" {
 		t.Errorf("zły adres po przenosinach: %q, chcę braku odpowiedzi", u)
 	}
 }
 
-// Kabel w trybie „Mój serwer”: na czytnik idzie public_url serwera, nie adres panelu.
+// Cable in "Mój serwer" mode: the reader gets the server's public_url, not the panel address.
 func TestUSBTargetRemoteUsesServerPublicURL(t *testing.T) {
 	var mu sync.Mutex
 	pub := "https://koligilo.example.org"
@@ -183,16 +183,16 @@ func TestUSBTargetRemoteUsesServerPublicURL(t *testing.T) {
 	if err != nil || tg.server != want {
 		t.Fatalf("kabel: %q %v, chcę %q", tg.server, err, want)
 	}
-	// wykrywanie bierze tę samą wartość z pamięci
+	// discovery takes the same value from memory
 	if u := dk.discoveryAnswer(&net.UDPAddr{IP: net.IPv4(192, 168, 1, 9)}); u != want {
 		t.Errorf("wykrywanie w trybie „Mój serwer”: %q", u)
 	}
-	// serwer z public_url, którego czytnik nie przyjmie → odmowa, nie cichy zapas
+	// a server with a public_url the reader will not accept -> refusal, not a silent fallback
 	setPub("http://koligilo.example.org")
 	if _, err := dk.usbTarget(); err == nil {
 		t.Errorf("zły public_url serwera przeszedł")
 	}
-	// serwer bez public_url → adres panelu (127.0.0.1 przechodzi regułę)
+	// a server without public_url -> panel address (127.0.0.1 passes the rule)
 	setPub("")
 	if tg, err := dk.usbTarget(); err != nil || tg.server != remote.URL {
 		t.Errorf("bez public_url: %q %v", tg.server, err)

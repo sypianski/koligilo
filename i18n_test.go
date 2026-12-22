@@ -42,20 +42,20 @@ func TestLangOf(t *testing.T) {
 
 func TestTr(t *testing.T) {
 	cases := []struct{ lang, in, want string }{
-		// stały klucz
+		// fixed key
 		{"en", "brak wartości", "No value"},
-		// wzorzec z czasownikami
+		// pattern with verbs
 		{"en", "niepoprawna wartość foo|bar: zły znak", "Invalid value for foo|bar: zły znak"},
 		{"en", "niepoprawny literał Lua dla a|b: x: y", "Invalid Lua literal for a|b: x: y"},
 		{"en", "Serwer odpowiedział HTTP 404 — to nie wygląda na serwer synchronizacji postępu.", "The server responded with HTTP 404 — this does not look like a reading progress sync server."},
 		{"en", "Port musi być 1–65535", "Port must be between 1 and 65535"},
 		{"en", "nieznane ID spoza katalogu: abc", "Unknown ID outside the catalog: abc"},
-		// przechwycona wartość też jest tłumaczona
+		// the captured value is translated too
 		{"en", "najpierw zapisz konto kosync", "Save the kosync account first"},
-		// nieznany komunikat zostaje
+		// an unknown message stays
 		{"en", "coś zupełnie innego 123", "coś zupełnie innego 123"},
 		{"en", "", ""},
-		// polski i inne języki: bez zmian
+		// Polish and other languages: unchanged
 		{"pl", "brak wartości", "brak wartości"},
 		{"pl", "niepoprawna wartość x: y", "niepoprawna wartość x: y"},
 		{"de", "brak wartości", "brak wartości"},
@@ -77,9 +77,9 @@ func TestWriteJSONTranslatesOnlyErrorAndMessage(t *testing.T) {
 	payload := map[string]any{
 		"error":   "brak wartości",
 		"message": "zły JSON",
-		"name":    "brak wartości", // dane użytkownika: nie ruszamy
+		"name":    "brak wartości", // user data: we do not touch it
 		"label":   "zły JSON",
-		"big":     int64(9007199254740993), // nie może przejść przez float64
+		"big":     int64(9007199254740993), // must not go through float64
 		"html":    "<b>&</b>",
 		"list":    []any{map[string]any{"error": "pusta nazwa", "id": "pusta nazwa"}},
 		"ok":      false,
@@ -180,7 +180,7 @@ func TestLocalizedCatalogChangesOnlyTexts(t *testing.T) {
 		if g.Name != c.Name || g.Description != c.Description || g.Warning != c.Warning {
 			changed = true
 		}
-		// poza tekstami grupa ma być identyczna (ID, kategoria, Entries, flagi)
+		// apart from the texts the group must be identical (ID, category, Entries, flags)
 		g.Name, g.Description, g.Warning = c.Name, c.Description, c.Warning
 		if !reflect.DeepEqual(g, c) {
 			t.Errorf("grupa %s: zmieniło się coś poza Name/Description/Warning", c.ID)
@@ -203,13 +203,13 @@ func TestLocalizedCatalogChangesOnlyTexts(t *testing.T) {
 		t.Errorf("kategoria: %q", enCats[0].Name)
 	}
 
-	// globalne Catalog/Categories bez mutacji
+	// global Catalog/Categories without mutation
 	after, _ := json.Marshal(Catalog)
 	afterCats, _ := json.Marshal(Categories)
 	if !bytes.Equal(before, after) || !bytes.Equal(beforeCats, afterCats) {
 		t.Error("localizedCatalog zmutował globalny Catalog/Categories")
 	}
-	// po polsku kopia jest równa oryginałowi
+	// in Polish the copy equals the original
 	if !reflect.DeepEqual(localizedCatalog("pl"), Catalog) {
 		t.Error("localizedCatalog(pl) różni się od Catalog")
 	}
@@ -227,7 +227,7 @@ func TestEnCatalogSanity(t *testing.T) {
 			t.Errorf("różna liczba czasowników fmt (%d vs %d): %q", a, b, pl)
 		}
 	}
-	// każdy klucz z czasownikami ma swój wzorzec
+	// every key with verbs has its pattern
 	withVerbs := 0
 	for pl := range enCatalog {
 		if fmtVerb.MatchString(pl) {
@@ -239,8 +239,8 @@ func TestEnCatalogSanity(t *testing.T) {
 	}
 }
 
-// Test sierot: klucz katalogu, którego polskiego tekstu nie ma już w kodzie,
-// nigdy nie zadziała — to znak, że polski napis zmieniono, a katalog został.
+// Orphan test: a catalog key whose Polish text no longer exists in the code
+// will never work - a sign that the Polish string was changed and the catalog stayed.
 func TestEnCatalogHasNoOrphans(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -259,7 +259,7 @@ func TestEnCatalogHasNoOrphans(t *testing.T) {
 	}
 	all := src.String()
 	for pl := range enCatalog {
-		// Komunikat bywa składany (`"…: " + x`), więc szukamy najdłuższej stałej części klucza.
+		// The message may be assembled (`"...: " + x`), so we look for the longest constant part of the key.
 		best := ""
 		for _, part := range fmtVerb.Split(pl, -1) {
 			if len(part) > len(best) {
@@ -274,11 +274,11 @@ func TestEnCatalogHasNoOrphans(t *testing.T) {
 	}
 }
 
-// Napisy własne, które po angielsku brzmią tak samo (nazwa programu) — jedyny
-// wyjątek od zasady „każdy tekst katalogu ma angielski odpowiednik różny od polskiego”.
+// Own strings that sound the same in English (a program name) - the only
+// exception to the rule "every catalog text has an English counterpart different from the Polish one".
 var sameInEnglish = map[string]bool{"KOPad": true}
 
-// translated mówi, czy tekst ma angielskie tłumaczenie (albo jest zwolniony jako nazwa własna).
+// translated says whether the text has an English translation (or is exempt as a proper name).
 func translated(pl string) bool {
 	if sameInEnglish[pl] {
 		return true
@@ -287,8 +287,8 @@ func translated(pl string) bool {
 	return en != "" && en != pl
 }
 
-// Kompletność katalogu grup: każda grupa i kategoria ma przetłumaczone teksty,
-// a nowa grupa dodana do catalog.go bez wpisu w enCatalog przerywa ten test.
+// Completeness of the group catalog: every group and category has translated texts,
+// and a new group added to catalog.go without an entry in enCatalog breaks this test.
 func TestCatalogFullyTranslated(t *testing.T) {
 	for _, g := range Catalog {
 		if !translated(g.Name) {
@@ -306,7 +306,7 @@ func TestCatalogFullyTranslated(t *testing.T) {
 			t.Errorf("kategoria %s: brak tłumaczenia Name %q", c.ID, c.Name)
 		}
 	}
-	// przetłumaczone teksty nie zawierają polskich liter (zabezpieczenie przed pozostawieniem oryginału)
+	// translated texts contain no Polish letters (a safeguard against leaving the original)
 	pl := "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
 	for _, g := range localizedCatalog("en") {
 		for _, s := range []string{g.Name, g.Description, g.Warning} {
@@ -322,8 +322,8 @@ func TestCatalogFullyTranslated(t *testing.T) {
 	}
 }
 
-// Kompletność katalogu czcionek (fontcatalog_data.go jest generowany, więc
-// tłumaczenia siedzą w enCatalog, a nowa rodzina bez wpisu przerywa test).
+// Completeness of the font catalog (fontcatalog_data.go is generated, so
+// the translations live in enCatalog, and a new family without an entry breaks the test).
 func TestFontCatalogFullyTranslated(t *testing.T) {
 	pl := "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
 	for _, f := range fontCatalog {
@@ -344,7 +344,7 @@ func TestFontCatalogFullyTranslated(t *testing.T) {
 	}
 }
 
-// Wartości katalogu nie mogą zawierać polskich liter (zostawiony polski fragment w tłumaczeniu).
+// Catalog values must not contain Polish letters (a Polish fragment left in a translation).
 func TestEnCatalogValuesAreEnglish(t *testing.T) {
 	for pl, en := range enCatalog {
 		if strings.ContainsAny(en, "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ") {
