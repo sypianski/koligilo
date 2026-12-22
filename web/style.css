@@ -1,9 +1,9 @@
-/* koligilo — panel w stylu e-ink: papier i tusz jak ekran czytnika, Atkinson
-   Hyperlegible Next (krój dla słabowidzących: rozróżnia 0/O i 1/l/I w kodach
-   i tokenach; OFL, pliki w web/fonts — panel działa offline), ramki 2 px
-   w kolorze tusza, nawigacja jako zakładki u góry jak menu KOReadera.
-   Jedyny kolor to ciemna czerwień błędów i akcji nieodwracalnych. Tryb ciemny
-   to odwrócony e-ink (jasny tusz na czarnym papierze). */
+/* koligilo — e-ink style panel: paper and ink like a reader screen, Atkinson
+   Hyperlegible Next (a typeface for low-vision readers: it tells 0/O and 1/l/I apart in codes
+   and tokens; OFL, files in web/fonts — the panel works offline), 2 px frames
+   in ink color, navigation as tabs at the top like the KOReader menu.
+   The only color is the dark red of errors and irreversible actions. Dark mode
+   is inverted e-ink (light ink on black paper). */
 
 @font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 400 700; font-display: swap;
   src: url(fonts/atkinson-latin.woff2) format("woff2");
@@ -19,14 +19,14 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 :root {
-  --card-gap: 12px; /* odstęp między sąsiednimi kartami (TASK-41) */
-  /* papier i tusz */
-  --paper: #f7f7f4;      /* karty, pasek zakładek */
-  --page: #e6e6e2;       /* tło strony — szarość wygaszonego e-ink */
+  --card-gap: 12px; /* gap between adjacent cards (TASK-41) */
+  /* paper and ink */
+  --paper: #f7f7f4;      /* cards, tab bar */
+  --page: #e6e6e2;       /* page background — the gray of a faded e-ink screen */
   --ink: #161616;
-  --ink-2: #45453f;      /* tekst drugoplanowy, 9:1 na papierze */
-  --hair: #85857e;       /* cienkie linie wewnątrz kart; ≥3,4:1 na papierze (TASK-69) */
-  --tint: #d9d9d3;       /* zaznaczenie, tło kodu parowania */
+  --ink-2: #45453f;      /* secondary text, 9:1 on paper */
+  --hair: #85857e;       /* thin lines inside cards; ≥3.4:1 on paper (TASK-69) */
+  --tint: #d9d9d3;       /* selection, background of the pairing code */
 
   --bg: var(--page);
   --side: var(--paper);
@@ -37,8 +37,8 @@
   --subtext: var(--ink-2);
   --border: var(--hair);
   --border-strong: var(--ink);
-  --rule: var(--ink);    /* obrys kart, przycisków, zakładek: 2 px */
-  --ctrl-line: var(--rule); /* obrys kontrolek (przyciski, pola, przełączniki); w ciemnym osobno, bo karty tam nie mają ramki */
+  --rule: var(--ink);    /* outline of cards, buttons, tabs: 2 px */
+  --ctrl-line: var(--rule); /* outline of controls (buttons, fields, switches); separate in dark mode, because cards have no frame there */
   --accent: var(--ink);
   --on-accent: var(--paper);
   --accent-text: var(--ink);
@@ -48,24 +48,24 @@
   --err: #8b1a1a;
   --key: var(--ink); --key-soft: var(--tint);
   --shadow: none;
-  --ctp-green: var(--ink); --ctp-crust: #c9c9c3; /* dawne nazwy użyte niżej */
-  /* stan synchronizacji czytnika (TASK-29): osobne tokeny, żeby --ok/--warn (tusz) nie zafarbowały
-     gwiazdek ulubionych ani ostrzeżeń wtyczek; ten sam stan niesie też kształt kropki, nie tylko kolor */
+  --ctp-green: var(--ink); --ctp-crust: #c9c9c3; /* old names used below */
+  /* reader sync state (TASK-29): separate tokens so that --ok/--warn (ink) do not tint
+     the favorite stars or plugin warnings; the same state is also carried by the dot's shape, not only by color */
   --st-ok: #1c6b3a; --st-warn: #8a5400;
 
   --sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --side-w: 268px;
 
-  /* stare nazwy — używane w stylach inline w app.js */
+  /* old names — used in inline styles in app.js */
   --line: var(--border); --card: var(--surface);
   --muted: var(--subtext); --danger: var(--err);
   color-scheme: light;
 }
 
-/* odwrócony e-ink: wg systemu, chyba że użytkownik wybrał jasny */
-/* ciemny motyw (runda „ciemny motyw”): miękki grafit, obrysy 1 px tylko na kontrolkach, karty bez ramki (warstwy tła),
-   przygaszony tusz i wypełnienia (--accent osobno od --ink), stonowane kolory stanu */
+/* inverted e-ink: follows the system, unless the user chose light */
+/* dark theme (the "ciemny motyw" round): soft graphite, 1 px outlines only on controls, cards without a frame (background layers),
+   muted ink and fills (--accent separate from --ink), subdued state colors */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --page: #1a1a19; --paper: #232322; --ink-base: #ececE6; --ink-2-base: #b5b5ad; --hair: #73736d;
@@ -93,7 +93,7 @@
 :root[data-theme="dark"] *:not(.tab) { border-width: 1px; }
 :root[data-theme="dark"] :is(button:not(.primary):not(.nav-item), .btn, input, select, textarea, .seg, .twx, .sectab, .tagbox, .switch input:not(:checked) + span) { border-color: var(--ctrl-line); }
 
-/* ------------------------------------------------------------ szkielet okna */
+/* ------------------------------------------------------------ window frame */
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -109,7 +109,7 @@ h1, h2, h3, h4 { line-height: 1.25; }
   display: grid; height: 100vh; height: 100dvh;
 }
 
-/* elementy sterujące nie zaznaczają się jak tekst strony */
+/* controls are not selectable like page text */
 .side, .status, button, .btn, .switch, label.field > span, .matrix thead, .badge, kbd { -webkit-user-select: none; user-select: none; }
 
 .side {
@@ -118,12 +118,12 @@ h1, h2, h3, h4 { line-height: 1.25; }
 }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: -.01em; }
 .brand .mark { width: 24px; height: 24px; fill: none; stroke: var(--ink); stroke-width: 2.2; }
-/* splot: lewe ogniwo przechodzi nad prawym na dolnym skrzyżowaniu */
+/* interlock: the left link passes over the right one at the lower crossing */
 .brand .mark .gap { stroke: var(--side); stroke-width: 4; }
 
-/* nakładka macOS (macapp/main.swift, TASK-17): tytuł okna jest ukryty i semafory pływają
-   nad treścią (titlebarAppearsTransparent + fullSizeContentView) — odsuwa .brand, żeby
-   przyciski go nie zasłaniały. W przeglądarce klasy "mac-app" nigdy nie ma. */
+/* macOS overlay (macapp/main.swift, TASK-17): the window title is hidden and the traffic lights float
+   over the content (titlebarAppearsTransparent + fullSizeContentView) — it shifts .brand so that
+   the buttons do not cover it. The "mac-app" class is never present in a browser. */
 
 .nav ul { list-style: none; margin: 0; padding: 0; display: flex; }
 .nav-item {
@@ -135,14 +135,14 @@ h1, h2, h3, h4 { line-height: 1.25; }
 .nav-item[aria-current="page"] { color: var(--text); }
 .nav-item .pend { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 
-/* stopka paska bocznego (TASK-18): dyskretny wskaźnik trybu (tylko panel na
-   komputerze) + jeden wpis „Ustawienia” (#settings-nav, styl .nav-item) —
-   dawny przełącznik motywu i przycisk trybu serwera przeniesione do widoku Ustawień. */
+/* sidebar footer (TASK-18): a discreet mode indicator (desktop panel only)
+   + a single "Ustawienia" entry (#settings-nav, .nav-item style) —
+   the former theme switch and server-mode button were moved to the Settings view. */
 .side-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
 .side-mode:not(:empty) { display: flex; align-items: center; gap: 7px; padding: 0 10px; margin-bottom: 6px; color: var(--subtext); font-size: 0.8125rem; font-weight: 550; }
 .side-mode .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 
-/* radiogroup motywu — teraz w widoku Ustawień → Wygląd, nie w stopce (więcej miejsca: ikona + etykieta) */
+/* theme radiogroup — now in the Settings → Appearance view, not in the footer (more room: icon + label) */
 .theme { display: flex; flex-wrap: wrap; gap: 6px; }
 .theme button { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 8px; font-weight: 550; }
 .theme button svg { width: 16px; height: 16px; }
@@ -158,7 +158,7 @@ h1, h2, h3, h4 { line-height: 1.25; }
 .view-head h1 { margin: 0; }
 .view-head .sub { color: var(--subtext); }
 
-/* ekrany bez nawigacji: logowanie, kreator */
+/* screens without navigation: login, wizard */
 .shell.bare .nav, .shell.bare .keys { display: none; }
 .shell.bare .content { display: grid; align-content: start; justify-items: center; padding-top: 6vh; }
 .shell.bare .content > * { width: min(760px, 100%); }
@@ -173,26 +173,26 @@ h1, h2, h3, h4 { line-height: 1.25; }
 .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ctp-green); flex: none; }
 .conn.bad { color: var(--err); }
 .conn.bad .dot { background: var(--err); box-shadow: none; }
-/* tryb desktop: cały wskaźnik „Połączono z …” klika się wprost do Ustawień → Serwer
-   (dawny osobny przycisk „Zmień” zniknął, TASK-18) */
+/* desktop mode: the whole "Połączono z …" (Connected to …) indicator is clickable straight to Settings → Server
+   (the former separate "Zmień" (Change) button is gone, TASK-18) */
 .conn > button { display: flex; align-items: center; gap: 7px; min-width: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; padding: 2px 6px; margin: -2px -6px; border-radius: 5px; }
 .conn > button > span:last-child { overflow: hidden; text-overflow: ellipsis; }
-/* telefon (TASK-69): w stopce zostaje samo „Ten komputer jest serwerem”, adres jest w Aplikacja → Serwer */
+/* phone (TASK-69): the footer keeps only "Ten komputer jest serwerem" (This computer is the server), the address is in Application → Server */
 @media (max-width: 560px) { .conn-more { display: none; } }
 .conn > button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 .loading { color: var(--subtext); }
 
-/* ------------------------------------------------------------ panele */
+/* ------------------------------------------------------------ panels */
 
 .explain p { margin: 0; }
 .explain p + p { margin-top: 5px; }
 .muted { color: var(--subtext); }
 
-/* h2 = tytuł karty w widoku (TASK-73: pod h1 widoku, bez przeskoku na h3), h3 = podsekcja karty */
+/* h2 = card title in a view (TASK-73: under the view's h1, no jump to h3), h3 = card subsection */
 h2 { font-size: 1rem; }
 h3 { font-size: 0.9688rem; }
 
-/* przyciski i pola */
+/* buttons and fields */
 button, .btn {
   font: inherit; color: var(--text); cursor: default; line-height: 1.35;
 }
@@ -214,7 +214,7 @@ input::placeholder, textarea::placeholder { color: var(--subtext); opacity: .85;
 .err { color: var(--err); margin: 10px 0 0; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
-/* kreator: wybór transportu */
+/* wizard: transport choice */
 .wizard h2 { font-size: 1.375rem; margin: 0 0 8px; }
 .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 @media (max-width: 760px) { .options { grid-template-columns: 1fr; } }
@@ -233,13 +233,13 @@ input::placeholder, textarea::placeholder { color: var(--subtext); opacity: .85;
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
 .ok { color: var(--ok); }
 
-/* baner parowania */
+/* pairing banner */
 .pair { display: flex; align-items: center; margin: 0 0 16px; flex-wrap: wrap; }
 .pair .code { font: 700 2.375rem/1 var(--mono); border-radius: 8px; }
 .pair .what { flex: 1; }
 
-/* urządzenia */
-/* lista urządzeń: wiersze w jednym bloku tej samej szerokości co reszta */
+/* devices */
+/* device list: rows in one block of the same width as the rest */
 .device :is(h2, h3) { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
 .device :is(h2, h3) button { font-size: 0.7812rem; padding: 1px 8px; font-weight: 500; }
 .device dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0 12px; font-size: 0.8125rem; }
@@ -250,12 +250,12 @@ input::placeholder, textarea::placeholder { color: var(--subtext); opacity: .85;
 .steps li::before { content: counter(s); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; border-radius: 50%; font-weight: 700; font-size: 0.7812rem; display: grid; place-items: center; }
 code, kbd { font-family: var(--mono); font-size: .9em; background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
 
-/* widok Ustawienia → O aplikacji: lista skrótów klawiszowych */
+/* Settings → About view: keyboard shortcut list */
 .shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 10px 0 0; font-size: 0.8125rem; }
 .shortcuts dt { color: var(--subtext); white-space: nowrap; }
 .shortcuts dd { margin: 0; }
 
-/* macierz grup × urządzenia */
+/* groups × devices matrix */
 .matrix-wrap { overflow-x: auto; }
 table.matrix { width: 100%; border-collapse: collapse; }
 .matrix th, .matrix td { padding: 10px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -280,11 +280,11 @@ table.matrix { width: 100%; border-collapse: collapse; }
 .never ul { margin: 0; padding-left: 18px; }
 .never li { margin: 3px 0; }
 
-/* ustawienia po ludzku (TASK-22) */
+/* settings in plain language (TASK-22) */
 .sgroup { margin-bottom: var(--card-gap); }
 .sgroup :is(h2, h3) { font-size: 0.9688rem; margin: 0 0 4px; }
 .srow { display: block; padding: 0 8px; margin: 0 -8px; border-top: 1px solid var(--border); border-radius: 6px; }
-/* TASK-32: wiersz zwinięty = kropka, nazwa, wartość tekstem; kontrolka rozwija się pod nim */
+/* TASK-32: collapsed row = dot, name, value as text; the control expands beneath it */
 .srow-h { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 6px 0; border: 0; border-radius: 6px; background: none; box-shadow: none; text-align: left; font: inherit; color: var(--text); cursor: pointer; }
 .srow-h:hover { background: none; }
 .srow-h:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -298,7 +298,7 @@ table.matrix { width: 100%; border-collapse: collapse; }
 .srow-b { padding: 2px 0 12px 20px; display: flex; flex-direction: row; align-items: flex-start; gap: 14px; }
 .srow-bc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .slack { font-size: 0.8125rem; font-weight: 600; color: var(--err); white-space: nowrap; }
-/* ostrzeżenie, nie błąd: tusz ze znakiem ⚠ (czerwień zostaje dla błędów i akcji nieodwracalnych, TASK-73) */
+/* a warning, not an error: ink with a ⚠ sign (red stays for errors and irreversible actions, TASK-73) */
 .lack { color: var(--text); margin: 0; }
 .lack::before { content: "⚠ "; }
 .srow.dim .srow-h { opacity: .6; }
@@ -308,7 +308,7 @@ table.matrix { width: 100%; border-collapse: collapse; }
 .srow.sel { background: var(--accent-soft); border-top-color: transparent; }
 .srow.sel + .srow { border-top-color: transparent; }
 .srow.wide { display: grid; grid-template-columns: 1fr; padding: 10px 8px; }
-/* nieustawione: domyślne KOReadera zaznaczone słabiej niż wartość wspólna */
+/* unset: KOReader defaults are highlighted more weakly than a shared value */
 .srow.absent .seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
 .srow.absent .switch input:checked + span { background: var(--accent-soft); border-color: var(--accent); }
 .srow.absent .switch input:checked + span::after { background: var(--accent); }
@@ -354,7 +354,7 @@ details.adv[open] > summary { margin-bottom: 8px; }
 details.adv .vgroup { box-shadow: none; background: var(--field); }
 .kover { margin-top: 12px; }
 
-/* wspólne wartości */
+/* shared values */
 .vgroup { margin-bottom: var(--card-gap); }
 .vgroup :is(h2, h3) { font-size: 0.9688rem; margin: 0 0 8px; }
 .vrow { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 0.8125rem; }
@@ -374,7 +374,7 @@ details.adv .vgroup { box-shadow: none; background: var(--field); }
 .prose h3:first-child { margin-top: 0; }
 .prose p, .prose li { margin: 6px 0; }
 
-/* konta */
+/* accounts */
 .acc { margin-bottom: var(--card-gap); }
 .acc :is(h2, h3) { font-size: 1rem; margin: 0 0 4px; }
 .acc h4 { font-size: 0.875rem; margin: 0 0 6px; }
@@ -394,7 +394,7 @@ div.field { margin: 12px 0; }
 div.field > span { display: block; font-weight: 600; margin-bottom: 4px; }
 div.field small { display: block; color: var(--subtext); margin-top: 4px; }
 
-/* wtyczki i galeria */
+/* plugins and gallery */
 table.matrix.plugins { font-size: 0.8125rem; }
 table.matrix.plugins th, table.matrix.plugins td { text-align: left; padding: 7px 10px; }
 table.matrix.plugins td.ok { color: var(--ok); }
@@ -406,22 +406,22 @@ table.matrix.plugins td.warn { color: var(--warn); }
 .devpick label.row { justify-content: flex-start; gap: 8px; font-weight: 400; }
 .devpick label.row.disabled { opacity: .6; cursor: not-allowed; }
 
-/* zakładki wewnątrz widoku „Wtyczki" (TASK-19): role=tablist/tab/tabpanel */
+/* tabs inside the "Wtyczki" (Plugins) view (TASK-19): role=tablist/tab/tabpanel */
 
 
-.tabpanel:focus-visible { outline: none; } /* fokus programowy po zmianie zakładki nie ma być widoczny — widać go na samej zakładce */
+.tabpanel:focus-visible { outline: none; } /* programmatic focus after switching tabs should not be visible — it shows on the tab itself */
 
-/* gwiazdka ulubionej wtyczki (TASK-20): przycisk z aria-pressed */
+/* favorite plugin star (TASK-20): button with aria-pressed */
 .star { border: 0; background: none; padding: 0 2px; font-size: 1rem; line-height: 1; }
 
 .star:disabled { opacity: .5; }
 
-/* filtr „Tylko ulubione” (TASK-20 AC2) — przycisk-przełącznik jak chip */
+/* "Tylko ulubione" (Favorites only) filter (TASK-20 AC2) — a toggle button like a chip */
 .chip { border: 1px solid var(--border); background: var(--bg); color: var(--subtext); border-radius: 999px; padding: 5px 14px; font-weight: 600; font-size: 0.8125rem; }
 .chip:hover { color: var(--text); border-color: var(--border-strong); }
 
-/* macierz „Zainstalowane” (TASK-33): wiersz = wtyczka, kolumna = czytnik, komórka = znak stanu + wersja.
-   Znak niesie stan kształtem (✓ ↑ … ! ▫), kolor tylko go wzmacnia — czytelne także na e-ink. */
+/* "Zainstalowane" (Installed) matrix (TASK-33): row = plugin, column = reader, cell = state sign + version.
+   The sign carries the state by shape (✓ ↑ … ! ▫), color only reinforces it — readable on e-ink too. */
 .plugbar { margin: 0 0 12px; gap: 10px; }
 table.pmx { font-size: 0.875rem; }
 .pmx th, .pmx td { padding: 9px 10px; vertical-align: middle; }
@@ -438,7 +438,7 @@ button.pmopen:hover { text-decoration: underline; }
 .pcell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; border: 0; background: none; padding: 4px 8px; border-radius: 8px; color: inherit; }
 .pcell:hover, .pcell.on { background: var(--accent-soft); }
 .pcell.static:hover { background: none; }
-/* ikony stanów (TASK-77): SVG, obrys 2 px w kolorze stanu; stan niesie kształt, nie kolor */
+/* state icons (TASK-77): SVG, 2 px outline in the state color; the state is carried by shape, not color */
 .pg { display: inline-flex; width: 1.25rem; height: 1.25rem; flex: none; color: var(--ink); vertical-align: middle; }
 .pg svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
 .pg .d { stroke-dasharray: 2.6 2.4; stroke-linecap: butt; }
@@ -448,7 +448,7 @@ button.pmopen:hover { text-decoration: underline; }
 .pg.s-upd, .pg.s-wait, .pg.s-consent, .pg.s-rm { color: var(--st-warn); }
 .pg.s-rejected, .pg.s-err { color: var(--err); }
 .pg.s-manual, .pg.s-none { color: var(--ink-2); }
-/* pusta komórka (nie ma na czytniku): ＋ dopiero po najechaniu albo fokusie; na dotyku (bez hover) blady, ale jest */
+/* empty cell (not on the reader): ＋ only on hover or focus; on touch (no hover) faint, but present */
 .pcell.none .pg { opacity: 0; }
 .pmx td.cell:hover .pcell.none .pg, .pcell.none:hover .pg, .pcell.none:focus-visible .pg { opacity: 1; }
 @media (hover: none) { .pcell.none .pg { opacity: .4; } }
@@ -458,10 +458,10 @@ button.pmopen:hover { text-decoration: underline; }
 .pdshared { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .legend { display: flex; gap: 6px 16px; flex-wrap: wrap; margin: 12px 0 0; }
 .legend .pg { width: 1rem; height: 1rem; margin-right: 5px; vertical-align: -3px; }
-/* legenda znaków zwinięta za „? Znaczenie znaków” (TASK-77) */
+/* legend collapsed behind "? Znaczenie znaków" (? Meaning of the signs) (TASK-77) */
 .plugbar .qmark { display: inline-grid; place-items: center; width: 1.1rem; height: 1.1rem; border: 1.5px solid currentColor; border-radius: 50%; font-size: 0.6875rem; font-weight: 700; line-height: 1; vertical-align: 1px; }
 
-/* macierz wtyczek, wariant zwarty (TASK-41): znak i wersja w jednej linii, kolumny czytników dzielą resztę szerokości */
+/* plugin matrix, compact variant (TASK-41): sign and version on one line, reader columns share the remaining width */
 .plugsent { margin: 0 0 8px; color: var(--ink-2); }
 .pmx.dense th, .pmx.dense td { padding: 5px 8px; }
 .pmx.dense thead th { padding-top: 0; }
@@ -469,8 +469,8 @@ button.pmopen:hover { text-decoration: underline; }
 .pmx.dense td.cell { width: auto; white-space: nowrap; }
 .pmx.dense .pcell { flex-direction: row; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px; }
 .pmx tr.grp th { text-align: left; font-size: 0.7812rem; font-weight: 700; color: var(--ink-2); background: var(--accent-soft); padding: 4px 8px; }
-/* lista „Ręczne i wbudowane”: szukanie, filtr, kolumny nazw z kropkami */
-/* cichy pasek, chipy filtrów, szare wiersze „poza koligilo”, przycisk akceptacji w wierszu (TASK-77) */
+/* "Ręczne i wbudowane" (Manual and built-in) list: search, filter, name columns with dots */
+/* quiet bar, filter chips, gray "poza koligilo" (outside koligilo) rows, accept button in the row (TASK-77) */
 .plugbar { align-items: baseline; gap: 6px 14px; }
 .plugbar .spacer { flex: 1; }
 .plugbar input.otherq { width: 14em; max-width: 100%; }
@@ -489,14 +489,14 @@ button.linkbtn.favlink[aria-pressed="true"] { background: var(--accent-soft); bo
 button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
 .takeover { margin: 8px 0 0; max-width: 75ch; }
 
-/* jedna strona „Wtyczki” (TASK-33): pasek akcji, kartka „Trzy kroki”, arkusz „Dodaj wtyczkę” */
+/* single "Wtyczki" (Plugins) page (TASK-33): action bar, "Trzy kroki" (Three steps) note, "Dodaj wtyczkę" (Add plugin) sheet */
 .steps3 { margin: 0 0 var(--card-gap); }
 .steps3 :is(h2, h3) { margin-top: 0; }
 .steps3 .steps { margin-bottom: 8px; }
 .chip.pin { padding: 1px 9px; font-size: 0.75rem; }
 .sharedopt { gap: 8px; align-items: flex-start; font-weight: 400; }
 .shdev.off { opacity: .55; }
-/* nowe czytniki: jedna tabela czytnik × trzy kroki (TASK-69) */
+/* new readers: one reader × three steps table (TASK-69) */
 .fresh { margin: 0 0 var(--card-gap); }
 .fresh :is(h2, h3) { margin-top: 0; }
 .fresh > p { margin: 0 0 10px; max-width: 75ch; }
@@ -504,7 +504,7 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
 .fst.done { color: var(--text); font-weight: 600; }
 .fresh-acts { gap: 6px; flex-wrap: wrap; }
 .fresh-acts button { white-space: nowrap; }
-/* pasek kroków nowego czytnika (UX „Wtyczki”): nazwa, a pod nią trzy kroki obok siebie */
+/* new reader step bar (UX "Wtyczki"): name, and below it three steps side by side */
 .fstrip { list-style: none; margin: 0; padding: 0; }
 .fdev { padding: 10px 0; border-top: 1px solid var(--border); }
 .fhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
@@ -532,10 +532,10 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
 .shdesc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
 .shdev { border: 0; padding: 0; margin: 0; min-width: 0; }
 .shdev legend { font-weight: 600; padding: 0; margin-bottom: 2px; }
-/* TASK-54: arkusz „Dodaj wtyczkę” — gęsta szata (13 px), kafle źródła, krok 2, żetony czytników.
-   Wszystko pod .addsheet, bo .sheet dzielą z nim inne okna (np. skróty klawiszowe). */
+/* TASK-54: "Dodaj wtyczkę" (Add plugin) sheet — dense styling (13 px), source tiles, step 2, reader tokens.
+   Everything under .addsheet, because other windows share .sheet with it (e.g. keyboard shortcuts). */
 .addsheet { font-size: 0.8125rem; }
-.addsheet.tall { height: min(780px, 100%); }                 /* stała wysokość: lista nie wypiera stopki */
+.addsheet.tall { height: min(780px, 100%); }                 /* fixed height: the list does not push out the footer */
 .addsheet.tall .sheet-body { min-height: 0; }
 .addsheet.tall .sheet-foot { flex: none; max-height: none; }
 .addsheet button { padding: 3px 10px; border-width: 1.5px; border-radius: 6px; }
@@ -568,8 +568,8 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
   .sheet { max-height: 100%; border-radius: 12px 12px 0 0; }
 }
 
-/* ------------------------------------------------------------ podgląd strony (TASK-23) */
-/* Panel boczny poza #app: kolumna siatki na szerokim oknie, nakładka na węższym. */
+/* ------------------------------------------------------------ page preview (TASK-23) */
+/* Side panel outside #app: a grid column in a wide window, an overlay in a narrower one. */
 .shell.pv-open {
   --pv-w: clamp(360px, 36vw, 620px);
 }
@@ -605,8 +605,8 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
 .pv-nav button:disabled { opacity: .45; }
 .pv-metrics, .pv-note { margin: 0; font-size: 0.75rem; color: var(--subtext); }
 
-/* węższe okno: podgląd nie stoi na stałe (TASK-32), tylko otwiera się z „Podgląd strony” jako panel
-   z prawej, na telefonie na cały ekran; lista pod spodem dalej działa (TASK-73) */
+/* narrower window: the preview does not stay permanently (TASK-32), it opens from "Podgląd strony" (Page preview) as a panel
+   on the right, full screen on a phone; the list underneath keeps working (TASK-73) */
 .pv-x { display: none; flex: none; width: 36px; height: 36px; padding: 0; border-radius: 8px; font-size: 1.375rem; line-height: 1; }
 .pv:focus { outline: none; }
 @media (max-width: 1100px) {
@@ -619,7 +619,7 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
   *, *::before, *::after { transition: none !important; }
 }
 
-/* wąskie okno: nawigacja przechodzi na górny pasek ikon */
+/* narrow window: navigation moves to a top icon bar */
 @media (max-width: 760px) {
   .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "side" "content" "status"; }
   .side { flex-direction: row; align-items: center; gap: 6px; border-right: 0; border-bottom: 1px solid var(--border); }
@@ -629,7 +629,7 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
   .nav ul { flex-direction: row; }
   .nav-item { width: auto; }
   .side-foot { border-top: 0; padding-top: 0; display: flex; align-items: center; gap: 6px; }
-  .side-mode { display: none; } /* za mało miejsca w poziomym pasku; zostaje sam wpis „Ustawienia” */
+  .side-mode { display: none; } /* too little room in a horizontal bar; only the "Ustawienia" (Settings) entry remains */
 
   .view-head { margin: 0 -16px 14px; }
   .status .keys, .status .sync { display: none; }
@@ -638,23 +638,23 @@ button.apprbtn { padding: 0 10px; font-size: 0.75rem; }
   .shell.pv-open { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "content" "status"; }
 }
 
-/* ============================================================ e-ink (wariant B)
-   Ta warstwa jest celowo na końcu: nadpisuje kształty z góry pliku, kolory
-   biorą się już z tokenów. */
+/* ============================================================ e-ink (variant B)
+   This layer is deliberately at the end: it overrides shapes from the top of the file, colors
+   already come from tokens. */
 
 body { font-size: 0.9375rem; line-height: 1.55; -webkit-font-smoothing: auto; }
 h1, h2, h3, h4 { font-weight: 700; letter-spacing: -.005em; }
 
-/* nawigacja: pasek zakładek u góry, aktywna zakładka „łączy się” z kartą strony */
+/* navigation: tab bar at the top, the active tab "joins" the page card */
 .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "side" "content" "status"; }
 .side {
   flex-direction: row; align-items: flex-end; flex-wrap: wrap; gap: 0 14px;
   padding: 10px 24px 0; border-right: 0; border-bottom: 2px solid var(--rule); background: var(--side);
 }
 .brand { padding: 0 6px 12px 0; font-size: 1.1875rem; }
-/* pasek zakładek wchodzi 2 px w dolną linię nagłówka: aktywna zakładka (tło strony)
-   ją przykrywa i „łączy się” z treścią. Przesunięcie robi sam .nav, nie zakładki —
-   inaczej przewijany kontener (overflow) ucinałby im dół. */
+/* the tab bar reaches 2 px into the header's bottom line: the active tab (page background)
+   covers it and "joins" the content. The shift is done by .nav itself, not the tabs —
+   otherwise a scrolling container (overflow) would clip their bottom. */
 .nav { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; margin-bottom: -2px; }
 .nav ul { flex-direction: row; gap: 0; }
 .nav-item {
@@ -676,7 +676,7 @@ h1, h2, h3, h4 { font-weight: 700; letter-spacing: -.005em; }
 .view-head h1 { font-size: 1.875rem; }
 .view-head .sub { font-size: 0.875rem; }
 .view-head { flex-wrap: wrap; align-items: center; row-gap: 4px; }
-/* szablon nagłówka (TASK-69): [tytuł ?] … [akcja] / linia stanu na całą szerokość */
+/* header template (TASK-69): [title ?] … [action] / status line across the full width */
 .view-head .vh-t { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .view-head .sub { flex-basis: 100%; margin: 0; }
 .plughint { margin: 0 0 12px; }
@@ -685,15 +685,15 @@ h1, h2, h3, h4 { font-weight: 700; letter-spacing: -.005em; }
 .status kbd { background: var(--field); }
 .conn .dot { box-shadow: none; }
 
-/* karty i callouty: ten sam obrys, ta sama szerokość */
+/* cards and callouts: the same outline, the same width */
 .card, .explain { background: var(--surface); border: 2px solid var(--rule); border-radius: 10px; box-shadow: none; }
 .explain { padding: 14px 20px; margin: 0 0 var(--card-gap); font-size: 0.9688rem; line-height: 1.65; }
 .explain p { max-width: 72ch; }
 .card { padding: 18px 20px; }
-/* jeden odstęp między sąsiednimi kartami w całym panelu (TASK-41); kolumna nie zna własnych marginesów */
+/* one gap between adjacent cards across the whole panel (TASK-41); a column knows no margins of its own */
 .card + .card { margin-top: var(--card-gap); }
 
-/* przyciski: obrys tuszem, główny — pełny tusz */
+/* buttons: ink outline, primary — solid ink */
 button, .btn { border: 2px solid var(--ctrl-line); border-radius: 8px; background: var(--surface); padding: 6px 14px; font-weight: 600; }
 button:hover { background: var(--accent-soft); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
@@ -707,13 +707,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .option.selected { border-color: var(--border-strong); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .pair { border: 2px solid var(--rule); }
 .pair .code { background: var(--tint); color: var(--ink); }
-/* zwarty baner (TASK-29): kod mniejszy, przyciski po prawej, cała prośba ok. 90 px zamiast 166 */
+/* compact banner (TASK-29): smaller code, buttons on the right, the whole request about 90 px instead of 166 */
 .pair { gap: 8px 16px; padding: 12px 18px; }
 .pair .code { font-size: 1.625rem; padding: 6px 10px; letter-spacing: .12em; }
 .pair .what { min-width: 220px; }
 .pair :is(h2, h3, h4) { margin: 0 0 2px; font-size: 1rem; }
 .pair :is(h2, h3, h4) .small { font-weight: 400; }
-/* prośba o połączenie poza Urządzeniami: jedna linia (TASK-69) */
+/* connection request outside Devices: one line (TASK-69) */
 .pair-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 var(--card-gap); font-size: 0.875rem; }
 .pair-note .pend { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
 .pair p { margin: 0; }
@@ -724,16 +724,16 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .plugin-warn { border: 2px solid var(--rule); }
 .plugin-warn :is(h2, h3) { color: var(--text); }
 .seg { border: 2px solid var(--ctrl-line); border-radius: 8px; }
-/* Zakładki wewnątrz widoku (TASK-74): jeden styl drugiego poziomu, tekst z podkreśleniem tuszem.
-   Teczka jest tylko w górnym pasku; przełącznik segmentowy (.seg) zostaje dla wyboru, nie nawigacji.
-   Ta sama grubość w obu stanach: wybór niesie podkreślenie i kolor, więc sąsiednie zakładki nie skaczą. */
+/* Tabs inside a view (TASK-74): one second-level style, text with an ink underline.
+   The folder shape is only in the top bar; the segmented switch (.seg) stays for choosing, not navigation.
+   The same weight in both states: the choice is carried by underline and color, so adjacent tabs do not jump. */
 .tabs { display: inline-flex; flex-wrap: wrap; gap: 4px 22px; margin: 6px 0 20px; border-bottom: 2px solid var(--line); }
 .tabs .tab, .tabs .tab:first-child { border: 0; border-bottom: 3px solid transparent; border-radius: 0; margin: 0 0 -2px; padding: 8px 0 6px;
   color: var(--subtext); background: none; font-weight: 600; box-shadow: none; }
 .tabs .tab.selected { background: none; color: var(--text); border-bottom-color: var(--ink); }
 .tabs .tab:not(.selected):hover { background: none; color: var(--text); border-bottom-color: var(--hair); }
 .tabs .tab:focus-visible { outline-offset: 2px; outline-color: currentColor; }
-/* „Zawartość” (TASK-73): przełącznik Wtyczki · Czcionki · Słowniki w nagłówku, pod tytułem; większy krój = wyższy poziom */
+/* "Zawartość" (Contents) (TASK-73): Plugins · Fonts · Dictionaries switch in the header, under the title; larger type = higher level */
 .view-head .vh-tabs { flex-basis: 100%; }
 .view-head .ctabs { margin: 6px 0 2px; border-bottom: 0; }
 .ctabs .tab, .ctabs .tab:first-child { font-size: 1.0625rem; padding: 6px 0 4px; margin-bottom: 0; }
@@ -741,25 +741,25 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 .switch span { border-width: 2px; border-color: var(--ctrl-line); }
 .pv { border-left: 2px solid var(--ctrl-line); }
 
-/* urządzenia jak spis treści: nazwa … kropki … ostatnia synchronizacja */
-/* stan synchronizacji (TASK-29): pełna kropka = synchronizuje się, pusta = cicho, kreskowana = jeszcze nie */
+/* devices like a table of contents: name … dots … last sync */
+/* sync state (TASK-29): solid dot = syncing, empty = quiet, dashed = not yet */
 .hdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; border: 2px solid var(--ink-2); flex: none; }
 .hdot.ok { background: var(--st-ok); border-color: var(--st-ok); }
 .hdot.warn { background: transparent; border-color: var(--st-warn); }
 .hdot.na { background: transparent; border-style: dashed; }
-.hdot.stop { background: var(--st-warn); border-color: var(--st-warn); border-radius: 2px; } /* kwadrat = wstrzymana (TASK-50) */
+.hdot.stop { background: var(--st-warn); border-color: var(--st-warn); border-radius: 2px; } /* square = paused (TASK-50) */
 .hword.warn, .hword.stop { color: var(--st-warn); font-weight: 600; }
 .hword.na { font-style: italic; }
 
-/* podgląd strony przy pasku zakładek u góry */
+/* page preview next to the top tab bar */
 .shell.pv-open { grid-template-columns: minmax(0, 1fr) var(--pv-w); grid-template-areas: "side side" "content pv" "status status"; }
 @media (max-width: 1100px) {
   .shell.pv-open { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "content" "status"; }
 }
-/* węższe okno (domyślne okno aplikacji ma 1180 px): napisy zakładek zostają,
-   zakładki tylko się zagęszczają — z samych ikon nie dało się poznać, co jest gdzie.
-   Gdy i tak się nie mieszczą, pasek przewija się poziomo, a przyciemniona krawędź
-   (.more-l / .more-r, ustawiane w navFit()) pokazuje, że po tamtej stronie jest więcej. */
+/* narrower window (the default app window is 1180 px): tab labels stay,
+   tabs only get denser — from icons alone you could not tell what is where.
+   When they still do not fit, the bar scrolls horizontally, and a dimmed edge
+   (.more-l / .more-r, set in navFit()) shows that there is more on that side. */
 @media (max-width: 1240px) {
   .side { flex-wrap: nowrap; }
   .brand { flex: none; }
@@ -779,29 +779,29 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
   .view-head { padding: 16px 0 8px; }
   .view-head h1 { font-size: 1.5rem; }
 }
-/* drobny tekst o stopień większy niż w bazie — na ramkach 2 px 12 px ginie */
+/* small text one step larger than in the base — on 2 px frames 12 px gets lost */
 .small, .muted.small { font-size: 0.8438rem; }
 .matrix thead th { font-size: 0.8125rem; }
 .srow .shelp, .srow .meta, .vrow .meta { font-size: 0.8125rem; }
-/* callout wewnątrz karty: cieńszy obrys, żeby nie dublować ramki karty */
-/* wstęp w karcie to zwykły akapit, nie karta w karcie (TASK-69) */
+/* callout inside a card: thinner outline, so as not to duplicate the card frame */
+/* an intro in a card is a plain paragraph, not a card in a card (TASK-69) */
 .card .explain { border: 0; border-radius: 0; background: none; padding: 0; }
 .theme button { border: 2px solid var(--hair); background: var(--surface); color: var(--text); }
 .theme button[aria-checked="true"] { border-color: var(--rule); background: var(--accent-soft); }
-/* gwiazdka ulubionych: pusta szara, ulubiona — tusz (warn to też tusz, więc osobno) */
+/* favorites star: empty gray, favorite — ink (warn is also ink, so separately) */
 .star { color: var(--hair); }
 .star:hover { color: var(--ink-2); }
 .star.on, .star[aria-pressed="true"] { color: var(--ink); }
-/* karta w karcie (np. Aplikacja → Serwer): cieńszy obrys */
+/* card in a card (e.g. Application → Server): thinner outline */
 .card .card { border-width: 1px; border-color: var(--hair); }
 
-/* gamepad: mapowanie przycisków KOPada (TASK-25) */
-/* link „Przejdź do treści” (TASK-69): niewidoczny, dopóki nie dostanie fokusu z klawiatury */
+/* gamepad: KOPad button mapping (TASK-25) */
+/* "Przejdź do treści" (Skip to content) link (TASK-69): invisible until it gets keyboard focus */
 .skip { position: absolute; left: 12px; top: -60px; z-index: 50; padding: 8px 14px; background: var(--ink); color: var(--paper); border-radius: 8px; font-weight: 700; text-decoration: none; }
 .skip:focus { top: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* Wtyczki → Ustawienia wtyczek (TASK-26): sekcja na wtyczkę, nagłówek z nazwą */
-/* sekcje wtyczek w „Ustawieniach czytników” (TASK-74): nagłówek nad kartą, jak dawniej w Wtyczkach */
+/* Plugins → Plugin settings (TASK-26): a section per plugin, header with the name */
+/* plugin sections in "Ustawienia czytników" (Reader settings) (TASK-74): header above the card, as it used to be in Plugins */
 .plugsec > section > h2 { font-size: 1.125rem; margin: 2px 0 10px; }
 .plugsec .card { margin-bottom: 0; }
 .padcard { margin-bottom: var(--card-gap); }
@@ -842,12 +842,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
   .padgrid { grid-template-columns: 1fr; }
 }
 
-/* nazwy wtyczek (pluginLabel/galleryTitle): nazwa „po ludzku”, nazwa katalogu — drobnym drukiem obok */
+/* plugin names (pluginLabel/galleryTitle): the name "in plain words", the directory name — in small print next to it */
 .pname { font-weight: 600; }
 .pdir { display: block; color: var(--subtext); font-size: 0.7812rem; font-weight: 400; overflow-wrap: anywhere; }
 h2 .pdir, h3 .pdir, h4 .pdir { display: inline; margin-left: 8px; }
 
-/* zwijany wstęp (explainFold): zwinięty to jedna linia z sednem, rozwinięty — pełny tekst */
+/* collapsible intro (explainFold): collapsed it is one line with the gist, expanded — the full text */
 details.explain > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: baseline; }
 details.explain > summary::-webkit-details-marker { display: none; }
 details.explain > summary::before { content: "▸"; flex: none; font-size: 0.8125rem; }
@@ -856,8 +856,8 @@ details.explain[open] > summary { margin-bottom: 8px; }
 details.explain:not([open]) { padding-block: 10px; }
 details.explain > p:last-child { margin-bottom: 0; }
 
-/* urządzenia: gęsta tabela, jedna linia na czytnik (UX „Urządzenia”); gęściej niż reszta panelu (14 px), tylko w tym widoku.
-   Kolumny stałe (table-layout: fixed), długa nazwa obcięta wielokropkiem (pełna w dymku). Poniżej 760 px wiersz = karta. */
+/* devices: dense table, one line per reader (UX "Urządzenia"); denser than the rest of the panel (14 px), only in this view.
+   Fixed columns (table-layout: fixed), a long name truncated with an ellipsis (full in the tooltip). Below 760 px a row = a card. */
 .devs-view { font-size: 0.875rem; }
 .rdt-box { margin-bottom: var(--card-gap); }
 .rdt-wrap { background: var(--surface); border: 2px solid var(--rule); border-radius: 10px; }
@@ -896,7 +896,7 @@ details.explain > p:last-child { margin-bottom: 0; }
 .rdt .dmenu .cmenu { min-width: 190px; }
 .rdt .cmenu button.danger { color: var(--err); }
 .rdt .grp-more { margin-left: 0; }
-/* „＋ Dodaj czytnik” na końcu listy: kreskowany wiersz zamiast przycisku w nagłówku */
+/* "＋ Dodaj czytnik" (Add reader) at the end of the list: a dashed row instead of a button in the header */
 .addtile { display: block; width: 100%; margin-top: 8px; padding: 12px; border: 2px dashed var(--ctrl-line, var(--ink-2)); border-radius: 10px; background: none; color: var(--ink); font-weight: 650; text-align: center; }
 .addtile:hover { background: var(--accent-soft); }
 .dedit { margin: 8px -14px -10px; padding: 10px 14px; background: var(--warn-soft); border-top: 2px solid var(--rule); border-radius: 0 0 8px 8px; }
@@ -920,9 +920,9 @@ details.explain > p:last-child { margin-bottom: 0; }
 }
 .dlabel { font-weight: 600; }
 
-/* tabele wtyczek w wąskim oknie: wiersz = „karta”, komórki z etykietą kolumny (labelCells w app.js).
-   Nagłówek zostaje dla czytników ekranu, tylko niewidoczny. Próg 620 px — tyle (zmierzone)
-   potrzebują sześć kolumn, zanim zaczną się ucinać. */
+/* plugin tables in a narrow window: row = "card", cells with a column label (labelCells in app.js).
+   The header stays for screen readers, only invisible. Threshold 620 px — that is what (measured)
+   six columns need before they start to be truncated. */
 @media (max-width: 620px) {
   table.matrix.plugins thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   table.matrix.plugins, table.matrix.plugins tbody, table.matrix.plugins tr { display: block; }
@@ -936,14 +936,14 @@ details.explain > p:last-child { margin-bottom: 0; }
   table.matrix.plugins td button { justify-self: start; }
 }
 
-/* „Dodaj czytnik” (TASK-29) */
-code { overflow-wrap: anywhere; } /* długi adres pluginu nie poszerza karty w wąskim oknie */
+/* "Dodaj czytnik" (Add reader) (TASK-29) */
+code { overflow-wrap: anywhere; } /* a long plugin address does not widen the card in a narrow window */
 button.linkbtn { border: 0; background: none; padding: 0; color: var(--accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 button.linkbtn:hover { background: none; }
 .codeform { margin-top: 8px; }
 
-/* konta jako lista wierszy (TASK-31): znak stanu (✓ ⚠, pusty = nieskonfigurowane) + nazwa + zasięg tylko jako wyjątek
-   + streszczenie + „Edytuj”; formularz otwiera się w oknie (.acc-dialog). */
+/* accounts as a row list (TASK-31): state sign (✓ ⚠, empty = not configured) + name + scope only as an exception
+   + summary + "Edytuj" (Edit); the form opens in a window (.acc-dialog). */
 .acclist { padding: 0; overflow: hidden; }
 .accrow + .accrow { border-top: 1px solid var(--hair); }
 .acch { display: flex; gap: 12px; align-items: center; padding: 12px 18px; }
@@ -953,10 +953,10 @@ button.linkbtn:hover { background: none; }
 .accform .endrow { border-top: 1px solid var(--hair); padding-top: 12px; margin-top: 10px; }
 button.linkbtn.danger { color: var(--err); }
 button.linkbtn.small { font-size: 0.7812rem; margin-top: -6px; }
-/* zapisany sekret: kropki + „zapisane” + „Zmień” (wartość nigdy nie wraca do przeglądarki) */
+/* saved secret: dots + "zapisane" (saved) + "Zmień" (Change) (the value never returns to the browser) */
 .secret-saved { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .secret-saved .dots { min-width: 130px; padding: 6px 12px; border: 2px solid var(--rule); border-radius: 8px; background: var(--field); letter-spacing: .12em; line-height: 1.5; }
-/* kroki dodawania konta w chmurze */
+/* steps for adding a cloud account */
 ol.acsteps { list-style: none; margin: 8px 0 12px; padding: 0; }
 ol.acsteps > li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--hair); }
 ol.acsteps > li:first-child { border-top: 0; }
@@ -966,7 +966,7 @@ ol.acsteps > li.cur > b { background: var(--paper); box-shadow: 0 0 0 2px var(--
 ol.acsteps > li > div { flex: 1; min-width: 0; }
 ol.acsteps .stsub { display: block; color: var(--subtext); margin: 2px 0 8px; line-height: 1.45; }
 ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
-/* statystyki i słowniczek: przełącznik, nazwa, konto, folder */
+/* statistics and vocabulary builder: switch, name, account, folder */
 .tgl { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--hair); }
 .tgl:first-of-type { border-top: 0; }
 .tgl .what { flex: 1 1 220px; min-width: 0; }
@@ -987,8 +987,8 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 }
 .tgl.off input[type="text"] { opacity: .55; }
 
-/* widok „Aplikacja” (TASK-35): bloki w zakładce to sekcje z linią, nie karty w karcie.
-   Klasa .appsec, nie .sub: .sub to podpis w nagłówku widoku i łapał tę linię (TASK-69) */
+/* "Aplikacja" (Application) view (TASK-35): blocks in a tab are sections with a line, not cards in a card.
+   The .appsec class, not .sub: .sub is the caption in the view header and caught this line (TASK-69) */
 .appsec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
 .appsec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .appsec :is(h3, h4) { margin: 0; font-size: 0.9375rem; }
@@ -999,10 +999,10 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .statline .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ctp-green); flex: none; }
 .statline .grow { flex: 1; min-width: 12em; }
 
-/* stopka: „? skróty” i okno ze skrótami (TASK-35) */
+/* footer: "? skróty" (? shortcuts) and the shortcuts window (TASK-35) */
 .status .keys-btn { border: 0; background: none; padding: 0 4px; font-size: 0.8125rem; font-weight: 400; color: var(--subtext); min-height: 0; }
 .status .keys-btn:hover { background: none; color: var(--text); text-decoration: underline; }
-/* przełącznik języka PL | EN w stopce (TASK-67.2): bieżący język wyróżniony; kolory z tokenów motywu */
+/* PL | EN language switch in the footer (TASK-67.2): the current language is highlighted; colors from theme tokens */
 .status .lang { display: inline-flex; align-items: center; gap: 2px; }
 .status .lang-btn { border: 0; background: none; padding: 4px 6px; margin: -4px 0; min-width: 28px; font-size: 0.8125rem; font-weight: 400; color: var(--subtext); min-height: 0; }
 @media (pointer: coarse) { .status { min-height: 44px; } .status .lang-btn { padding: 12px 10px; margin: -12px 0; min-width: 44px; } }
@@ -1012,7 +1012,7 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .keys-dialog { border: 1.5px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); padding: 0; width: min(520px, calc(100% - 32px)); }
 .keys-dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .keys-dialog .sheet-head { padding-top: 14px; }
-/* potwierdzenie w oknie panelu zamiast confirm() (TASK-69); obrys jak karty, czerwień tylko na przycisku akcji nieodwracalnej */
+/* confirmation in a panel window instead of confirm() (TASK-69); outline like cards, red only on the irreversible action button */
 .confirm-dialog { border: 2px solid var(--ctrl-line); border-radius: 12px; background: var(--surface); color: var(--text); padding: 20px 22px 18px; width: min(480px, calc(100% - 32px)); }
 .confirm-dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .confirm-dialog h2 { margin: 0 0 10px; font-size: 1.0625rem; line-height: 1.4; }
@@ -1020,13 +1020,13 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .cf-acts { justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .keys-body { padding: 4px 18px 18px; }
 
-/* TASK-34: „Jak to działa” — tabela „kto co widzi” i przykład na prawdziwych czytnikach */
+/* TASK-34: "Jak to działa" (How it works) — the "kto co widzi" (who sees what) table and an example on real readers */
 .how-tw { overflow-x: auto; margin: 6px 0 10px; }
 .how-table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
 .how-table th, .how-table td { border-bottom: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; }
 .how-table thead th { font-size: 0.75rem; color: var(--subtext); font-weight: 600; white-space: nowrap; }
 .how-table tbody th { font-weight: 400; }
-/* tabela „kto co widzi”: znaki ✓ i –, pierwsza kolumna 40%, trzy równe wyśrodkowane; przypisy 1–3 pod tabelą */
+/* "kto co widzi" (who sees what) table: ✓ and – signs, first column 40%, three equal centered; footnotes 1–3 under the table */
 .how-table.sym { table-layout: fixed; }
 .how-table.sym th:first-child { width: 40%; }
 .how-table.sym thead th:not(:first-child), .how-table.sym td { width: 20%; text-align: center; vertical-align: middle; }
@@ -1035,7 +1035,7 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .how-sym.no { color: var(--ink-2); font-weight: 400; }
 .how-fnref { font-size: 0.7188rem; margin-left: 2px; font-weight: 600; }
 .how-fn { margin: 6px 0 12px; padding-left: 20px; }
-/* przykład przebiegu: trzy kroki obok siebie (numer, aktor pogrubiony na początku), na wąskim w kolumnie */
+/* flow example: three steps side by side (number, actor in bold at the start), in a column on narrow */
 .how-ex { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border-radius: 8px; padding: 8px 14px 8px 32px; max-width: 76ch; }
 .how-ex.how-steps { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0; background: none; box-shadow: none; max-width: none; margin: 6px 0 0; }
 .how-step { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); border-radius: 8px; padding: 10px 12px; }
@@ -1050,7 +1050,7 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .how-more > summary::before { content: "▸"; flex: none; }
 .how-more[open] > summary::before { content: "▾"; }
 .how-more[open] > summary { margin-bottom: 6px; }
-/* „Twoja konfiguracja”: trzy kafelki z podpisami, zasada pod spodem */
+/* "Twoja konfiguracja" (Your configuration): three tiles with captions, the rule underneath */
 .how-facts { border-bottom: 1px solid var(--border); margin: 0 0 16px; padding-bottom: 12px; }
 .how-facts p { margin: 0; max-width: none; }
 .how-tiles { display: grid; grid-template-columns: 1.2fr 1.5fr 1fr; gap: 6px 20px; margin: 0 0 8px; }
@@ -1058,7 +1058,7 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
 .how-tiles dd { margin: 2px 0 0; min-width: 0; overflow-wrap: anywhere; }
 .how-tiles code { padding: 2px 6px; border: 1.5px solid var(--hair); border-radius: 6px; font-size: 0.8125rem; }
 @media (max-width: 560px) { .how-tiles { grid-template-columns: minmax(0, 1fr); } }
-/* spis tematów z lewej (TASK-34) w trzech grupach; na wąskim oknie zawija się nad tekst */
+/* topic index on the left (TASK-34) in three groups; on a narrow window it wraps above the text */
 .how-wrap { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; align-items: start; }
 .how-toc { position: sticky; top: 74px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; display: flex; flex-direction: column; }
 .how-tg + .how-tg { border-top: 1px solid var(--border); }
@@ -1072,17 +1072,17 @@ ol.acsteps .grid2 label.field, ol.acsteps label.field { margin: 8px 0; }
   .how-tgh { flex: 1 1 100%; }
   .how-toc button { width: auto; }
 }
-/* „?” przy nagłówku widoku → temat w „Jak to działa” (TASK-34) */
+/* "?" next to the view header → topic in "Jak to działa" (How it works) (TASK-34) */
 button.help-q { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 0.8125rem; font-weight: 700; line-height: 1; align-self: center; flex: none; }
 
-/* szukanie w „Ustawieniach czytników” (TASK-32) */
+/* search in "Ustawienia czytników" (Reader settings) (TASK-32) */
 .vfind { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
 .vfind input { flex: 1; max-width: 420px; }
 .hit { padding: 4px 0; border-top: 1px solid var(--border); }
 .hit:first-of-type { border-top: 0; }
 .hitsec { display: block; margin: 2px 0 0; }
 
-/* poprawki stylu: włączone na wierzchu (TASK-32) */
+/* style tweaks: enabled on top (TASK-32) */
 .twr { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--border); }
 .twr:first-of-type { border-top: 0; }
 .twr .grow { flex: 1; min-width: 0; }
@@ -1090,7 +1090,7 @@ button.help-q { width: 22px; height: 22px; padding: 0; border-radius: 50%; font-
 .twall { margin-top: 8px; }
 .twall > summary { font-weight: 600; }
 
-/* „Co synchronizować” (TASK-30): sekcje zwijane, licznik „na 2 z 3”, kolumna „Wszystkie”, menu „⋯”, pasek „Cofnij” */
+/* "Co synchronizować" (What to sync) (TASK-30): collapsible sections, "na 2 z 3" (on 2 of 3) counter, "Wszystkie" (All) column, "⋯" menu, "Cofnij" (Undo) bar */
 .grp-wrap { overflow: visible; }
 .grp-matrix td.cell.small { font-size: 0.7812rem; color: var(--subtext); }
 button.grp-tog { display: inline-flex; gap: 6px; align-items: baseline; border: 0; background: none; padding: 0; font: inherit; font-weight: 650; color: inherit; text-align: left; }
@@ -1098,10 +1098,10 @@ button.grp-tog:hover { background: none; text-decoration: underline; text-underl
 .grp-tog .car { width: 12px; flex: none; color: var(--subtext); }
 .gcard .gname .badge { margin-left: 0; }
 .cn { font-size: 0.8125rem; font-weight: 600; padding: 0 8px; border-radius: 99px; background: var(--tint); color: var(--text); white-space: nowrap; }
-.cn.zero { color: var(--ink-2); } /* bez przezroczystości: stan ma być czytelny (TASK-74) */
+.cn.zero { color: var(--ink-2); } /* no transparency: the state must be legible (TASK-74) */
 .cn.one { color: var(--st-warn); background: var(--warn-soft); }
 .cn.one::before { content: "⚠ "; }
-/* stan niesie położenie gałki i wypełnienie tuszem (jak każdy przełącznik w panelu), nie zieleń (TASK-69) */
+/* the state is carried by knob position and ink fill (like every switch in the panel), not green (TASK-69) */
 .grp .switch.part span { background: var(--accent-soft); }
 .grp .switch.part span::after { transform: translateX(8px); background: var(--border-strong); }
 .matrix tbody th.gname { text-align: left; }
@@ -1109,8 +1109,8 @@ button.grp-tog:hover { background: none; text-decoration: underline; text-underl
 .matrix .switch.part span { background: var(--accent-soft); }
 .matrix .switch.part span::after { transform: translateX(8px); background: var(--border-strong); }
 button.grp-more { border: 2px solid var(--ctrl-line); border-radius: 6px; padding: 2px 9px; min-height: 28px; margin-left: 6px; font-weight: 700; line-height: 1.2; background: none; }
-/* cele kliknięcia (TASK-73, WCAG 2.5.8): niewidoczny obszar co najmniej 24 px, na ekranie dotykowym 44 px;
-   wygląd przycisków bez zmian */
+/* click targets (TASK-73, WCAG 2.5.8): invisible area of at least 24 px, 44 px on a touch screen;
+   button appearance unchanged */
 button.grp-more, button.help-q, button.linkbtn, button.grp-tog { position: relative; }
 button.grp-more::after, button.help-q::after, button.linkbtn::after, button.grp-tog::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 24px); height: max(100%, 24px); transform: translate(-50%, -50%); }
@@ -1142,13 +1142,13 @@ button.grp-more::after, button.help-q::after, button.linkbtn::after, button.grp-
   .grp-cards { display: flex; }
 }
 
-/* Czcionki (TASK-36) */
+/* Fonts (TASK-36) */
 ul.plain { list-style: none; margin: 0; padding: 0; }
 ul.plain li { padding: 6px 0; }
 ul.plain li + li { border-top: 1px solid var(--border); }
 ul.plain li.row .grow { flex: 1 1 14em; }
 
-/* TASK-38: Czcionki — baner „czeka na akceptację”, strefa upuszczania, filtr pisma, rodziny */
+/* TASK-38: Fonts — "czeka na akceptację" (awaiting approval) banner, drop zone, script filter, families */
 .font-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--accent); color: var(--on-accent); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
 .font-banner .grow { flex: 1 1 18em; }
 .font-banner button { background: var(--on-accent); color: var(--accent); border-color: var(--on-accent); }
@@ -1156,16 +1156,16 @@ ul.plain li.row .grow { flex: 1 1 14em; }
 .dropzone { border: 2px dashed var(--ctrl-line); border-radius: 10px; padding: 18px; text-align: center; }
 .dropzone.over { background: var(--accent-soft); }
 .dropzone p { margin: 0 0 6px; }
-/* TASK-55: Słowniki — ostrzeżenie o pominiętych .lua, pasek postępu pobierania */
+/* TASK-55: Dictionaries — warning about skipped .lua, download progress bar */
 .dwarn { color: var(--st-warn); font-weight: 600; }
 li.row progress { vertical-align: middle; }
 .fchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .fchips button { border-radius: 999px; padding: 3px 12px; }
 .fchips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .fsample { font-size: 1.25rem; line-height: 1.35; margin: 4px 0 2px; overflow-wrap: anywhere; }
-.plain .fsample { margin-left: 0; } /* próbka w katalogu czcionek równo z opisem (TASK-73) */
-/* TASK-58: kafle podsumowania i macierz „słownik × czytnik” */
-.dictmx td.cell { width: auto; min-width: 4.5em; font-size: 1rem; position: relative; } /* position: ukryty .sr nie ucieka z przewijanego kontenera */
+.plain .fsample { margin-left: 0; } /* sample in the font catalog aligned with the description (TASK-73) */
+/* TASK-58: summary tiles and the "słownik × czytnik" (dictionary × reader) matrix */
+.dictmx td.cell { width: auto; min-width: 4.5em; font-size: 1rem; position: relative; } /* position: the hidden .sr does not escape from the scrolling container */
 .djobs { border: 1.5px solid var(--ink); border-radius: 8px; background: var(--surface); padding: 8px 12px; margin: 0 0 14px; display: grid; gap: 4px; }
 .djobs progress { width: 10em; margin-right: 8px; vertical-align: middle; }
 .dzrow { text-align: left; padding: 10px 14px; margin: 0 0 12px; }
@@ -1180,16 +1180,16 @@ li.row progress { vertical-align: middle; }
 .sugg { border: 1.5px solid var(--ink); border-radius: 8px; background: var(--surface); padding: 4px 0; margin-top: 4px; max-height: 14em; overflow-y: auto; font-size: 0.8125rem; }
 .sugg > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 12px; cursor: pointer; }
 .sugg > div.on { background: var(--accent-soft); font-weight: 600; }
-/* TASK-59: arkusz „Dodaj czytnik” (dwa kroki) i karta pustego stanu */
-/* TASK-78: pasek etapów (nieklikalny), wybór sposobu połączenia, kolumny A | B, nota, okno prośby, karta nowego czytnika.
-   Stan niesie kształt znaku i podkreślenie, nie sam kolor. */
+/* TASK-59: "Dodaj czytnik" (Add reader) sheet (two steps) and the empty-state card */
+/* TASK-78: stage bar (non-clickable), connection method choice, columns A | B, note, request window, new reader card.
+   State is carried by the sign's shape and underline, not by color alone. */
 .stages { display: flex; flex-wrap: wrap; gap: 4px 0; list-style: none; margin: 4px 16px 10px; padding: 0; font-size: 0.8125rem; font-weight: 600; color: var(--subtext); }
 .addr-inline .stages { margin: 10px 0 14px; }
 .stages li { display: flex; align-items: center; gap: 6px; }
 .stages li + li::before { content: "›"; margin: 0 10px; color: var(--hair); font-weight: 400; }
 .stages .done, .stages .cur { color: var(--text); }
 .stages .cur .stgl { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-/* krok 1: sposoby dostarczenia wtyczki jako pionowa lista kart (akordeon) */
+/* step 1: plugin delivery methods as a vertical list of cards (accordion) */
 .addsheet.addr { width: min(900px, 100%); font-size: 0.875rem; }
 .waylist { margin: 8px 0; }
 .wayc { border: 2px solid var(--hair); border-radius: 10px; background: var(--surface); margin: 8px 0; }
@@ -1205,7 +1205,7 @@ li.row progress { vertical-align: middle; }
 .way-detail { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--hair); }
 .copyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 2px; }
 .plugurl { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; user-select: all; padding: 6px 10px; border: 1.5px solid var(--hair); border-radius: 8px; background: var(--field); font-size: 0.8125rem; }
-/* adres do przepisania na czytniku: duże pismo stałoszerokie, IP i port wyróżnione */
+/* address to type in on the reader: large monospaced type, IP and port highlighted */
 .plugurl.big { display: block; flex: 1 1 100%; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 10px; font: 600 clamp(1rem, 3.4vw, 1.375rem)/1.45 var(--mono); }
 .plugurl .pu-host, .plugurl .pu-port { background: var(--tint); border-radius: 5px; padding: 0 3px; font-weight: 800; }
 a.btn { display: inline-block; text-decoration: none; padding: 5px 12px; border: 1.5px solid var(--ctrl-line, var(--ink)); border-radius: 6px; color: var(--ink); font-weight: 650; }
@@ -1236,13 +1236,13 @@ a.btn:hover { background: var(--accent-soft); }
 .badge.fresh-b { margin-left: 0; vertical-align: baseline; background: var(--tint); color: var(--text); }
 .addr .pair, .addr-inline .pair { margin: 0 0 12px; }
 .addr-wait { margin: 10px 0 6px; }
-/* stopka: ciche linki po lewej, po prawej „Potem: …” i duży główny przycisk (ok. 38 px) */
+/* footer: quiet links on the left, on the right "Potem: …" (Next: …) and a large primary button (about 38 px) */
 .addr-foot > .row, .addr-foot.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; width: 100%; }
 .foot-l, .foot-r { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .foot-next { font-size: 0.8125rem; }
 .addsheet button.primary.big { min-height: 38px; padding: 6px 18px; font-size: 0.9688rem; font-weight: 700; }
 .addsheet .addr-foot button.linkbtn { font-size: 0.875rem; }
-/* powitanie pustej listy (pierwszy czytnik): duży tytuł i duże wybory */
+/* empty list welcome (first reader): large title and large choices */
 .welcome { text-align: center; padding: 20px 0 12px; }
 .welcome h2 { font-size: 1.75rem; margin: 0 0 6px; }
 .wel-sub { max-width: 60ch; margin: 0 auto 18px; color: var(--subtext); font-size: 1rem; }
@@ -1264,12 +1264,12 @@ a.btn:hover { background: var(--accent-soft); }
 .dzdet { margin-top: 6px; }
 .dzdet summary { cursor: pointer; }
 
-/* Słowniki jako tabele (TASK-60; wybory wybor/slowniki3 i slowniki4): komórki dwuwierszowe, pasek haseł, ikony źródła. */
+/* Dictionaries as tables (TASK-60; choices wybor/slowniki3 and slowniki4): two-line cells, headword bar, source icons. */
 .dtable td, .dtable th { vertical-align: middle; }
 .pmx.dtable thead th { text-align: left; }
 .pmx.dtable thead th.ctr, .dtable td.ctr { text-align: center; width: 1%; white-space: nowrap; }
 .pmx.dtable thead th.num, .dtable td.num { text-align: right; white-space: nowrap; }
-/* szerokości: nazwa bierze całą wolną szerokość (width: 100%), reszta kolumn tyle, ile ma treść (width: 1% + nowrap) */
+/* widths: the name takes all the free width (width: 100%), the other columns only as much as their content (width: 1% + nowrap) */
 .pmx.dtable td.dname, .pmx.dtable th.dname { width: 100%; min-width: 12em; white-space: normal; }
 .pmx.dtable td.dlang, .pmx.dtable td.num, .pmx.dtable td.cell, .pmx.dtable th.num, .pmx.dtable th.dev, .pmx.dtable th:not(.dname) { width: 1%; }
 .pmx.dtable thead th.dev { white-space: normal; min-width: 5em; }
@@ -1291,7 +1291,7 @@ a.btn:hover { background: var(--accent-soft); }
 .dseg button + button { border-left: 1.5px solid var(--ink); }
 .dseg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .mg { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 4px; border: 1.5px solid var(--ink); border-radius: 5px; font-size: 0.75rem; font-weight: 700; line-height: 1; }
-/* wąskie okno: wiersz = „karta” jak w tabelach wtyczek (labelCells); pole wyboru w prawym górnym rogu */
+/* narrow window: row = "card" like in the plugin tables (labelCells); checkbox in the top right corner */
 @media (max-width: 620px) {
   .dtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .dtable, .dtable tbody, .dtable tr { display: block; }
@@ -1310,7 +1310,7 @@ a.btn:hover { background: var(--accent-soft); }
   .dtable td .mg, .dtable td .dsrc { justify-self: start; }
   .dtable td.cell span[aria-hidden] { justify-self: start; }
 }
-/* kolumna Język (TASK-61): nagłówki grup wg języka haseł, drugi język w wierszu, w katalogu pierwsza kolumna */
+/* Language column (TASK-61): group headers by headword language, second language in the row, first column in the catalog */
 .pmx.dtable.dense tr.grp th { width: auto; padding: 5px 10px; }
 .dtable tr.grp th span { font-weight: 400; color: var(--subtext); margin-left: 8px; }
 .dtable .l1 { white-space: nowrap; }
@@ -1319,7 +1319,7 @@ a.btn:hover { background: var(--accent-soft); }
 .dtable .lo, .dtable .upl { color: var(--subtext); font-size: 0.7812rem; white-space: nowrap; }
 .dtable .upl { font-style: italic; }
 
-/* Zgody na czytnikach (TASK-73): jedna tabela czytnik × zgoda w „Urządzeniach” */
+/* Consents on readers (TASK-73): one reader × consent table in "Urządzenia" (Devices) */
 .consents { margin-top: var(--card-gap); }
 .consents h2 { margin: 0 0 4px; }
 .consents > p { margin: 0 0 10px; max-width: 80ch; }
@@ -1345,17 +1345,17 @@ a.btn:hover { background: var(--accent-soft); }
   .ctable td.cmiss { display: block; padding-top: 2px; color: var(--subtext); font-size: 0.8125rem; }
 }
 
-/* Wtyczki bez żadnej wtyczki w panelu (TASK-73): jedno zdanie na górze zamiast paska filtrów */
+/* Plugins with no plugin in the panel (TASK-73): one sentence at the top instead of the filter bar */
 .plug-empty { margin: 0 0 var(--card-gap); font-size: 0.9375rem; max-width: 70ch; }
 
-/* kod parowania (TASK-78): osiem kratek 4 + 4, wielkie litery, monospace — jak na ekranie czytnika */
+/* pairing code (TASK-78): eight cells 4 + 4, capital letters, monospace — as on the reader screen */
 .rvboxes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; }
 input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: center; font: 600 1.25rem/1 var(--mono); text-transform: uppercase; border-radius: 6px; }
 .rvsep { width: .6rem; text-align: center; color: var(--subtext); }
 .rvfound { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); }
 @media (pointer: coarse) { input[type=text].rvbox { height: 2.75rem; } }
 
-/* Dodaj czytnik (TASK-74): gałęzie A/B kroku 2 i oczekiwanie ze znakiem życia */
+/* Add reader (TASK-74): branches A/B of step 2 and waiting with a sign of life */
 .branch { margin: 10px 0 4px; padding: 12px 14px; border: 2px solid var(--hair); border-radius: 10px; min-width: 0; }
 .branch h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 0.9375rem; }
 .branch > p { margin: 4px 0; }
@@ -1366,30 +1366,30 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 @keyframes kg-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .pend.pulse { animation: none; } }
 .addr-wait .pend { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
-/* prośba w gałęzi A: bez drugiej ramki (karta w karcie), tło odróżnia ją od tekstu gałęzi */
+/* request in branch A: no second frame (card in a card), background sets it apart from the branch text */
 .branch .card.pair { border: 0; background: var(--page); margin: 8px 0 2px; padding: 12px; }
-/* KOPad w kolumnie „Ustawień czytników” (TASK-74): przy węższej karcie rysunek pada nad listą, żeby listy ról nie były ucięte */
+/* KOPad in the "Ustawienia czytników" (Reader settings) column (TASK-74): with a narrower card the pad drawing sits above the list so the role lists are not clipped */
 .padcard { container-type: inline-size; }
 @container (max-width: 820px) {
   .padgrid { grid-template-columns: minmax(0, 1fr); }
   .padsvg { max-width: 340px; }
 }
-/* aktywna zakładka jest pogrubiona; niewidoczna pogrubiona kopia etykiety trzyma szerokość, więc sąsiednie nie skaczą (TASK-74) */
+/* the active tab is bold; an invisible bold copy of the label holds the width, so adjacent ones do not jump (TASK-74) */
 .nav-item .label { display: inline-flex; flex-direction: column; }
 .nav-item .label::after { content: attr(data-t); font-weight: 700; height: 0; overflow: hidden; visibility: hidden; user-select: none; pointer-events: none; }
-/* karty grup na telefonie: cały wiersz „czytnik + przełącznik” jest polem kliknięcia (pseudo-element etykiety
-   przełącznika rozciąga się na wiersz), a na dotyku wiersz ma 44 px (TASK-74) */
+/* group cards on a phone: the whole "reader + switch" row is a click area (the switch label's pseudo-element
+   stretches over the row), and on touch the row is 44 px (TASK-74) */
 .grp-cards .dr { position: relative; }
 .grp-cards .dr .switch::after { content: ""; position: absolute; inset: 0; cursor: pointer; }
 @media (pointer: coarse) { .grp-cards .dr { min-height: 44px; } }
-.nav-item .count { font-weight: 500; } /* licznik bez pogrubienia, żeby szerokość nie zależała od wyboru */
-/* okno pomocy „?” (TASK-74) */
+.nav-item .count { font-weight: 500; } /* counter without bold, so the width does not depend on the choice */
+/* help window "?" (TASK-74) */
 .help-dialog { width: min(620px, calc(100% - 32px)); max-height: min(80vh, 760px); }
 .help-dialog .keys-body { overflow-wrap: anywhere; }
 .help-dialog .keys-body p { margin: 0 0 10px; }
 .help-foot { justify-content: flex-end; padding: 0 18px 16px; }
-/* Konta (TASK-74): nagłówek wiersza jako jeden przycisk rozwijania; ::after przycisku nakrywa cały nagłówek,
-   odznaka i podpis zostają nad nim tylko wizualnie (pointer-events przechodzą do przycisku) */
+/* Accounts (TASK-74): row header as a single expand button; the button's ::after covers the whole header,
+   the badge and caption stay above it only visually (pointer-events pass through to the button) */
 .acch { position: relative; }
 .acch .car { width: 12px; flex: none; color: var(--subtext); }
 .acc-tog { border: 0; background: none; padding: 0; min-height: 0; font: inherit; font-weight: 700; color: var(--text); text-align: left; cursor: pointer; }
@@ -1398,10 +1398,10 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .acch:has(.acc-tog:focus-visible) { outline: 3px solid var(--ink); outline-offset: -3px; }
 .acch:hover .acc-tog { text-decoration: underline; text-underline-offset: 3px; }
 .accverb { flex: none; color: var(--subtext); font-size: 0.875rem; font-weight: 600; }
-.seg button { min-height: 30px; } /* cel kliknięcia ≥ 24 px (WCAG 2.5.8) z zapasem na Steam Decka (TASK-74) */
+.seg button { min-height: 30px; } /* click target ≥ 24 px (WCAG 2.5.8) with a margin for the Steam Deck (TASK-74) */
 @media (pointer: coarse) { .seg button { min-height: 44px; } }
 
-/* baner aktualizacji aplikacji (TASK-76): cichszy niż prośba o parowanie */
+/* app update banner (TASK-76): quieter than the pairing request */
 .upd { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 16px; }
 .upd .upd-main { flex: 1 1 18rem; min-width: 0; }
 .upd p { margin: 0; }
@@ -1417,7 +1417,7 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .fwhint summary { cursor: pointer; }
 .fwhint pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }
 
-/* Grupy czytników (TASK-90) */
+/* Reader groups (TASK-90) */
 .rgcard h2 { margin: 0 0 4px; }
 .rgcard > p { margin: 0 0 10px; max-width: 80ch; }
 .rglist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
@@ -1435,19 +1435,19 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
 .rgshared { margin-left: 8px; white-space: nowrap; }
 .rgbar { align-items: flex-start; }
 
-/* Widok „Aplikacja” (TASK-35): jedna strona z kartami (Serwer, Dane, Panel, O aplikacji), bez zakładek */
+/* "Aplikacja" (Application) view (TASK-35): one page with cards (Server, Data, Panel, About), no tabs */
 .appcards { display: flex; flex-direction: column; gap: var(--card-gap); }
 .appcard h2 { margin: 0 0 12px; font-size: 1.0625rem; }
 .srvbody { display: flex; flex-direction: column; gap: 12px; }
 .srvbody > p, .srvbody > .appsec { margin: 0; }
 .modeseg { align-self: flex-start; }
 .modeseg button { font-size: 0.9062rem; padding: 6px 18px; min-width: 7rem; }
-/* lista faktów: etykieta | wartość */
+/* fact list: label | value */
 .facts { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 0.875rem; }
 .facts dt { color: var(--subtext); }
 .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .factline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-/* pola poziomo: etykieta po lewej (--lw), pole do ok. 26 rem, podpowiedź pod polem, przyciski równo z polami */
+/* fields horizontal: label on the left (--lw), field up to about 26 rem, hint under the field, buttons level with the fields */
 .hform { --lw: 11rem; }
 .hform .field.hrow { display: grid; grid-template-columns: var(--lw) minmax(0, 26rem); column-gap: 14px; row-gap: 4px; align-items: center; margin: 6px 0; }
 .hform .field.hrow > span { margin: 0; }
@@ -1461,28 +1461,28 @@ input[type=text].rvbox { width: 2rem; height: 2.5rem; padding: 0; text-align: ce
   .hform .field.hrow > span { margin-bottom: 4px; }
   .hform .hacts, .hform .hindent { margin-left: 0; }
 }
-/* kroki w karcie „Dane” */
+/* steps in the "Dane" (Data) card */
 .datasteps { margin: 0; }
 .datasteps .stt { display: block; }
 .datasteps .stsub { max-width: 46rem; }
 .datasteps button { margin-top: 2px; }
-/* okno przenosin na własny serwer */
+/* window for moving to your own server */
 .move-dialog { width: min(600px, calc(100% - 32px)); }
 .move-dialog .hform { --lw: 9.5rem; }
 .move-dialog .mv-desc { margin: 0 0 12px; line-height: 1.5; }
-/* wynik akcji tuż pod jej przyciskiem; błąd ma „Zamknij” */
+/* action result right under its button; an error has "Zamknij" (Close) */
 .srvnote { margin: 8px 0 0; }
 .srvnote-x { margin-left: 12px; padding: 2px 10px; font-size: 0.8125rem; }
-/* wygląd: motyw i język w jednym rzędzie */
+/* appearance: theme and language in one row */
 .lookrow { display: flex; flex-wrap: wrap; gap: 12px 32px; align-items: flex-end; }
 .lookgrp { display: flex; flex-direction: column; gap: 4px; }
 .lookl { font-size: 0.75rem; color: var(--subtext); }
-/* aktualizacje: linia stanu */
+/* updates: status line */
 .statline.avail .dot { background: var(--ctp-peach, #e08a00); }
 .updinfo summary { cursor: pointer; font-size: 0.8125rem; color: var(--subtext); }
 .updinfo p { margin-top: 6px; }
 
-/* Formularz uwag w aplikacji (TASK-93); układ wg wyboru usera: sama treść + „Więcej opcji”, stopka przyklejona */
+/* Feedback form in the app (TASK-93); layout per the user's choice: content only + "Więcej opcji" (More options), footer pinned */
 .fb-dialog[open] { display: flex; flex-direction: column; width: min(560px, calc(100% - 32px)); }
 .fb-dialog .fb-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .fb-dialog .fb-set { border: 0; margin: 0; padding: 4px 18px 12px; min-width: 0; overflow: auto; flex: 1 1 auto; min-height: 0; }
@@ -1520,7 +1520,7 @@ a.btn.primary { background: var(--accent); border-color: var(--accent); color: v
 
 .how-step p > b:first-child { display: block; margin-bottom: 2px; }
 
-/* macierz wtyczek (UX „Wtyczki”): kolumna nazw przyklejona z lewej, kolumny czytników przewijane poziomo, nagłówek z licznikiem */
+/* plugin matrix (UX "Wtyczki"): name column pinned on the left, reader columns scroll horizontally, header with a counter */
 .pmx-wrap { container-type: inline-size; }
 table.pmx.wide { width: 100%; border-collapse: separate; border-spacing: 0; }
 .pmx.wide th.pn { position: sticky; left: 0; z-index: 1; background: var(--page); width: 17em; min-width: 12em; max-width: 17em; text-align: left;
@@ -1574,8 +1574,8 @@ button.pb-act:disabled { opacity: .55; }
 .pdinline table.plugins td:nth-child(3) { min-width: 20em; }
 @media (max-width: 620px) { .pdinline table.plugins td:nth-child(3) { min-width: 0; } }
 
-/* „Co synchronizować” (UX): tabela w ramce przewijanej w obie strony, kolumna nazw 280 px przyklejona do lewej, kolumny po 112 px,
-   gęste wiersze w jednej linii, pasy co drugi wiersz i wyraźniejsze linie (tokeny, więc także w trybie ciemnym) */
+/* "Co synchronizować" (What to sync) (UX): table in a frame scrolling both ways, name column 280 px pinned to the left, columns of 112 px,
+   dense single-line rows, zebra stripes and more visible lines (tokens, so also in dark mode) */
 .grp-wrap { padding: 0; }
 .grp-sc { position: relative; isolation: isolate; border-radius: 10px; overflow: hidden; }
 .grp-sc::before, .grp-sc::after { content: ""; position: absolute; top: 0; bottom: 0; width: 16px; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .15s; }
@@ -1625,7 +1625,7 @@ table.grp-matrix { table-layout: fixed; border-collapse: separate; border-spacin
 .grp-empty { margin: 0 0 var(--card-gap); display: flex; gap: 12px 20px; align-items: center; flex-wrap: wrap; }
 .grp-empty p { margin: 0; flex: 1 1 24em; max-width: 70ch; }
 .grp-table .switch input:disabled + span { opacity: .55; }
-/* żetony czytników w karcie (wąskie okno) */
+/* reader tokens in a card (narrow window) */
 .toks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .gtok { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 14px; border: 2px solid var(--ctrl-line); border-radius: 99px; background: none; font-weight: 600; }
 .gtok .gtm { display: inline-block; min-width: .8em; text-align: center; }
@@ -1634,7 +1634,7 @@ table.grp-matrix { table-layout: fixed; border-collapse: separate; border-spacin
 .gtok:disabled { opacity: .6; }
 @media (pointer: coarse) { .gtok { min-height: 44px; } }
 @media (max-width: 760px) { .grp-expl { grid-template-columns: minmax(0, 1fr); } }
-/* TASK-31: widok „Konta” wg wyboru usera */
+/* TASK-31: "Konta" (Accounts) view per the user's choice */
 .amark { flex: none; width: 1.25rem; text-align: center; font-weight: 700; font-size: 1.0625rem; line-height: 1; }
 .amark.warn { color: var(--st-warn); }
 .acclist.nodots .amark { display: none; }
@@ -1686,7 +1686,7 @@ table.acct { width: 100%; border-collapse: collapse; table-layout: fixed; }
   .acct td { overflow-wrap: anywhere; }
 }
 
-/* TASK-32: „Ustawienia czytników” wg wyboru usera */
+/* TASK-32: "Ustawienia czytników" (Reader settings) per the user's choice */
 .vh-ctl { margin-left: auto; align-self: center; flex: 1 1 380px; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px 14px; }
 .vh-ctl .vfind { margin: 0; flex: 1 1 190px; min-width: 0; }
 .vh-ctl .vfind input { max-width: none; min-width: 0; }
@@ -1731,8 +1731,8 @@ details.vdef:not([open]) > summary { color: var(--subtext); }
   .vh-ctl .vfind { flex: 1 1 140px; }
 }
 
-/* TASK-38: ekran Czcionki wg wyboru usera — cienki pasek upuszczania, biblioteka jako lista z dużą próbką,
-   czipy plików z „×”, katalog i czytniki jako tabele, gęsta siatka „Co gdzie” (karty w wąskim oknie). */
+/* TASK-38: Fonts screen per the user's choice — thin drop bar, library as a list with a large sample,
+   file chips with "×", catalog and readers as tables, dense "Co gdzie" (What where) grid (cards in a narrow window). */
 .fdrop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 56px; box-sizing: border-box; padding: 4px 14px; margin: 0 0 var(--card-gap, 14px);
   border: 2px dashed var(--ctrl-line); border-radius: 10px; }
 .fdrop.over { background: var(--accent-soft); border-color: var(--accent); }
@@ -1771,7 +1771,7 @@ table.fcat td.acta { text-align: right; white-space: nowrap; }
 .fbar-t > span { display: block; height: 100%; background: var(--accent); }
 .fdev-help { margin: 8px 2px 0; }
 
-/* „Co gdzie”: równe kolumny, nazwa czytnika w jednej linii */
+/* "Co gdzie" (What where): equal columns, reader name on one line */
 table.matrix.fm { table-layout: fixed; }
 table.matrix.fm th.fm-first { width: 170px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 table.matrix.fm thead th.fm-c { white-space: normal; padding: 8px 4px; }
@@ -1789,7 +1789,7 @@ table.matrix.fm td.cell { width: auto; padding: 8px 4px; }
   .fm-all { display: inline-flex; align-items: center; gap: 8px; }
   .fm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--hair); padding: 6px 0; }
   .fm-rn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* tabele katalogu i czytników: wiersz = karta z etykietami kolumn (labelCells) */
+  /* catalog and reader tables: row = card with column labels (labelCells) */
   table.fcat thead, table.fdev thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   table.fcat, table.fcat tbody, table.fcat tr, table.fdev, table.fdev tbody, table.fdev tr { display: block; }
   table.fcat tbody tr { height: auto; }
@@ -1803,9 +1803,9 @@ table.matrix.fm td.cell { width: auto; padding: 8px 4px; }
   .fcat .fdesc { white-space: normal; }
 }
 
-/* TASK-58: Słowniki wg wyboru usera — kolumny tylko czytników ze zgodą (nazwa w jednej linii), „Bez zgody” nad tabelą,
-   w pierwszej kolumnie jedna nazwa (ikona źródła przed nią, ostrzeżenie jako ikonka z dymkiem), ciemny pasek zaznaczenia
-   na dole okna (nakładka), zwarta karta w wąskim oknie. */
+/* TASK-58: Dictionaries per the user's choice — columns only for readers with consent (name on one line), "Bez zgody" (No consent) above the table,
+   one name in the first column (source icon before it, warning as an icon with a tooltip), dark selection bar
+   at the bottom of the window (overlay), compact card in a narrow window. */
 .dnoc { margin: 0 0 10px; }
 .dictmx .dnm { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .dictmx .dnm .dsrc { flex: none; }
@@ -1834,8 +1834,8 @@ table.matrix.fm td.cell { width: auto; padding: 8px 4px; }
   .dbulk { bottom: 48px; }
 }
 
-/* TASK-54: arkusz „Dodaj wtyczkę” wg wyboru usera — pole szukania galerii z dwoma linkami do innych źródeł, zwarta lista
-   (jedna linia na wtyczkę), chipy filtrów, czipy wybranych w stopce, tabele czytników i wtyczek z panelu, pasek na .zip. */
+/* TASK-54: "Dodaj wtyczkę" (Add plugin) sheet per the user's choice — gallery search field with two links to other sources, compact list
+   (one line per plugin), filter chips, selected chips in the footer, reader and plugin tables from the panel, bar for .zip. */
 .shsrcs { margin: 6px 0 4px; }
 .shsearch { gap: 8px; flex-wrap: wrap; align-items: center; }
 .addsheet .shsearch .dseg { margin: 0; }
@@ -1888,8 +1888,8 @@ table.shdev .shhas { max-width: 16em; overflow: hidden; text-overflow: ellipsis;
   .shpick { flex-wrap: wrap; }
 }
 
-/* TASK-58: arkusz „Dodaj słownik” wg wyboru usera — dwa kafelki źródła (jak dawniej w arkuszu wtyczek), pole nazwy pod polami
-   języków, katalog grupowany wg pary języków, stała stopka z „Pobierz zaznaczone”, pasek na własny plik. */
+/* TASK-58: "Dodaj słownik" (Add dictionary) sheet per the user's choice — two source tiles (as formerly in the plugin sheet), name field under the language
+   fields, catalog grouped by language pair, fixed footer with "Pobierz zaznaczone" (Download selected), bar for your own file. */
 .shtiles { display: flex; gap: 8px; padding: 4px 16px 10px; flex: none; }
 .addsheet .shtile { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px;
   padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface); font-weight: 400; }
