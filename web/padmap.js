@@ -1,27 +1,27 @@
-// Mapowanie przycisków gamepada dla wtyczki KOPad (TASK-25, TASK-26, TASK-27;
-// decyzje PC-010, PC-011, PC-012, PC-014). Czysta logika edytora z panelu — bez DOM,
-// testowana w node (tests/padmap_test.js), w stylu preview.js.
+// Gamepad button mapping for the KOPad plugin (TASK-25, TASK-26, TASK-27;
+// decisions PC-010, PC-011, PC-012, PC-014). Pure editor logic from the panel -- no DOM,
+// tested in node (tests/padmap_test.js), in the style of preview.js.
 //
-// Wspólna wartość: settings/kopad.lua, klucz `padmap`
+// Shared value: settings/kopad.lua, key `padmap`
 //   { version = 1,
-//     layouts = { <układ> = { <kontrolka> = "<rola>" } },
-//     actions = { <rola> = "<akcja>" },
-//     quick = { <zestaw> = { <kierunek> = "<akcja>" } } }
-// to NADPISANIA względem wbudowanych domyślnych: `layouts` — który fizyczny
-// przycisk jest którą rolą (osobno dla układu pada), `actions` — co rola robi
-// w czytaniu (wspólne dla wszystkich układów, bo dotyczy roli, nie kontrolki),
-// `quick` — koło szybkich akcji pod prawą gałką (PC-021, kopad TASK-26): zestaw
-// `reading` (czytanie) i `files` (przeglądarka plików); zestaw obecny w wartości
-// zastępuje wbudowany w całości, kierunek bez akcji jest pusty.
-// Słownik (układy, kontrolki, role, akcje) jest kontraktem z wtyczką kopad (padmap.lua)
-// i z serwerem (padmap.go) — zmiana wymaga zmiany we wszystkich trzech
-// miejscach; zgodność z serwerem pilnuje TestPadmapVocabularyMatchesPanel.
+//     layouts = { <layout> = { <control> = "<role>" } },
+//     actions = { <role> = "<action>" },
+//     quick = { <set> = { <direction> = "<action>" } } }
+// are OVERRIDES relative to the built-in defaults: `layouts` -- which physical
+// button is which role (separately per pad layout), `actions` -- what a role does
+// in reading (shared by all layouts, because it concerns the role, not the control),
+// `quick` -- the quick-actions wheel under the right stick (PC-021, kopad TASK-26): the sets
+// `reading` and `files` (file browser); a set present in the value
+// replaces the built-in one entirely, a direction with no action is empty.
+// The vocabulary (layouts, controls, roles, actions) is a contract with the kopad plugin (padmap.lua)
+// and with the server (padmap.go) -- a change requires changing all three
+// places; consistency with the server is enforced by TestPadmapVocabularyMatchesPanel.
 //
-// Zapis wartości idzie przez luaSerialize (web/lua.js), więc literał jest bajt
-// w bajt taki jak Sync.serialize na czytniku (klucze tekstowe, posortowane).
+// The value is written through luaSerialize (web/lua.js), so the literal is byte
+// for byte the same as Sync.serialize on the reader (string keys, sorted).
 "use strict";
 
-// W node (testy) i18n.js nie jest ładowany przez stronę — bez katalogu t() zwraca polski klucz.
+// In node (tests) the page does not load i18n.js -- without a catalog t() returns the Polish key.
 if (typeof t === "undefined" && typeof require !== "undefined") require("./i18n.js");
 
 const Padmap = (() => {
@@ -31,17 +31,17 @@ const Padmap = (() => {
   const ID = "settings/kopad.lua|padmap";
   const VERSION = 1;
 
-  // Kolejność jak w interfejsie (valve na końcu — dodany w TASK-26).
+  // Order as in the UI (valve last -- added in TASK-26).
   const LAYOUT_IDS = ["xbox", "playstation", "nintendo", "valve"];
-  // Kontrolki fizyczne: pozycje SDL3 (te same na każdym padzie).
+  // Physical controls: SDL3 positions (the same on every pad).
   const CONTROL_IDS = ["south", "east", "west", "north", "back", "start",
     "lshoulder", "rshoulder", "ltrigger", "rtrigger"];
-  // Role kopad (etykiety Xbox).
+  // kopad roles (Xbox labels).
   const ROLE_IDS = ["a", "b", "x", "y", "select", "start", "lb", "rb", "lt", "rt"];
 
-  // Akcje roli w czytaniu (PC-014), pogrupowane jak w interfejsie (grupy to tylko
-  // prezentacja — <optgroup> w panelu; słownikiem jest spłaszczona lista ACTION_IDS).
-  // Znaczenie każdej opisuje padmap.lua (ACTION_ORDER) po stronie wtyczki.
+  // Role actions in reading (PC-014), grouped as in the UI (the groups are only
+  // presentation -- <optgroup> in the panel; the vocabulary is the flat ACTION_IDS list).
+  // The meaning of each is described by padmap.lua (ACTION_ORDER) on the plugin side.
   const ACTION_GROUPS = [
     { label: t("Strony"), ids: ["next_page", "prev_page", "pages_forward_10", "pages_back_10", "next_chapter", "prev_chapter", "first_page", "last_page", "back_location", "forward_location", "goto_page", "skim"] },
     { label: t("Menu"), ids: ["top_menu", "footer_menu", "config_menu"] },
@@ -53,9 +53,9 @@ const Padmap = (() => {
   ];
   const ACTION_IDS = ACTION_GROUPS.flatMap(g => g.ids);
 
-  // Co rola robi w czytaniu bez nadpisania (padmap.lua DEFAULT_ACTIONS). B: brak
-  // identyfikatora akcji (null); od kopad TASK-11 wraca do poprzedniego miejsca.
-  // Start = config_menu od kopad TASK-13 (wcześniej footer_menu).
+  // What a role does in reading without an override (padmap.lua DEFAULT_ACTIONS). B: no
+  // action identifier (null); since kopad TASK-11 it returns to the previous place.
+  // Start = config_menu since kopad TASK-13 (earlier footer_menu).
   const DEFAULT_ACTIONS = {
     a: "sentence_select", b: null, x: "x_modifier", y: "highlights",
     select: "top_menu", start: "config_menu",
@@ -116,8 +116,8 @@ const Padmap = (() => {
     x_modifier: t("Modyfikator X (kombinacje)"),
     none: t("Nic (przycisk nie działa)"),
   };
-  // Koło szybkich akcji (PC-021): kierunki zgodnie z ruchem wskazówek zegara od góry
-  // (kolejność wycinków koła), zestawy i to, co jest w nich wbudowane (padmap.lua).
+  // Quick-actions wheel (PC-021): directions clockwise from the top
+  // (the order of the wheel slices), sets and what is built into them (padmap.lua).
   const QUICK_DIRS = ["up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"];
   const QUICK_DIR_LABELS = {
     up: t("↑ w górę"), up_right: t("↗ w górę w prawo"), right: t("→ w prawo"), down_right: t("↘ w dół w prawo"),
@@ -125,7 +125,7 @@ const Padmap = (() => {
   };
   const QUICK_SETS = ["reading", "files"];
   const QUICK_SET_LABELS = { reading: t("Czytanie (EPUB i PDF)"), files: t("Przeglądarka plików") };
-  // W przeglądarce plików nie ma otwartej książki: tylko biblioteka, menu i ekran.
+  // The file browser has no open book: only the library, menu and screen.
   const QUICK_FILES_ACTIONS = ["history", "favorites", "collections", "last_book", "top_menu", "file_browser",
     "night_mode", "rotate", "full_refresh", "frontlight_toggle", "frontlight_up", "frontlight_down",
     "screenshot", "cheat_sheet"];
@@ -135,13 +135,13 @@ const Padmap = (() => {
     files: { up: "history", up_right: "favorites", right: "collections", down: "last_book",
       left: "top_menu", up_left: "file_browser" },
   };
-  // Czy akcja może stać w zestawie (x_modifier nigdy; `none` = pusty kierunek).
+  // Whether an action can sit in a set (x_modifier never; `none` = an empty direction).
   function quickAllowed(set, a) {
     if (!ACTION_IDS.includes(a) || a === "x_modifier") return false;
     return set !== "files" || a === "none" || QUICK_FILES_ACTIONS.includes(a);
   }
 
-  // Opis domyślnego zachowania roli, której domyślnie nie przypisuje żadna akcja.
+  // Description of the default behaviour of a role to which no action is assigned by default.
   const NO_ACTION_LABEL = t("Bez akcji KOPada");
 
   const IDENTITY = {
@@ -149,9 +149,9 @@ const Padmap = (() => {
     lshoulder: "lb", rshoulder: "rb", ltrigger: "lt", rtrigger: "rt",
   };
 
-  // Wbudowane nadpisania względem tożsamości (kopad: padmap.lua, M.LAYOUTS).
-  // Nintendo: drukowane A jest na wschodzie, więc rola idzie za nadrukiem.
-  // Valve: pozycje jak w Xboksie (tożsamość), różnią się tylko drukowane etykiety.
+  // Built-in overrides relative to identity (kopad: padmap.lua, M.LAYOUTS).
+  // Nintendo: the printed A is on the east, so the role follows the print.
+  // Valve: positions as on Xbox (identity), only the printed labels differ.
   const DEFAULTS = {
     xbox: {},
     playstation: {},
@@ -167,7 +167,7 @@ const Padmap = (() => {
   };
   const LAYOUT_SHORT = { xbox: "Xbox", playstation: "PlayStation", nintendo: "Nintendo", valve: "Valve" };
 
-  // Etykiety DRUKOWANE na danym padzie — dla pozycji (south = dolny przycisk itd.).
+  // Labels PRINTED on a given pad -- for positions (south = the bottom button etc.).
   const PRINTED = {
     xbox: { south: "A", east: "B", west: "X", north: "Y", back: t("Wstecz"), start: "Start",
       lshoulder: "LB", rshoulder: "RB", ltrigger: "LT", rtrigger: "RT" },
@@ -178,7 +178,7 @@ const Padmap = (() => {
     valve: { south: "A", east: "B", west: "X", north: "Y", back: t("Widok"), start: "Menu",
       lshoulder: "L1", rshoulder: "R1", ltrigger: "L2", rtrigger: "R2" },
   };
-  // Zapis czytany przez czytnik ekranu (symbole nie zawsze są wymawiane).
+  // Text read by a screen reader (symbols are not always pronounced).
   const PRINTED_SPOKEN = {
     playstation: { south: t("krzyżyk"), east: t("kółko"), west: t("kwadrat"), north: t("trójkąt") },
     nintendo: { back: t("minus"), start: t("plus") },
@@ -190,12 +190,12 @@ const Padmap = (() => {
     lshoulder: t("lewy bumper"), rshoulder: t("prawy bumper"), ltrigger: t("lewy spust"), rtrigger: t("prawy spust"),
   };
 
-  // Role: nazwy Xbox jak w dokumentacji kopad.
+  // Roles: Xbox names as in the kopad documentation.
   const ROLE_NAMES = {
     a: "A", b: "B", x: "X", y: "Y", lb: "LB", rb: "RB",
     select: "Select", start: "Start", lt: "LT", rt: "RT",
   };
-  // Krótki opis akcji do etykiety roli („RB (następna strona)”).
+  // Short description of an action for the role label ("RB (następna strona)").
   const ACTION_SHORT = {
     next_page: t("następna strona"),
     prev_page: t("poprzednia strona"),
@@ -257,32 +257,32 @@ const Padmap = (() => {
 
   const printed = (layout, ctl) => PRINTED[layout][ctl];
   const printedSpoken = (layout, ctl) => (PRINTED_SPOKEN[layout] || {})[ctl] || PRINTED[layout][ctl];
-  // Nazwa roli z krótkim opisem tego, co robi w czytaniu: domyślnie albo według
-  // `actions` (efektywne akcje z effectiveActions) — opis nie kłamie po przestawieniu.
+  // Role name with a short description of what it does in reading: default or according to
+  // `actions` (effective actions from effectiveActions) -- the description does not lie after a rebind.
   const roleName = role => ROLE_NAMES[role] || String(role);
   function roleLabel(role, actions) {
     const name = roleName(role);
     const a = actions ? actions[role] : DEFAULT_ACTIONS[role];
     return a == null ? name : `${name} (${ACTION_SHORT[a] || a})`;
   }
-  // Etykiety domyślne (bez nadpisań akcji).
+  // Default labels (without action overrides).
   const ROLE_LABELS = Object.fromEntries(ROLE_IDS.map(r => [r, roleLabel(r)]));
 
-  // Domyślne mapowanie układu: tożsamość + wbudowane nadpisania.
+  // Default layout mapping: identity + built-in overrides.
   function defaultMap(layout) {
     if (!isLayout(layout)) throw new Error(t("nieznany układ %1", layout));
     return { ...IDENTITY, ...DEFAULTS[layout] };
   }
 
-  // Mapowanie efektywne układu: domyślne + nadpisania z `layouts` (kontrolki
-  // niewymienione zachowują domyślne — tak samo jak w kopad).
+  // Effective layout mapping: defaults + overrides from `layouts` (controls
+  // not listed keep their defaults -- the same as in kopad).
   function effective(layouts, layout) {
     return { ...defaultMap(layout), ...((layouts && layouts[layout]) || {}) };
   }
 
-  // --- akcje (rola → akcja w czytaniu) ---
+  // --- actions (role -> action in reading) ---
 
-  // Akcje efektywne: domyślne + nadpisania; wartość null = „bez akcji KOPada” (B).
+  // Effective actions: defaults + overrides; value null = "no KOPad action" (B).
   function effectiveActions(actions) {
     const out = {};
     for (const r of ROLE_IDS) {
@@ -292,17 +292,17 @@ const Padmap = (() => {
     return out;
   }
 
-  // Minimalne nadpisania: tylko role, których akcja różni się od domyślnej.
+  // Minimal overrides: only roles whose action differs from the default.
   function actionOverrides(map) {
     const out = {};
     for (const r of ROLE_IDS) if (map[r] != null && map[r] !== DEFAULT_ACTIONS[r]) out[r] = map[r];
     return out;
   }
 
-  // Role zmienione względem domyślnych (w kolejności ROLE_IDS).
+  // Roles changed relative to the defaults (in ROLE_IDS order).
   const changedActions = map => ROLE_IDS.filter(r => (map[r] ?? null) !== DEFAULT_ACTIONS[r]);
 
-  // `map` różni się od zapisanych nadpisań `actions`?
+  // Does `map` differ from the saved `actions` overrides?
   function actionsDiffer(actions, map) {
     const a = effectiveActions(actions);
     return ROLE_IDS.some(r => (a[r] ?? null) !== (map[r] ?? null));
@@ -310,10 +310,10 @@ const Padmap = (() => {
 
   const hasActions = actions => !!actions && ROLE_IDS.some(r => actions[r] != null);
 
-  // --- koło szybkich akcji (zestaw → kierunek → akcja) ---
+  // --- quick-actions wheel (set -> direction -> action) ---
 
-  // Koło efektywne: {reading: {kierunek: akcja|null}, files: {...}}. Zestaw nieobecny
-  // w `quick` = wbudowany; obecny = tylko to, co wymienia (reszta pusta).
+  // Effective wheel: {reading: {direction: action|null}, files: {...}}. A set absent
+  // from `quick` = built-in; present = only what it lists (the rest empty).
   function effectiveQuick(quick) {
     const out = {};
     for (const set of QUICK_SETS) {
@@ -329,7 +329,7 @@ const Padmap = (() => {
 
   const quickSetSame = (set, m) => QUICK_DIRS.every(d => (m[d] ?? null) === (DEFAULT_QUICK[set][d] ?? null));
 
-  // Minimalne nadpisania: tylko zestawy różne od wbudowanych, w nich tylko niepuste kierunki.
+  // Minimal overrides: only sets different from the built-in ones, within them only non-empty directions.
   function quickOverrides(map) {
     const out = {};
     for (const set of QUICK_SETS) {
@@ -341,10 +341,10 @@ const Padmap = (() => {
     return out;
   }
 
-  // Zestawy zmienione względem wbudowanych.
+  // Sets changed relative to the built-in ones.
   const changedQuick = map => QUICK_SETS.filter(set => !quickSetSame(set, map[set] || {}));
 
-  // `map` różni się od zapisanego `quick`?
+  // Does `map` differ from the saved `quick`?
   function quickDiffer(quick, map) {
     const a = effectiveQuick(quick);
     return QUICK_SETS.some(set => QUICK_DIRS.some(d => (a[set][d] ?? null) !== ((map[set] || {})[d] ?? null)));
@@ -352,31 +352,31 @@ const Padmap = (() => {
 
   const hasQuick = quick => !!quick && QUICK_SETS.some(set => quick[set] !== undefined);
 
-  // Fizyczne kontrolki, które w układzie `layout` (mapowanie `map`) pełnią daną rolę —
-  // żeby przy roli „RB” pokazać, jaki przycisk jest nią na tym padzie.
+  // Physical controls that play a given role in layout `layout` (mapping `map`) --
+  // so that next to the "RB" role we can show which button is it on this pad.
   const controlsFor = (map, role) => CONTROL_IDS.filter(c => map[c] === role);
 
-  // Minimalne nadpisania: tylko kontrolki różniące się od domyślnych układu.
+  // Minimal overrides: only controls differing from the layout defaults.
   function overrides(layout, map) {
     const def = defaultMap(layout), out = {};
     for (const c of CONTROL_IDS) if (map[c] !== undefined && map[c] !== def[c]) out[c] = map[c];
     return out;
   }
 
-  // Kontrolki zmienione względem domyślnych układu (w kolejności CONTROL_IDS).
+  // Controls changed relative to the layout defaults (in CONTROL_IDS order).
   function changed(layout, map) {
     const def = defaultMap(layout);
     return CONTROL_IDS.filter(c => map[c] !== def[c]);
   }
 
-  // `map` zmieniło układ względem zapisanych nadpisań `layouts`?
+  // Did `map` change the layout relative to the saved `layouts` overrides?
   function differs(layouts, layout, map) {
     const a = effective(layouts, layout);
     return CONTROL_IDS.some(c => a[c] !== map[c]);
   }
 
-  // Nowe `layouts`: układ `layout` zastąpiony nadpisaniami z `map`, reszta układów
-  // (też tych, których użytkownik nie otworzył) nietknięta. Pusty układ znika.
+  // New `layouts`: layout `layout` replaced with the overrides from `map`, the other layouts
+  // (also those the user has not opened) untouched. An empty layout disappears.
   function withLayout(layouts, layout, map) {
     const next = {};
     for (const id of LAYOUT_IDS) if (id !== layout && layouts && layouts[id] && Object.keys(layouts[id]).length) next[id] = { ...layouts[id] };
@@ -387,10 +387,10 @@ const Padmap = (() => {
 
   const hasOverrides = layouts => !!layouts && LAYOUT_IDS.some(id => layouts[id] && Object.keys(layouts[id]).length);
 
-  // Wartość do zapisu (obiekt JS dla luaSerialize) albo null, gdy ani żaden układ,
-  // ani akcje, ani koło nie mają nadpisań — wtedy wartość się USUWA, a nie zostawia
-  // szkielet. `actions` i `quick` są opcjonalne; tylko niepuste wchodzą do wartości
-  // (zestaw koła może być pustą tabelą: koło bez akcji to też nadpisanie).
+  // The value to save (a JS object for luaSerialize) or null when neither a layout,
+  // nor actions, nor the wheel has overrides -- then the value is REMOVED, and no
+  // skeleton is left. `actions` and `quick` are optional; only non-empty ones go into the value
+  // (a wheel set may be an empty table: a wheel with no actions is also an override).
   function toValue(layouts, actions, quick) {
     const hasL = hasOverrides(layouts), hasA = hasActions(actions), hasQ = hasQuick(quick);
     if (!hasL && !hasA && !hasQ) return null;
@@ -419,14 +419,14 @@ const Padmap = (() => {
     return v === null ? null : LUA.luaSerialize(v);
   }
 
-  // --- czytanie ---
+  // --- reading ---
 
   const tbl = v => v instanceof Map ? v : null;
   const q = x => typeof x === "string" ? JSON.stringify(x) : String(x instanceof Map ? "(tabela)" : x);
 
-  // Wartość z luaParse (Map) → {state:"ok", layouts, actions} albo {state:"bad", reason}.
-  // Ścisłość jak w serwerze (padmap.go) — to, co serwer odrzuciłby przy zapisie,
-  // jest tu „bad”, więc panel nie nadpisze po cichu niezrozumiałych danych.
+  // Value from luaParse (Map) -> {state:"ok", layouts, actions} or {state:"bad", reason}.
+  // Strictness as on the server (padmap.go) -- what the server would reject on save
+  // is "bad" here, so the panel will not silently overwrite data it does not understand.
   function fromValue(v) {
     const top = tbl(v);
     if (!top) return { state: "bad", reason: t("wartość nie jest tabelą") };
@@ -482,7 +482,7 @@ const Padmap = (() => {
     return { state: "ok", layouts, actions, quick };
   }
 
-  // Literał → to samo co fromValue; brak literału = brak wartości.
+  // Literal -> the same as fromValue; no literal = no value.
   function parse(lit) {
     if (lit === undefined || lit === null) return { state: "absent", layouts: {}, actions: {}, quick: {} };
     let v;
@@ -490,7 +490,7 @@ const Padmap = (() => {
     return fromValue(v);
   }
 
-  // Opis mapowania dla czytnika ekranu (aria-label sylwetki).
+  // Mapping description for a screen reader (aria-label of the silhouette).
   function describe(layout, map, actions) {
     const parts = CONTROL_IDS.map(c => t("%1 (%2) działa jak %3", printedSpoken(layout, c), POSITIONS[c], roleLabel(map[c], actions)));
     return t("Sylwetka pada, układ %1. %2.", LAYOUT_SHORT[layout], parts.join("; "));

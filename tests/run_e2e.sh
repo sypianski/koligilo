@@ -1,7 +1,7 @@
 #!/bin/bash
-# E2E: świeży serwer koligilo na losowym porcie + dwa symulowane czytniki,
-# potem przenosiny na drugi serwer (410 moved_to) i tryb komputera
-# (jeden proces `koligilo`: panel na 127.0.0.1 + API czytników osobno).
+# E2E: a fresh koligilo server on a random port + two simulated readers,
+# then migration to a second server (410 moved_to) and desktop mode
+# (one `koligilo` process: panel on 127.0.0.1 + reader API separately).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TMP=$(mktemp -d)
@@ -9,10 +9,10 @@ PIDS=()
 trap 'kill "${PIDS[@]}" 2>/dev/null || true; rm -rf "$TMP"' EXIT
 go build -o "$TMP/koligilo" .
 
-serve() { # serve NAZWA → uruchamia serwer, ustawia PORT_x i TOKEN_x (własny punkt kontaktowy: od TASK-84 domyślny to koligilo.sypian.ski)
+serve() { # serve NAME -> starts a server, sets PORT_x and TOKEN_x (own rendezvous: since TASK-84 the default is koligilo.sypian.ski)
   local port=$((20000 + RANDOM % 20000))
-  # Token admina: serwer uruchomiony bez terminala nie wypisuje go do logów (TASK-70), więc
-  # wydajemy go osobnym poleceniem PRZED startem (katalog danych ma blokadę, patrz niżej).
+  # Admin token: a server started without a terminal does not print it to the logs (TASK-70), so
+  # we issue it with a separate command BEFORE the start (the data directory has a lock, see below).
   "$TMP/koligilo" admin-token --data "$TMP/$1" --out "$TMP/$1.tok" > /dev/null
   "$TMP/koligilo" serve --listen 127.0.0.1:$port --data "$TMP/$1" --public-url "http://127.0.0.1:$port" --rendezvous self > "$TMP/$1.out" 2>&1 &
   PIDS+=($!)
@@ -21,7 +21,7 @@ serve() { # serve NAZWA → uruchamia serwer, ustawia PORT_x i TOKEN_x (własny 
 }
 
 serve a
-# blokada katalogu danych (TASK-70): drugi proces na tym samym katalogu nie nadpisze stanu serwera
+# data directory lock (TASK-70): a second process on the same directory will not overwrite the server state
 if "$TMP/koligilo" admin-token --data "$TMP/a" --out "$TMP/lock.tok" 2> "$TMP/lock.err"; then
   echo "  FAIL admin-token przy działającym serwerze powinien odmówić"; exit 1
 fi
@@ -33,7 +33,7 @@ lua tests/e2e_test.lua "http://127.0.0.1:$PORT_a" "$TOKEN_a"
 serve b
 lua tests/e2e_move.lua "http://127.0.0.1:$PORT_a" "$TOKEN_a" "http://127.0.0.1:$PORT_b" "$TOKEN_b"
 
-# --- tryb komputera: `koligilo` bez argumentów (AC1/AC4) ---
+# --- desktop mode: `koligilo` without arguments (AC1/AC4) ---
 echo "koligilo e2e: tryb komputera"
 PP=$((20000 + RANDOM % 20000)); DP=$((PP + 1))
 XDG_CONFIG_HOME="$TMP/cfg" HOME="$TMP/home" "$TMP/koligilo" --no-browser --port $PP --listen 127.0.0.1:$DP > "$TMP/desk.out" 2>&1 &
@@ -55,7 +55,7 @@ ok "panel widzi prośbę bez tokenu admina" '[[ $(curl -s "${H[@]}" "http://127.
 curl -s -X POST "${H[@]}" --data '{"approve":true}' "http://127.0.0.1:$PP/api/admin/pair/$PID_" >/dev/null
 DTOK=$(curl -s "http://127.0.0.1:$DP/api/v1/pair/$PID_" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
 ok "czytnik dostaje token i synchronizuje się z komputerem" '[ "$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $DTOK" "http://127.0.0.1:$DP/api/v1/sync")" = 200 ]'
-# czcionki w trybie komputera (TASK-36): wgranie przez panel (multipart przez guard), pobranie przez API czytników
+# fonts in desktop mode (TASK-36): upload via the panel (multipart through guard), download via the reader API
 printf '\000\001\000\000%0300d' 0 > "$TMP/Moja.ttf"
 FUP=$(curl -s "${H[@]:0:4}" -F "file=@$TMP/Moja.ttf" "http://127.0.0.1:$PP/api/admin/fonts")
 FSHA=$(echo "$FUP" | grep -o '"sha256":"[0-9a-f]*"' | head -1 | cut -d'"' -f4)
@@ -64,13 +64,13 @@ ok "czcionki (komputer): bez zgody czytnika brak listy" '[[ $(curl -s -H "Author
 ok "czcionki (komputer): za zgodą czytnik dostaje listę" '[[ $(curl -s -H "Authorization: Bearer $DTOK" "http://127.0.0.1:$DP/api/v1/sync?fonts_allowed=1") == *"/api/v1/fonts/$FSHA"* ]]'
 ok "czcionki (komputer): pobranie identyczne z wgranym" 'curl -s -H "Authorization: Bearer $DTOK" "http://127.0.0.1:$DP/api/v1/fonts/$FSHA" | cmp -s - "$TMP/Moja.ttf"'
 ok "czcionki (komputer): nasłuch czytników nie wystawia panelu czcionek" '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$DP/api/admin/fonts")" = 404 ]'
-# podgląd kroju i przydział rodziny (TASK-38): bajty przez panel, wyłączenie rodziny zdejmuje ją z celu czytnika
+# font preview and family assignment (TASK-38): bytes through the panel, disabling a family removes it from the reader's target
 ok "czcionki (komputer): panel oddaje bajty do podglądu" 'curl -s "${H[@]:0:4}" "http://127.0.0.1:$PP/api/admin/fonts/$FSHA/file" | cmp -s - "$TMP/Moja.ttf"'
 curl -s "${H[@]:0:4}" -H "Content-Type: application/json" -d '{"device":"*","family":"Moja","on":false}' "http://127.0.0.1:$PP/api/admin/fonts/assign" >/dev/null
 ok "czcionki (komputer): wyłączona rodzina znika z celu czytnika" '[[ $(curl -s -H "Authorization: Bearer $DTOK" "http://127.0.0.1:$DP/api/v1/sync?fonts_allowed=1") != *"/api/v1/fonts/$FSHA"* ]]'
 curl -s "${H[@]:0:4}" -H "Content-Type: application/json" -d '{"device":"*","family":"Moja","on":true}' "http://127.0.0.1:$PP/api/admin/fonts/assign" >/dev/null
 ok "czcionki (komputer): włączona rodzina wraca do celu" '[[ $(curl -s -H "Authorization: Bearer $DTOK" "http://127.0.0.1:$DP/api/v1/sync?fonts_allowed=1") == *"/api/v1/fonts/$FSHA"* ]]'
-# samoaktualizacja koligilo (TASK-39): wskazanie tylko za zgodą czytnika, suma zgodna z serwowanym zipem
+# koligilo self-update (TASK-39): offered only with reader consent, checksum matches the served zip
 SUINFO=$(curl -s -H "Authorization: Bearer $DTOK" "http://127.0.0.1:$DP/api/v1/sync?self_update=1")
 SUSHA=$(echo "$SUINFO" | grep -o '"self_update":{[^}]*}' | grep -o '"sha256":"[0-9a-f]*"' | cut -d'"' -f4)
 ok "samoaktualizacja (komputer): bez zgody brak wskazania" '[[ $(curl -s -H "Authorization: Bearer $DTOK" "http://127.0.0.1:$DP/api/v1/sync") != *"self_update"* ]]'

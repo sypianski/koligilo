@@ -1,6 +1,6 @@
-// TASK-67.2: mechanizm i18n panelu (web/i18n.js) — t, podstawianie %1, tp (pl/en), wykrywanie języka,
-// oraz spójność katalogu web/i18n_en.js (brak sierot, brak pustych wartości i wartości równych kluczowi).
-// node tests/i18n_web_test.js (z katalogu repo, bez zależności).
+// TASK-67.2: the panel i18n mechanism (web/i18n.js) -- t, %1 substitution, tp (pl/en), language detection,
+// and consistency of the web/i18n_en.js catalog (no orphans, no empty values or values equal to the key).
+// node tests/i18n_web_test.js (from the repo directory, no dependencies).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -13,7 +13,7 @@ const eq = (name, got, want) => {
 };
 const ok = (name, cond) => { if (!cond) { fail++; console.log("FAIL " + name); } };
 
-// Piaskownica: atrapa window/localStorage/navigator/document; i18n.js ładowany od zera na każdy scenariusz.
+// Sandbox: mock window/localStorage/navigator/document; i18n.js is loaded from scratch for each scenario.
 function load({ stored, nav, catalog = true } = {}) {
   const store = stored === undefined ? {} : { "koligilo.lang": stored };
   const ctx = {
@@ -33,7 +33,7 @@ function load({ stored, nav, catalog = true } = {}) {
   return { ctx, store };
 }
 
-// --- wykrywanie języka ---
+// --- language detection ---
 eq("zapisany en wygrywa z navigator pl", load({ stored: "en", nav: "pl-PL" }).ctx.I18n.lang(), "en");
 eq("zapisany pl wygrywa z navigator en", load({ stored: "pl", nav: "en-US" }).ctx.I18n.lang(), "pl");
 eq("navigator pl-PL → pl", load({ nav: "pl-PL" }).ctx.I18n.lang(), "pl");
@@ -49,7 +49,7 @@ eq("document.documentElement.lang ustawiony", load({ nav: "en" }).ctx.document.d
   eq("setLang zapisuje w localStorage", store["koligilo.lang"], "en");
   ok("setLang przeładowuje stronę", ctx.__reloaded === true);
 }
-{ // localStorage rzuca wyjątek → nie wywala, dalej działa
+{ // localStorage throws -> does not crash, keeps working
   const { ctx } = load({ nav: "en" });
   ctx.localStorage.getItem = () => { throw new Error("zablokowany"); };
   ctx.localStorage.setItem = () => { throw new Error("zablokowany"); };
@@ -68,7 +68,7 @@ eq("t en: brak katalogu → klucz z podstawieniem", load({ nav: "en", catalog: f
 eq("t: brak argumentu zostawia placeholder", pl.t("a %1 %2", "x"), "a x %2");
 eq("t: %1 bez argumentów nietknięte", pl.t("100%1"), "100%1");
 eq("t: 0 jest argumentem", pl.t("n=%1", 0), "n=0");
-{ // podstawienie w tłumaczeniu (własny katalog)
+{ // substitution in a translation (own catalog)
   const c = load({ nav: "en" }).ctx;
   c.I18N_EN["Zapisano %1 z %2"] = "Saved %1 of %2";
   eq("t en: podstawianie w tłumaczeniu", c.t("Zapisano %1 z %2", 2, 5), "Saved 2 of 5");
@@ -91,9 +91,9 @@ for (const [n, want] of [[0, "many"], [1, "one"], [2, "few"], [4, "few"], [5, "m
   eq("tp en: 5 → plural", c.tp(5, "jabłko", "jabłka", "jabłek"), "apples");
   eq("tp en: 0 → plural", c.tp(0, "jabłko", "jabłka", "jabłek"), "apples");
   eq("tp en: 22 → plural (nie polska reguła)", c.tp(22, "jabłko", "jabłka", "jabłek"), "apples");
-  c.I18N_EN_PL["kot"] = "cat"; // zły kształt (nie tablica) → polska forma
+  c.I18N_EN_PL["kot"] = "cat"; // wrong shape (not an array) -> Polish form
   eq("tp en: wpis nie-tablica → polska forma", c.tp(2, "kot", "koty", "kotów"), "koty");
-  // rozdzielone przestrzenie: tablica w I18N_EN nie wpływa na tp, a wpis I18N_EN_PL nie wpływa na t
+  // separate spaces: an array in I18N_EN does not affect tp, and an I18N_EN_PL entry does not affect t
   c.I18N_EN["pies"] = ["dog", "dogs"];
   eq("tp en: tablica w I18N_EN jest ignorowana", c.tp(2, "pies", "psy", "psów"), "psy");
   eq("t en: tablica w I18N_EN nie jest zwracana", c.t("pies"), "pies");
@@ -106,7 +106,7 @@ for (const [n, want] of [[0, "many"], [1, "one"], [2, "few"], [4, "few"], [5, "m
   eq("tp en: brak I18N_EN_PL → polska forma", load({ nav: "en", catalog: false }).ctx.tp(2, "jabłko", "jabłka", "jabłek"), "jabłka");
 }
 
-// --- narzędzie kluczy (scripts/i18n-web-keys.js) na małej próbce ---
+// --- key tool (scripts/i18n-web-keys.js) on a small sample ---
 const K = require(path.join(__dirname, "..", "scripts", "i18n-web-keys.js"));
 {
   const js = [
@@ -144,7 +144,7 @@ const K = require(path.join(__dirname, "..", "scripts", "i18n-web-keys.js"));
   ok("keys: data-i18n-title z encją &amp;", !!by("html", "A & B"));
   ok("keys: data-i18n-placeholder", !!by("html", "Szukaj"));
   ok("keys: kontekst niepusty i ≤ 150 znaków", entries.every(e => e.context && e.context.length <= 150));
-  // sprawdzanie katalogu
+  // catalog check
   const cat = { en: { "Zapisano %1 z %2": "Saved %1", "Szukaj": "Search", "Sierota": "Orphan", "Ładowanie…": "" }, pl: { "czytnik": ["reader", "readers"], "pies": ["dog", "dogs"], "plik": "file" } };
   const r = K.checkCatalog(entries, cat, new Set(["w szablonie"]));
   const types = r.problems.map(p => p.type + ":" + p.key).sort();
@@ -162,7 +162,7 @@ const K = require(path.join(__dirname, "..", "scripts", "i18n-web-keys.js"));
   ok("check: missing zawiera wpisy", r.missing.every(e => e.key && e.kind));
 }
 
-// --- narzędzie scalające (scripts/i18n-web-merge.js) ---
+// --- merge tool (scripts/i18n-web-merge.js) ---
 {
   const M = require(path.join(__dirname, "..", "scripts", "i18n-web-merge.js"));
   const { entries } = K.extract([{ name: "x.js", text: 't("Jeden"); t("Dwa"); tp(n, "kot", "koty", "kotów"); t("kot");' }]);
@@ -181,7 +181,7 @@ const K = require(path.join(__dirname, "..", "scripts", "i18n-web-keys.js"));
   eq("merge: --overwrite", [r.errors.length, r.cat.en.Jeden], [0, "Uno"]);
   r = M.merge(entries, { en: { Stare: "Old" }, pl: {} }, []);
   ok("merge: sierota w katalogu to błąd", r.errors.length === 1);
-  // render: deterministyczny, w kolejności kodu, ładowalny
+  // render: deterministic, in code order, loadable
   r = M.merge(entries, empty, [{ name: "a.json", data: { kot: ["cat", "cats"], Dwa: 'Tw"o \\ \n', Jeden: "One" } }]);
   const txt = M.render(entries, r.cat);
   const sb = {}; sb.window = sb; vm.createContext(sb); vm.runInContext(txt, sb);
@@ -191,7 +191,7 @@ const K = require(path.join(__dirname, "..", "scripts", "i18n-web-keys.js"));
   eq("render: deterministyczny", M.render(entries, r.cat), txt);
 }
 
-// --- katalog en: puste wartości, wartości = klucz, sieroty ---
+// --- en catalog: empty values, values = key, orphans ---
 const cat = K.loadCatalog();
 const same = K.loadSame();
 const keys = Object.keys(cat.en), keysPl = Object.keys(cat.pl);
@@ -205,8 +205,8 @@ for (const k of keysPl) {
   const v = cat.pl[k];
   ok(`katalog mnoga: tablica 2 niepustych tekstów [${k}]`, Array.isArray(v) && v.length === 2 && v.every(x => typeof x === "string" && x !== ""));
 }
-// Sieroty: klucz I18N_EN musi występować w kodzie jako t("…") / data-i18n*="…", klucz I18N_EN_PL
-// jako pierwsza forma (po liczbie) w tp(n, …).
+// Orphans: an I18N_EN key must appear in the code as t("...") / data-i18n*="...", an I18N_EN_PL key
+// as the first form (after the number) in tp(n, ...).
 {
   const { entries } = K.extract(K.readSources());
   const used = { en: new Set(entries.filter(e => e.kind !== "tp").map(e => e.key)), pl: new Set(entries.filter(e => e.kind === "tp").map(e => e.key)) };

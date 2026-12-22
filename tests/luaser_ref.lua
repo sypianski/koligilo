@@ -1,7 +1,7 @@
--- Wzorzec dla tests/luaser_test.js: czyta ze stdin wartości w prostym zapisie
--- tokenów (n <liczba> | s <hex UTF-8> | b 0/1 | t <ile> <klucz> <wartość>…),
--- jedna wartość na linię, i wypisuje Sync.serialize każdej z nich.
--- Tryb "fix": linie to literały z JS — wypisuje serialize(deserialize(linia)).
+-- Reference for tests/luaser_test.js: reads from stdin values in a simple token
+-- notation (n <number> | s <hex UTF-8> | b 0/1 | t <count> <key> <value>...),
+-- one value per line, and prints Sync.serialize of each of them.
+-- "fix" mode: lines are literals from JS -- prints serialize(deserialize(line)).
 package.path = "plugin/koligilo.koplugin/?.lua;" .. package.path
 local Sync = require("sync")
 

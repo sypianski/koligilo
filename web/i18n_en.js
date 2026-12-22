@@ -1,15 +1,15 @@
-// Katalog angielski panelu (TASK-67.2): polski napis → angielski, wg docs/glosariusz-en.md.
-// Brak wpisu = polski oryginał. PLIK GENEROWANY: scripts/i18n-web-merge.js scala w niego
-// tłumaczenia (JSON od tłumaczy); lista kluczy pochodzi z scripts/i18n-web-keys.js
-// (--check = braki, sieroty, zgodność %N; --missing = co jeszcze przetłumaczyć).
-// Kolejność wpisów = pierwsze wystąpienie klucza w kodzie, więc ręczne zmiany kolejności
-// przepadną przy następnym scaleniu (wartości można poprawiać ręcznie).
+// English catalog of the panel (TASK-67.2): Polish string -> English, per docs/glosariusz-en.md.
+// No entry = Polish original. GENERATED FILE: scripts/i18n-web-merge.js merges the
+// translations (JSON from translators) into it; the key list comes from scripts/i18n-web-keys.js
+// (--check = gaps, orphans, %N consistency; --missing = what is still to translate).
+// Entry order = first occurrence of the key in the code, so manual reordering
+// is lost on the next merge (values may be corrected by hand).
 //
-// I18N_EN: zwykłe napisy t("…") i data-i18n*="…" (placeholdery %1, %2… zostają w tłumaczeniu).
-// I18N_EN_PL: liczba mnoga tp(n, one, few, many); klucz = polska forma pojedyncza,
-// wartość ["singular", "plural"]. To osobny obiekt, bo t("czytnik") i tp(n, "czytnik", …)
-// to różne rzeczy.
-// Każdy klucz musi występować w kodzie (pilnuje tests/i18n_web_test.js).
+// I18N_EN: plain strings t("...") and data-i18n*="..." (placeholders %1, %2... stay in the translation).
+// I18N_EN_PL: plural tp(n, one, few, many); key = Polish singular form,
+// value ["singular", "plural"]. A separate object, because t("czytnik") and tp(n, "czytnik", ...)
+// are different things.
+// Every key must appear in the code (enforced by tests/i18n_web_test.js).
 window.I18N_EN = {
   // --- index.html ---
   "Przejdź do treści": "Skip to content",

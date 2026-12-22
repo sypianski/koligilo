@@ -1,4 +1,4 @@
--- Test warstwy tłumaczeń wtyczki (TASK-67.3): lua tests/i18n_test.lua (z katalogu repo)
+-- Test of the plugin translation layer (TASK-67.3): lua tests/i18n_test.lua (from the repo directory)
 package.path = "plugin/koligilo.koplugin/?.lua;" .. package.path
 local I18n = require("i18n")
 local EN = I18n.catalog()
@@ -10,12 +10,12 @@ local function check(name, cond, extra)
 end
 local function slurp(p) local f = assert(io.open(p, "rb")); local s = f:read("a"); f:close(); return s end
 
--- (a) polski zwraca klucz ------------------------------------------------------
+-- (a) Polish returns the key ------------------------------------------------------
 I18n.setLang("pl")
 check("pl: klucz bez zmian", I18n.gettext("Synchronizuj teraz") == "Synchronizuj teraz")
 check("pl: placeholdery", I18n.gettext("Połączono: %1") == "Połączono: %1")
 
--- (b) angielski: katalog, brak wpisu → polski oryginał --------------------------
+-- (b) English: catalog; no entry -> Polish original --------------------------------
 I18n.setLang("en")
 check("en: tłumaczenie", I18n.gettext("Synchronizuj teraz") == "Sync now", I18n.gettext("Synchronizuj teraz"))
 check("en: Zgody → Permissions", (I18n.gettext("Zgody (co wolno koligilo na tym czytniku)")):find("^Permissions"))
@@ -23,7 +23,7 @@ check("en: placeholder zostaje", I18n.gettext("Połączono: %1") == "Connected: 
 check("en: brak wpisu = polski oryginał", I18n.gettext("Tego napisu na pewno nie ma w katalogu") == "Tego napisu na pewno nie ma w katalogu")
 check("en: nie-napis przechodzi bez zmian", I18n.gettext(nil) == nil and I18n.gettext(5) == 5)
 
--- (c) wykrywanie języka z G_reader_settings ------------------------------------
+-- (c) language detection from G_reader_settings --------------------------------------
 I18n.setLang(nil)
 check("brak G_reader_settings → pl", I18n.lang() == "pl")
 local lang_value
@@ -45,8 +45,8 @@ I18n.setLang("pl")
 check("setLang wygrywa z ustawieniami", I18n.lang() == "pl")
 I18n.setLang(nil)
 
--- (d) żaden klucz katalogu nie jest sierotą: musi być literałem _("…") -------------
--- Rozpoznajemy literały "…" (z sekwencjami \n \" \\) i [[…]] w wywołaniu _( lub _ .
+-- (d) no catalog key is an orphan: it must be a literal _("...") ------------------------
+-- We recognise literals "..." (with sequences \n \" \\) and [[...]] in a call to _( or _ .
 local function unescape(s)
     return (s:gsub("\\(.)", function(c)
         if c == "n" then return "\n" elseif c == "t" then return "\t" end
@@ -68,7 +68,7 @@ local nliterals = 0
 for _ in pairs(literals) do nliterals = nliterals + 1 end
 check("wyciągnięto literały z main.lua/_meta.lua", nliterals > 100, nliterals)
 
--- Klucze, których angielski tekst ma być IDENTYCZNY z kluczem — wszystko inne musi się różnić.
+-- Keys whose English text is meant to be IDENTICAL to the key -- everything else must differ.
 local SAME = {
     ["koligilo"] = "nazwa własna (etykieta „kto zarządza wtyczką”)",
     ["%1 (%2 KB)"] = "sam format: nazwa pliku i rozmiar, bez tekstu",
@@ -79,10 +79,10 @@ local nkeys = 0
 for key, value in pairs(EN) do
     nkeys = nkeys + 1
     check("klucz nie jest sierotą: " .. key:sub(1, 50), literals[key], "brak literału _(\"…\") w main.lua/_meta.lua")
-    -- (e) wartości
+    -- (e) values
     check("wartość niepusta: " .. key:sub(1, 50), type(value) == "string" and value:match("%S"))
     check("wartość różna od klucza: " .. key:sub(1, 50), SAME[key] or value ~= key)
-    -- placeholdery %1 %2… muszą się zgadzać (T() podstawia po numerach)
+    -- %1 %2... placeholders must match (T() substitutes by number)
     local function phs(s)
         local t = {}
         for d in tostring(s):gmatch("%%(%d)") do t[#t + 1] = d end
@@ -93,9 +93,9 @@ for key, value in pairs(EN) do
 end
 check("katalog niepusty", nkeys > 0)
 
--- (f) KOMPLETNOŚĆ (TASK-67.5): każdy literał `_("…")` / `_([[…]])` z main.lua i _meta.lua ma w
--- katalogu niepusty wpis, różny od klucza (poza jawną listą niżej), z tymi samymi %N i \n.
--- Parser literałów jest dokładny (nie regex): czyta napis tak, jak zrobi to Lua.
+-- (f) COMPLETENESS (TASK-67.5): every literal `_("...")` / `_([[...]])` from main.lua and _meta.lua has in
+-- the catalog a non-empty entry, different from the key (except the explicit list below), with the same %N and \n.
+-- The literal parser is exact (not a regex): it reads a string the way Lua will.
 local function extract_literals(path)
     local src, out, pos = slurp(path), {}, 1
     while true do
@@ -112,7 +112,7 @@ local function extract_literals(path)
             out[#out + 1] = assert(load("return " .. src:sub(i, j + 1)))()
             pos = j + 2
         else
-            -- `_(zmienna)` — nie literał (np. definicja `local function _(...)`); pomijamy
+            -- `_(variable)` -- not a literal (e.g. the definition `local function _(...)`); skipped
             pos = e + 1
         end
     end

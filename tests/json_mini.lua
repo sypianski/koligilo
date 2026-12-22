@@ -1,4 +1,4 @@
--- Minimalny JSON tylko na potrzeby testu e2e (na czytniku plugin używa json z KOReadera).
+-- Minimal JSON for the e2e test only (on the reader the plugin uses KOReader's json).
 local J = {}
 
 local function enc_str(s)

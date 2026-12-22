@@ -1,10 +1,10 @@
--- Test instalatora wtyczek z main.lua (I/O) poza czytnikiem: moduły KOReadera
--- zastąpione atrapami (lfs/archiver/sha2 przez narzędzia powłoki: unzip,
--- sha256sum, python3 tylko do ZIP-a ze złośliwą nazwą).
---   lua tests/installer_test.lua   (z katalogu repo)
+-- Test of the plugin installer from main.lua (I/O) outside the reader: KOReader modules
+-- replaced with mocks (lfs/archiver/sha2 via shell tools: unzip,
+-- sha256sum, python3 only for a ZIP with a malicious name).
+--   lua tests/installer_test.lua   (from the repo directory)
 package.path = "plugin/koligilo.koplugin/?.lua;" .. package.path
 local Sync = require("sync")
--- Test sprawdza polskie napisy; atrapa G_reader_settings bez "language" dałaby angielski (TASK-67.5).
+-- The test checks Polish strings; a G_reader_settings mock without "language" would give English (TASK-67.5).
 require("i18n").setLang("pl")
 
 local passed, failed = 0, 0
@@ -24,18 +24,18 @@ local DATA = TMP .. "/data"
 local ROOT = DATA .. "/plugins"
 sh("mkdir -p " .. q(ROOT) .. " " .. q(TMP .. "/src"))
 
----------------------------------------------------------------- atrapy KOReadera
+---------------------------------------------------------------- KOReader mocks
 local shown = {}
 local function widget(kind) return { new = function(_, o) o.kind = kind; return o end } end
--- okno restartu koligilo (Koligilo:askRestart): ConfirmBox z przyciskami „Uruchom ponownie teraz” / „Zamknij”
+-- koligilo restart window (Koligilo:askRestart): ConfirmBox with the buttons "Uruchom ponownie teraz" / "Zamknij"
 local function isRestart(w) return w ~= nil and w.kind == "confirm" and w.ok_text == "Uruchom ponownie teraz" and w.cancel_text == "Zamknij" end
-local served = {} -- url → treść ZIP-a
+local served = {} -- url -> ZIP content
 local broadcast, broadcast_fail = {}, false
 local scheduled = {} -- UIManager:scheduleIn: { secs, f }
 local P = package.preload
-local reader_ui = {} -- .instance ustawiane z testu: książka otwarta (true) / menedżer plików (nil)
+local reader_ui = {} -- .instance is set by the test: book open (true) / file manager (nil)
 P["apps/reader/readerui"] = function() return reader_ui end
-local fm_mod = {} -- .instance ustawiane z testu: menedżer plików (file_chooser.path, reinit)
+local fm_mod = {} -- .instance is set by the test: file manager (file_chooser.path, reinit)
 P["apps/filemanager/filemanager"] = function() return fm_mod end
 P["ui/event"] = function() return { new = function(_, name) return { name = name } end } end
 P["ui/widget/confirmbox"] = function() return widget("confirm") end
@@ -54,12 +54,12 @@ P["ui/uimanager"] = function() return {
     scheduleIn = function(_, secs, f) scheduled[#scheduled + 1] = { secs = secs, f = f } end, askForRestart = function(_, t) shown[#shown + 1] = { kind = "restart", text = t } end,
 } end
 P["ui/widget/container/widgetcontainer"] = function() return { extend = function(_, o) return o end } end
-local requested = {} -- adresy żądań HTTP, po kolei
+local requested = {} -- HTTP request URLs, in order
 P["socket.http"] = function() return { request = function(req)
     requested[#requested + 1] = req.url
     local body = served[req.url]
     if not body then return 1, 404, {}, "404" end
-    local sok, serr = req.sink(body) -- jak LuaSocket: sink zwracający nil, błąd przerywa żądanie
+    local sok, serr = req.sink(body) -- like LuaSocket: a sink returning nil, an error aborts the request
     if sok == nil and serr then return nil, serr end
     req.sink(nil)
     return 1, 200, { ["x-koligilo-sha256"] = "?" }, "200 OK"
@@ -78,8 +78,8 @@ P["libs/libkoreader-lfs"] = function() return {
             local n = tonumber(out("stat -c %s " .. q(p) .. " 2>/dev/null"))
             return n
         end
-        -- jak prawdziwy lfs.attributes dowiązanie do katalogu daje "directory" (symlinkattributes: "link");
-        -- dowiązanie do pliku zostaje "link", bo na tym polega test pakowania wtyczki
+        -- like the real lfs.attributes, a symlink to a directory gives "directory" (symlinkattributes: "link");
+        -- a symlink to a file stays "link", because that is what the plugin-packing test relies on
         if sh("test -d " .. q(p)) then return "directory" end
         if sh("test -L " .. q(p)) then return "link" end
         if sh("test -f " .. q(p)) then return "file" end
@@ -105,15 +105,15 @@ P["ffi/sha2"] = function() return { sha256 = function(s)
     local f = TMP .. "/sha.in"
     local function digest() return out("sha256sum " .. q(f)):match("^(%x+)") end
     if s ~= nil then spit(f, s); return digest() end
-    -- tryb strumieniowy jak w prawdziwym ffi/sha2: sha256() zwraca funkcję przyjmującą kawałki,
-    -- a wywołana bez argumentu — skrót
+    -- streaming mode like the real ffi/sha2: sha256() returns a function accepting chunks,
+    -- and called with no argument -- the digest
     spit(f, "")
     return function(chunk)
         if chunk == nil then return digest() end
         local h = assert(io.open(f, "ab")); h:write(chunk); h:close()
     end
 end } end
--- Archiver.Reader na unzip: typ wpisu z atrybutów (l = link)
+-- Archiver.Reader on unzip: entry type from attributes (l = link)
 P["ffi/archiver"] = function()
     local Reader = {}
     Reader.__index = Reader
@@ -132,7 +132,7 @@ P["ffi/archiver"] = function()
     function Reader:iterate() local i = 0; return function() i = i + 1; return self.list[i] end end
     function Reader:extractToPath(key, dest) return sh("unzip -p " .. q(self.path) .. " " .. q(key) .. " > " .. q(dest)) end
     function Reader:close() end
-    -- Writer na zip: pliki zbierane w katalogu roboczym, spakowane przy close()
+    -- Writer on zip: files collected in a working directory, packed at close()
     -- (TASK-13, Koligilo:packPlugin).
     local Writer = {}
     Writer.__index = Writer
@@ -157,9 +157,9 @@ P["ffi/archiver"] = function()
 end
 
 local Koligilo = dofile("plugin/koligilo.koplugin/main.lua")
--- BEZPIECZNIK: samoaktualizacja podmienia katalog pluginu na dysku. Wczytany z repo main.lua
--- uważa, że mieszka w ./plugin/ — bez tego test nadpisałby prawdziwy plugin atrapą.
--- Sandbox ustawiamy na poziomie klasy, zanim cokolwiek zostanie wywołane.
+-- SAFEGUARD: self-update replaces the plugin directory on disk. main.lua loaded from the repo
+-- thinks it lives in ./plugin/ -- without this the test would overwrite the real plugin with a mock.
+-- We set the sandbox at class level, before anything is called.
 Koligilo.selfParent, Koligilo.selfVersion = TMP .. "/selfroot", "0.8.0"
 local settings_data = { server = "http://srv", token = "tok" }
 local K = setmetatable({ settings = {
@@ -171,7 +171,7 @@ local K = setmetatable({ settings = {
     nilOrTrue = function(_, k) return settings_data[k] == nil or settings_data[k] == true end,
 } }, { __index = Koligilo })
 
----------------------------------------------------------------- ZIP-y testowe
+---------------------------------------------------------------- test ZIPs
 local function make_zip(dir, version, extra)
     local src = TMP .. "/src/" .. dir .. "-" .. version
     sh("rm -rf " .. q(src) .. " && mkdir -p " .. q(src .. "/" .. dir))
@@ -191,7 +191,7 @@ local function no_leftovers() return out("ls -a " .. q(ROOT) .. " | grep '^\\.ko
 
 local Archiver = require("ffi/archiver")
 
--- 1) instalacja
+-- 1) installation
 local foo1 = make_zip("foo.koplugin", "1.0")
 local ok, err = K:applyPluginOp("install", foo1, Archiver)
 check("install ok", ok, err)
@@ -200,7 +200,7 @@ local mk = Sync.markerDecode(slurp(ROOT .. "/foo.koplugin/.koligilo"))
 check("install: znacznik z sha256", mk.sha256 == foo1.sha256 and mk.version == "1.0")
 check("install: brak katalogów roboczych", no_leftovers())
 
--- 2) zła suma sha256: stara wersja nietknięta
+-- 2) wrong sha256 sum: old version untouched
 local foo2 = make_zip("foo.koplugin", "2.0")
 local bad = {}; for k, v in pairs(foo2) do bad[k] = v end
 bad.sha256 = ("0"):rep(64)
@@ -210,13 +210,13 @@ check("zła sha: stara wersja nietknięta", (main_of("foo.koplugin") or ""):find
     and Sync.markerDecode(slurp(ROOT .. "/foo.koplugin/.koligilo")).sha256 == foo1.sha256)
 check("zła sha: brak śmieci", no_leftovers())
 
--- 3) aktualizacja
+-- 3) update
 ok, err = K:applyPluginOp("update", foo2, Archiver)
 check("update ok", ok, err)
 check("update: nowa wersja", (main_of("foo.koplugin") or ""):find("2.0"))
 check("update: stara usunięta, brak śmieci", no_leftovers())
 
--- 4) zip-slip i link: odmowa bez zmian
+-- 4) zip-slip and link: refusal with no changes
 local evil = make_zip("evil.koplugin", "1.0")
 local ez = TMP .. "/evil.zip"
 sh("python3 -c " .. q([[
@@ -238,7 +238,7 @@ local lnk = make_zip("lnk.koplugin", "1.0", function(src) sh("ln -s /etc/passwd 
 ok, err = K:applyPluginOp("install", lnk, Archiver)
 check("link w ZIP-ie: odmowa", not ok and tostring(err):find("typ"), err)
 
--- 5) ręczne katalogi są nietykalne
+-- 5) manual directories are untouchable
 sh("mkdir -p " .. q(ROOT .. "/reczna.koplugin") .. " && echo 'return {version=\"9\", fullname = _(\"Ręczna wtyczka\")}' > " .. q(ROOT .. "/reczna.koplugin/_meta.lua"))
 ok, err = K:applyPluginOp("remove", { dir = "reczna.koplugin" }, Archiver)
 check("remove bez znacznika: odmowa", not ok and sh("test -d " .. q(ROOT .. "/reczna.koplugin")), err)
@@ -251,7 +251,7 @@ sh("mkdir -p " .. q(ROOT .. "/koligilo.koplugin") .. " && touch " .. q(ROOT .. "
 ok = K:applyPluginOp("remove", { dir = "koligilo.koplugin" }, Archiver)
 check("koligilo.koplugin nigdy", not ok and sh("test -d " .. q(ROOT .. "/koligilo.koplugin")))
 
--- 6) inwentarz
+-- 6) inventory
 local inv = K:pluginInventory()
 check("inwentarz: foo zarządzana z sha", inv["foo.koplugin"] and inv["foo.koplugin"].managed and inv["foo.koplugin"].sha256 == foo2.sha256
     and inv["foo.koplugin"].version == "2.0")
@@ -259,7 +259,7 @@ check("inwentarz: ręczna niezarządzana, wersja z _meta", inv["reczna.koplugin"
     and inv["reczna.koplugin"].version == "9")
 check("inwentarz: fullname z _meta (gettext) idzie do panelu", inv["reczna.koplugin"] and inv["reczna.koplugin"].fullname == "Ręczna wtyczka")
 check("inwentarz: koligilo niezarządzany mimo znacznika", inv["koligilo.koplugin"] and not inv["koligilo.koplugin"].managed)
--- pochodzenie (TASK-43): katalog wbudowanych różny od katalogu danych
+-- origin (TASK-43): built-in plugins directory different from the data directory
 check("origin: ręczna w katalogu danych = manual", inv["reczna.koplugin"].origin == "manual")
 check("origin: zarządzana = puste", inv["foo.koplugin"].origin == nil)
 local BI = TMP .. "/builtin"
@@ -271,13 +271,13 @@ local inv_o = K:pluginInventory()
 check("origin: tylko w instalacji = builtin", inv_o["calibre.koplugin"] and inv_o["calibre.koplugin"].origin == "builtin")
 check("origin: kopia w instalacji i danych = manual", inv_o["reczna.koplugin"].origin == "manual")
 check("origin: zarządzana nadal puste", inv_o["foo.koplugin"].origin == nil)
-K.BUILTIN_PLUGINS_DIR = ROOT -- ten sam katalog co dane (Kindle/Kobo): pochodzenia nie da się ustalić
+K.BUILTIN_PLUGINS_DIR = ROOT -- the same directory as the data (Kindle/Kobo): origin cannot be determined
 local inv_s = K:pluginInventory()
 check("origin: wspólny katalog = puste", inv_s["reczna.koplugin"].origin == nil and inv_s["foo.koplugin"].origin == nil)
-K.BUILTIN_PLUGINS_DIR = nil -- wraca wartość z klasy
+K.BUILTIN_PLUGINS_DIR = nil -- the class value comes back
 check("BUILTIN_PLUGINS_DIR bezwzględny (nie zależy od cwd, TASK-66)", Koligilo.BUILTIN_PLUGINS_DIR:sub(1, 1) == "/")
 
--- 6b) TASK-65/66: extra_plugin_paths — katalog danych niewczytywany, ręczne kopie w extra
+-- 6b) TASK-65/66: extra_plugin_paths -- data directory not loaded, manual copies in extra
 local EX = TMP .. "/shared/plugins"
 sh("mkdir -p " .. q(EX .. "/kopad.koplugin") .. " " .. q(EX .. "/foo.koplugin"))
 spit(EX .. "/kopad.koplugin/_meta.lua", 'return { name = "kopad", version = "7" }')
@@ -290,7 +290,7 @@ local ld, exs = K:pluginLoadStatus()
 check("ścieżki: Deck — katalog danych niewczytywany", ld == false and #exs == 1 and exs[1] == EX, tostring(ld))
 extra_val = { EX .. "/", ROOT .. "/" }
 check("ścieżki: z dopisanym katalogiem danych wczytywany", K:pluginLoadStatus() == true)
-extra_val = EX -- string, bez końcowego /
+extra_val = EX -- string, without trailing /
 local inv_x = K:pluginInventory()
 check("inwentarz: wtyczka z extra_plugin_paths = ręczna", inv_x["kopad.koplugin"] and not inv_x["kopad.koplugin"].managed
     and inv_x["kopad.koplugin"].origin == "manual" and inv_x["kopad.koplugin"].version == "7")
@@ -302,14 +302,14 @@ ok, err = K:applyPluginOp("install", kz, Archiver)
 check("install przy kopii w extra: odmowa z katalogiem, bez plików", not ok and tostring(err):find(EX, 1, true)
     and not sh("test -e " .. q(ROOT .. "/kopad.koplugin")) and no_leftovers(), err)
 
--- naprawa (dopisanie ścieżki) — tylko po potwierdzeniu, bez usuwania istniejących ścieżek
-K.extraPluginPaths = nil -- metoda z klasy czyta G_reader_settings
+-- repair (adding the path) -- only after confirmation, without removing existing paths
+K.extraPluginPaths = nil -- the method from the class reads G_reader_settings
 local grs_data = { extra_plugin_paths = { EX .. "/" } }
 _G.G_reader_settings = { readSetting = function(_, k) return grs_data[k] end,
     saveSetting = function(_, k, v) grs_data[k] = v end, flush = function() end }
 local bar = make_zip("bar.koplugin", "3.1")
 check("naprawa: bar zainstalowany do katalogu danych", K:applyPluginOp("install", bar, Archiver))
--- ręczna kopia (bez znacznika) w obu katalogach: odmowa, nic nie zmienione
+-- manual copy (no marker) in both directories: refusal, nothing changed
 sh("mkdir -p " .. q(ROOT .. "/kopad.koplugin"))
 shown = {}
 K:fixPluginPath()
@@ -334,11 +334,11 @@ K:fixPluginPath()
 check("naprawa: drugi raz — nic do zrobienia", #shown == 1 and shown[1].kind == "info" and #grs_data.extra_plugin_paths == 2)
 _G.G_reader_settings = nil
 settings_data.plugin_results = nil
--- foo wraca (zarządzana, jak przed 6b), reszta sprzątnięta
+-- foo comes back (managed, as before 6b), the rest cleaned up
 sh("rm -rf " .. q(TMP .. "/shared") .. " " .. q(ROOT .. "/bar.koplugin"))
 check("6b: foo z powrotem", K:applyPluginOp("install", foo2, Archiver))
 
--- 6c) TASK-66: install na katalog ZE znacznikiem (zainstalowany w poprzednim przebiegu)
+-- 6c) TASK-66: install onto a directory WITH a marker (installed in a previous run)
 local n_req = #requested
 ok, err = K:applyPluginOp("install", foo2, Archiver)
 check("install na nasz katalog, ta sama wersja: ok bez pobierania", ok and #requested == n_req
@@ -351,7 +351,7 @@ ok, err = K:applyPluginOp("install", rz, Archiver)
 check("install na katalog bez znacznika: nadal „ręcznie zainstalowana”", not ok and tostring(err):find("ręcznie"), err)
 check("6c: foo z powrotem w 2.0", K:applyPluginOp("update", foo2, Archiver) and (main_of("foo.koplugin") or ""):find("2.0"))
 
--- 6d) TASK-97: przejęcie ręcznie zainstalowanej wtyczki (HiBreak: ręczne kopie w katalogu danych)
+-- 6d) TASK-97: adoption of a manually installed plugin (HiBreak: manual copies in the data directory)
 do
     local function no_work_dirs() return out("ls -a " .. q(ROOT) .. " | grep '^\\.koligilo-\\(new\\|old\\|dl\\)' || true") == "" end
     sh("mkdir -p " .. q(ROOT .. "/przej.koplugin"))
@@ -368,7 +368,7 @@ do
     check("adopt: klucz planu i wyniki", Sync.pluginPlanKey(plan_a) == "adopt:przej.koplugin@" .. pz.sha256
         and Sync.pluginResults(plan_a, "rejected")[1].action == "adopt", Sync.pluginPlanKey(plan_a))
 
-    -- okno: bez zgody nic się nie zmienia, w oknie stare → nowe
+    -- window: without consent nothing changes, the window shows old -> new
     shown = {}
     settings_data.plugin_results = nil
     K:handlePlugins({ pz, foo2 }, inv_a, false, 0)
@@ -396,16 +396,16 @@ do
     check("adopt: wynik ok z akcją adopt (po wpisie pending)", last_r and last_r.status == "ok" and last_r.action == "adopt"
         and settings_data.plugin_results[1].status == "pending")
     settings_data.plugin_results = nil
-    -- po przejęciu zwykły update nie rusza kopii zapasowej ręcznej wersji
+    -- after adoption a regular update does not touch the backup of the manual version
     local pz2 = make_zip("przej.koplugin", "1.3")
     check("adopt: kolejna aktualizacja jak update", K:applyPluginOp("update", pz2, Archiver) and no_work_dirs()
         and (slurp(ROOT .. "/.koligilo-manual-przej/main.lua") or ""):find("reczna", 1, true))
-    -- adopt na katalog, który już ma znacznik (inna wersja): podmiana bez nadpisania kopii ręcznej
+    -- adopt onto a directory that already has a marker (another version): replaced without overwriting the manual copy
     check("adopt: katalog już nasz → bez nadpisania kopii ręcznej", K:applyPluginOp("adopt", pz, Archiver)
         and (slurp(ROOT .. "/.koligilo-manual-przej/main.lua") or ""):find("reczna", 1, true), nil)
     sh("rm -rf " .. q(ROOT .. "/przej.koplugin") .. " " .. q(ROOT .. "/.koligilo-manual-przej"))
 
-    -- nie do przejęcia: wbudowana kopia, extra_plugin_paths, dowiązanie, wspólny katalog
+    -- not adoptable: built-in copy, extra_plugin_paths, symlink, shared directory
     local BI2, EX2 = TMP .. "/b2", TMP .. "/e2"
     sh("mkdir -p " .. q(ROOT .. "/wb.koplugin") .. " " .. q(BI2 .. "/wb.koplugin") .. " " .. q(ROOT .. "/ex.koplugin") .. " " .. q(EX2 .. "/ex.koplugin")
         .. " " .. q(TMP .. "/real/ln.koplugin") .. " && ln -s " .. q(TMP .. "/real/ln.koplugin") .. " " .. q(ROOT .. "/ln.koplugin"))
@@ -420,7 +420,7 @@ do
     check("adopt: dowiązanie → nie do przejęcia", inv_n["ln.koplugin"] and not inv_n["ln.koplugin"].adoptable)
     local pn_ = Sync.pluginPlan({ make_zip("wb.koplugin", "2"), make_zip("ex.koplugin", "2"), make_zip("ln.koplugin", "2") }, inv_n)
     check("adopt: nieprzejmowalne dają konflikt", #pn_.adopt == 0 and #pn_.conflict == 3)
-    -- sprawdzenie jeszcze raz tuż przed zmianą (inwentarz mógł być stary)
+    -- checked again right before the change (the inventory might be stale)
     ok, err = K:applyPluginOp("adopt", make_zip("ex.koplugin", "2"), Archiver)
     check("adopt op: kopia w extra → odmowa, nic nie zmienione", not ok and tostring(err):find(EX2, 1, true)
         and not sh("test -e " .. q(ROOT .. "/ex.koplugin/.koligilo")) and no_work_dirs(), err)
@@ -428,7 +428,7 @@ do
     check("adopt op: dowiązanie → odmowa", not ok and sh("test -L " .. q(ROOT .. "/ln.koplugin")), err)
     ok, err = K:applyPluginOp("adopt", make_zip("brak.koplugin", "2"), Archiver)
     check("adopt op: brak katalogu → odmowa", not ok and not sh("test -e " .. q(ROOT .. "/brak.koplugin")), err)
-    K.BUILTIN_PLUGINS_DIR = ROOT -- Kindle/Kobo: instalacja = dane, wbudowanych nie da się odróżnić
+    K.BUILTIN_PLUGINS_DIR = ROOT -- Kindle/Kobo: installation = data, built-in plugins cannot be told apart
     K.extraPluginPaths = function() return nil end
     check("adopt: wspólny katalog instalacji i danych → nie do przejęcia", not K:pluginInventory()["wb.koplugin"].adoptable)
     K.BUILTIN_PLUGINS_DIR = nil
@@ -437,9 +437,9 @@ do
         .. " " .. q(BI2) .. " " .. q(EX2) .. " " .. q(TMP .. "/real"))
 end
 
--- 7) handlePlugins: bez potwierdzenia nic się nie zmienia; odmowa → rejected
+-- 7) handlePlugins: without confirmation nothing changes; refusal -> rejected
 local bar = make_zip("bar.koplugin", "1.0")
-local target = { foo2, bar } -- foo aktualna, bar do instalacji
+local target = { foo2, bar } -- foo up to date, bar to install
 shown = {}
 local showed = K:handlePlugins(target, K:pluginInventory(), false, 0)
 local box = shown[1]
@@ -461,7 +461,7 @@ check("zgoda: wynik ok", #pend == 1 and pend[1].status == "ok" and pend[1].actio
 check("zgoda: prośba o restart", isRestart(shown[#shown]))
 settings_data.plugin_results = nil
 
--- 8) usunięcie z listy → usuwamy tylko zarządzane, po zgodzie
+-- 8) removal from the list -> we remove only managed ones, after consent
 shown = {}
 K:handlePlugins({}, K:pluginInventory(), false, 0)
 check("remove: w oknie tylko zarządzane", shown[1].text:find("foo.koplugin", 1, true) and shown[1].text:find("bar.koplugin", 1, true)
@@ -470,16 +470,16 @@ shown[1].ok_callback()
 check("remove: zarządzane usunięte", not sh("test -e " .. q(ROOT .. "/foo.koplugin")) and not sh("test -e " .. q(ROOT .. "/bar.koplugin")))
 check("remove: ręczne i koligilo zostały", sh("test -d " .. q(ROOT .. "/reczna.koplugin")) and sh("test -d " .. q(ROOT .. "/koligilo.koplugin")))
 
--- 9) brak stanu od serwera: nic
+-- 9) no state from the server: nothing
 shown = {}
 check("target nil: bez okna", K:handlePlugins(nil, K:pluginInventory(), false, 0) == false and #shown == 0)
 
--- 10) TASK-13: wysyłka wtyczki na serwer — pakowanie pomija symlinki i .koligilo
+-- 10) TASK-13: sending a plugin to the server -- packing skips symlinks and .koligilo
 sh("mkdir -p " .. q(ROOT .. "/kopad.koplugin/lib"))
 spit(ROOT .. "/kopad.koplugin/_meta.lua", 'return { name = "kopad", version = "3.0" }\n')
 spit(ROOT .. "/kopad.koplugin/main.lua", "return {}\n")
 spit(ROOT .. "/kopad.koplugin/lib/x.lua", "return 1\n")
-spit(ROOT .. "/kopad.koplugin/.koligilo", "sha256=" .. ("a"):rep(64) .. "\n") -- nie powinien trafić do ZIP-a
+spit(ROOT .. "/kopad.koplugin/.koligilo", "sha256=" .. ("a"):rep(64) .. "\n") -- should not end up in the ZIP
 sh("ln -s /etc/passwd " .. q(ROOT .. "/kopad.koplugin/lib/link"))
 
 local sendable_names = {}
@@ -505,7 +505,7 @@ if body then
         and not names:find("kopad.koplugin/.koligilo", 1, true), names)
 end
 
----------------------------------------------------------------- czcionki (TASK-36, PC-018)
+---------------------------------------------------------------- fonts (TASK-36, PC-018)
 local FDIR = DATA .. "/fonts/koligilo"
 local function sha_of(body) local f = TMP .. "/fsha.in"; spit(f, body); return out("sha256sum " .. q(f)):match("^(%x+)") end
 local function serve_font(file, body)
@@ -517,10 +517,10 @@ local TTF = "\0\1\0\0" .. ("x"):rep(200)
 local ftA = serve_font("Charis.ttf", TTF .. "A")
 local ftB = serve_font("Gentium Book.otf", "OTTO" .. ("y"):rep(200))
 sh("mkdir -p " .. q(DATA .. "/fonts"))
-spit(DATA .. "/fonts/Reczna.ttf", TTF .. "R")           -- ręcznie dodana, w katalogu głównym
-spit(DATA .. "/fonts/Za-mala.ttf", "short")             -- za mała, by ją wysłać
+spit(DATA .. "/fonts/Reczna.ttf", TTF .. "R")           -- manually added, in the top-level directory
+spit(DATA .. "/fonts/Za-mala.ttf", "short")             -- too small to send
 sh("mkdir -p " .. q(FDIR))
-spit(FDIR .. "/Obca.ttf", TTF .. "O")                   -- w naszym katalogu, ale nie z manifestu
+spit(FDIR .. "/Obca.ttf", TTF .. "O")                   -- in our directory, but not from the manifest
 
 local r = K:handleFonts({ ftA, ftB })
 check("font: instalacja dwóch", r.n == 2 and #r.failures == 0, table.concat(r.failures, "; "))
@@ -531,15 +531,15 @@ check("font: brak plików roboczych", out("ls -a " .. q(FDIR) .. " | grep '\\.ne
 local inv = K:fontInventory()
 check("font: inwentarz", #inv == 2 and inv[1].file == "Charis.ttf" and inv[2].file == "Gentium Book.otf")
 
--- ponowna synchronizacja bez zmian nic nie robi
+-- another synchronization with no changes does nothing
 check("font: bez zmian", K:handleFonts({ ftA, ftB }).n == 0)
 
--- konflikt z plikiem obcym w naszym katalogu
+-- conflict with a foreign file in our directory
 local ftObca = serve_font("Obca.ttf", TTF .. "N")
 r = K:handleFonts({ ftA, ftB, ftObca })
 check("font: konflikt nie nadpisuje", r.n == 0 and slurp(FDIR .. "/Obca.ttf") == TTF .. "O")
 
--- zła suma: nic nie zapisane, stary plik nietknięty
+-- wrong sum: nothing written, old file untouched
 local ftA2 = serve_font("Charis.ttf", TTF .. "A2")
 local badf = {}; for k, v in pairs(ftA2) do badf[k] = v end
 badf.sha256 = ("0"):rep(64)
@@ -548,18 +548,18 @@ check("font: zła suma — błąd", r.n == 0 and #r.failures == 1 and r.failures
 check("font: zła suma — stary plik nietknięty", slurp(FDIR .. "/Charis.ttf") == TTF .. "A")
 check("font: zła suma — brak śmieci", out("ls -a " .. q(FDIR) .. " | grep '\\.new$' || true") == "")
 
--- poprawna suma, ale to nie czcionka (np. strona HTML z proxy)
+-- correct sum, but it is not a font (e.g. an HTML page from a proxy)
 local html = "<html>" .. ("z"):rep(200)
 local ftH = serve_font("Html.ttf", html)
 r = K:handleFonts({ ftA, ftB, ftH })
 check("font: nie-czcionka odrzucona", r.n == 0 and #r.failures == 1 and slurp(FDIR .. "/Html.ttf") == nil)
 
--- aktualizacja
+-- update
 r = K:handleFonts({ ftA2, ftB })
 check("font: update", r.n == 1 and slurp(FDIR .. "/Charis.ttf") == TTF .. "A2"
     and Sync.fontManifestDecode(slurp(FDIR .. "/" .. Sync.FONT_MANIFEST))["Charis.ttf"] == ftA2.sha256)
 
--- usunięcie: tylko to, co w manifeście
+-- removal: only what is in the manifest
 r = K:handleFonts({ ftB })
 check("font: usunięcie zarządzanej", r.n == 1 and slurp(FDIR .. "/Charis.ttf") == nil)
 r = K:handleFonts({})
@@ -568,13 +568,13 @@ check("font: pusty cel czyści manifest", r.n == 1 and slurp(FDIR .. "/Gentium B
 check("font: ręcznych nie ruszamy", slurp(FDIR .. "/Obca.ttf") == TTF .. "O" and slurp(DATA .. "/fonts/Reczna.ttf") == TTF .. "R")
 check("font: pusty inwentarz", #K:fontInventory() == 0)
 
--- niedozwolona nazwa i wysyłka
+-- disallowed name and upload
 ok, err = K:applyFontOp("install", { file = "../x.ttf", sha256 = ftA.sha256, url = ftA.url }, {})
 check("font: ścieżka w nazwie odrzucona", not ok)
 local sf = K:sendableFonts()
 check("font: do wysłania tylko Reczna.ttf", #sf == 1 and sf[1].file == "Reczna.ttf", #sf)
 
--- 11) TASK-39: samoaktualizacja koligilo (osobna ścieżka; applyPluginOp dalej odmawia — test 6)
+-- 11) TASK-39: koligilo self-update (separate path; applyPluginOp still refuses -- test 6)
 local SELF = TMP .. "/selfroot"
 local SELFDIR = SELF .. "/koligilo.koplugin"
 local function self_leftovers() return out("ls -a " .. q(SELF) .. " | grep '^\\.koligilo-' || true") end
@@ -585,7 +585,7 @@ local function self_install(version)
     spit(SELFDIR .. "/sync.lua", "-- stary\nreturn {}\n")
     spit(SELFDIR .. "/ustawienie-gracza.txt", "nie powinno przeżyć podmiany katalogu\n")
 end
--- zip jak serwerowy: sam katalog koligilo.koplugin; sha liczony z bajtów zipa
+-- zip like the server's: just the koligilo.koplugin directory; sha computed from the zip bytes
 local function self_zip(version, tweak, meta_version)
     local src = TMP .. "/src/self-" .. version
     sh("rm -rf " .. q(src) .. " && mkdir -p " .. q(src .. "/koligilo.koplugin"))
@@ -609,53 +609,53 @@ check("self: nowe pliki", (slurp(SELFDIR .. "/main.lua") or ""):find("nowy 0.9.0
 check("self: stara wersja czeka w .koligilo-old-koligilo", (slurp(SELF .. "/.koligilo-old-koligilo/main.lua") or ""):find("stary", 1, true))
 check("self: brak plików roboczych poza kopią starej", self_leftovers() == ".koligilo-old-koligilo\n", self_leftovers())
 
--- sprzątanie po starcie nowej wersji (init) usuwa kopię; po aktualizacji w tym samym procesie — jeszcze nie
+-- cleanup after the new version starts (init) removes the copy; after an update in the same process -- not yet
 K:cleanupSelfUpdate()
 check("self: init sprząta kopię starej wersji", self_leftovers() == "", self_leftovers())
 
--- zła suma: nic nie ruszone
+-- wrong sum: nothing touched
 self_install("0.8.0")
 local bad_up = self_zip("0.9.0"); bad_up.sha256 = ("0"):rep(64)
 ok, err = K:applySelfUpdate(bad_up, Archiver)
 check("self: zła suma — odmowa", not ok and tostring(err):find("sha256"), err)
 check("self: zła suma — stara wersja nietknięta, brak śmieci", (slurp(SELFDIR .. "/main.lua") or ""):find("stary", 1, true) and self_leftovers() == "")
 
--- błąd składni w main.lua: odmowa przed podmianą (czytnik nie zostaje bez koligilo)
+-- syntax error in main.lua: refusal before the replacement (the reader is not left without koligilo)
 local broken = self_zip("0.9.1", function(d) spit(d .. "/main.lua", "to nie jest lua ((\n") end)
 ok, err = K:applySelfUpdate(broken, Archiver)
 check("self: błąd składni — odmowa", not ok and tostring(err):find("składni"), err)
 check("self: błąd składni — stara wersja nietknięta", (slurp(SELFDIR .. "/main.lua") or ""):find("stary", 1, true) and self_leftovers() == "")
 
--- brakujący plik
+-- missing file
 local missing = self_zip("0.9.2", function(d) os.remove(d .. "/sync.lua") end)
 ok, err = K:applySelfUpdate(missing, Archiver)
 check("self: brak sync.lua — odmowa", not ok and tostring(err):find("sync.lua"), err)
 
--- wersja w pliku inna niż zapowiedziana
+-- version in the file differs from the announced one
 local liar = self_zip("0.9.3", nil, "0.7.0")
 ok, err = K:applySelfUpdate(liar, Archiver)
 check("self: wersja w pliku ≠ zapowiedziana — odmowa", not ok and tostring(err):find("zapowiedzian"), err)
 check("self: kłamca — stara wersja nietknięta", (slurp(SELFDIR .. "/main.lua") or ""):find("stary", 1, true) and self_leftovers() == "")
 
--- downgrade i ta sama wersja
+-- downgrade and the same version
 ok, err = K:applySelfUpdate(self_zip("0.7.0"), Archiver)
 check("self: downgrade — odmowa", not ok and tostring(err):find("nowsza"), err)
 ok, err = K:applySelfUpdate(self_zip("0.8.0"), Archiver)
 check("self: ta sama wersja — odmowa", not ok)
 
--- zip-slip i link w ZIP-ie przechodzą przez te same sprawdzenia co wtyczki
+-- zip-slip and link in the ZIP go through the same checks as plugins
 local slip = self_zip("0.9.4", function(d) sh("ln -s /etc/passwd " .. q(d .. "/link")) end)
 ok, err = K:applySelfUpdate(slip, Archiver)
 check("self: link w ZIP-ie — odmowa", not ok and tostring(err):find("typ"), err)
 
--- nieznany katalog / wersja (ręczna kopia): bez zgadywania
+-- unknown directory / version (manual copy): no guessing
 local keep_parent = K.selfParent
-K.selfParent = false -- nil odsłoniłby wartość z klasy (sandbox)
+K.selfParent = false -- nil would expose the class value (sandbox)
 ok, err = K:applySelfUpdate(self_zip("0.9.0"), Archiver)
 check("self: nieznane położenie — odmowa", not ok and tostring(err):find("ręcznie"), err)
 K.selfParent = keep_parent
 
--- okno potwierdzenia: bez zgody nic się nie dzieje, odmowa pamiętana, zgoda instaluje i prosi o restart
+-- confirmation window: without consent nothing happens, refusal is remembered, consent installs and asks for a restart
 self_install("0.8.0")
 local up2 = self_zip("0.9.0")
 shown = {}
@@ -676,14 +676,14 @@ shown[1].ok_callback()
 check("self: zgoda — zainstalowano", (slurp(SELFDIR .. "/main.lua") or ""):find("nowy 0.9.0", 1, true))
 check("self: zgoda — prośba o restart", isRestart(shown[#shown]) and shown[#shown].text:find("0.9.0", 1, true), shown[#shown].text)
 check("self: zgoda czyści pamięć odmowy", settings_data.self_update_rejected == nil)
--- po podmianie ten proces nie sprząta kopii starej wersji (nowa jeszcze nie wystartowała)
+-- after the replacement this process does not clean up the old version's copy (the new one has not started yet)
 K:cleanupSelfUpdate()
 check("self: w tym samym procesie kopia starej wersji zostaje", self_leftovers() == ".koligilo-old-koligilo\n", self_leftovers())
--- i nie pozwala już na kolejne okna ani synchronizację (stare pliki w pamięci, nowe na dysku)
+-- and no longer allows further windows or synchronization (old files in memory, new on disk)
 shown = {}
 check("self: po podmianie brak kolejnych okien", K:handleSelfUpdate(self_zip("0.9.5"), false, 0) == false and #shown == 0)
 
--- okno restartu i powrót na ten sam ekran (askRestart / restartNow / planResume / applyResume)
+-- restart window and return to the same screen (askRestart / restartNow / planResume / applyResume)
 do
     local BOOK = TMP .. "/resume/ksiazka.epub"
     sh("mkdir -p " .. q(TMP .. "/resume/inny"))
@@ -702,7 +702,7 @@ do
     end
     local reader_instance_before, fm_before = reader_ui.instance, fm_mod.instance
 
-    -- w książce: zapamiętuje plik i wysyła Restart
+    -- in a book: remembers the file and sends Restart
     shown, broadcast = {}, {}
     reader_ui.instance = { document = { file = BOOK } }
     K:askRestart("tekst")
@@ -713,7 +713,7 @@ do
         and type(settings_data.resume_screen.at) == "number")
     check("restart: wysłano zdarzenie Restart", broadcast[#broadcast] == "Restart")
 
-    -- w menedżerze plików: zapamiętuje folder
+    -- in the file manager: remembers the folder
     reader_ui.instance = nil
     fm_mod.instance = { file_chooser = { path = TMP .. "/resume/inny" } }
     settings_data.resume_screen = nil
@@ -721,7 +721,7 @@ do
     check("restart: zapamiętany folder menedżera plików", settings_data.resume_screen and settings_data.resume_screen.folder == TMP .. "/resume/inny"
         and settings_data.resume_screen.file == nil)
 
-    -- po starcie: książka otwierana, gdy nic jeszcze nie jest otwarte
+    -- after start: the book is opened when nothing is open yet
     local opened
     reader_ui.showReader = function(_, f) opened = f end
     set_resume_done(false)
@@ -733,13 +733,13 @@ do
     run_scheduled()
     check("powrót: otwarto tę samą książkę", opened == BOOK)
 
-    -- drugi raz w tym samym procesie (druga instancja): nic
+    -- a second time in the same process (second instance): nothing
     settings_data.resume_screen = { file = BOOK, at = os.time() }
     scheduled = {}
     K:planResume()
     check("powrót: raz na proces", #scheduled == 0 and settings_data.resume_screen == nil)
 
-    -- KOReader sam otworzył książkę (start_with=last): nie przełączamy
+    -- KOReader opened the book itself (start_with=last): we do not switch
     set_resume_done(false); opened = nil
     reader_ui.instance = { document = { file = BOOK } }
     settings_data.resume_screen = { file = BOOK, at = os.time() }
@@ -748,14 +748,14 @@ do
     check("powrót: książka już otwarta — bez ponownego otwierania", opened == nil)
     reader_ui.instance = nil
 
-    -- zapis sprzed lat (nieudany restart): ignorowany
+    -- a record from years ago (failed restart): ignored
     set_resume_done(false)
     settings_data.resume_screen = { file = BOOK, at = os.time() - 3600 }
     scheduled = {}
     K:planResume()
     check("powrót: stary zapis ignorowany", #scheduled == 0 and settings_data.resume_screen == nil)
 
-    -- książka zniknęła: wracamy do jej folderu
+    -- the book is gone: we go back to its folder
     set_resume_done(false); opened = nil
     local reinit_to
     fm_mod.instance = { file_chooser = { path = TMP .. "/inne" }, reinit = function(_, path) reinit_to = path end }
@@ -764,7 +764,7 @@ do
     K:planResume(); run_scheduled()
     check("powrót: brak książki — folder", opened == nil and reinit_to == TMP .. "/resume/inny", tostring(reinit_to))
 
-    -- folder już bieżący: bez przeładowania
+    -- folder already current: no reload
     set_resume_done(false); reinit_to = nil
     fm_mod.instance.file_chooser.path = TMP .. "/resume/inny"
     settings_data.resume_screen = { folder = TMP .. "/resume/inny", at = os.time() }
@@ -778,7 +778,7 @@ do
     shown, broadcast, scheduled = {}, {}, {}
 end
 
--- scalanie wspólnych baz po synchronizacji (TASK-42)
+-- merging shared databases after synchronization (TASK-42)
 settings_data.merge_after_sync = nil
 K:mergeSharedData(0)
 check("merge: bez zgody żadne zdarzenie", #broadcast == 0)
@@ -792,7 +792,7 @@ check("merge: wyjątek w cudzej wtyczce nie wychodzi na zewnątrz", pcall(K.merg
 broadcast_fail = false
 settings_data.merge_after_sync = nil
 
--- pobieranie artykułów Wallabag po synchronizacji (TASK-45): tylko poza książką
+-- fetching Wallabag articles after synchronization (TASK-45): only outside a book
 local function wb(changed) broadcast = {}; return K:wallabagAfterSync(changed), broadcast end
 settings_data.wallabag_after_sync, reader_ui.instance = nil, nil
 check("wallabag: bez zgody nic", wb(0) == false and #broadcast == 0)
@@ -808,7 +808,7 @@ check("wallabag: wyjątek nie wychodzi na zewnątrz", pcall(K.wallabagAfterSync,
 broadcast_fail = false
 settings_data.wallabag_after_sync = nil
 
--- cicha synchronizacja po wybudzeniu (TASK-44)
+-- silent synchronization after wake-up (TASK-44)
 local synced = 0
 K.sync = function(_, silent) if silent then synced = synced + 1 end end
 local function resume_scheduled() local n = #scheduled; K:onResume(); return #scheduled - n end
@@ -836,7 +836,7 @@ check("resume: po zwłoce znów można zaplanować", resume_scheduled() == 1)
 scheduled[#scheduled].f()
 check("resume: po zwłoce cicha synchronizacja", synced == 1)
 
--- cicha synchronizacja po zamknięciu książki (TASK-94)
+-- silent synchronization after closing a book (TASK-94)
 synced = 0
 local function close_scheduled() local n = #scheduled; K:onCloseDocument(); return #scheduled - n end
 online = false
@@ -856,7 +856,7 @@ scheduled[#scheduled].f()
 check("close: w menedżerze plików cicha synchronizacja", synced == 1)
 K.sync = nil
 
--- wstrzymana synchronizacja trafia do panelu (TASK-50)
+-- a sync hold is reported to the panel (TASK-50)
 settings_data.sync_blocked = nil
 requested = {}
 served["http://srv/api/v1/sync?report_only=1&sync_blocked=7"] = "{}"
@@ -864,13 +864,13 @@ check("blocked: zgłoszenie przyjęte", K:reportBlocked("http://srv", "tok", 7) 
 check("blocked: lekkie żądanie report_only", requested[1] == "http://srv/api/v1/sync?report_only=1&sync_blocked=7" and #requested == 1, requested[1])
 check("blocked: zapamiętane w ustawieniach", type(settings_data.sync_blocked) == "table" and settings_data.sync_blocked.deleted == 7
     and type(settings_data.sync_blocked.at) == "number")
--- serwer nie odpowiada: zapamiętane zostaje, żeby poszło z najbliższą synchronizacją
+-- the server does not respond: the report is remembered so that it goes out with the next synchronization
 settings_data.sync_blocked = nil
 check("blocked: błąd sieci = false, wpis zostaje", K:reportBlocked("http://srv", "tok", 9) == false and settings_data.sync_blocked.deleted == 9)
 check("blocked: powtórzenie odświeża wpis", K:reportBlocked("http://srv", "tok", 11) == false and settings_data.sync_blocked.deleted == 11)
 check("blocked: zła liczba niczego nie zapisuje", K:reportBlocked("http://srv", "tok", 0) == false and settings_data.sync_blocked.deleted == 11)
 
--- zgody w jednym miejscu (TASK-46)
+-- consents in one place (TASK-46)
 local menu = {}
 K:addToMainMenu(menu)
 local top = menu.koligilo.sub_item_table_func()
@@ -892,7 +892,7 @@ for _i, it in ipairs(citems) do
     keys[#keys + 1] = k
 end
 check("zgody: sześć kluczy ustawień", table.concat(keys, ",") == "self_update_allowed,plugins_allowed,fonts_allowed,dicts_allowed,merge_after_sync,wallabag_after_sync", table.concat(keys, ","))
--- włączenie nadal wymaga potwierdzenia w ConfirmBox (nic nie włącza się samo)
+-- enabling still requires confirmation in a ConfirmBox (nothing turns on by itself)
 shown = {}
 citems[2].callback(nil)
 check("zgody: wtyczki wciąż pytają o zgodę oknem", #shown == 1 and shown[1].kind == "confirm" and not settings_data.plugins_allowed
@@ -900,7 +900,7 @@ check("zgody: wtyczki wciąż pytają o zgodę oknem", #shown == 1 and shown[1].
 shown[1].ok_callback()
 check("zgody: po potwierdzeniu zgoda zapisana", settings_data.plugins_allowed == true)
 settings_data.plugins_allowed = nil
--- zgoda na słowniki: okno z ostrzeżeniem o rozmiarze i .lua, wyłączenie bez okna
+-- dictionaries consent: a window warning about size and .lua, disabling without a window
 shown = {}
 citems[4].callback(nil)
 check("słowniki menu: włączenie pyta oknem, nic samo się nie włącza", #shown == 1 and shown[1].kind == "confirm" and not settings_data.dicts_allowed
@@ -909,8 +909,8 @@ shown[1].ok_callback()
 check("słowniki menu: po potwierdzeniu zapisane", settings_data.dicts_allowed == true)
 citems[4].callback(nil)
 check("słowniki menu: wyłączenie od razu, bez okna", settings_data.dicts_allowed == nil)
--- zgłoszenie w zapytaniu sync (serwer odpowiada 404 → synchronizacja kończy się cicho, ale GET widać)
--- wcześniejszy test samoaktualizacji zostawił restart_pending (upvalue main.lua): zdejmujemy go
+-- report in the sync request (the server answers 404 -> synchronization ends quietly, but the GET is visible)
+-- an earlier self-update test left restart_pending (an upvalue of main.lua): we clear it
 for i = 1, 60 do
     local name = debug.getupvalue(Koligilo.syncRun, i)
     if name == "restart_pending" then debug.setupvalue(Koligilo.syncRun, i, false) break end
@@ -937,7 +937,7 @@ check("query: domyślnie brak update_channel", not base_q:find("update_channel",
 check("query: kanał beta idzie w zapytaniu", sync_query(function() settings_data.update_channel = "beta" end):find("update_channel=beta", 1, true))
 check("query: inna wartość kanału to stabilny (bez parametru)", not sync_query(function() settings_data.update_channel = "nightly" end):find("update_channel", 1, true))
 settings_data.update_channel = nil
--- pozycja menu „Kanał aktualizacji koligilo” (TASK-98): włączenie bety pyta oknem, powrót na stabilny od razu
+-- menu item "Kanał aktualizacji koligilo" (koligilo update channel) (TASK-98): enabling beta asks in a window, going back to stable is immediate
 do
     local it = K:channelMenuItem()
     check("kanał menu: domyślnie stabilny", it.text_func():find("stabilny", 1, true) and not it.checked_func())
@@ -951,7 +951,7 @@ do
     it.callback(nil)
     check("kanał menu: powrót na stabilny bez pytania, z informacją o zostającej becie", settings_data.update_channel == nil and not it.checked_func()
         and #shown == 1 and shown[1].kind == "info" and tostring(shown[1].text):find("zostaje", 1, true))
-    -- bez zgody na aktualizacje okno to mówi
+    -- without consent to updates the window says so
     settings_data.self_update_allowed = nil
     shown = {}
     it.callback(nil)
@@ -959,7 +959,7 @@ do
     shown = {}
 end
 settings_data.merge_after_sync, settings_data.sync_blocked, settings_data.wallabag_after_sync = nil, nil, nil
--- zgoda Wallabag: ConfirmBox z ostrzeżeniem, domyślnie wyłączone, wyłączenie bez okna
+-- Wallabag consent: ConfirmBox with a warning, off by default, disabling without a window
 shown = {}
 citems[6].callback(nil)
 check("wallabag menu: włączenie pyta oknem z ostrzeżeniem, nic samo się nie włącza", #shown == 1 and shown[1].kind == "confirm"
@@ -969,7 +969,7 @@ shown[1].ok_callback()
 check("wallabag menu: po potwierdzeniu zapisane", settings_data.wallabag_after_sync == true)
 citems[6].callback(nil)
 check("wallabag menu: wyłączenie od razu, bez okna", settings_data.wallabag_after_sync == nil)
--- jednorazowa informacja, gdzie są zgody
+-- one-time information about where the consents are
 shown = {}
 check("hint: cicha synchronizacja nie pokazuje", K:showConsentsHint(true) == false and #shown == 0 and not settings_data.consents_hint_shown)
 check("hint: pierwszy raz pokazuje, nic nie włącza", K:showConsentsHint(false) == true and #shown == 1 and settings_data.consents_hint_shown == true
@@ -977,7 +977,7 @@ check("hint: pierwszy raz pokazuje, nic nie włącza", K:showConsentsHint(false)
     and tostring(shown[1].text):find("Zgody"))
 check("hint: tylko raz", K:showConsentsHint(false) == false and #shown == 1)
 
--- słowniki (TASK-55, PC-020) ---------------------------------------------------------
+-- dictionaries (TASK-55, PC-020) ---------------------------------------------------------
 local DICTROOT = DATA .. "/data/dict/koligilo"
 local STAGING = DATA .. "/data/.koligilo-dict-staging"
 local function make_dict(name, tag, extra)
@@ -997,7 +997,7 @@ end
 local function dict_ifo(name) return slurp(DICTROOT .. "/" .. name .. "/d.ifo") end
 local function dict_leftovers() return sh("test -e " .. q(STAGING)) end
 
--- 1) instalacja: pliki na miejscu, .lua i śmieci pominięte, manifest, brak stagingu
+-- 1) installation: files in place, .lua and junk skipped, manifest, no staging
 local d1 = make_dict("Słownik testowy", "v1", function(dir)
     spit(dir .. "/d.lua", "os.execute('echo pwned > " .. TMP .. "/pwned')")
     spit(dir .. "/README.txt", "atrybucja"); spit(dir .. "/LICENSE", "CC BY-SA"); spit(dir .. "/run.sh", "echo")
@@ -1013,7 +1013,7 @@ check("dict install: .lua i nieznane pliki pominięte, licencja i README zostaj�
     and slurp(DICTROOT .. "/Słownik testowy/README.txt") == "atrybucja" and slurp(DICTROOT .. "/Słownik testowy/LICENSE") == "CC BY-SA")
 check("dict install: manifest w pamięci i brak stagingu", managed["Słownik testowy"] == d1.sha256 and not dict_leftovers())
 
--- 2) zła suma: nic nie ląduje, stary słownik nietknięty, staging posprzątany
+-- 2) wrong sum: nothing lands, old dictionary untouched, staging cleaned up
 local d2 = make_dict("Słownik testowy", "v2")
 local badd = {}; for k, v in pairs(d2) do badd[k] = v end
 badd.sha256 = ("0"):rep(64)
@@ -1023,13 +1023,13 @@ check("dict zła sha: odmowa", not ok and tostring(err):find("sha256"), err)
 check("dict zła sha: stary słownik nietknięty", (dict_ifo("Słownik testowy") or ""):find("v1") and managed["Słownik testowy"] == d1.sha256)
 check("dict zła sha: brak śmieci", not dict_leftovers())
 
--- 3) aktualizacja
+-- 3) update
 ok, err = K:applyDictOp("update", d2, managed)
 check("dict update ok", ok, err)
 check("dict update: nowa wersja, stara zniknęła, manifest", (dict_ifo("Słownik testowy") or ""):find("v2") and not (dict_ifo("Słownik testowy") or ""):find("v1")
     and managed["Słownik testowy"] == d2.sha256 and not dict_leftovers())
 
--- 4) ręczny katalog o tej samej nazwie: nie nadpisujemy, nie kasujemy
+-- 4) manual directory with the same name: we neither overwrite nor delete
 sh("mkdir -p " .. q(DICTROOT .. "/Ręczny") .. " && echo reczny > " .. q(DICTROOT .. "/Ręczny/d.ifo"))
 local d3 = make_dict("Ręczny", "v3")
 ok, err = K:applyDictOp("install", d3, managed)
@@ -1037,8 +1037,8 @@ check("dict install na ręczny katalog: odmowa", not ok and (dict_ifo("Ręczny")
 ok = K:applyDictOp("remove", { name = "Ręczny" }, managed)
 check("dict remove ręcznego: odmowa", not ok and sh("test -d " .. q(DICTROOT .. "/Ręczny")))
 
--- TASK-70: limit rozpakowania liczony z faktycznie zapisanych bajtów (atrapa Archivera deklaruje size=1,
--- więc sprawdzenie z nagłówka przechodzi)
+-- TASK-70: extraction limit counted from the bytes actually written (the Archiver mock declares size=1,
+-- so the header check passes)
 do
     local saved_max = Sync.DICT_MAX_UNPACKED
     Sync.DICT_MAX_UNPACKED = 10
@@ -1050,7 +1050,7 @@ do
         and managed["Zaniżony nagłówek"] == nil)
 end
 
--- 5) zip-slip, link, korzeń różny od nazwy, nazwy FAT: odmowa bez śladów
+-- 5) zip-slip, link, root different from the name, FAT names: refusal with no traces
 local function evil_dict(label, entries)
     local ez2 = TMP .. "/evil-dict-" .. label .. ".zip"
     local py = "import zipfile,sys\nz=zipfile.ZipFile(sys.argv[1],'w')\n"
@@ -1080,22 +1080,22 @@ local dl = make_dict("Zły", "lnk", function(dir) sh("ln -s /etc/passwd " .. q(d
 ok, err = K:applyDictOp("install", dl, {})
 check("dict link w ZIP-ie: odmowa", not ok and tostring(err):find("typ"), err)
 check("dict link: nic na dysku", not sh("test -e " .. q(DICTROOT .. "/Zły")) and not dict_leftovers())
--- ZIP bez .ifo to nie słownik
+-- a ZIP without .ifo is not a dictionary
 local dn = make_dict("Nie słownik", "noifo", function(dir) sh("rm " .. q(dir .. "/d.ifo")) end)
 ok, err = K:applyDictOp("install", dn, {})
 check("dict bez .ifo: odmowa", not ok and tostring(err):find("StarDict"), err)
 check("dict bez .ifo: nic na dysku", not sh("test -e " .. q(DICTROOT .. "/Nie słownik")) and not dict_leftovers())
--- plik większy niż zapowiedziany rozmiar: odcięty przez limit, nic nie ląduje
+-- file larger than the announced size: cut off by the limit, nothing lands
 local dbig = make_dict("Za duży", "big", function(dir) sh("head -c 200000 /dev/urandom > " .. q(dir .. "/d.syn")) end)
 dbig.size = 10
 ok, err = K:applyDictOp("install", dbig, {})
 check("dict za duży plik: odmowa", not ok and tostring(err):find("za duży"), err)
 check("dict za duży plik: nic na dysku", not sh("test -e " .. q(DICTROOT .. "/Za duży")) and not dict_leftovers())
--- niedozwolona nazwa od serwera
+-- disallowed name from the server
 ok = K:applyDictOp("install", { name = "../x", sha256 = d1.sha256, size = 1, unpacked = 1, url = d1.url }, {})
 check("dict zła nazwa: odmowa", not ok)
 
--- 6) rollback: nie udaje się podstawić nowego katalogu → stary wraca
+-- 6) rollback: putting the new directory in place fails -> the old one comes back
 local d4 = make_dict("Słownik testowy", "v4")
 local real_rename = os.rename
 os.rename = function(a, b) if a:match("/new$") then return nil, "boom" end; return real_rename(a, b) end
@@ -1104,12 +1104,12 @@ os.rename = real_rename
 check("dict rollback: błąd zgłoszony", not ok and tostring(err):find("boom"), err)
 check("dict rollback: stary słownik wrócił", (dict_ifo("Słownik testowy") or ""):find("v2") and managed["Słownik testowy"] == d2.sha256 and not dict_leftovers())
 
--- 7) remove: tylko zarządzany; katalogu z manifestu nie ma → samo sprzątnięcie manifestu
+-- 7) remove: only managed; directory from the manifest is missing -> just clean up the manifest
 ok, err = K:applyDictOp("remove", { name = "Słownik testowy" }, managed)
 check("dict remove zarządzanego", ok and not sh("test -e " .. q(DICTROOT .. "/Słownik testowy")) and managed["Słownik testowy"] == nil, err)
 check("dict remove: ręczny dalej leży", (dict_ifo("Ręczny") or ""):find("reczny"))
 
--- 8) handleDicts: stan z dysku, plan, manifest, budżet, konflikt, sprzątanie
+-- 8) handleDicts: state from disk, plan, manifest, budget, conflict, cleanup
 sh("rm -rf " .. q(DICTROOT))
 local da, db_ = make_dict("Alfa", "a"), make_dict("Beta", "b")
 sh("mkdir -p " .. q(DICTROOT .. "/Ręczny") .. " && echo reczny > " .. q(DICTROOT .. "/Ręczny/d.ifo"))
@@ -1135,18 +1135,18 @@ res = K:handleDicts({ da }, true)
 check("handleDicts: zdjęty z celu zarządzany jest usuwany, ręczny zostaje", res.n == 1 and not sh("test -e " .. q(DICTROOT .. "/Beta"))
     and sh("test -d " .. q(DICTROOT .. "/Alfa")) and sh("test -d " .. q(DICTROOT .. "/Ręczny")))
 check("handleDicts: manifest po usunięciu", (function() local m = K:dictState(); return m["Alfa"] and not m["Beta"] end)())
--- błąd sieci przerywa kolejne pobrania (bez czekania na timeouty), błędy się zgłasza
+-- a network error aborts further downloads (without waiting for timeouts), errors are reported
 sh("rm -rf " .. q(DICTROOT))
 local dx, dy = make_dict("Iks", "x"), make_dict("Igrek", "y")
 served["http://srv" .. dx.url] = nil
 local real_request = package.loaded["socket.http"].request
 package.loaded["socket.http"].request = function() return nil, "timeout" end
--- (atrapa socket.skip zwraca resztę wartości: headers == nil → brak sieci)
+-- (the socket.skip mock returns the remaining values: headers == nil -> no network)
 res = K:handleDicts({ dx, dy }, true)
 package.loaded["socket.http"].request = real_request
 check("handleDicts: brak sieci — jedna próba, reszta czeka", res.n == 0 and #res.failures == 1 and res.deferred == 1, #res.failures .. "/" .. res.deferred)
 
--- TASK-88: słowniki przy otwartej książce w tle, manifest po każdej operacji ----------------------
+-- TASK-88: dictionaries in the background with a book open, manifest after each operation ----------------------
 do
     local fu = require("ffi/util")
     local um = require("ui/uimanager")
@@ -1173,7 +1173,7 @@ do
     poll()
     check("88: póki trwa — cisza i dalsze odpytywanie", #shown == 0 and #scheduled == 1)
 
-    -- manifest po pierwszym słowniku, zanim ruszy drugi (przerwanie nie osierocą katalogu)
+    -- manifest after the first dictionary, before the second starts (an interruption will not orphan a directory)
     local http_mod = require("socket.http")
     local real_req, seen = http_mod.request, nil
     http_mod.request = function(req)
@@ -1205,9 +1205,9 @@ do
     fu.runInSubProcess, reader_ui.instance, scheduled = nil, nil, {}
 end
 
--- TASK-68.1: parowanie z potwierdzeniem adresu, loadFiles z białą listą, bezpiecznik nagrobków ------
+-- TASK-68.1: pairing with address confirmation, loadFiles with an allowlist, tombstone safeguard ------
 do
-    -- atrapa HTTP z trasami (metoda + początek adresu) i JSON-em przez tabelę odpowiedzi
+    -- HTTP mock with routes (method + address prefix) and JSON through a response table
     local http_mod, JSONm = package.loaded["socket.http"], require("json")
     local real_req, real_decode = http_mod.request, JSONm.decode
     local routes, bodies = {}, {}
@@ -1246,8 +1246,8 @@ do
     end
     local saved_server, saved_token = settings_data.server, settings_data.token
 
-    -- A) LAN: poprawny adres → okno z adresem PRZED prośbą (TASK-83); po „Połącz” prośba,
-    -- a po zatwierdzeniu w panelu zapis od razu, bez drugiego okna
+    -- A) LAN: valid address -> a window with the address BEFORE the request (TASK-83); after "Połącz" the request,
+    -- and after approval in the panel it is saved at once, without a second window
     dgrams = { "koligilo;http://192.168.1.5:7210/" }
     route("POST", "http://192.168.1.5:7210/api/v1/pair", { code = "123456", id = "p1", expires_in = 600 })
     route("GET", "http://192.168.1.5:7210/api/v1/pair/p1", { status = "approved", token = "T1", device_id = "D1" })
@@ -1266,7 +1266,7 @@ do
     check("68.1 LAN: potem pytanie o pierwszą synchronizację", shown[#shown].kind == "confirm" and shown[#shown] ~= cb)
     settings_data.server, settings_data.token = saved_server, saved_token
 
-    -- A2) LAN: „Anuluj” w oknie adresu — żadnej prośby, nic nie zapisane
+    -- A2) LAN: "Anuluj" in the address window -- no request, nothing saved
     dgrams = { "koligilo;http://192.168.1.5:7210/" }
     shown, scheduled, requested = {}, {}, {}
     K:pair()
@@ -1274,7 +1274,7 @@ do
     run_scheduled()
     check("83 LAN: anulowane przed prośbą", not saw("POST http://192.168.1.5:7210/api/v1/pair") and settings_data.token == saved_token)
 
-    -- A3) stuknięcie w okno z kodem wycofuje prośbę na serwerze (DELETE); po zatwierdzeniu — nie
+    -- A3) tapping the code window withdraws the request on the server (DELETE); after approval -- not
     route("GET", "http://192.168.1.5:7210/api/v1/pair/p1", { status = "pending" })
     route("DELETE", "http://192.168.1.5:7210/api/v1/pair/p1", { ok = true })
     shown, scheduled, requested = {}, {}, {}
@@ -1289,12 +1289,12 @@ do
     K:startPairing("http://192.168.1.5:7210")
     waiting = shown[#shown]
     run_scheduled()
-    waiting.dismiss_callback() -- zamknięcie okna przez finish() po odbiorze tokenu
+    waiting.dismiss_callback() -- closing the window via finish() after the token is received
     run_scheduled()
     check("83 LAN: po odbiorze tokenu bez DELETE", not saw("DELETE ") and settings_data.token == "T1", table.concat(requested, " "))
     settings_data.server, settings_data.token = saved_server, saved_token
 
-    -- B) LAN: http na publiczny adres odrzucony → punkt kontaktowy; zły adres z punktu kontaktowego odrzucony
+    -- B) LAN: http to a public address rejected -> rendezvous; a bad address from the rendezvous rejected
     settings_data.rendezvous = "https://rv.test"
     dgrams = { "koligilo;http://8.8.8.8:7210" }
     route("POST", "https://rv.test/api/v1/rv", { code = "654321", id = "r1", expires_in = 600 })
@@ -1308,7 +1308,7 @@ do
         and tostring(shown[#shown].text):find("nie mogę przyjąć", 1, true) and tostring(shown[#shown].text):find("evil.example", 1, true)
         and settings_data.server == saved_server and settings_data.token == saved_token, shown[#shown].text)
 
-    -- C) punkt kontaktowy: poprawny adres → okno z host:port; „Anuluj” nic nie zapisuje
+    -- C) rendezvous: valid address -> a window with host:port; "Anuluj" saves nothing
     route("GET", "https://rv.test/api/v1/rv/r1", { status = "ready", token = "T3", device_id = "D3", server = "https://srv2.example:8443/" })
     shown, scheduled = {}, {}
     K:startRendezvous()
@@ -1321,7 +1321,7 @@ do
     check("68.1 RV: po potwierdzeniu zapisany znormalizowany adres", settings_data.server == "https://srv2.example:8443" and settings_data.token == "T3")
     settings_data.server, settings_data.token = saved_server, saved_token
 
-    -- C2) punkt kontaktowy: „Anuluj” po odbiorze → komunikat, co zrobić z urządzeniem w panelu
+    -- C2) rendezvous: "Anuluj" after receipt -> a message about what to do with the device in the panel
     shown, scheduled = {}, {}
     K:startRendezvous()
     run_scheduled()
@@ -1333,7 +1333,7 @@ do
     cb.dismiss_callback()
     check("83 RV: komunikat tylko raz", #shown == n_shown)
 
-    -- C3) stuknięcie w okno z kodem wycofuje sesję w punkcie kontaktowym
+    -- C3) tapping the code window withdraws the session at the rendezvous
     route("GET", "https://rv.test/api/v1/rv/r1", { status = "waiting" })
     route("DELETE", "https://rv.test/api/v1/rv/r1", { ok = true })
     shown, scheduled, requested = {}, {}, {}
@@ -1341,7 +1341,7 @@ do
     shown[#shown].dismiss_callback()
     run_scheduled()
     check("83 RV: anulowanie okna z kodem wysyła DELETE", saw("DELETE https://rv.test/api/v1/rv/r1"), table.concat(requested, " "))
-    -- TASK-84: zmiana adresu sparowanego czytnika — tylko „server”, token i baza zostają
+    -- TASK-84: changing the address of a paired reader -- only "server", token and base stay
     settings_data.server, settings_data.token, settings_data.base = "http://192.168.1.5:7210", "T0", { a = "1" }
     route("GET", "http://192.168.1.6:7210/api/v1/ping", { koligilo = "0.12.3" })
     shown, scheduled, requested = {}, {}, {}
@@ -1353,13 +1353,13 @@ do
     check("84: po potwierdzeniu nowy adres, token i baza zostają", settings_data.server == "http://192.168.1.6:7210"
         and settings_data.token == "T0" and settings_data.base and settings_data.base.a == "1")
     shown, requested = {}, {}
-    K:changeServerTo("http://192.168.1.9:7210", "test") -- brak trasy → 404, nie koligilo
+    K:changeServerTo("http://192.168.1.9:7210", "test") -- no route -> 404, not koligilo
     check("84: adres bez serwera koligilo — bez zmian, komunikat", settings_data.server == "http://192.168.1.6:7210"
         and #shown == 1 and shown[1].kind == "info", shown[1] and shown[1].text)
     shown, requested = {}, {}
     K:changeServerTo("http://192.168.1.6:7210", "test")
     check("84: ten sam adres — tylko informacja, bez żądań", #shown == 1 and shown[1].kind == "info" and #requested == 0)
-    -- adres ręczny: host publiczny bez protokołu — tylko https, bez spadku na http
+    -- manual address: public host without a protocol -- https only, no fallback to http
     requested = {}
     local u84, e84 = K:resolveManualServer("koligilo.example.org")
     check("84: host publiczny bez https — odmowa", u84 == nil and tostring(e84):find("https://", 1, true), e84)
@@ -1370,7 +1370,7 @@ do
     check("84: host prywatny — spadek na http", u84 == "http://192.168.1.7:7210", u84)
     u84, e84 = K:resolveManualServer("http://koligilo.example.org")
     check("84: jawne http na hoście publicznym — odmowa bez żądania", u84 == nil and e84, e84)
-    -- panel znaleziony w LAN, ale prośba (TCP) nie dochodzi → podpowiedź o zaporze i kod
+    -- panel found on the LAN, but the request (TCP) does not get through -> a hint about the firewall and the code
     local req_saved = http_mod.request
     http_mod.request = function() return nil, "connection refused" end
     shown = {}
@@ -1380,7 +1380,7 @@ do
     check("84: LAN bez połączenia — okno z kodem jako wyjściem", fw and fw.kind == "confirm" and fw.ok_text == "Połącz kodem"
         and tostring(fw.text):find("7210", 1, true), fw and fw.text)
 
-    -- TASK-85: nowe połączenie i „Odłącz” czyszczą stan poprzedniego serwera
+    -- TASK-85: a new connection and "Odłącz" clear the previous server's state
     for _i, k in ipairs({ "sync_blocked", "plugin_results", "plugin_pending_dirs", "plugin_rejected_key", "self_update_rejected" }) do
         settings_data[k] = { stare = true }
     end
@@ -1397,21 +1397,21 @@ do
         and settings_data.token == nil)
     settings_data.plugins_allowed = nil
 
-    -- TASK-85: POST nie idzie za przekierowaniem — komunikat z adresem docelowym
+    -- TASK-85: POST does not follow a redirect -- a message with the target address
     route("POST", "http://192.168.1.5:7210/api/v1/pair", {}, 301, { location = "https://nowy.example:8443/api/v1/pair" })
     shown, scheduled, requested = {}, {}, {}
     K:startPairing("http://192.168.1.5:7210")
     check("85: przekierowanie POST → komunikat z adresem", shown[#shown] and shown[#shown].kind == "info"
         and tostring(shown[#shown].text):find("przekierowuje", 1, true) and tostring(shown[#shown].text):find("https://nowy.example:8443", 1, true)
         and not saw("POST https://nowy.example"), shown[#shown] and shown[#shown].text)
-    -- GET idzie za 308 (ten sam host: z tokenem)
+    -- GET follows a 308 (same host: with the token)
     route("GET", "http://192.168.1.11:7210/api/v1/ping", {}, 308, { location = "/x/api/v1/ping" })
     route("GET", "http://192.168.1.11:7210/x/api/v1/ping", { koligilo = "0.12.3" })
     requested = {}
     check("85: GET idzie za 308", K:resolveManualServer("http://192.168.1.11:7210") == "http://192.168.1.11:7210"
         and saw("GET http://192.168.1.11:7210/x/api/v1/ping"), table.concat(requested, " "))
 
-    -- TASK-85: odpytywanie bez sieci — po terminie komunikat o Wi-Fi zamiast samego „wygasł”
+    -- TASK-85: polling without a network -- after the deadline a Wi-Fi message instead of just "expired"
     route("POST", "http://192.168.1.5:7210/api/v1/pair", { code = "123456", id = "p9", expires_in = 30 })
     shown, scheduled, requested = {}, {}, {}
     K:startPairing("http://192.168.1.5:7210")
@@ -1432,7 +1432,7 @@ do
     settings_data.server, settings_data.token, settings_data.rendezvous = saved_server, saved_token, nil
     settings_data.device_id, settings_data.base, settings_data.last_sync = nil, nil, nil
 
-    -- D) loadFiles: tylko pliki z białej listy i z wpisów; nic spoza nie jest otwierane ani dofile-owane
+    -- D) loadFiles: only allowlisted files and from the entries; nothing outside is opened or dofile'd
     sh("mkdir -p " .. q(DATA .. "/settings"))
     spit(DATA .. "/settings/gestures.lua", "return { gesture_fm = {} }\n")
     spit(DATA .. "/reader.lua", "error('nie wolno tego wykonać')\n")
@@ -1464,7 +1464,7 @@ do
     check("68.1 loadFiles: dofile tylko dla gestures", #dofiled == 1 and dofiled[1] == DATA .. "/settings/gestures.lua", table.concat(dofiled, ","))
     check("68.1 loadFiles: LuaSettings tylko dla gestures", #opened == 1 and opened[1] == DATA .. "/settings/gestures.lua", table.concat(opened, ","))
 
-    -- E) sync: nagrobki z serwera ponad próg → okno z wyborem, nic nie usunięte; „Usuń mimo to” → usunięte
+    -- E) sync: tombstones from the server above the threshold -> a choice window, nothing deleted; "Usuń mimo to" -> deleted
     for i = 1, 60 do
         local name = debug.getupvalue(Koligilo.syncRun, i)
         if name == "restart_pending" then debug.setupvalue(Koligilo.syncRun, i, false) break end
@@ -1497,13 +1497,13 @@ do
         and saw("POST http://srv/api/v1/sync") and settings_data.sync_blocked == nil, table.concat(requested, " "))
     check("68.1 sync: prośba o restart po zmianach", isRestart(shown[#shown]))
 
-    -- F) TASK-70: 401, przekierowania, typy odpowiedzi, wyjątek w sync()
+    -- F) TASK-70: 401, redirects, response types, exception in sync()
     do
         local function sync401(resp, code, extra)
             routes = {}
             settings_data.token = "tok"
             route("GET", "http://srv/api/v1/sync", resp, code or 401)
-            if extra then extra() end -- trasy dodane później mają pierwszeństwo
+            if extra then extra() end -- routes added later take precedence
             shown, requested = {}, {}
             K:sync(false)
             return settings_data.token
@@ -1518,7 +1518,7 @@ do
         check("70: 401 po przekierowaniu zostawia token", tok == "tok")
         check("70: token nie idzie na obcy host po przekierowaniu", seen_auth["http://srv/api/v1/sync"] == "Bearer tok"
             and seen_auth["http://portal.example/login"] == false, tostring(seen_auth["http://portal.example/login"]))
-        -- przekierowanie na ten sam host (http→https tego samego serwera) zachowuje token
+        -- redirect to the same host (http->https of the same server) keeps the token
         settings_data.token = "tok"
         routes = {}
         route("GET", "http://srv/api/v1/sync", nil, 301, { location = "https://srv/api/v1/sync" })
@@ -1527,7 +1527,7 @@ do
         route("POST", "http://srv/api/v1/sync", {}, 200)
         K:sync(true)
         check("70: przekierowanie na ten sam host niesie token", seen_auth["https://srv/api/v1/sync"] == "Bearer tok", tostring(seen_auth["https://srv/api/v1/sync"]))
-        -- typy odpowiedzi: wartość liczbą → komunikat, bez wysyłki
+        -- response types: a number value -> message, no upload
         routes = {}
         route("GET", "http://srv/api/v1/sync", { entries = {}, values = { ["a|b"] = 5 } }, 200)
         route("POST", "http://srv/api/v1/sync", {}, 200)
@@ -1535,7 +1535,7 @@ do
         K:sync(false)
         check("70: zły typ wartości od serwera: komunikat, bez POST", tostring(shown[#shown].text):find("nieoczekiwanym formacie", 1, true)
             and not saw("POST http://srv/api/v1/sync"))
-        -- wyjątek w środku sync() nie ucieka
+        -- an exception in the middle of sync() does not escape
         routes = {}
         route("GET", "http://srv/api/v1/sync", { entries = {} }, 200)
         local real_load = K.loadFiles
@@ -1553,9 +1553,9 @@ do
     package.loaded["socket"].udp = nil
 end
 
--- odinstalowanie z menedżera wtyczek (PluginLoader: deletePluginSettings / stopPlugin).
--- Na końcu pliku: stopPlugin ustawia stan procesu (wspólny dla instancji), więc
--- test „przed zatrzymaniem wszystko działa” musi biec przed nim.
+-- uninstall from the plugin manager (PluginLoader: deletePluginSettings / stopPlugin).
+-- At the end of the file: stopPlugin sets process state (shared across instances), so
+-- the "everything works before stopping" test must run before it.
 do
     local SPATH = DATA .. "/koligilo.lua"
     local SENTINEL = DATA .. "/inna-wtyczka.txt"
@@ -1567,7 +1567,7 @@ do
         function s:isTrue(k) return self.data[k] == true end
         function s:nilOrTrue(k) return self.data[k] == nil or self.data[k] == true end
         function s:makeTrue(k) self.data[k] = true end
-        -- jak LuaSettings: bez pliku (file = nil) flush nic nie zapisuje
+        -- like LuaSettings: without a file (file = nil) flush writes nothing
         function s:flush()
             if self.file then spit(self.file, "return { token = " .. string.format("%q", tostring(self.data.token)) .. " }\n") end
             return self
@@ -1579,7 +1579,7 @@ do
             { __index = Koligilo })
     end
 
-    -- kontrola: przed zatrzymaniem resume planuje synchronizację (test nie jest pusty)
+    -- control: before stopping, resume schedules a synchronization (the test is not empty)
     online = true
     settings_data.last_sync, settings_data.auto_sync = nil, nil
     local K3 = now_settings()
@@ -1587,7 +1587,7 @@ do
     K3:onResume()
     check("stop: kontrola przed zatrzymaniem — resume planuje", #scheduled - n0 == 1)
 
-    -- stopPlugin: nic nie wysyła, resume nie planuje
+    -- stopPlugin: sends nothing, resume does not schedule
     check("stop: stopPlugin zwraca true", K3:stopPlugin(false) == true)
     local nreq = #requested
     local ns = #scheduled
@@ -1596,13 +1596,13 @@ do
     K3:onNetworkConnected()
     check("stop: po stopPlugin synchronizacja nic nie wysyła", #requested == nreq, #requested - nreq)
     check("stop: po stopPlugin resume nie planuje", #scheduled == ns)
-    -- TASK-85: ręczna synchronizacja po zatrzymaniu mówi, co zrobić; nadal nic nie wysyła
+    -- TASK-85: manual synchronization after stopping says what to do; still sends nothing
     local nsh = #shown
     K3:syncRun(false)
     check("85 stop: ręczna synchronizacja pokazuje komunikat", #shown == nsh + 1 and tostring(shown[#shown].text):find("zatrzymane", 1, true)
         and #requested == nreq, shown[#shown] and shown[#shown].text)
 
-    -- deletePluginSettings: usuwa settings/koligilo.lua i .old, reszta plików zostaje
+    -- deletePluginSettings: removes settings/koligilo.lua and .old, other files stay
     spit(SPATH, "return { token = 'tok' }\n")
     spit(SPATH .. ".old", "return { token = 'tok' }\n")
     spit(SENTINEL, "nie ruszać")
@@ -1621,10 +1621,10 @@ do
         and K4.settings:isTrue("plugins_allowed") == false)
     check("del: resume po usunięciu nie planuje", (function() local n = #scheduled; K4:onResume(); return #scheduled == n end)())
 
-    -- brak plików: nadal true (nie ma czego kasować)
+    -- no files: still true (nothing to delete)
     check("del: bez plików zwraca true", now_settings():deletePluginSettings() == true)
 
-    -- plik, którego nie da się usunąć (katalog z zawartością): false, nic dalej nie ginie
+    -- a file that cannot be removed (directory with content): false, nothing else is lost
     sh("mkdir -p " .. q(SPATH .. ".old") .. " && touch " .. q(SPATH .. ".old/x"))
     local K5 = now_settings()
     check("del: nieusuwalny .old daje false", K5:deletePluginSettings() == false)

@@ -1,12 +1,12 @@
-// Literały Lua w przeglądarce — lustro Sync.serialize/Sync.deserialize
-// (plugin/koligilo.koplugin/sync.lua) i luavalue.go. Kontrolki widoku
-// „Wspólne ustawienia” zapisują wartości WYŁĄCZNIE przez luaSerialize, bo
-// czytnik porównuje literały bajt w bajt — inny zapis tej samej wartości
-// wyglądałby jak zmiana (pilnuje tests/luaser_test.js).
+// Lua literals in the browser -- a mirror of Sync.serialize/Sync.deserialize
+// (plugin/koligilo.koplugin/sync.lua) and luavalue.go. The controls of the
+// "Wspólne ustawienia" (shared settings) view save values ONLY through luaSerialize, because the
+// reader compares literals byte for byte -- a different encoding of the same value
+// would look like a change (enforced by tests/luaser_test.js).
 //
-// Wartości: napis, liczba, prawda/fałsz, tabela = Map (klucze liczba|napis,
-// więc 1 i "1" się nie mylą). luaSerialize przyjmuje też tablicę JS
-// (klucze 1..n) i zwykły obiekt (klucze-napisy). Parser nigdy nie wykonuje kodu.
+// Values: string, number, boolean, table = Map (keys number|string,
+// so 1 and "1" are not confused). luaSerialize also accepts a JS array
+// (keys 1..n) and a plain object (string keys). The parser never executes code.
 "use strict";
 
 function luaQuote(s) {
@@ -24,8 +24,8 @@ function luaQuote(s) {
   return out + '"';
 }
 
-// %.17g z glibc: dokładne rozwinięcie dziesiętne (BigInt) i zaokrąglenie
-// połówek do parzystej — Number#toFixed/toPrecision zaokrągla połówki w górę.
+// %.17g from glibc: exact decimal expansion (BigInt) and rounding of
+// halves to even -- Number#toFixed/toPrecision rounds halves up.
 function fmtG17(x) {
   const dv = new DataView(new ArrayBuffer(8));
   dv.setFloat64(0, Math.abs(x));
@@ -33,9 +33,9 @@ function fmtG17(x) {
   let e = Number((bits >> 52n) & 0x7ffn);
   let m = bits & ((1n << 52n) - 1n);
   if (e === 0) e = 1; else m |= 1n << 52n;
-  e -= 1075; // |x| = m · 2^e
+  e -= 1075; // |x| = m * 2^e
   const D = e >= 0 ? (m << BigInt(e)).toString() : (m * 5n ** BigInt(-e)).toString();
-  let X = D.length - 1 + (e >= 0 ? 0 : e); // wykładnik dziesiętny pierwszej cyfry
+  let X = D.length - 1 + (e >= 0 ? 0 : e); // decimal exponent of the first digit
   let head = D.slice(0, 17).padEnd(17, "0");
   const rest = D.slice(17);
   if (rest && (rest[0] > "5" || (rest[0] === "5" && (/[1-9]/.test(rest.slice(1)) || +head[16] % 2 === 1)))) {
@@ -60,7 +60,7 @@ function luaNum(n) {
   return fmtG17(n);
 }
 
-// Kolejność napisów jak table.sort w Lua (strcmp bajtów UTF-8 = kolejność punktów kodowych).
+// String order like table.sort in Lua (strcmp of UTF-8 bytes = code point order).
 function cmpCodepoints(a, b) {
   const A = Array.from(a, c => c.codePointAt(0)), B = Array.from(b, c => c.codePointAt(0));
   for (let i = 0; i < Math.min(A.length, B.length); i++) if (A[i] !== B[i]) return A[i] - B[i];
@@ -89,7 +89,7 @@ function luaSerialize(v, depth = 0) {
   throw new Error("typ " + typeof v);
 }
 
-// Parser DOKŁADNIE formatu serialize (jak Sync.deserialize). Rzuca Error.
+// Parser of EXACTLY the serialize format (like Sync.deserialize). Throws Error.
 function luaParse(s) {
   let pos = 0;
   const ws = () => { while (pos < s.length && " \t\r\n".includes(s[pos])) pos++; };
@@ -108,7 +108,7 @@ function luaParse(s) {
       const d = /^\d{1,3}/.exec(s.slice(pos + 1, pos + 4));
       if (!d) fail("nieznana sekwencja \\" + e);
       const b = +d[0];
-      // bajty ≥128 nie są znakami — kanoniczny zapis ich tak nie koduje
+      // bytes >= 128 are not characters -- the canonical form does not encode them that way
       if (b > 127) fail("bajt spoza ASCII");
       out += String.fromCharCode(b); pos += 1 + d[0].length;
     }
@@ -154,7 +154,7 @@ function luaParse(s) {
   return v;
 }
 
-// Tabela-lista (klucze 1..n) → tablica JS; inaczej null.
+// List table (keys 1..n) -> JS array; otherwise null.
 function luaList(v) {
   if (Array.isArray(v)) return v;
   if (!(v instanceof Map)) return null;

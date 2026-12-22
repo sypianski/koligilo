@@ -1,6 +1,6 @@
-// TASK-55: logika zakładki „Słowniki” (web/dicts.js) — filtry katalogu, liczniki języków,
-// stan czytnika względem celu, postęp pobierania, wykrywanie zakończonych zadań.
-// node tests/dicts_test.js (z katalogu repo).
+// TASK-55: logic of the "Słowniki" (dictionaries) tab (web/dicts.js) -- catalog filters, language counters,
+// reader state relative to the target, download progress, detection of finished jobs.
+// node tests/dicts_test.js (from the repo directory).
 "use strict";
 const D = require("../web/dicts.js");
 
@@ -67,12 +67,12 @@ eq("running: pusto", D.running({}), false);
 eq("finished: zniknęło", D.finished({ a: { state: "pobieranie" }, b: { state: "błąd" }, c: { state: "przetwarzanie" } }, { c: { state: "przetwarzanie" } }), ["a"]);
 eq("finished: brak poprzednich", D.finished(undefined, { a: {} }), []);
 
-// sortowanie wyniku od największego (TASK-58)
+// sorting the result from largest (TASK-58)
 const bs = [{ name: "b", entries: 5 }, { name: "a", entries: 5 }, { name: "z", entries: 9 }, { name: "n" }];
 eq("bySize", D.bySize(bs).map(c => c.name), ["z", "a", "b", "n"]);
 eq("bySize nie zmienia wejścia", bs[0].name, "b");
 
-// sortowanie A–Z, język słownika z katalogu, skrócone liczby i pasek (TASK-60)
+// A-Z sorting, dictionary language from the catalog, shortened numbers and bar (TASK-60)
 const ns = [{ name: "żółw" }, { name: "Zebra" }, { name: "apple" }, { name: "Äpfel" }];
 eq("byName", D.byName(ns).map(c => c.name), ["Äpfel", "apple", "Zebra", "żółw"]);
 eq("sortCatalog name", D.sortCatalog(bs, "name").map(c => c.name), ["a", "b", "n", "z"]);
@@ -95,7 +95,7 @@ eq("pasek: typowy", D.logBar(10782, 354000), 73);
 eq("pasek: minimum", D.logBar(1, 354000), 8);
 eq("pasek: brak danych", D.logBar(0, 354000), 8);
 
-// grupy biblioteki wg języka haseł (TASK-61)
+// library groups by headword language (TASK-61)
 const gcat = new Map([["a", { lang_in: "deu", lang_out: "eng" }], ["b", { lang_in: "pol", lang_out: "eng" }], ["c", { lang_in: "deu", lang_out: "pol" }]]);
 const gnames = { deu: "niemiecki", pol: "polski" };
 const gl = [{ title: "Z", source: "katalog", source_ref: "a" }, { name: "up", source: "upload" }, { title: "B", source: "katalog", source_ref: "c" },
@@ -105,7 +105,7 @@ eq("grupy: kolejność i zawartość", D.groupByLang(gl, gcat, c => gnames[c]).m
 eq("grupy: katalog niewczytany", D.groupByLang([{ source: "katalog", source_ref: "a", title: "A" }], null, c => c).map(g => g.code), [null]);
 eq("grupy: puste", D.groupByLang([], gcat, c => c), []);
 
-// macierz słownik × czytnik (TASK-58)
+// dictionary x reader matrix (TASK-58)
 const dA = { name: "A", sha256: "1" };
 const dev = (allowed, inv) => ({ dicts_allowed: allowed, dict_inventory: inv });
 eq("komórka: jest", D.cellState(dev(true, [{ name: "A", sha256: "1" }]), dA), "ok");

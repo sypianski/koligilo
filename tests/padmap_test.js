@@ -1,14 +1,14 @@
-// TASK-25 (+ TASK-26: układ valve): logika edytora mapowania przycisków gamepada (web/padmap.js) —
-// tożsamość i domyślne układów, różnice, zachowanie innych układów, round-trip
-// literału bajt w bajt przez luaSerialize/luaParse (i Sync.serialize), dane obce.
-// node tests/padmap_test.js (z katalogu repo; część round-trip wymaga `lua` w PATH).
+// TASK-25 (+ TASK-26: valve layout): logic of the gamepad button mapping editor (web/padmap.js) --
+// identity and layout defaults, differences, preserving other layouts, byte-for-byte round-trip
+// of the literal through luaSerialize/luaParse (and Sync.serialize), foreign data.
+// node tests/padmap_test.js (from the repo directory; the round-trip part requires `lua` in PATH).
 "use strict";
 const { spawnSync } = require("child_process");
 const P = require("../web/padmap.js");
 const { luaParse, luaSerialize } = require("../web/lua.js");
 
 let fail = 0;
-// porównanie niezależne od kolejności kluczy obiektów
+// comparison independent of object key order
 const canon = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x)
   ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x);
 const eq = (name, got, want) => {
@@ -16,14 +16,14 @@ const eq = (name, got, want) => {
 };
 const ok = (name, cond) => { if (!cond) { fail++; console.log("FAIL " + name); } };
 
-// literał z PC-011 (styl Sync.serialize) — dokładnie to zapisuje panel
+// literal from PC-011 (Sync.serialize style) -- exactly what the panel writes
 const EXAMPLE = '{["layouts"]={["nintendo"]={["east"]="b",["south"]="a"},["xbox"]={["ltrigger"]="rt",["rtrigger"]="lt"}},["version"]=1}';
 const EXAMPLE_LAYOUTS = { nintendo: { south: "a", east: "b" }, xbox: { ltrigger: "rt", rtrigger: "lt" } };
-// z układem valve (TASK-26): klucze posortowane, valve między nintendo a xbox
+// with the valve layout (TASK-26): keys sorted, valve between nintendo and xbox
 const VALVE_EXAMPLE = '{["layouts"]={["nintendo"]={["east"]="b",["south"]="a"},["valve"]={["back"]="start",["start"]="select"},["xbox"]={["ltrigger"]="rt",["rtrigger"]="lt"}},["version"]=1}';
 const VALVE_LAYOUTS = { ...EXAMPLE_LAYOUTS, valve: { back: "start", start: "select" } };
 
-// --- słownik ---
+// --- vocabulary ---
 eq("10 kontrolek", P.CONTROL_IDS.length, 10);
 eq("10 ról", P.ROLE_IDS.length, 10);
 eq("układy w kolejności UI (valve na końcu)", P.LAYOUT_IDS, ["xbox", "playstation", "nintendo", "valve"]);
@@ -42,7 +42,7 @@ for (const l of P.LAYOUT_IDS) {
 }
 ok("każda rola ma etykietę", P.ROLE_IDS.every(r => P.ROLE_LABELS[r]));
 ok("każda kontrolka ma opis położenia", P.CONTROL_IDS.every(c => P.POSITIONS[c]));
-// nadruk: pozycje A/B/X/Y wg układu
+// overprint: A/B/X/Y positions per layout
 eq("Xbox: nadruki pozycji", ["south", "east", "west", "north"].map(c => P.printed("xbox", c)), ["A", "B", "X", "Y"]);
 eq("Nintendo: A jest na wschodzie", ["south", "east", "west", "north"].map(c => P.printed("nintendo", c)), ["B", "A", "Y", "X"]);
 eq("PlayStation: symbole", ["south", "east", "west", "north"].map(c => P.printed("playstation", c)), ["✕", "○", "□", "△"]);
@@ -54,7 +54,7 @@ eq("Valve: wszystkie etykiety kontrolek", P.CONTROL_IDS.map(c => P.printed("valv
 eq("PlayStation: Create/Share i Options", [P.printed("playstation", "back"), P.printed("playstation", "start")], ["Create/Share", "Options"]);
 eq("Nintendo: L R ZL ZR − +", ["lshoulder", "rshoulder", "ltrigger", "rtrigger", "back", "start"].map(c => P.printed("nintendo", c)), ["L", "R", "ZL", "ZR", "−", "+"]);
 
-// --- mapowanie domyślne i efektywne ---
+// --- default and effective mapping ---
 eq("Xbox = tożsamość", P.defaultMap("xbox"), P.IDENTITY);
 eq("PlayStation = tożsamość (pozycje jak Xbox)", P.defaultMap("playstation"), P.IDENTITY);
 eq("Valve = tożsamość (pozycje jak Xbox, różnią się tylko etykiety)", P.defaultMap("valve"), P.IDENTITY);
@@ -77,7 +77,7 @@ eq("efektywne: Valve nietknięty przez inne układy", P.effective(EXAMPLE_LAYOUT
 eq("efektywne: Valve z nadpisaniem Widok→start, Menu→select", P.effective(VALVE_LAYOUTS, "valve"),
   { ...P.IDENTITY, back: "start", start: "select" });
 
-// --- różnice względem domyślnych ---
+// --- differences from defaults ---
 for (const l of P.LAYOUT_IDS) {
   eq(`${l}: mapa domyślna → brak nadpisań`, P.overrides(l, P.defaultMap(l)), {});
   eq(`${l}: brak zmienionych`, P.changed(l, P.defaultMap(l)), []);
@@ -90,14 +90,14 @@ for (const l of P.LAYOUT_IDS) {
 {
   const m = { ...P.defaultMap("nintendo"), south: "a", east: "b" };
   eq("Nintendo: przywrócenie pozycji A/B → 2 nadpisania względem NINTENDO-domyślnych", P.overrides("nintendo", m), { south: "a", east: "b" });
-  const same = { ...P.defaultMap("nintendo"), east: "a" }; // tyle co domyślne
+  const same = { ...P.defaultMap("nintendo"), east: "a" }; // as many as the defaults
   eq("Nintendo: ustawienie wartości domyślnej nie tworzy wpisu", P.overrides("nintendo", same), {});
-  // ta sama mapa, która na Xboksie byłaby tożsamością, na Nintendo to 4 różnice
+  // the same map that would be the identity on Xbox gives 4 differences on Nintendo
   eq("tożsamość na Nintendo = 4 nadpisania", Object.keys(P.overrides("nintendo", P.IDENTITY)).sort(), ["east", "north", "south", "west"]);
   eq("domyślne Nintendo na Xboksie = 4 nadpisania", Object.keys(P.overrides("xbox", P.defaultMap("nintendo"))).sort(), ["east", "north", "south", "west"]);
 }
 {
-  // Valve: domyślne = tożsamość, więc tożsamość to 0 nadpisań (inaczej niż na Nintendo)
+  // Valve: defaults = identity, so identity means 0 overrides (unlike on Nintendo)
   eq("Valve: tożsamość → brak nadpisań", P.overrides("valve", P.IDENTITY), {});
   eq("Valve: Widok/Menu zamienione → 2 nadpisania", P.overrides("valve", { ...P.IDENTITY, back: "start", start: "select" }), { back: "start", start: "select" });
   eq("Valve: changed w kolejności kontrolek", P.changed("valve", { ...P.IDENTITY, rtrigger: "lt", ltrigger: "rt" }), ["ltrigger", "rtrigger"]);
@@ -109,7 +109,7 @@ eq("kontrolka bez wartości w mapie jest pomijana", P.overrides("xbox", { south:
 ok("differs: ta sama mapa", !P.differs(EXAMPLE_LAYOUTS, "xbox", P.effective(EXAMPLE_LAYOUTS, "xbox")));
 ok("differs: zmiana jednej roli", P.differs(EXAMPLE_LAYOUTS, "xbox", { ...P.effective(EXAMPLE_LAYOUTS, "xbox"), south: "b" }));
 
-// --- składanie: zachowanie innych układów ---
+// --- composing: preserving other layouts ---
 {
   const before = JSON.stringify(EXAMPLE_LAYOUTS);
   const next = P.withLayout(EXAMPLE_LAYOUTS, "playstation", { ...P.IDENTITY, north: "lt" });
@@ -120,7 +120,7 @@ ok("differs: zmiana jednej roli", P.differs(EXAMPLE_LAYOUTS, "xbox", { ...P.effe
   eq("przywrócenie domyślnych usuwa tylko ten układ", P.withLayout(EXAMPLE_LAYOUTS, "xbox", P.defaultMap("xbox")), { nintendo: EXAMPLE_LAYOUTS.nintendo });
   eq("brak innych → pusty", P.withLayout({ xbox: { south: "b" } }, "xbox", P.defaultMap("xbox")), {});
   eq("z pustego", P.withLayout({}, "nintendo", { ...P.defaultMap("nintendo"), west: "x" }), { nintendo: { west: "x" } });
-  // valve (TASK-26): edycja jednego układu nie rusza pozostałych, w tym valve
+  // valve (TASK-26): editing one layout does not touch the others, including valve
   eq("edycja Xbox zachowuje valve", P.withLayout(VALVE_LAYOUTS, "xbox", { ...P.IDENTITY, back: "start" }),
     { nintendo: VALVE_LAYOUTS.nintendo, valve: VALVE_LAYOUTS.valve, xbox: { back: "start" } });
   eq("edycja valve zachowuje pozostałe", P.withLayout(VALVE_LAYOUTS, "valve", { ...P.IDENTITY, north: "x" }),
@@ -129,7 +129,7 @@ ok("differs: zmiana jednej roli", P.differs(EXAMPLE_LAYOUTS, "xbox", { ...P.effe
   eq("z pustego: valve", P.withLayout({}, "valve", { ...P.IDENTITY, rtrigger: "b" }), { valve: { rtrigger: "b" } });
 }
 
-// --- literał: round-trip bajt w bajt ---
+// --- literal: byte-for-byte round-trip ---
 eq("toLiteral(przykład) == literał z PC-011", P.toLiteral(EXAMPLE_LAYOUTS), EXAMPLE);
 eq("luaSerialize wartości == literał", luaSerialize(P.toValue(EXAMPLE_LAYOUTS)), EXAMPLE);
 eq("toLiteral z valve (klucze posortowane)", P.toLiteral(VALVE_LAYOUTS), VALVE_EXAMPLE);
@@ -145,15 +145,15 @@ eq("version to liczba, klucze tekstowe", P.toValue(EXAMPLE_LAYOUTS).version, 1);
   eq("round-trip luaSerialize(luaParse(lit))", luaSerialize(luaParse(EXAMPLE)), EXAMPLE);
 }
 {
-  // białe znaki między tokenami parser przyjmuje (jak Sync.deserialize); zapis wraca kanoniczny
+  // the parser accepts whitespace between tokens (like Sync.deserialize); the written form returns canonical
   const spaced = '{ ["version"]=1, ["layouts"]={ ["nintendo"]={ ["south"]="a", ["east"]="b" },\n  ["xbox"]={ ["ltrigger"]="rt", ["rtrigger"]="lt" } } }';
   const r = P.parse(spaced);
   eq("parse(z odstępami) → ok", r.state, "ok");
   eq("z odstępami → kanoniczny literał", P.toLiteral(r.layouts), EXAMPLE);
-  // `] =` ze spacją to nie format serialize (Sync.deserialize też go nie przyjmie) — „bad”, nie zgadywanie
+  // `] =` with a space is not the serialize format (Sync.deserialize will not accept it either) -- "bad", no guessing
   eq("parse(\"] =\" ze spacją) → bad", P.parse('{["version"] = 1}').state, "bad");
 }
-// ten sam literał przez prawdziwe Sync.serialize/deserialize (czytnik)
+// the same literal through the real Sync.serialize/deserialize (the reader)
 {
   const lua = spawnSync("lua", ["tests/luaser_ref.lua", "fix"], { input: EXAMPLE + "\n", encoding: "utf8" });
   if (lua.status !== 0) { fail++; console.log("FAIL lua: " + lua.stderr); }
@@ -162,7 +162,7 @@ eq("version to liczba, klucze tekstowe", P.toValue(EXAMPLE_LAYOUTS).version, 1);
   if (lv.status !== 0) { fail++; console.log("FAIL lua (valve): " + lv.stderr); }
   else eq("Sync.serialize(Sync.deserialize(literał z valve)) == literał", lv.stdout.split("\n")[0], VALVE_EXAMPLE);
 }
-// wszystkie możliwe pojedyncze nadpisania: panel → literał → parse → te same układy
+// all possible single overrides: panel -> literal -> parse -> the same layouts
 {
   let n = 0;
   for (const l of P.LAYOUT_IDS) for (const c of P.CONTROL_IDS) for (const r of P.ROLE_IDS) {
@@ -178,14 +178,14 @@ eq("version to liczba, klucze tekstowe", P.toValue(EXAMPLE_LAYOUTS).version, 1);
   eq("round-trip 4×10×10 pojedynczych nadpisań: 360 niedomyślnych", n, 4 * 10 * 10 - 4 * 10);
 }
 
-// --- brak nadpisań → usunięcie wartości (null), nie szkielet ---
+// --- no overrides -> value removal (null), not a skeleton ---
 eq("pusty obiekt → null", P.toLiteral({}), null);
 eq("undefined → null", P.toLiteral(undefined), null);
 eq("puste układy → null", P.toLiteral({ xbox: {}, nintendo: {} }), null);
 eq("po przywróceniu jedynego nadpisania → null", P.toLiteral(P.withLayout({ xbox: { south: "b" } }, "xbox", P.IDENTITY)), null);
 ok("hasOverrides", P.hasOverrides(EXAMPLE_LAYOUTS) && !P.hasOverrides({}) && !P.hasOverrides({ xbox: {} }));
 
-// --- brak danych i dane błędne/obce ---
+// --- no data and bad/foreign data ---
 eq("parse(null) → brak", P.parse(null), { state: "absent", layouts: {}, actions: {}, quick: {} });
 eq("parse(undefined) → brak", P.parse(undefined).state, "absent");
 eq("sama wersja → ok, pusto", P.parse('{["version"]=1}'), { state: "ok", layouts: {}, actions: {}, quick: {} });
@@ -217,10 +217,10 @@ for (const [name, lit, why] of [
   const r = P.parse(lit);
   ok(`bad: ${name}`, r.state === "bad" && why.test(r.reason));
 }
-// obce dane nie są po cichu „naprawiane”: fromValue nigdy nie zwraca częściowego wyniku
+// foreign data is not silently "repaired": fromValue never returns a partial result
 ok("bad nie niesie układów", P.parse('{["layouts"]={["xbox"]={["south"]="b"},["snes"]={}},["version"]=1}').layouts === undefined);
 
-// --- opis dla czytnika ekranu ---
+// --- description for a screen reader ---
 {
   const t = P.describe("nintendo", P.effective({}, "nintendo"));
   ok("describe: układ i 10 kontrolek", t.includes("Nintendo") && (t.match(/działa jak/g) || []).length === 10);
@@ -231,7 +231,7 @@ ok("bad nie niesie układów", P.parse('{["layouts"]={["xbox"]={["south"]="b"},[
   ok("describe: rola z opisem", P.describe("xbox", P.IDENTITY).includes("LT (poprzednia strona)"));
 }
 
-// --- akcje roli w czytaniu (TASK-27, PC-014) ---
+// --- role actions in reading (TASK-27, PC-014) ---
 const ACTIONS_EXAMPLE = '{["actions"]={["rb"]="top_menu",["select"]="next_page"},["version"]=1}';
 const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]={["east"]="b",["south"]="a"}},["version"]=1}';
 {
@@ -259,7 +259,7 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
     [P.DEFAULT_ACTIONS.rb, P.DEFAULT_ACTIONS.lb, P.DEFAULT_ACTIONS.rt, P.DEFAULT_ACTIONS.lt, P.DEFAULT_ACTIONS.select, P.DEFAULT_ACTIONS.start],
     ["next_page", "prev_page", "next_page", "prev_page", "top_menu", "config_menu"]);
 
-  // efektywne / nadpisania / różnice
+  // effective / overrides / differences
   eq("efektywne bez nadpisań = domyślne", P.effectiveActions({}), P.DEFAULT_ACTIONS);
   eq("efektywne: nadpisanie jednej roli", P.effectiveActions({ rb: "top_menu" }).rb, "top_menu");
   eq("efektywne: reszta bez zmian", P.effectiveActions({ rb: "top_menu" }).lb, "prev_page");
@@ -274,20 +274,20 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
   ok("actionsDiffer: odwrócenie nadpisania do domyślnej", P.actionsDiffer({ rb: "toc" }, P.DEFAULT_ACTIONS));
   ok("hasActions", P.hasActions({ rb: "toc" }) && !P.hasActions({}) && !P.hasActions(undefined));
 
-  // etykieta roli wylicza się z akcji — nie kłamie po przestawieniu
+  // the role label is computed from the actions -- it does not lie after a rebind
   eq("etykieta domyślna", [P.roleLabel("rb"), P.roleLabel("select"), P.roleLabel("lt"), P.roleLabel("b")],
     ["RB (następna strona)", "Select (menu górne)", "LT (poprzednia strona)", "B"]);
   eq("etykieta po przestawieniu", P.roleLabel("rb", P.effectiveActions({ rb: "top_menu" })), "RB (menu górne)");
   eq("etykieta: none", P.roleLabel("rb", P.effectiveActions({ rb: "none" })), "RB (nic)");
   ok("describe uwzględnia akcje", P.describe("xbox", P.IDENTITY, P.effectiveActions({ lt: "toc" })).includes("LT (spis treści)"));
 
-  // która kontrolka pełni rolę (podpowiedź przy roli)
+  // which control plays the role (hint next to the role)
   eq("controlsFor: tożsamość", P.controlsFor(P.IDENTITY, "rb"), ["rshoulder"]);
   eq("controlsFor: Nintendo, rola A leży po prawej", P.controlsFor(P.defaultMap("nintendo"), "a"), ["east"]);
   eq("controlsFor: rola bez kontrolki", P.controlsFor({ ...P.IDENTITY, south: "b" }, "a"), []);
   eq("controlsFor: dwie kontrolki jedną rolą", P.controlsFor({ ...P.IDENTITY, south: "b" }, "b"), ["south", "east"]);
 
-  // literał: klucz actions przed layouts (posortowane), bajt w bajt jak Sync.serialize
+  // literal: actions key before layouts (sorted), byte for byte like Sync.serialize
   eq("literał: same akcje", P.toLiteral({}, { select: "next_page", rb: "top_menu" }), ACTIONS_EXAMPLE);
   eq("literał: układ i akcje", P.toLiteral({ nintendo: { south: "a", east: "b" } }, { rb: "top_menu" }), BOTH_EXAMPLE);
   eq("literał: sam układ bez zmian (drugi argument opcjonalny)", P.toLiteral(EXAMPLE_LAYOUTS), EXAMPLE);
@@ -296,7 +296,7 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
   eq("toValue: pusty układ nie zostawia klucza layouts", Object.keys(P.toValue({}, { rb: "toc" })).sort(), ["actions", "version"]);
   eq("toValue: pustych akcji nie ma w wartości", Object.keys(P.toValue(EXAMPLE_LAYOUTS, {})).sort(), ["layouts", "version"]);
 
-  // odczyt
+  // reading
   eq("parse: akcje", P.parse(ACTIONS_EXAMPLE), { state: "ok", layouts: {}, actions: { rb: "top_menu", select: "next_page" }, quick: {} });
   eq("parse: układ i akcje", P.parse(BOTH_EXAMPLE), { state: "ok", layouts: { nintendo: { south: "a", east: "b" } }, actions: { rb: "top_menu" }, quick: {} });
   eq("parse: stary zapis bez akcji", P.parse(EXAMPLE).actions, {});
@@ -313,7 +313,7 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
     ok(`bad: ${name}`, r.state === "bad" && why.test(r.reason));
   }
 
-  // round-trip: każda rola × każda akcja, osobno i razem z układem
+  // round-trip: every role x every action, separately and together with a layout
   let n = 0;
   for (const role of P.ROLE_IDS) for (const act of P.ACTION_IDS) {
     const map = { ...P.DEFAULT_ACTIONS, [role]: act };
@@ -325,9 +325,9 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
     }
     if (Object.keys(ov).length) n++;
   }
-  eq("round-trip każda rola × każda akcja: tyle niedomyślnych", n, P.ROLE_IDS.length * P.ACTION_IDS.length - 9);  // 9 ról z akcją domyślną, B jej nie ma
+  eq("round-trip każda rola × każda akcja: tyle niedomyślnych", n, P.ROLE_IDS.length * P.ACTION_IDS.length - 9);  // 9 roles with a default action, B does not have one
 
-  // ten sam literał przez prawdziwe Sync.serialize/deserialize (czytnik)
+  // the same literal through the real Sync.serialize/deserialize (the reader)
   for (const [name, lit] of [["akcje", ACTIONS_EXAMPLE], ["układ i akcje", BOTH_EXAMPLE]]) {
     const lua = spawnSync("lua", ["tests/luaser_ref.lua", "fix"], { input: lit + "\n", encoding: "utf8" });
     if (lua.status !== 0) { fail++; console.log(`FAIL lua (${name}): ` + lua.stderr); }
@@ -335,7 +335,7 @@ const BOTH_EXAMPLE = '{["actions"]={["rb"]="top_menu"},["layouts"]={["nintendo"]
   }
 }
 
-// --- koło szybkich akcji (quick, PC-021, kopad TASK-26) ---
+// --- quick actions wheel (quick, PC-021, kopad TASK-26) ---
 {
   const QUICK_EXAMPLE = '{["quick"]={["files"]={},["reading"]={["down"]="next_chapter",["up"]="toc"}},["version"]=1}';
   eq("quick: kierunki w kolejności wycinków", P.QUICK_DIRS, ["up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"]);

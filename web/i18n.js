@@ -1,10 +1,10 @@
-// i18n panelu (TASK-67.2, PC-026). Zwykły skrypt (nie moduł ES), ładowany PRZED resztą.
+// Panel i18n (TASK-67.2, PC-026). A plain script (not an ES module), loaded BEFORE the rest.
 //
-// Polski tekst jest KLUCZEM tłumaczenia: t("Mój serwer"). Katalog angielski
-// (window.I18N_EN, web/i18n_en.js) mapuje polski napis na angielski; brak wpisu =
-// polski oryginał. Placeholdery %1, %2… są częścią klucza i zostają w tłumaczeniu.
-// Język wybiera się raz na wczytanie panelu (zmiana = przeładowanie strony), więc
-// stałe liczone przy wczytaniu pliku też są poprawne.
+// The Polish text is the translation KEY: t("Mój serwer"). The English catalog
+// (window.I18N_EN, web/i18n_en.js) maps a Polish string to English; no entry =
+// Polish original. Placeholders %1, %2... are part of the key and stay in the translation.
+// The language is chosen once per panel load (changing it = page reload), so
+// constants computed when the file loads are correct too.
 (function (root) {
   "use strict";
   const KEY = "koligilo.lang";
@@ -13,11 +13,11 @@
     try {
       const s = root.localStorage && root.localStorage.getItem(KEY);
       if (s === "pl" || s === "en") return s;
-    } catch { /* localStorage niedostępny */ }
+    } catch { /* localStorage unavailable */ }
     try {
       const n = String((root.navigator && root.navigator.language) || "");
       if (n) return /^pl/i.test(n) ? "pl" : "en";
-    } catch { /* bez zmian */ }
+    } catch { /* unchanged */ }
     return "pl";
   }
   const lang = detect();
@@ -25,7 +25,7 @@
 
   const catalog = () => (lang === "en" && root.I18N_EN) || null;
 
-  // %1, %2… → argumenty (brak argumentu = placeholder zostaje).
+  // %1, %2... -> arguments (no argument = the placeholder stays).
   function subst(s, args) {
     if (!args.length) return s;
     return s.replace(/%(\d+)/g, (m, i) => (args[i - 1] === undefined ? m : String(args[i - 1])));
@@ -37,10 +37,10 @@
     return subst(typeof v === "string" && v !== "" ? v : pl, args);
   }
 
-  // Liczba mnoga. Polski: one (1) | few (2–4, poza 12–14 i ich setkami) | many.
-  // Angielski: osobny katalog window.I18N_EN_PL (nie I18N_EN, żeby t("czytnik") i tp(n, "czytnik", …)
-  // się nie zderzały); pod kluczem `one` (polska forma pojedyncza) trzyma ["singular", "plural"];
-  // brak wpisu = polska forma.
+  // Plural. Polish: one (1) | few (2-4, except 12-14 and their hundreds) | many.
+  // English: a separate catalog window.I18N_EN_PL (not I18N_EN, so that t("czytnik") and tp(n, "czytnik", ...)
+  // do not collide); under the `one` key (the Polish singular form) it holds ["singular", "plural"];
+  // no entry = the Polish form.
   const pluralCatalog = () => (lang === "en" && root.I18N_EN_PL) || null;
   function tp(n, one, few, many) {
     const c = pluralCatalog();
@@ -50,13 +50,13 @@
   }
 
   function setLang(l) {
-    try { root.localStorage.setItem(KEY, l === "en" ? "en" : "pl"); } catch { /* bez zapisu */ }
-    try { root.location.reload(); } catch { /* poza przeglądarką */ }
+    try { root.localStorage.setItem(KEY, l === "en" ? "en" : "pl"); } catch { /* not saved */ }
+    try { root.location.reload(); } catch { /* outside the browser */ }
   }
 
-  // Statyczny HTML: data-i18n="klucz" (tekst), data-i18n-title / -aria-label / -placeholder
-  // (atrybuty). Dla „pl” nic nie zmienia — polski tekst zostaje w HTML jako domyślny.
-  // Przełącznik języka: przyciski [data-lang] (aria-pressed na bieżącym).
+  // Static HTML: data-i18n="key" (text), data-i18n-title / -aria-label / -placeholder
+  // (attributes). For "pl" it changes nothing -- the Polish text stays in the HTML as the default.
+  // Language switch: [data-lang] buttons (aria-pressed on the current one).
   const ATTRS = ["title", "aria-label", "placeholder"];
   function apply() {
     const d = root.document;

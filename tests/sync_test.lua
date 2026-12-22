@@ -1,4 +1,4 @@
--- Testy czystej logiki pluginu: lua tests/sync_test.lua (z katalogu repo)
+-- Tests of the plugin's pure logic: lua tests/sync_test.lua (from the repo directory)
 package.path = "plugin/koligilo.koplugin/?.lua;" .. package.path
 local Sync = require("sync")
 
@@ -16,7 +16,7 @@ local function deep_eq(a, b)
     return true
 end
 
--- serializacja ----------------------------------------------------------------
+-- serialization ----------------------------------------------------------------
 local sample = {
     1, 2, "trzy", [10] = true, name = "Zażółć \"gęślą\"\n\\jaźń\t\1", neg = -3.25,
     big = 1e20, nested = { a = { b = { c = false } } }, ["klucz.z.kropką"] = 7,
@@ -31,15 +31,15 @@ check("funkcja nieserializowalna", Sync.serialize({ f = print }) == nil)
 check("NaN odrzucony", Sync.serialize(0 / 0) == nil)
 check("inf jako klucz odrzucony", Sync.serialize({ [math.huge] = 1 }) == nil)
 
--- padmap kopad (TASK-25, PC-011): literał zapisywany przez panel (web/lua.js, luavalue.go)
--- == Sync.serialize bajt w bajt, klucze tekstowe, version jako liczba
+-- kopad padmap (TASK-25, PC-011): the literal saved by the panel (web/lua.js, luavalue.go)
+-- == Sync.serialize byte for byte, string keys, version as a number
 do
     local pm = { version = 1, layouts = { nintendo = { south = "a", east = "b" },
         xbox = { ltrigger = "rt", rtrigger = "lt" } } }
     local want = '{["layouts"]={["nintendo"]={["east"]="b",["south"]="a"},["xbox"]={["ltrigger"]="rt",["rtrigger"]="lt"}},["version"]=1}'
     check("padmap: serialize == literał z panelu", Sync.serialize(pm) == want, Sync.serialize(pm))
     check("padmap: deserialize∘serialize", deep_eq(Sync.deserialize(want), pm))
-    -- katalog: grupa kopad = jedyny klucz padmap (Key); enabled i układ urządzenia nie wchodzą
+    -- catalog: the kopad group = the only padmap key (Key); enabled and the device layout are not included
     local kopad = { { file = "settings/kopad.lua", key = "padmap" } }
     check("padmap: allowed |padmap", Sync.allowed(kopad, "settings/kopad.lua|padmap"))
     check("padmap: enabled poza katalogiem", not Sync.allowed(kopad, "settings/kopad.lua|enabled")
@@ -47,13 +47,13 @@ do
     check("padmap: układ urządzenia poza katalogiem", not Sync.allowed(kopad, "settings/kopad_device.lua|padmap_layout"))
 end
 
--- parser nie wykonuje kodu
+-- the parser does not execute code
 for _, evil in ipairs({ 'os.exit(1)', '("x"):rep(9)', '{[1]=print}', '"a"..os.getenv("HOME")',
     '{[1]=1', '"\\300"', '1 2', 'function() end' }) do
     check("odrzuca: " .. evil, Sync.deserialize(evil) == nil)
 end
 
--- czarna lista ------------------------------------------------------------------
+-- blacklist ------------------------------------------------------------------
 check("device_id zablokowany", Sync.isBlocked("settings.reader.lua|device_id"))
 check("podklucz home_dir zablokowany", Sync.isBlocked("settings.reader.lua|home_dir.x"))
 check("prefiks android_", Sync.isBlocked("settings.reader.lua|android_foo"))
@@ -63,14 +63,14 @@ check("ścieżka absolutna", Sync.isBlocked("/etc/passwd.lua|a"))
 check("koligilo.lua", Sync.isBlocked("settings/koligilo.lua#token"))
 check("footer dozwolony", not Sync.isBlocked("settings.reader.lua|footer"))
 
--- scenariusze -------------------------------------------------------------------
+-- scenarios -------------------------------------------------------------------
 local R = "settings.reader.lua"
 local entries = {
     { file = R, key = "footer" },
     { file = R, key = "statistics.calendar_start_day_of_week" },
     { file = R, prefix = "copt_", except = { "copt_font_size" } },
     { file = "settings/profiles.lua", prefix = "" },
-    { file = R, key = "device_id" }, -- błędny katalog: czarna lista musi to zatrzymać
+    { file = R, key = "device_id" }, -- faulty catalog: the blacklist must stop this
 }
 
 local function run(files, base, remote)
@@ -79,7 +79,7 @@ local function run(files, base, remote)
     return p
 end
 
--- urządzenie A (pierwsze): wysyła wszystko, co ma
+-- device A (first): sends everything it has
 local A = {
     [R] = { exists = true, data = { footer = { time = true }, copt_line_spacing = 110,
         copt_font_size = 22, device_id = "A", statistics = { calendar_start_day_of_week = 2, sync_server = "x" } } },
@@ -93,11 +93,11 @@ check("A NIE wysyła device_id (czarna lista)", pA.upload[R .. "|device_id"] == 
 check("A wysyła profil z kropką w nazwie", pA.upload["settings/profiles.lua#Nocny v1.2"] ~= nil)
 check("A wysyła zagnieżdżony klucz", pA.upload[R .. "|statistics.calendar_start_day_of_week"] == "2")
 
--- „serwer” = to, co wysłał A
+-- the "server" = what A sent
 local server = { values = {}, deleted = {} }
 for id, v in pairs(pA.upload) do server.values[id] = v end
 
--- urządzenie B (nowe): ma swoje domyślne, przyjmuje wspólne
+-- device B (new): has its own defaults, accepts the shared values
 local footerB = { time = false, battery = true }
 local B = { [R] = { exists = true, data = { footer = footerB, copt_line_spacing = 100, device_id = "B" } } }
 local pB = run(B, {}, server)
@@ -109,7 +109,7 @@ check("B device_id nietknięty", B[R].data.device_id == "B")
 check("B: konflikty policzone (miał własne wartości)", pB.conflicts == 2, pB.conflicts)
 check("B nic nie wysyła", next(pB.upload) == nil)
 
--- B zmienia interlinię lokalnie → wysyła; A dostaje przy następnej synchronizacji
+-- B changes line spacing locally -> sends; A gets it at the next synchronization
 local baseB = pB.base
 B[R].data.copt_line_spacing = 125
 local pB2 = run(B, baseB, server)
@@ -119,13 +119,13 @@ local pA2 = run(A, pA.base, server)
 check("A przyjmuje zmianę B", A[R].data.copt_line_spacing == 125)
 check("A: to nie konflikt", pA2.conflicts == 0)
 
--- obie strony zmieniły to samo: wygrywa wersja wspólna, liczymy konflikt
+-- both sides changed the same thing: the shared version wins, we count a conflict
 A[R].data.copt_line_spacing = 90
 server.values[R .. "#copt_line_spacing"] = "130"
 local pA3 = run(A, pA2.base, server)
 check("konflikt: wygrywa serwer", A[R].data.copt_line_spacing == 130 and pA3.conflicts == 1)
 
--- usunięcie lokalne propaguje się jako delete
+-- a local deletion propagates as delete
 A[R].data.footer = nil
 local pA4 = run(A, pA3.base, server)
 check("usunięcie → delete", pA4.delete[1] == R .. "|footer", pA4.delete[1])
@@ -134,17 +134,17 @@ server.deleted = { R .. "|footer" }
 local pB3 = run(B, pB2.base, server)
 check("nagrobek usuwa u B", B[R].data.footer == nil)
 
--- brak pliku (plugin nieużywany na urządzeniu) NIE jest usunięciem
+-- a missing file (plugin unused on the device) is NOT a deletion
 local C = { [R] = { exists = true, data = {} }, ["settings/profiles.lua"] = { exists = false, data = {} } }
 local baseC = { ["settings/profiles.lua#Nocny v1.2"] = server.values["settings/profiles.lua#Nocny v1.2"] }
 local pC = run(C, baseC, { values = {}, deleted = {} })
 check("brak pliku nie generuje delete", #pC.delete == 0)
 
--- grupa wyłączona: klucz znika z wpisów → nic nie robimy i zapominamy bazę
+-- group disabled: the key disappears from the entries -> we do nothing and forget the base
 local pOff = Sync.plan({}, A, pA3.base, server)
 check("grupa wyłączona: pusty plan", next(pOff.upload) == nil and next(pOff.apply) == nil and next(pOff.base) == nil)
 
--- bezpiecznik masowych usunięć
+-- mass-deletion safeguard
 local bigbase = {}
 for i = 1, 10 do bigbase[R .. "#copt_k" .. i] = "1" end
 local empty = { [R] = { exists = true, data = {} } }
@@ -153,19 +153,19 @@ for id, v in pairs(bigbase) do srv.values[id] = v end
 local pS = Sync.plan(entries, empty, bigbase, srv)
 check("bezpiecznik wykrywa masowe usunięcie", Sync.suspicious(pS, bigbase), #pS.delete)
 
--- złośliwa wartość z serwera: pomijana, baza czyszczona
+-- malicious value from the server: skipped, base cleaned
 local D = { [R] = { exists = true, data = {} } }
 local pD = run(D, {}, { values = { [R .. "|footer"] = "os.exit(1)" }, deleted = {} })
 check("zła wartość pominięta", D[R].data.footer == nil and pD.skipped[R .. "|footer"] ~= nil)
 
--- uszkodzony plik: zero usunięć, zero nadpisań, baza zachowana
+-- broken file: zero deletions, zero overwrites, base kept
 local E = { [R] = { exists = true, broken = true, data = {} } }
 local baseE = { [R .. "|footer"] = "{}" }
 local pE = run(E, baseE, { values = { [R .. "|footer"] = "{[\"x\"]=1}" }, deleted = {} })
 check("broken: brak delete/apply", #pE.delete == 0 and next(pE.apply) == nil)
 check("broken: baza zachowana", pE.base[R .. "|footer"] == "{}")
 
--- token sesji Dropbox (KOReader nadpisuje konto w miejscu) ------------------------
+-- Dropbox session token (KOReader overwrites the account in place) ------------------------
 local SS = R .. "|statistics.sync_server"
 local ssEntries = { { file = R, key = "statistics.sync_server" } }
 local good = '{["address"]="K:S",["name"]="Dropbox",["password"]="REFRESH",["type"]="dropbox",["url"]="/koreader"}'
@@ -174,14 +174,14 @@ local function session() return { statistics = { sync_server = {
 check("hasSessionToken: flaga", Sync.hasSessionToken(session().statistics))
 check("hasSessionToken: czyste konto", not Sync.hasSessionToken(Sync.deserialize(good)))
 
--- 1) serwer nie zna wartości: zepsutej NIE wysyłamy
+-- 1) the server does not know the value: we do NOT send the broken one
 local F1 = { [R] = { exists = true, data = session() } }
 local p1 = Sync.plan(ssEntries, F1, {}, { values = {}, deleted = {} })
 check("sesja: brak wysyłki", p1.upload[SS] == nil and p1.masked[SS])
--- 2) serwer ma to samo co baza: nic nie robimy (bez pętli restartów)
+-- 2) the server has the same as the base: we do nothing (no restart loops)
 local p2 = Sync.plan(ssEntries, { [R] = { exists = true, data = session() } }, { [SS] = good }, { values = { [SS] = good }, deleted = {} })
 check("sesja: R == B → nic", next(p2.apply) == nil and next(p2.upload) == nil and p2.base[SS] == good)
--- 3) konto zmienione w panelu: przyjmujemy wersję z serwera
+-- 3) account changed in the panel: we accept the server's version
 local newer = good:gsub("REFRESH", "NOWY")
 local F3 = { [R] = { exists = true, data = session() } }
 local p3 = Sync.plan(ssEntries, F3, { [SS] = good }, { values = { [SS] = newer }, deleted = {} })
@@ -189,7 +189,7 @@ Sync.applyPlan(p3, F3)
 check("sesja: zmiana zdalna przyjęta", p3.apply[SS] == newer and F3[R].data.statistics.sync_server.password == "NOWY"
     and F3[R].data.statistics.sync_server.username == nil, p3.apply[SS])
 
--- wtyczki: plan instalatora (PC-004) -------------------------------------------
+-- plugins: installer plan (PC-004) -------------------------------------------
 local SHA_A, SHA_B, SHA_C = ("a"):rep(64), ("b"):rep(64), ("c"):rep(64)
 local function tp(dir, sha, ver)
     return { dir = dir, sha256 = sha, name = dir:gsub("%.koplugin$", ""), version = ver or "1.0",
@@ -197,7 +197,7 @@ local function tp(dir, sha, ver)
 end
 local function dirs(list) local o = {}; for i, p in ipairs(list) do o[i] = p.dir end; return table.concat(o, ",") end
 
--- bez stanu docelowego (brak zgody / stary serwer) nic się nie dzieje, nawet przy zarządzanych
+-- without a target state (no consent / old server) nothing happens, even with managed ones
 local inv0 = { ["foo.koplugin"] = { managed = true, sha256 = SHA_A } }
 local pn = Sync.pluginPlan(nil, inv0)
 check("wtyczki: brak target → pusty plan (bez usunięć)", Sync.pluginPlanEmpty(pn) and #pn.remove == 0)
@@ -205,13 +205,13 @@ check("wtyczki: brak target → pusty plan (bez usunięć)", Sync.pluginPlanEmpt
 local target = { tp("foo.koplugin", SHA_A), tp("bar.koplugin", SHA_B, "2.0"), tp("new.koplugin", SHA_C),
     tp("reczna.koplugin", SHA_C) }
 local inv = {
-    ["foo.koplugin"] = { managed = true, sha256 = SHA_A },            -- aktualna
-    ["bar.koplugin"] = { managed = true, sha256 = SHA_A, version = "1.0" }, -- inna wersja
-    ["reczna.koplugin"] = { managed = false },                          -- ręczna, ta sama nazwa
-    ["stara.koplugin"] = { managed = true, sha256 = SHA_B },            -- zarządzana, zniknęła z listy
-    ["obca.koplugin"] = { managed = false },                            -- ręczna, nie ma jej na liście
-    ["koligilo.koplugin"] = { managed = true, sha256 = SHA_A },         -- nigdy
-    ["statistics.koplugin"] = { managed = false },                      -- wbudowana
+    ["foo.koplugin"] = { managed = true, sha256 = SHA_A },            -- up to date
+    ["bar.koplugin"] = { managed = true, sha256 = SHA_A, version = "1.0" }, -- different version
+    ["reczna.koplugin"] = { managed = false },                          -- manual, same name
+    ["stara.koplugin"] = { managed = true, sha256 = SHA_B },            -- managed, vanished from the list
+    ["obca.koplugin"] = { managed = false },                            -- manual, not on the list
+    ["koligilo.koplugin"] = { managed = true, sha256 = SHA_A },         -- never
+    ["statistics.koplugin"] = { managed = false },                      -- built-in
 }
 local pp = Sync.pluginPlan(target, inv)
 check("wtyczki: install tylko brakujące", dirs(pp.install) == "new.koplugin", dirs(pp.install))
@@ -224,7 +224,7 @@ check("wtyczki: ręczna o tej samej nazwie → konflikt, nie nadpisujemy", dirs(
 check("wtyczki: klucz planu", Sync.pluginPlanKey(pp) ==
     "install:new.koplugin@" .. SHA_C .. ",update:bar.koplugin@" .. SHA_C:gsub("c", "b") .. ",remove:stara.koplugin@" .. SHA_B)
 
--- TASK-97: ręczna wtyczka z naszego katalogu danych → adopt; inna ręczna dalej konflikt
+-- TASK-97: a manual plugin from our data directory -> adopt; another manual one is still a conflict
 local ia = { ["man.koplugin"] = { managed = false, adoptable = true, version = "0.5" },
     ["wbud.koplugin"] = { managed = false, adoptable = false } }
 local pa = Sync.pluginPlan({ tp("man.koplugin", SHA_B, "1.0"), tp("wbud.koplugin", SHA_C) }, ia)
@@ -237,12 +237,12 @@ check("wtyczki: sam adopt to niepusty plan, w kluczu i wynikach",
 check("wtyczki: adopt bez inventory.adoptable nie powstaje", #Sync.pluginPlan({ tp("man.koplugin", SHA_B) },
     { ["man.koplugin"] = { managed = false } }).adopt == 0)
 
--- pusta lista od serwera = usuń wszystkie zarządzane (ale tylko je)
+-- empty list from the server = remove all managed (but only them)
 local pe = Sync.pluginPlan({}, inv)
 check("wtyczki: pusty target → remove tylko zarządzanych, bez koligilo", dirs(pe.remove) == "stara.koplugin,bar.koplugin,foo.koplugin"
     or dirs(pe.remove) == "bar.koplugin,foo.koplugin,stara.koplugin", dirs(pe.remove))
 
--- złe wpisy z serwera są odrzucane
+-- bad entries from the server are rejected
 local bad = Sync.pluginPlan({
     tp("../x.koplugin", SHA_A), tp("koligilo.koplugin", SHA_A), tp("KOLIGILO.koplugin", SHA_A),
     { dir = "ok.koplugin", sha256 = "XYZ", url = "/api/v1/plugins/x.zip" },
@@ -254,12 +254,12 @@ local bad = Sync.pluginPlan({
 }, {})
 check("wtyczki: złe wpisy → invalid", #bad.invalid == 10 and dirs(bad.install) == "dup.koplugin", #bad.invalid)
 
--- wyniki (np. odmowa użytkownika)
+-- results (e.g. user refusal)
 local rr = Sync.pluginResults(pp, "rejected")
 check("wtyczki: results rejected", #rr == 3 and rr[1].action == "install" and rr[1].status == "rejected"
     and rr[3].action == "remove")
 
--- nazwy wpisów ZIP-a
+-- ZIP entry names
 for _, good in ipairs({ "foo.koplugin/", "foo.koplugin/main.lua", "foo.koplugin/lib/x.so", "foo.koplugin" }) do
     check("zip ok: " .. good, Sync.pluginEntryOK("foo.koplugin", good))
 end
@@ -269,7 +269,7 @@ for _, evil in ipairs({ "../foo.koplugin/main.lua", "foo.koplugin/../x", "/foo.k
     check("zip odrzuca: " .. evil:gsub("%z", "\\0"), not Sync.pluginEntryOK("foo.koplugin", evil))
 end
 
--- pakowanie wtyczki na serwer (TASK-13): bez symlinków, bez znacznika .koligilo
+-- packing a plugin for the server (TASK-13): no symlinks, no .koligilo marker
 for _, ok_case in ipairs({ { "main.lua", "file" }, { "lib/x.lua", "file" }, { "lib", "directory" } }) do
     check("pack ok: " .. ok_case[1], Sync.pluginPackEntryOK(ok_case[1], ok_case[2]))
 end
@@ -279,7 +279,7 @@ check("pack odrzuca znacznik .koligilo w podkatalogu", not Sync.pluginPackEntryO
 check("pack odrzuca inny typ wpisu", not Sync.pluginPackEntryOK("main.lua", "socket"))
 check("pack odrzuca pustą ścieżkę", not Sync.pluginPackEntryOK("", "file"))
 
--- _meta.lua tylko wyrażeniem regularnym
+-- _meta.lua only with a regular expression
 local meta = [[local _ = require("gettext")
 return {
     name = "foo",
@@ -291,7 +291,7 @@ check("meta: name (nie fullname)", Sync.metaField(meta, "name") == "foo")
 check("meta: version w apostrofach", Sync.metaField(meta, "version") == "1.2.3")
 check("meta: brak pola", Sync.metaField(meta, "author") == nil)
 check("meta: wyrażenie zamiast literału → nil", Sync.metaField('version = os.date()', "version") == nil)
--- fullname w opakowaniu gettextu (panel pokazuje go zamiast nazwy katalogu)
+-- fullname inside a gettext wrapper (the panel shows it instead of the directory name)
 check("meta: fullname = _(\"…\")", Sync.metaField(meta, "fullname", 100) == "Foo — coś")
 check("meta: fullname = _('…')", Sync.metaField("fullname = _('Calibre')", "fullname") == "Calibre")
 check("meta: fullname = _ \"…\" bez nawiasów", Sync.metaField('fullname = _ "Z-library"', "fullname") == "Z-library")
@@ -302,7 +302,7 @@ check("meta: description to nie fullname", Sync.metaField('description = _("Opis
 check("meta: obcięcie nie rozcina znaku UTF-8",
     Sync.metaField('fullname = _("ab—cd")', "fullname", 3) == "ab" and Sync.metaField('fullname = _("ab—cd")', "fullname", 5) == "ab—")
 
--- znacznik .koligilo
+-- .koligilo marker
 local mk = Sync.markerEncode({ sha256 = SHA_A, name = "foo", version = "1.0\nsha256=" .. SHA_B })
 local md = Sync.markerDecode(mk)
 check("znacznik: roundtrip", md.sha256 == SHA_A and md.name == "foo", mk)
@@ -310,7 +310,7 @@ check("znacznik: wstrzyknięta linia nie podmienia sha", md.sha256 == SHA_A)
 check("znacznik: zła sha ignorowana", Sync.markerDecode("sha256=zzz\n").sha256 == nil)
 check("znacznik: pusty plik", next(Sync.markerDecode("")) == nil)
 
--- czcionki (TASK-36, PC-018) ----------------------------------------------------
+-- fonts (TASK-36, PC-018) ----------------------------------------------------
 local SHA1, SHA2 = string.rep("a", 64), string.rep("b", 64)
 local function font(file, sha, size) return { file = file, sha256 = sha, size = size or 1000, url = "/api/v1/fonts/" .. sha } end
 check("font: nazwy ok", Sync.fontNameOK("Charis SIL-Regular.ttf") and Sync.fontNameOK("A (1).OTF") and Sync.fontNameOK("x.ttc"))
@@ -347,7 +347,7 @@ local pb = Sync.fontPlan({ font("a.ttf", SHA1, big), font("b.ttf", SHA2, big), f
 Sync.FONT_MAX_BATCH = batch
 check("font plan: budżet na synchronizację", #pb.install == 2 and #pb.deferred == 1 and pb.deferred[1].file == "b.ttf")
 
--- słowniki (TASK-55, PC-020) ---------------------------------------------------
+-- dictionaries (TASK-55, PC-020) ---------------------------------------------------
 local function dict(name, sha, size, unpacked) return { name = name, sha256 = sha, size = size or 1000, unpacked = unpacked or 3000, url = "/api/v1/dicts/" .. sha } end
 for _, ok in ipairs({ "GCIDE", "Wiktionary (en-pl)", "Mój słownik", "วิกิพจนานุกรม ภาษาไทย", "ウィクショナリー セルビア・クロアチア語", "a_b-c+d, e's & f.2", "WikDict [de-en]", string.rep("ż", 96) }) do
     check("dict: nazwa ok " .. ok:sub(1, 12), Sync.dictNameOK(ok))
@@ -396,7 +396,7 @@ local dpi = Sync.dictPlan({ dict("../x", SHA1), dict("a", "zly"), { name = "b", 
     dict("c", SHA1, Sync.DICT_MAX_ZIP + 1), dict("c2", SHA1, 10, Sync.DICT_MAX_UNPACKED + 1), dict("d", SHA1), dict("d", SHA2), "x",
     { name = "e", sha256 = SHA1, url = "/api/v1/dicts/" .. SHA1 }, dict("f", SHA1, 0) }, {}, {})
 check("dict plan: wpisy nieprawidłowe", #dpi.invalid == 9 and #dpi.install == 1, #dpi.invalid)
--- zły wpis o poprawnej nazwie nie może skasować zainstalowanego słownika
+-- a bad entry with a valid name must not delete an installed dictionary
 local dbad = Sync.dictPlan({ dict("Zainstalowany", "zly") }, { ["Zainstalowany"] = SHA1 }, { ["Zainstalowany"] = true })
 check("dict plan: błąd serwera nie kasuje zainstalowanego", #dbad.remove == 0 and #dbad.invalid == 1)
 local dbatch = Sync.DICT_SYNC_BUDGET
@@ -407,7 +407,7 @@ local dpf = Sync.dictPlan({ dict("duży", SHA1, 5000), dict("mały", SHA2, 10) }
 check("dict plan: pierwszy słownik większy niż budżet przechodzi, reszta czeka", #dpf.install == 1 and dpf.install[1].name == "duży" and #dpf.deferred == 1)
 Sync.DICT_SYNC_BUDGET = dbatch
 
--- przenosiny serwera (TASK-15) ------------------------------------------------
+-- server migration (TASK-15) ------------------------------------------------
 local M = Sync.movedURL
 check("moved: https → https", M("https://a.example", "https://b.example") == "https://b.example")
 check("moved: z portem i ścieżką, bez końcowego /", M("https://a", "https://b.example:8443/koligilo/") == "https://b.example:8443/koligilo")
@@ -423,14 +423,14 @@ check("moved: ten sam adres to nie przenosiny", M("https://a.example", "https://
 check("moved: zły port", M("https://a", "https://b:99999") == nil)
 check("moved: spacje", M("https://a", "https://b.example/ x") == nil)
 
--- samoaktualizacja (TASK-39) ----------------------------------------------------
+-- self-update (TASK-39) ----------------------------------------------------
 check("wersja: parsowanie", deep_eq(Sync.versionParse("0.8.1"), { 0, 8, 1, 0 }) and deep_eq(Sync.versionParse("12.0.345"), { 12, 0, 345, 0 }))
 check("wersja: śmieci odrzucone", Sync.versionParse("v0.8.1") == nil and Sync.versionParse("0.8") == nil and Sync.versionParse("0.8.1-beta") == nil
     and Sync.versionParse(" 0.8.1") == nil and Sync.versionParse(nil) == nil and Sync.versionParse(81) == nil and Sync.versionParse("0.8.1.2") == nil)
 check("wersja: nowsza liczbowo, nie tekstowo", Sync.versionNewer("0.10.0", "0.9.9") and Sync.versionNewer("1.0.0", "0.99.99") and Sync.versionNewer("0.8.1", "0.8.0"))
 check("wersja: równa i starsza to nie nowsza", not Sync.versionNewer("0.8.0", "0.8.0") and not Sync.versionNewer("0.7.9", "0.8.0"))
 check("wersja: nierozpoznana to nie nowsza", not Sync.versionNewer("x", "0.8.0") and not Sync.versionNewer("0.9.0", nil))
--- kanał beta (TASK-98): X.Y.Z-beta.N
+-- beta channel (TASK-98): X.Y.Z-beta.N
 check("beta: parsowanie", deep_eq(Sync.versionParse("0.14.0-beta.2"), { 0, 14, 0, 2 }) and deep_eq(Sync.versionParse("0.14.0-beta.12"), { 0, 14, 0, 12 }))
 check("beta: inne przyrostki odrzucone", Sync.versionParse("0.14.0-beta") == nil and Sync.versionParse("0.14.0-beta.0") == nil
     and Sync.versionParse("0.14.0-rc.1") == nil and Sync.versionParse("0.14.0-beta.1.2") == nil and Sync.versionParse("0.14.0-beta.1234") == nil
@@ -455,7 +455,7 @@ check("self_update: rozmiar spoza zakresu — powód", select(2, SU({ version = 
     and select(2, SU({ version = "0.9.0", sha256 = SHA, url = good.url, size = 99 * 1024 * 1024 })) ~= nil
     and select(2, SU({ version = "0.9.0", sha256 = SHA, url = good.url })) ~= nil)
 check("self_update: nieznana własna wersja — nie aktualizujemy", Sync.selfUpdateInfo(good, nil) == nil)
--- kanał beta (TASK-98): beta tylko dla czytnika, który sam wybrał ten kanał; osobny, stały adres pliku
+-- beta channel (TASK-98): beta only for a reader that chose this channel itself; a separate, fixed file address
 local beta_info = { version = "0.9.0-beta.1", sha256 = SHA, url = "/koligilo.koplugin.beta.zip", size = 1234 }
 check("beta: czytnik na stabilnym odrzuca betę (z powodem)", (function() local r, why = Sync.selfUpdateInfo(beta_info, "0.8.0", false); return r == nil and why ~= nil end)())
 check("beta: brak trzeciego argumentu = stabilny", Sync.selfUpdateInfo(beta_info, "0.8.0") == nil)
@@ -472,7 +472,7 @@ check("katalog własny: z ścieżki main.lua", Sync.selfParentDir("@/sdcard/kore
 check("katalog własny: inna nazwa katalogu odrzucona", Sync.selfParentDir("@/x/plugins/moje-koligilo.koplugin/main.lua") == nil
     and Sync.selfParentDir("@/x/plugins/koligilo.koplugin/inny.lua") == nil and Sync.selfParentDir(nil) == nil and Sync.selfParentDir("=stdin") == nil)
 
--- parametr screen --------------------------------------------------------------
+-- screen parameter --------------------------------------------------------------
 check("screen: e-ink", Sync.screenParam(1404, 1872, 227, false) == "1404x1872@227")
 check("screen: kolorowy", Sync.screenParam(1404, 1872, 227, true) == "1404x1872@227,c")
 check("screen: liczby ułamkowe się zaokrąglają", Sync.screenParam(823.6, 1648, 299.9, nil) == "824x1648@300")
@@ -480,20 +480,20 @@ check("screen: brak danych", Sync.screenParam(nil, 1872, 227) == nil and Sync.sc
 check("screen: poza zakresem", Sync.screenParam(100, 1872, 227) == nil and Sync.screenParam(1404, 1872, 5) == nil
     and Sync.screenParam(1404, 99999, 227) == nil)
 
--- scalanie wspólnych baz po synchronizacji (TASK-42) ----------------------------
+-- merging shared databases after synchronization (TASK-42) ----------------------------
 check("merge: bez zgody nic", #Sync.mergeEvents(false, 0) == 0 and #Sync.mergeEvents(nil, 0) == 0)
 check("merge: za zgodą i bez zmian — statystyki i słowniczek",
     deep_eq(Sync.mergeEvents(true, 0), { "SyncBookStats", "SyncVocabBuilder" }) and #Sync.mergeEvents(true, nil) == 2)
 check("merge: po zmianie ustawień czeka na restart", #Sync.mergeEvents(true, 3) == 0)
 
--- pobieranie artykułów Wallabag po synchronizacji (TASK-45) ----------------------
+-- fetching Wallabag articles after synchronization (TASK-45) ----------------------
 check("wallabag: bez zgody nic", Sync.wallabagEvent(false, 0, false) == nil and Sync.wallabagEvent(nil, 0, false) == nil)
 check("wallabag: za zgodą, bez zmian, poza książką — zdarzenie",
     Sync.wallabagEvent(true, 0, false) == "SynchronizeWallabag" and Sync.wallabagEvent(true, nil, nil) == "SynchronizeWallabag")
 check("wallabag: w trakcie czytania nic", Sync.wallabagEvent(true, 0, true) == nil)
 check("wallabag: po zmianie ustawień czeka na restart", Sync.wallabagEvent(true, 3, false) == nil)
 
--- cicha synchronizacja po wybudzeniu (TASK-44) -----------------------------------
+-- silent synchronization after wake-up (TASK-44) -----------------------------------
 local R = Sync.shouldSyncOnResume
 check("resume: wszystko gra, próg dokładnie osiągnięty", R(true, true, true, 1000, 1900, 900) == true)
 check("resume: o sekundę przed progiem", R(true, true, true, 1000, 1899, 900) == false)
@@ -502,7 +502,7 @@ check("resume: brak sieci", R(true, true, false, 1000, 9000, 900) == false)
 check("resume: auto_sync wyłączone", R(true, false, true, 1000, 9000, 900) == false)
 check("resume: niesparowany", R(false, true, true, 1000, 9000, 900) == false)
 
--- wstrzymana synchronizacja zgłaszana do panelu (TASK-50) -------------------------
+-- sync hold reported to the panel (TASK-50) -------------------------
 check("blocked: poprawny wpis", Sync.blockedCount({ at = 100, deleted = 7 }) == 7 and Sync.blockedCount({ deleted = 1000000 }) == 1000000)
 check("blocked: brak wpisu", Sync.blockedCount(nil) == nil and Sync.blockedCount("7") == nil and Sync.blockedCount({}) == nil)
 check("blocked: liczba poza zakresem albo nie całkowita", Sync.blockedCount({ deleted = 0 }) == nil and Sync.blockedCount({ deleted = -2 }) == nil
@@ -511,12 +511,12 @@ local br = Sync.blockedRecord(5, 1234)
 check("blocked: nowy wpis", br and br.at == 1234 and br.deleted == 5 and Sync.blockedCount(br) == 5)
 check("blocked: zła liczba nie daje wpisu", Sync.blockedRecord(0, 1) == nil and Sync.blockedRecord(nil, 1) == nil and Sync.blockedRecord(1.5, 1) == nil)
 
--- jednorazowa informacja o zgodach (TASK-46) ---------------------------------------
+-- one-time information about consents (TASK-46) ---------------------------------------
 check("hint zgód: pierwszy raz, nie cicho", Sync.consentsHintDue(false, false) == true and Sync.consentsHintDue(nil, nil) == true)
 check("hint zgód: nie w cichej synchronizacji", Sync.consentsHintDue(false, true) == false)
 check("hint zgód: tylko raz", Sync.consentsHintDue(true, false) == false)
 
--- pochodzenie wtyczki w inwentarzu (TASK-43) ---------------------------------------
+-- plugin origin in the inventory (TASK-43) ---------------------------------------
 local O = Sync.pluginOrigin
 check("origin: tylko w instalacji = builtin", O(true, false, false, false) == "builtin")
 check("origin: w katalogu danych = manual", O(false, true, false, false) == "manual")
@@ -529,7 +529,7 @@ check("origin: katalog z extra_plugin_paths = manual (TASK-65)", O(false, false,
     and O(true, false, false, false, true) == "manual" and O(false, false, false, true, true) == "manual")
 check("origin: zarządzana z kopią w extra = nieznane", O(false, true, true, false, true) == nil)
 
--- ścieżki PluginLoadera i katalog koligilo (TASK-65) --------------------------------
+-- PluginLoader paths and the koligilo directory (TASK-65) --------------------------------
 do
     local DATA = "/home/deck/.var/app/rocks.koreader.KOReader/config/koreader"
     local ROOT = DATA .. "/plugins"
@@ -537,7 +537,7 @@ do
     local dirs = { [ROOT] = true, [ROOT .. "/"] = true, ["/opt/koreader-shared/plugins/"] = true,
         ["/opt/koreader-shared/plugins"] = true, ["/opt/link"] = true, ["/opt/link/"] = true, [BUILTIN] = true }
     local function is_dir(p) return dirs[p] == true end
-    -- realpath: /opt/link → katalog danych; inne bez zmian (nil = jak C realpath dla nieistniejących)
+    -- realpath: /opt/link -> the data directory; others unchanged (nil = like C realpath for nonexistent ones)
     local function realpath(p)
         if p == "/opt/link" or p == "/opt/link/" then return ROOT end
         if dirs[p] and p ~= "/opt/link/" then return (p:gsub("/+$", "")) end
@@ -586,16 +586,16 @@ do
     check("naprawa: nowa tabela, oryginał nietknięty, jeden końcowy /", #orig == 1 and np[2] == ROOT .. "/")
 end
 
--- TASK-68.1: biała lista plików, czarna lista, liczby, bezpiecznik nagrobków -------------
+-- TASK-68.1: file allowlist, blacklist, numbers, tombstone safeguard -------------------------------
 do
     local B = Sync.isBlocked
-    -- znaki sterujące w nazwie pliku: nagłówek „-- <ścieżka>\n” w util.writeToFile zrobiłby z nich kod
+    -- control characters in a file name: the header "-- <path>\n" in util.writeToFile would turn them into code
     check("68.1: \\n w nazwie pliku", B("settings/x\nos.execute('id')--.lua|a"))
     check("68.1: \\r w nazwie pliku", B("settings/x\ros.exit(1).lua|a"))
     check("68.1: \\n w nazwie pliku (Prefix)", B("settings/x\nos.exit(1)--.lua#a"))
     check("68.1: \\0 i tab w kluczu", B("settings/gestures.lua|a\0b") and B("settings.reader.lua#a\tb"))
     check("68.1: \\n w kluczu", B("settings.reader.lua|footer\nx"))
-    -- biała lista: tylko settings.reader.lua i settings/<[a-z0-9_-]+>.lua
+    -- allowlist: only settings.reader.lua and settings/<[a-z0-9_-]+>.lua
     check("68.1: ./ w ścieżce", B("settings/./gestures.lua|gesture_fm") and B("./settings.reader.lua|footer"))
     check("68.1: podkatalog", B("settings/sub/x.lua|a") and B("settings//x.lua|a"))
     check("68.1: plik spoza settings/", B("reader.lua|a") and B("defaults.lua|a") and B("plugins/x.koplugin/main.lua|a")
@@ -611,18 +611,18 @@ do
     end
     check("68.1: koligilo.lua i network.lua zamknięte w całości", not Sync.fileAllowed("settings/koligilo.lua")
         and not Sync.fileAllowed("settings/network.lua") and B("settings/network.lua#HomeWifi"))
-    -- puste segmenty klucza: inna pisownia tej samej ścieżki
+    -- empty key segments: another spelling of the same path
     check("68.1: wallabag..access_token", B("settings/wallabag.lua|wallabag..access_token"))
     check("68.1: wallabag.access_token.", B("settings/wallabag.lua|wallabag.access_token."))
     check("68.1: .wallabag.access_token", B("settings/wallabag.lua|.wallabag.access_token"))
     check("68.1: klucz z samych kropek", B("settings.reader.lua|.") and B("settings.reader.lua|..") and B("settings/gestures.lua|."))
-    -- przodek zablokowanej ścieżki zawiera ją w całości
+    -- an ancestor of a blocked path contains it entirely
     check("68.1: cała tabela wallabag (Key)", B("settings/wallabag.lua|wallabag"))
     check("68.1: cała tabela wallabag (Prefix)", B("settings/wallabag.lua#wallabag"))
     check("68.1: zwykłe klucze wallabag dalej dozwolone", not B("settings/wallabag.lua|wallabag.server_url")
         and not B("settings/wallabag.lua|wallabag.client_id"))
     check("68.1: potomek zablokowanego dalej zablokowany", B("settings.reader.lua|httpinspector.autostart"))
-    -- klucze groźne dla urządzenia (KOReader v2026.07.2)
+    -- keys dangerous for the device (KOReader v2026.07.2)
     for _, k in ipairs({ "SSH_autostart", "SSH_allow_no_password", "SSH_key_only_auth", "SSH_force_kill_clients", "SSH_port",
         "SSH_cos_nowego", "ota_server", "ota_channel", "ota_cos_nowego", "http_proxy", "http_proxy_enabled", "terminal_shell",
         "calibre_wireless", "calibre_wireless_url", "plugins_disabled", "plugins_disable_external", "extra_plugin_paths",
@@ -632,20 +632,20 @@ do
     end
     check("68.1: nadal dozwolone: footer, copt_*, profil z kropką", not B("settings.reader.lua|footer")
         and not B("settings.reader.lua#copt_line_spacing") and not B("settings/profiles.lua#Nocny v1.2"))
-    -- śmieciowe wpisy od serwera nie wywracają planu
+    -- junk entries from the server do not upset the plan
     local junk = { { file = 5, key = "a" }, { file = "settings.reader.lua", key = {} }, "x",
         { file = "settings.reader.lua", prefix = 3 }, { file = "settings.reader.lua", prefix = "", except = "x" } }
     local okj = pcall(Sync.plan, junk, { ["settings.reader.lua"] = { exists = true, data = { a = 1 } } }, {},
         { values = { [5] = "1" }, deleted = { 7, {} } })
     check("68.1: śmieciowe wpisy i nagrobki bez wyjątku", okj)
 
-    -- liczby nieskończone: dump KOReadera zapisałby inf/-inf
+    -- infinite numbers: KOReader's dump would write inf/-inf
     for _, v in ipairs({ "1e999", "-1e999", "{[\"a\"]=1e400}", "{[1e999]=1}", ("9"):rep(400) }) do
         check("68.1: odrzuca nieskończoność " .. v:sub(1, 20), Sync.deserialize(v) == nil)
     end
     check("68.1: zwykłe duże liczby dalej przechodzą", Sync.deserialize("1e300") == 1e300 and Sync.deserialize("-2.5e-3") == -2.5e-3)
 
-    -- bezpiecznik nagrobków z serwera: ten sam próg co dla lokalnych usunięć
+    -- safeguard for tombstones from the server: the same threshold as for local deletions
     local R = "settings.reader.lua"
     local ents = { { file = R, prefix = "copt_" } }
     local base, data = {}, {}
@@ -665,18 +665,18 @@ do
     check("68.1: zgoda człowieka przepuszcza nagrobki", not Sync.suspicious(p6, base, true))
     local p5 = Sync.plan(ents, files(), base, remote_with(5))
     check("68.1: 5 z 10 nagrobków (połowa) przechodzi", not Sync.suspicious(p5, base) and p5.remote_deletes == 5)
-    -- brak pliku nie generuje usunięć — także przy nagrobkach z serwera
+    -- a missing file does not generate deletions -- also with tombstones from the server
     local p0 = Sync.plan(ents, { [R] = { exists = false, data = {} } }, base, remote_with(10))
     check("68.1: brak pliku: nagrobki nic nie usuwają i nie wstrzymują", p0.remote_deletes == 0 and not Sync.suspicious(p0, base))
-    -- lokalne masowe usunięcie dalej zgłaszane jako "local", zgoda na nagrobki go nie przepuszcza
+    -- a local mass deletion is still reported as "local"; consent to tombstones does not let it through
     local pl = Sync.plan(ents, { [R] = { exists = true, data = {} } }, base, remote_with(0))
     local sl, nl, kl = Sync.suspicious(pl, base, true)
     check("68.1: lokalne masowe usunięcie dalej wstrzymuje", sl and nl == 10 and kl == "local")
-    -- mała baza: bez progu (jak dotąd)
+    -- small base: no threshold (as before)
     local small = { [R .. "#copt_k1"] = "1" }
     check("68.1: mała baza bez bezpiecznika", not Sync.suspicious({ delete = {}, remote_deletes = 1 }, small))
 
-    -- adres serwera z parowania
+    -- server address from pairing
     local PU = Sync.pairServerURL
     check("68.1: pair: https publiczny", PU("https://koligilo.example.com/") == "https://koligilo.example.com")
     check("68.1: pair: http w LAN / Tailscale / .local", PU("http://192.168.1.5:7210") == "http://192.168.1.5:7210"
@@ -690,7 +690,7 @@ end
 
 -- TASK-70 ------------------------------------------------------------------------
 do
-    -- czcionki/słowniki: nazwy bez wielkości liter (FAT/exFAT, macOS)
+    -- fonts/dictionaries: names are case-insensitive (FAT/exFAT, macOS)
     local fc = Sync.fontPlan({ font("foo.ttf", SHA1) }, {}, { ["Foo.ttf"] = 1000 })
     check("70: czcionka: obcy plik o tej samej nazwie z inną wielkością liter = konflikt",
         #fc.conflict == 1 and #fc.install == 0)
@@ -707,8 +707,8 @@ do
     local dok = Sync.dictPlan({ dict("GCIDE", SHA2) }, { ["GCIDE"] = SHA1 }, { ["GCIDE"] = true })
     check("70: słownik: ta sama pisownia dalej się aktualizuje", #dok.update == 1)
 
-    -- akcje otwierające sieć: wartość od serwera z toggle_ssh_server nie jest przyjmowana,
-    -- chyba że ta sama akcja jest już w lokalnej wartości
+    -- actions that open the network: a value from the server with toggle_ssh_server is not accepted,
+    -- unless the same action is already in the local value
     local ent = { { file = "settings/gestures.lua", key = "gesture_reader" } }
     local ID = "settings/gestures.lua|gesture_reader"
     local evil = '{["tap_top_left_corner"]={["toggle_ssh_server"]=true}}'
@@ -731,7 +731,7 @@ do
         {}, { values = { [ID] = evil } })
     check("70: plan: ta sama akcja ustawiona lokalnie nie blokuje synchronizacji", ploc.skipped[ID] == nil)
 
-    -- rodzaj wstrzymania (nagrobki z serwera vs zniknięcie lokalne) dla panelu
+    -- kind of sync hold (tombstones from the server vs a local disappearance) for the panel
     check("70: blockedRecord: remote", Sync.blockedKind(Sync.blockedRecord(6, 100, "remote")) == "remote")
     check("70: blockedRecord: bez rodzaju / obcy rodzaj = lokalne", Sync.blockedKind(Sync.blockedRecord(6, 100)) == nil
         and Sync.blockedKind(Sync.blockedRecord(6, 100, "local")) == nil and Sync.blockedKind(nil) == nil)
@@ -740,7 +740,7 @@ do
     check("71: prettyCode 8 znaków", Sync.prettyCode("ABCD2345") == "ABCD 2345")
     check("71: prettyCode 6 cyfr", Sync.prettyCode("123456") == "123 456")
 
-    -- odpowiedź serwera: typy
+    -- server response: types
     check("70: remoteOK: poprawna", Sync.remoteOK({ entries = {}, values = { a = "1" }, deleted = { "a" } }))
     check("70: remoteOK: minimalna", Sync.remoteOK({ entries = {} }))
     for name, bad in pairs({ ["nie tabela"] = "x", ["brak entries"] = {}, ["entries napis"] = { entries = "x" },
@@ -750,7 +750,7 @@ do
     end
 end
 
--- TASK-81: audyt parowania i synchronizacji ---------------------------------------
+-- TASK-81: audit of pairing and synchronization ---------------------------------------
 do
     local R81 = Sync.shouldSyncOnResume
     check("81: zegar cofnięty nie wyłącza automatu po wybudzeniu", R81(true, true, true, 5000, 1000, 900) == true)
@@ -781,7 +781,7 @@ do
     check("81: http na host publiczny nadal odrzucone", Sync.pairServerURL("http://Example.COM") == nil)
 end
 
--- TASK-84: reguła adresu dla czytników — TE SAME przypadki co readerURLCases w task84_test.go
+-- TASK-84: the address rule for readers -- THE SAME cases as readerURLCases in task84_test.go
 do
     local cases = {
         { "https://koligilo.sypian.ski", "https://koligilo.sypian.ski" },
@@ -837,7 +837,7 @@ do
     check("84: ręczny goła nazwa hosta", same(MC("macbook:7210"), { "https://macbook:7210" }))
 end
 
--- TASK-85: przekierowania i odpytywanie parowania -----------------------------------
+-- TASK-85: redirects and pairing polling -----------------------------------------
 do
     check("85: 308 na liście przekierowań", Sync.REDIRECT_CODES[308] and Sync.REDIRECT_CODES[301] and not Sync.REDIRECT_CODES[304])
     check("85: redirectLabel — host i schemat bez ścieżki",

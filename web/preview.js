@@ -1,19 +1,19 @@
-// Podgląd strony (TASK-23): przybliżenie w CSS tego, co crengine zrobi na czytniku.
-// Decyzja i znane rozbieżności: ~/utensili/libraro/decyzje/PC-005-*.md. Wierny
-// render prawdziwym crengine to osobny TASK-24 (przycisk poniżej jest nieaktywny).
-// Czyste funkcje (skala, CSS, dokument) są testowane w node: tests/preview_test.js.
+// Page preview (TASK-23): a CSS approximation of what crengine will do on the reader.
+// Decision and known discrepancies: ~/utensili/libraro/decyzje/PC-005-*.md. A faithful
+// render with the real crengine is a separate TASK-24 (the button below is inactive).
+// Pure functions (scale, CSS, document) are tested in node: tests/preview_test.js.
 "use strict";
 
-// W node (testy) i18n.js nie jest ładowany przez stronę — bez katalogu t() zwraca polski klucz.
+// In node (tests) the page does not load i18n.js -- without a catalog t() returns the Polish key.
 if (typeof t === "undefined" && typeof require !== "undefined") require("./i18n.js");
 
 const Preview = (() => {
-  // Ta sama mapa co w app.js (KOMAP): po angielsku KO_EN (oryginalne napisy KOReadera), inaczej KO.
+  // The same map as in app.js (KOMAP): in English KO_EN (KOReader's original strings), otherwise KO.
   const KOD = (typeof I18n !== "undefined" && I18n.lang() === "en" && typeof KO_EN !== "undefined") ? KO_EN
     : typeof KO !== "undefined" ? KO : (typeof require !== "undefined" ? require("./koreader_opts.js") : null);
   const LUA = typeof luaList !== "undefined" ? { luaList, luaSerialize } : require("./lua.js");
 
-  // Rozdzielczość = okno KOReadera w pionie (piksele ekranu). ppi tylko do opisu.
+  // Resolution = the KOReader window in portrait (screen pixels). ppi only for the description.
   const PROFILES = [
     { id: "bigme-hibreak", label: t("BigMe HiBreak 6,13″"), w: 824, h: 1648, ppi: 300, gray: true, re: /hibreak|bigme/i },
     { id: "onyx-noteair3c", label: t("Onyx Note Air3 C 10,3″"), w: 1860, h: 2480, ppi: 300, gray: false, re: /note ?air|onyx|boox/i },
@@ -24,21 +24,21 @@ const Preview = (() => {
     { id: "phone", label: t("Telefon (Pixel 7) 6,3″"), w: 1080, h: 2400, ppi: 416, gray: false, re: /pixel|phone|android/i },
   ];
 
-  // Screen:scaleBySize z koreader-base (ffi/framebuffer.lua), bez nadpisanego DPI:
-  // ceil(v · krótszy_bok / 600). Tak KOReader przelicza rozmiar czcionki („pt” w menu
-  // to w praktyce px ekranu 600 px szerokości) i marginesy.
+  // Screen:scaleBySize from koreader-base (ffi/framebuffer.lua), without an overridden DPI:
+  // ceil(v * shorter_side / 600). This is how KOReader scales font size ("pt" in the menu
+  // is in practice screen px of a 600 px width) and margins.
   const scaleBySize = (v, p) => Math.ceil(v * Math.min(p.w, p.h) / 600);
 
-  // Czytnik pasuje do profilu po modelu ORAZ nazwie: Steam Deck zgłasza model „Flatpak”,
-  // a rozpoznać go można dopiero po nazwie nadanej przy parowaniu.
+  // A reader matches a profile by model AND name: the Steam Deck reports the model "Flatpak",
+  // and it can only be recognised by the name given at pairing.
   const devText = d => `${d.model || ""} ${d.name || ""}`;
 
-  // Profil z ekranu zgłoszonego przez plugin (device.screen) — działa dla każdego
-  // modelu. Okno KOReadera na czytniku rysujemy w pionie nawet wtedy, gdy czytnik
-  // leżał obrócony przy ostatniej synchronizacji; komputer (Steam Deck, Linux, Mac)
-  // zostaje w orientacji, w jakiej zgłosił ekran.
+  // Profile from the screen reported by the plugin (device.screen) -- works for any
+  // model. We draw the KOReader window on a reader in portrait even if the reader
+  // was rotated at the last synchronization; a computer (Steam Deck, Linux, Mac)
+  // stays in the orientation in which it reported the screen.
   const inches = p => Math.hypot(p.w, p.h) / p.ppi;
-  // Znak dziesiętny to część tłumaczenia: t(",") → "," (pl) albo "." (en).
+  // The decimal separator is part of the translation: t(",") -> "," (pl) or "." (en).
   const DEC = t(",");
   const fmtIn = p => inches(p).toFixed(1).replace(".", DEC) + "″";
   function deviceProfile(d) {
@@ -53,7 +53,7 @@ const Preview = (() => {
 
   const CUSTOM_DEFAULT = { w: 1072, h: 1448, ppi: 300, color: false };
 
-  // Własny ekran wpisany w panelu (zapamiętany w przeglądarce). Zwraca profil albo null.
+  // A custom screen entered in the panel (remembered in the browser). Returns a profile or null.
   function customProfile(c) {
     if (!c) return null;
     const w = Math.round(Number(c.w)), h = Math.round(Number(c.h)), ppi = Math.round(Number(c.ppi));
@@ -71,14 +71,14 @@ const Preview = (() => {
   const pair = (s, k) => { const l = LUA.luaList(val(s, k)) || LUA.luaList(def(k)) || [0, 0]; return [Number(l[0]), Number(l[1])]; };
   const on = (t, k) => get(t, k) === true;
 
-  // gamma: wartość to indeks crengine, etykieta z menu to faktyczna gamma
+  // gamma: the value is a crengine index, the menu label is the actual gamma
   function gammaOf(idx) {
     const o = OPT.get("copt_font_gamma");
     const i = o ? o.values.indexOf(idx) : -1;
     return i >= 0 ? Number(o.labels[i]) : 1;
   }
 
-  // Poprawki włączone we wspólnej wartości, w kolejności KOReadera (priorytet pomijamy).
+  // Tweaks enabled in the shared value, in KOReader order (we skip priority).
   function activeTweaks(s) {
     const t = val(s, "style_tweaks");
     return (KOD ? KOD.tweaks : []).filter(tw => tw.css && on(t, tw.id));
@@ -93,7 +93,7 @@ const Preview = (() => {
     return out;
   }
 
-  // Wszystkie liczby, z których składa się strona (px ekranu urządzenia).
+  // All the numbers the page is built from (screen px of the device).
   function metrics(s, p) {
     const fs = scaleBySize(num(s, "copt_font_size"), p);
     const [ml, mr] = pair(s, "copt_h_page_margins");
@@ -107,7 +107,7 @@ const Preview = (() => {
       fs, lineSpacing: num(s, "copt_line_spacing"),
       left: scaleBySize(ml, p), right: scaleBySize(mr, p),
       top: scaleBySize(num(s, "copt_t_page_margin"), p),
-      // readertypeset.lua: dolny margines + wysokość paska stanu, chyba że „nakładaj się”
+      // readertypeset.lua: bottom margin + status bar height, unless "nakładaj się" (overlap)
       bottom: scaleBySize(num(s, "copt_b_page_margin"), p) + (ft.reclaim_height ? 0 : footerH),
       footerOn, footerH, footerFs: scaleBySize(ft.text_font_size ?? 14, p), footer: ft,
       headerOn, headerH: headerOn ? Math.ceil(headerFs * 1.5) : 0, headerFs,
@@ -119,9 +119,9 @@ const Preview = (() => {
     };
   }
 
-  // ---------------------------------------------------------------- CSS crengine → przeglądarka
+  // ---------------------------------------------------------------- crengine CSS -> browser
 
-  // Nazwa kroju trafia do CSS w srcdoc: bez cudzysłowów, ukośników i nawiasów kątowych.
+  // A typeface name goes into CSS in srcdoc: no quotes, slashes or angle brackets.
   const fontName = x => typeof x === "string" ? x.replace(/["\\<>{};\n\r]/g, "").trim() : "";
 
   function stripCrMedia(css) {
@@ -139,8 +139,8 @@ const Preview = (() => {
     }
   }
 
-  // -cr-only-if: warunki dokumentu liczymy tu (EPUB, tryb renderowania), warunki
-  // przypisu na stronie zamieniamy na selektor .fnarea; nieznane — reguła odpada.
+  // -cr-only-if: we evaluate document conditions here (EPUB, rendering mode), the
+  // in-page footnote conditions we turn into a .fnarea selector; unknown -- the rule is dropped.
   function crCondition(tokens, ctx) {
     let scope = null;
     for (const tok of tokens) {
@@ -190,7 +190,7 @@ const Preview = (() => {
     return { css: out, inpage };
   }
 
-  // ---------------------------------------------------------------- strona przykładowa
+  // ---------------------------------------------------------------- sample page
 
   const IMG = "data:image/svg+xml," + encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140" viewBox="0 0 240 140">` +
@@ -201,11 +201,11 @@ const Preview = (() => {
     pl: { title: "Brzegi i przeprawy", author: "Anna Przykładowa", chapter: "III. Nad rzeką", page: 57, total: 312 },
     en: { title: "Banks and Crossings", author: "Anna Example", chapter: "III. By the River", page: 57, total: 312 },
   };
-  // Strona przykładowa ma język panelu (angielski panel nie pokazuje polskiego tekstu).
+  // The sample page has the panel language (an English panel does not show Polish text).
   const sampleLang = () => (typeof I18n !== "undefined" && I18n.lang() === "en") ? "en" : "pl";
   const bookNow = () => BOOKS[sampleLang()];
 
-  // Arkusz „wydawcy” — wyłączany przez „Style osadzone” (copt_embedded_css).
+  // The "publisher" stylesheet -- disabled by "Style osadzone" (embedded styles) (copt_embedded_css).
   const PUBLISHER_CSS = `
 h1.ch { text-align: center; margin-top: 1.4em; }
 h2.sub { text-align: center; font-style: italic; font-weight: normal; }
@@ -219,8 +219,8 @@ figure { margin: 0.8em 0; text-align: center; text-indent: 0; }
 figcaption { font-size: 85%; font-style: italic; }
 p.note-ref-end { text-indent: 0; }`;
 
-  // Tekst z miękkimi łącznikami (&shy;) wg wzorców pl (left 2, right 2 — jak w KOReaderze):
-  // przeglądarki bez słownika polskiego (np. Chromium na Linuksie) też podzielą wyrazy.
+  // Text with soft hyphens (&shy;) per the pl patterns (left 2, right 2 -- as in KOReader):
+  // browsers without a Polish dictionary (e.g. Chromium on Linux) will also hyphenate words.
   const SAMPLE = `
 <h1 class="ch">Rozdział trzeci</h1>
 <h2 class="sub">Nad rzeką, o świcie</h2>
@@ -246,7 +246,7 @@ p.note-ref-end { text-indent: 0; }`;
 <p>Rzeka pły&shy;nę&shy;ła dalej, obo&shy;jęt&shy;na na ludz&shy;kie spra&shy;wy, jak pły&shy;nę&shy;ła przed stu laty i jak bę&shy;dzie pły&shy;nąć jutro.</p>
 <aside id="fn1" role="doc-footnote" type="footnote"><p class="note-ref-end"><a href="#ref1">1</a> Prze&shy;woź&shy;nik pra&shy;co&shy;wał przy tej prze&shy;pra&shy;wie od czter&shy;dzie&shy;stu lat; prze&shy;jął ją po ojcu.</p></aside>`;
 
-  // Angielski odpowiednik strony przykładowej (te same elementy, miękkie łączniki wg wzorców en).
+  // English counterpart of the sample page (the same elements, soft hyphens per the en patterns).
   const SAMPLE_EN = `
 <h1 class="ch">Chapter Three</h1>
 <h2 class="sub">By the River, at Dawn</h2>
@@ -272,10 +272,10 @@ p.note-ref-end { text-indent: 0; }`;
 <p>The river flowed on, in&shy;dif&shy;fer&shy;ent to hu&shy;man af&shy;fairs, as it had flowed a hun&shy;dred years ago and would flow to&shy;mor&shy;row.</p>
 <aside id="fn1" role="doc-footnote" type="footnote"><p class="note-ref-end"><a href="#ref1">1</a> The fer&shy;ry&shy;man had worked at this cross&shy;ing for for&shy;ty years; he had tak&shy;en it over from his fa&shy;ther.</p></aside>`;
 
-  // ---------------------------------------------------------------- dokument ramki
+  // ---------------------------------------------------------------- frame document
 
-  // Główny krój, a gdy go brak w przeglądarce — ogólny szeryfowy (nie pierwszy z listy
-  // zapasowych, bo tam jest FreeSans). Zapasowe KOReadera dalej łatają brakujące znaki.
+  // The main typeface, and when the browser lacks it -- a generic serif (not the first of the
+  // fallback list, because FreeSans is there). KOReader's fallbacks still patch missing glyphs.
   function fontStack(s, alias) {
     const q = n => `"${n}"`;
     const main = alias || fontName(val(s, "cre_font")) || KOD?.preview?.default_font || "Noto Serif";
@@ -283,8 +283,8 @@ p.note-ref-end { text-indent: 0; }`;
     return [q(main), "serif", ...[...new Set(rest)].map(q)].join(", ");
   }
 
-  // normalLH: zmierzony stosunek line-height:normal do rozmiaru czcionki (crengine
-  // liczy interlinię 100 % od metryki kroju, nie od stałej 1,2).
+  // normalLH: the measured ratio of line-height:normal to font size (crengine
+  // computes 100% line spacing from the typeface metric, not from a constant 1.2).
   function buildDoc(s, p, opt = {}) {
     const m = metrics(s, p);
     const ctx = { blockMode: m.blockMode, u: m.u };
@@ -338,7 +338,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     };
   }
 
-  // Pasek stanu KOReadera: jeden element albo wszystkie naraz, z paskiem postępu obok.
+  // KOReader status bar: one element or all at once, with a progress bar next to it.
   const FOOTER_ITEMS = {
     page_progress: (pg) => `${pg} / ${bookNow().total}`,
     pages_left_book: (pg) => `↣ ${bookNow().total - pg}`,
@@ -381,12 +381,12 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   try {
     st.prof = localStorage.getItem(PROF_KEY); st.mode = localStorage.getItem(MODE_KEY) || "po";
     st.custom = JSON.parse(localStorage.getItem(CUSTOM_KEY) || "null");
-  } catch { /* bez pamięci */ }
+  } catch { /* no storage */ }
 
   const $ = id => document.getElementById(id);
-  // Lista do wyboru: ekrany zgłoszone przez czytniki, potem wbudowane (bez tych, które
-  // dubluje któryś zgłoszony czytnik), na końcu własny. Wbudowane po modelu to zapas
-  // dla czytników ze starym pluginem, który ekranu jeszcze nie zgłasza.
+  // List to choose from: screens reported by readers, then built-in (excluding those
+  // duplicated by a reported reader), finally a custom one. Built-in by model are a fallback
+  // for readers with an old plugin that does not report the screen yet.
   function allProfiles() {
     const fromDev = st.devices.map(deviceProfile).filter(Boolean);
     const covered = x => st.devices.some(d => deviceProfile(d) && x.re.test(devText(d)));
@@ -394,7 +394,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   }
   const profile = () => { const all = allProfiles(); return all.find(p => p.id === st.prof) || all[0]; };
 
-  // stosunek line-height:normal do rozmiaru dla danego stosu czcionek (w oknie panelu)
+  // ratio of line-height:normal to size for a given font stack (in the panel window)
   function normalLH(stack) {
     if (st.lh[stack]) return st.lh[stack];
     const el = document.createElement("span");
@@ -406,7 +406,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     return (st.lh[stack] = r > 0.8 && r < 2 ? r : 1.2);
   }
 
-  // czy krój jest w tej przeglądarce (porównanie szerokości z krojem zastępczym)
+  // whether the typeface is in this browser (width comparison with a fallback typeface)
   function hasFont(name) {
     const c = document.createElement("canvas").getContext("2d");
     const probe = "Zażółć gęślą jaźń 0123";
@@ -416,10 +416,10 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     });
   }
 
-  // Kroje z biblioteki czcionek koligilo (TASK-89): komputer z panelem zwykle nie ma krojów z czytnika,
-  // więc bez nich zmiana czcionki nie byłaby w podglądzie widoczna. Plik dostajemy od panelu przez
-  // loader (sha → Promise<{name, url}|null>); do ramki idzie jako @font-face z adresu blob:, a rodzina
-  // „name” jest zarejestrowana w oknie panelu (do pomiaru interlinii).
+  // Typefaces from the koligilo font library (TASK-89): a computer with the panel usually lacks the reader's typefaces,
+  // so without them a font change would not be visible in the preview. We get the file from the panel via a
+  // loader (sha -> Promise<{name, url}|null>); it goes into the frame as @font-face from a blob: address, and the family
+  // "name" is registered in the panel window (for measuring line spacing).
   const FACES_MAX = 8;
   const normFam = n => String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   function faceTraits(file) {
@@ -429,9 +429,9 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       : /medium/.test(n) ? 500 : /bold/.test(n) ? 700 : 400;
     return { weight, style: /italic|oblique/.test(n) ? "italic" : "normal" };
   }
-  const faceCache = new Map(); // sha → { name, url } | null (nie wyszło) | "busy"
-  // Rodziny z biblioteki pasujące do wybranych krojów (główny i zapasowy); zwraca gotowe @font-face
-  // i alias głównego kroju do pomiaru. Brakujące pliki zaczynają się ładować w tle (po załadowaniu rysujemy ponownie).
+  const faceCache = new Map(); // sha -> { name, url } | null (failed) | "busy"
+  // Library families matching the chosen typefaces (main and fallback); returns the ready @font-face
+  // and an alias of the main typeface for measuring. Missing files start loading in the background (we redraw after loading).
   function libFaces(s) {
     const out = { faces: [], alias: null, main: false };
     if (!st.loader || !st.lib.length) return out;
@@ -463,8 +463,8 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     if ($("pv")) return;
     const shell = $("shell");
     const aside = h("aside", { id: "pv", class: "pv", role: "complementary", "aria-labelledby": "pv-title", hidden: true, tabindex: "-1" },
-      // TASK-32: na szerokim oknie panel stoi na stałe po prawej, bez zamykania; na węższym (TASK-73)
-      // otwiera go „Podgląd strony” w nagłówku widoku, a zamyka „×” albo Esc (pvNarrowSet w app.js)
+      // TASK-32: on a wide window the panel stays on the right permanently, without closing; on a narrower one (TASK-73)
+      // it is opened by "Podgląd strony" in the view header, and closed by "×" or Esc (pvNarrowSet in app.js)
       h("div", { class: "pv-head" },
         h("div", {},
           h("h2", { id: "pv-title" }, t("Podgląd strony")),
@@ -489,15 +489,15 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
         h("span", { id: "pv-pg", "aria-live": "polite" }),
         h("button", { type: "button", id: "pv-next", "aria-label": t("Następna strona"), onclick: () => flip(1) }, "›")),
       h("p", { id: "pv-metrics", class: "pv-metrics" }),
-      // zamiast wyłączonego przycisku „Wierny podgląd” zdanie, które da się przeczytać (TASK-69)
+      // instead of the disabled "Wierny podgląd" (faithful preview) button, a sentence that can be read (TASK-69)
       h("p", { class: "pv-note" },
         t("To przybliżenie w przeglądarce, nie obraz z KOReadera: łamanie wierszy i stron może się różnić o kilka wierszy. Wierny podgląd w silniku KOReadera jest w przygotowaniu.")));
     shell.append(aside);
     new ResizeObserver(() => st.open && fit()).observe(aside);
   }
 
-  // Formularz „Inny ekran”: poprawne liczby zapisują się w przeglądarce i rysują podgląd
-  // (z krótkim opóźnieniem, żeby pisanie nie przebudowywało ramki przy każdej cyfrze).
+  // The "Inny ekran" (other screen) form: valid numbers are saved in the browser and draw the preview
+  // (with a short delay, so typing does not rebuild the frame on every digit).
   let customTimer = 0;
   function customInput() {
     const v = {};
@@ -507,7 +507,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     for (const i of document.querySelectorAll("#pv-custom input[type=number]")) i.setAttribute("aria-invalid", String(!good));
     if (!good) return;
     st.custom = { w: good.w, h: good.h, ppi: good.ppi, color: !good.gray };
-    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(st.custom)); } catch { /* bez pamięci */ }
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(st.custom)); } catch { /* no storage */ }
     clearTimeout(customTimer);
     customTimer = setTimeout(() => { st.page = 0; draw(); }, 250);
   }
@@ -533,7 +533,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
   function caption(which) {
     const o = OPT.get(st.key);
     const v = settingsFor(which)[st.key];
-    // dopiski w jednym nawiasie (TASK-73): „Po: 22 (domyślne, bez zmian)” zamiast dwóch nawiasów z rzędu
+    // notes in one parenthesis (TASK-73): "Po: 22 (domyślne, bez zmian)" instead of two parentheses in a row
     let txt = "";
     const notes = [];
     if (o && typeof fmtValue === "function" && o.values) {
@@ -543,7 +543,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       txt = v ? String(v) : KOD.preview.default_font;
       if (!v) notes.push(t("domyślna"));
     }
-    // brak wartości po obu stronach = „bez zmian”; luaSerialize(null) rzuca, więc nie podajemy mu nil (TASK-69)
+    // no value on both sides = "no change"; luaSerialize(null) throws, so we do not pass it nil (TASK-69)
     const ser = v => { if (v == null) return ""; try { return LUA.luaSerialize(v); } catch { return null; } };
     const a = ser(settingsFor("po")[st.key]), b = ser(settingsFor("przed")[st.key]);
     const same = which === "po" && a !== null && a === b;
@@ -552,7 +552,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     return (which === "przed" ? t("Przed") : t("Po")) + (txt ? ": " + txt : "") + extra;
   }
 
-  // Błąd rysowania nie może zostawić pustej kartki bez słowa (TASK-69): komunikat zamiast podglądu.
+  // A rendering error must not leave an empty sheet without a word (TASK-69): a message instead of the preview.
   function draw() {
     const err = $("pv-err");
     try {
@@ -611,7 +611,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     fit();
   }
 
-  // po załadowaniu ramki: przypisy na stronie, liczba stron, pasek stanu
+  // after the frame loads: in-page footnotes, page count, status bar
   function layoutFrame(fr, which) {
     const d = fr.contentDocument, doc = fr._pv;
     if (!d || !doc || !d.body) return;
@@ -619,7 +619,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     if (!pages) return;
     const W = pages.clientWidth;
     let fnEls = [];
-    for (const sel of doc.inpage) { try { fnEls.push(...d.querySelectorAll(sel)); } catch { /* selektor spoza przeglądarki */ } }
+    for (const sel of doc.inpage) { try { fnEls.push(...d.querySelectorAll(sel)); } catch { /* selector outside the browser */ } }
     fnEls = [...new Set(fnEls)].filter(e => d.querySelector(".book").contains(e));
     if (fnEls.length && fn) {
       fn.append(...fnEls); fn.hidden = false;
@@ -649,15 +649,15 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     for (const fr of document.querySelectorAll("#pv-stage iframe")) layoutFrame(fr, fr.closest("figure").dataset.w);
   }
 
-  // skala ramek do szerokości panelu (i wysokości okna), z zachowaniem proporcji ekranu
+  // scale of the frames to the panel width (and window height), keeping the screen proportions
   function fit() {
     const stage = $("pv-stage"), p = profile();
     if (!stage) return;
     const frames = [...stage.querySelectorAll(".pv-frame")];
     const gap = 12, availW = (stage.clientWidth - gap * (frames.length - 1)) / frames.length;
-    // Cała kartka (z dolnym marginesem i paskiem stanu) ma się mieścić w panelu bez przewijania (TASK-89):
-    // wysokość = to, co zostaje pod nagłówkiem i paskiem wyboru, minus podpis ramki i nawigacja stron.
-    // Opis wymiarów i zdanie o przybliżeniu przewijają się pod spodem. Poniżej 300 px nie zmniejszamy.
+    // The whole sheet (with bottom margin and status bar) must fit in the panel without scrolling (TASK-89):
+    // height = what remains below the header and the picker bar, minus the frame caption and page navigation.
+    // The dimension description and the sentence about the approximation scroll underneath. Below 300 px we do not shrink.
     let availH = Math.max(240, window.innerHeight - 250);
     const aside = $("pv");
     if (aside && aside.clientHeight > 0 && frames.length) {
@@ -666,7 +666,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
       const nav = aside.querySelector(".pv-nav");
       availH = Math.max(300, aside.clientHeight - top - cap - (nav ? nav.offsetHeight : 0) - 28);
     }
-    const k = Math.max(0.05, Math.min(1, availW / p.w, availH / p.h)); // nigdy powyżej 1:1
+    const k = Math.max(0.05, Math.min(1, availW / p.w, availH / p.h)); // never above 1:1
     for (const f of frames) {
       const scr = f.querySelector(".pv-screen"), fr = f.querySelector("iframe");
       scr.style.width = Math.floor(p.w * k) + "px"; scr.style.height = Math.floor(p.h * k) + "px";
@@ -699,7 +699,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     st.id = null;
   }
 
-  // odświeżenie wspólnych wartości (co 3 s): przerysuj tylko, gdy coś się zmieniło
+  // refresh of shared values (every 3 s): redraw only when something changed
   function update(settings, devices, fonts) {
     if (!st.open) return;
     const sig = x => { try { return LUA.luaSerialize(Object.fromEntries(Object.entries(x || {}).filter(([, v]) => v !== undefined))); } catch { return Math.random(); } };
@@ -707,12 +707,12 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     const libChanged = setLib(fonts);
     if (sig(settings) === sig(st.cur)) { if (libChanged) draw(); return; }
     st.cur = settings;
-    // zapisana zmiana przy trybie „Przed” wyglądałaby jak brak reakcji: pokaż „Po” (bez zapamiętywania wyboru)
+    // a saved change in "Przed" (before) mode would look like no reaction: show "Po" (after) (without remembering the choice)
     if (st.mode === "przed") st.mode = "po";
     draw();
   }
 
-  // lista plików z biblioteki (tylko zaakceptowane); true, gdy się zmieniła
+  // list of files from the library (accepted only); true when it changed
   function setLib(fonts) {
     if (!Array.isArray(fonts)) return false;
     const lib = fonts.filter(f => f && f.sha256 && f.approved !== false);
@@ -722,7 +722,7 @@ ${m.blockMode < 2 ? "span.dropcap, img { float: none !important; }" : ""}`;
     return true;
   }
 
-  // wartość „po” zanim klikniesz (najechanie na preset, wpisywanie); undefined = brak
+  // the "after" value before you click (hovering over a preset, typing); undefined = none
   function candidate(id, value) {
     if (!st.open || id !== st.id) return;
     const has = value !== undefined;

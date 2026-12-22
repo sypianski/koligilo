@@ -1,5 +1,5 @@
-// TASK-22 AC3: literał z kontrolek panelu (web/lua.js) == Sync.serialize bajt w bajt.
-// node tests/luaser_test.js (z katalogu repo; wymaga `lua` w PATH).
+// TASK-22 AC3: the literal from the panel controls (web/lua.js) == Sync.serialize byte for byte.
+// node tests/luaser_test.js (from the repo directory; requires `lua` in PATH).
 "use strict";
 const { spawnSync } = require("child_process");
 const { luaSerialize, luaParse } = require("../web/lua.js");
@@ -16,14 +16,14 @@ const cases = [
   { b: true, a: false, B: 1, "": 1, "😀": 2, "ą": 3, "klucz.z.kropką": 7 },
   M([[1, "a"], ["1", "b"], [2.5, true], [-1, 0], ["x", M([[1, [5, 5]]])]]),
   { time: true, battery: false, text_font_size: 14, item_prefix: "icons", nested: { deep: { er: [0.8, 1.9] } } },
-  // padmap kopad (TASK-25, PC-011): klucze tekstowe, version jako liczba
+  // kopad padmap (TASK-25, PC-011): string keys, version as a number
   { version: 1, layouts: { nintendo: { south: "a", east: "b" }, valve: { back: "start", start: "select" }, xbox: { ltrigger: "rt", rtrigger: "lt" } } },
 ];
-// + wszystkie presety i domyślne z mapy KOReadera (to, co faktycznie klikają kontrolki)
+// + all presets and defaults from the KOReader map (what the controls actually click)
 for (const o of KO.opts) for (const v of [...(o.values || []), o.default, o.on, o.off]) if (v !== undefined) cases.push(v);
 cases.push(Object.fromEntries(KO.tweaks.map(t => [t.id, true])));
 
-// mapa KOReadera: każda opcja ma nazwę, opisy bez znaczników punktorów z KOReadera
+// KOReader map: every option has a name, descriptions without KOReader bullet markers
 let mapErr = 0;
 for (const o of KO.opts) {
   if (typeof o.label !== "string" || !o.label.trim() || o.label === o.key) { mapErr++; console.log("FAIL brak etykiety: " + o.key); }

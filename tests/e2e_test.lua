@@ -1,5 +1,5 @@
--- Test end-to-end: prawdziwy serwer koligilo + prawdziwy sync.lua, dwa
--- symulowane czytniki rozmawiające przez HTTP (curl).
+-- End-to-end test: a real koligilo server + the real sync.lua, two
+-- simulated readers talking over HTTP (curl).
 --   lua tests/e2e_test.lua http://127.0.0.1:PORT <admin-token>
 package.path = "plugin/koligilo.koplugin/?.lua;tests/?.lua;" .. package.path
 local Sync = require("sync")
@@ -24,7 +24,7 @@ local function http(method, path, token, body)
     return tonumber(code), text ~= "" and J.decode(text) or nil
 end
 
--- symulowany czytnik: pliki w pamięci + baza + token
+-- simulated reader: in-memory files + base + token
 local function Device(name, files)
     return { name = name, files = files, base = {} }
 end
@@ -41,14 +41,14 @@ local function pair(dev)
     local c3, r = http("GET", "/api/v1/pair/" .. d.id)
     check(dev.name .. ": czytnik odbiera token", c3 == 200 and r.status == "approved" and r.token)
     dev.token, dev.id = r.token, r.device_id
-    -- TASK-83: zgubiona odpowiedź nie gubi tokenu — ten sam do pierwszego użycia
+    -- TASK-83: a lost response does not lose the token -- the same one until first use
     local c4, r4 = http("GET", "/api/v1/pair/" .. d.id)
     check(dev.name .. ": ponowny odbiór daje ten sam token", c4 == 200 and r4.token == r.token)
     http("GET", "/api/v1/sync", dev.token)
     check(dev.name .. ": po pierwszym użyciu tokenu prośby już nie ma", (http("GET", "/api/v1/pair/" .. d.id)) == 404)
 end
 
--- dokładnie ta sama kolejność co Koligilo:sync w main.lua
+-- exactly the same order as Koligilo:sync in main.lua
 local function sync(dev)
     local c, remote = http("GET", "/api/v1/sync", dev.token)
     assert(c == 200, "sync GET " .. tostring(c))
@@ -172,12 +172,12 @@ end
 check("seria złych kodów → blokada 429", blocked)
 
 print("[8. konta wpisane w panelu]")
--- Bigme ma stary KOReader: kosync w settings.reader.lua pod „kosync”. main.lua
--- podaje tę tabelę jako settings/kosync.lua → settings (ta sama referencja).
+-- Bigme has an old KOReader: kosync in settings.reader.lua under "kosync". main.lua
+-- passes this table as settings/kosync.lua -> settings (the same reference).
 local oldKosync = { sync_forward = 1, auto_sync = false }
 bigme.files[R].data.kosync = oldKosync
 bigme.files["settings/kosync.lua"] = { exists = true, data = { settings = oldKosync } }
--- …i konto Dropbox zepsute przez sesję KOReadera (krótkotrwały token)
+-- ...and a Dropbox account broken by the KOReader session (short-lived token)
 bigme.files[R].data.statistics = { sync_server = { type = "dropbox", name = "Dropbox", address = "K:S",
     password = "krotki", url = "/", username = true } }
 sync(bigme)
@@ -219,9 +219,9 @@ check("panel: usunięcie wartości przez /api/admin/values", (http("POST", "/api
 sync(kobo)
 check("Kobo usunął wartość po delete z panelu", kobo.files[R].data.toc_items_per_page == nil)
 
--- Bigme ma wciąż starą wartość lokalnie (nie synchronizował się od usunięcia) —
--- nagrobek z panelu musi wygrać, a nie zostać nadpisany „zmianą” odczytaną
--- jako identyczna z jego własną (nieaktualną) bazą.
+-- Bigme still has the old value locally (it has not synced since the deletion) --
+-- the tombstone from the panel must win, and not be overwritten by a "change" read
+-- as identical to its own (stale) base.
 local c9, resp9 = http("GET", "/api/v1/sync", bigme.token)
 local found9 = false
 for _, d in ipairs(resp9.deleted or {}) do if d == ID9 then found9 = true end end
@@ -232,13 +232,13 @@ check("Bigme usunął wartość, nie wskrzesił jej", bigme.files[R].data.toc_it
 print("[9b. padmap z panelu trafia na czytnik; enabled i układ zostają lokalne (TASK-25)]")
 local KP = "settings/kopad.lua"
 local PADMAP = KP .. "|padmap"
-kobo.files[KP] = { exists = true, data = { enabled = true } }  -- Kobo ma KOPada włączonego lokalnie
+kobo.files[KP] = { exists = true, data = { enabled = true } }  -- Kobo has KOPad enabled locally
 bigme.files[KP] = { exists = true, data = { enabled = false } }
 for _, dev in ipairs({ kobo, bigme }) do
     check(dev.name .. ": włączenie grupy kopad w panelu", (http("POST", "/api/admin/devices/" .. dev.id .. "/groups", ADMIN,
         { group = "kopad", on = true })) == 200)
 end
--- z układem valve (TASK-26): serwer go przyjmuje, czytnik dostaje bajt w bajt
+-- with the valve layout (TASK-26): the server accepts it, the reader gets it byte for byte
 local PADLIT = '{["layouts"]={["nintendo"]={["east"]="b",["south"]="a"},["valve"]={["back"]="start",["start"]="select"},["xbox"]={["ltrigger"]="rt",["rtrigger"]="lt"}},["version"]=1}'
 check("panel: zły padmap (nieznana rola) → 400", (http("POST", "/api/admin/values", ADMIN,
     { set = { [PADMAP] = '{["layouts"]={["xbox"]={["south"]="none"}},["version"]=1}' } })) == 400)
@@ -266,7 +266,7 @@ sync(kobo); sync(bigme)
 check("Kobo usunął padmap, enabled zostaje", kobo.files[KP].data.padmap == nil and kobo.files[KP].data.enabled == true)
 check("Bigme usunął padmap, enabled zostaje", bigme.files[KP].data.padmap == nil and bigme.files[KP].data.enabled == false)
 
--- wtyczki (TASK-8): zgoda z czytnika, plan, pobranie i własne sha256 --------------
+-- plugins (TASK-8): consent from the reader, plan, download and own sha256 --------------
 local function run(cmd) local p = io.popen(cmd); local s = p:read("a"); p:close(); return s end
 local ptmp = run("mktemp -d"):gsub("%s+$", "")
 os.execute("mkdir -p " .. sh_quote(ptmp .. "/e2e.koplugin"))
@@ -303,8 +303,8 @@ check("wtyczki: raport inwentarza przyjęty", crep == 200)
 local pempty = Sync.pluginPlan({}, { ["e2e.koplugin"] = { managed = true, sha256 = psha }, ["koligilo.koplugin"] = { managed = false } })
 check("wtyczki: pusty stan docelowy → usuń tylko zarządzaną", #pempty.remove == 1 and pempty.remove[1].dir == "e2e.koplugin")
 
--- TASK-13: czytnik wysyła ręcznie zainstalowaną wtyczkę na serwer; nie
--- trafia nigdzie bez akceptacji admina w panelu.
+-- TASK-13: the reader sends a manually installed plugin to the server; it does not
+-- go anywhere without admin approval in the panel.
 os.execute("mkdir -p " .. sh_quote(ptmp .. "/kopad.koplugin"))
 mf = io.open(ptmp .. "/kopad.koplugin/_meta.lua", "w"); mf:write('return { name = "kopad", version = "9.9" }\n'); mf:close()
 mf = io.open(ptmp .. "/kopad.koplugin/main.lua", "w"); mf:write("return {}\n"); mf:close()
@@ -328,7 +328,7 @@ local bfound = false
 for _i, p in ipairs(bplan.plugins or {}) do if p.dir == "kopad.koplugin" and p.sha256 == dsha then bfound = true end end
 check("wtyczki z urządzenia: drugi czytnik ją widzi w sync po akceptacji", bfound, bplan and J.encode(bplan))
 
--- czcionki (TASK-36): panel → magazyn → dwa czytniki; plan z prawdziwego sync.lua
+-- fonts (TASK-36): panel -> store -> two readers; plan from the real sync.lua
 local ftmp = run("mktemp -d"):gsub("%s+$", "")
 local fh = io.open(ftmp .. "/Charis.ttf", "wb"); fh:write("\0\1\0\0" .. ("x"):rep(300)); fh:close()
 local fup = J.decode(run("curl -s -H " .. sh_quote("Authorization: Bearer " .. ADMIN) .. " -F file=@"
@@ -359,7 +359,7 @@ local _, fgone = http("GET", "/api/v1/sync?fonts_allowed=1", kobo.token)
 check("czcionki: po usunięciu plan zdejmuje zarządzaną", #Sync.fontPlan(fgone.fonts, { ["Charis.ttf"] = fsha }, { ["Charis.ttf"] = 301 }).remove == 1)
 os.execute("rm -rf " .. sh_quote(ftmp))
 
--- słowniki (TASK-55): panel (prawdziwy ZIP StarDict z podejrzanym .lua) → magazyn → dwa czytniki
+-- dictionaries (TASK-55): panel (a real StarDict ZIP with a suspicious .lua) -> store -> two readers
 local dtmp = run("mktemp -d"):gsub("%s+$", "")
 os.execute("mkdir -p " .. sh_quote(dtmp .. "/Test Dict"))
 local function dwrite(name, body) local f = io.open(dtmp .. "/Test Dict/" .. name, "wb"); f:write(body); f:close() end
