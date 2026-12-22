@@ -12,16 +12,16 @@ import (
 	"sync"
 )
 
-// Plugin wbudowany w binarkę: czytnik (albo człowiek w przeglądarce czytnika)
-// pobiera go z serwera jednym linkiem — bez kabla i MTP na Androidzie.
-// „all:” — bez niego embed pomija pliki od „_”, czyli _meta.lua.
+// Plugin embedded in the binary: a reader (or a person in the reader's browser)
+// downloads it from the server with a single link -- no cable and no MTP on Android.
+// "all:" -- without it embed skips files starting with "_", i.e. _meta.lua.
 //
 //go:embed all:plugin/koligilo.koplugin
 var pluginFS embed.FS
 
-// Zip pluginu budujemy raz na proces: suma sha256, którą serwer podaje czytnikowi
-// w synchronizacji (samoaktualizacja, TASK-39), musi zgadzać się co do bajta z tym,
-// co potem serwuje /koligilo.koplugin.zip.
+// We build the plugin zip once per process: the sha256 that the server gives the reader
+// during sync (self-update, TASK-39) must match, byte for byte, what
+// /koligilo.koplugin.zip serves afterwards.
 var (
 	pluginZipOnce sync.Once
 	pluginZipData []byte
@@ -68,9 +68,9 @@ func pluginZip() ([]byte, string, error) {
 	return pluginZipData, pluginZipSHA, pluginZipErr
 }
 
-// selfUpdateInfo to wskazanie dla czytnika, który sam zgłosił zgodę na aktualizację
-// koligilo (?self_update=1). Wersja pochodzi z _meta.lua wbudowanego pluginu — z tego
-// samego pliku, który czytnik zobaczy po instalacji — a nie ze stałej Version serwera.
+// selfUpdateInfo is the pointer for a reader that itself reported consent to updating
+// koligilo (?self_update=1). The version comes from _meta.lua of the embedded plugin -- from the
+// same file the reader will see after installation -- and not from the server's Version constant.
 func selfUpdateInfo() map[string]any {
 	b, sha, err := pluginZip()
 	if err != nil {
@@ -83,12 +83,12 @@ func selfUpdateInfo() map[string]any {
 	return map[string]any{"version": ver, "sha256": sha, "size": len(b), "url": "/koligilo.koplugin.zip"}
 }
 
-// embeddedVersion: wersja wbudowanej wtyczki, którą serwer proponuje czytnikom. To zmienna tylko po to,
-// żeby testy zachowania „kanał stabilny / beta” nie zależały od numeru, pod którym akurat budujemy.
+// embeddedVersion: version of the embedded plugin that the server offers to readers. It is a variable only so
+// that tests of the "stable / beta channel" behaviour do not depend on the number we happen to be building under.
 var embeddedVersion = embeddedPluginVersion
 
-// embeddedPluginVersion to wersja z _meta.lua wbudowanego pluginu ("" gdy nieczytelna).
-// Panel porównuje z nią wersje pluginów na czytnikach (TASK-49).
+// embeddedPluginVersion is the version from _meta.lua of the embedded plugin ("" when unreadable).
+// The panel compares plugin versions on readers against it (TASK-49).
 func embeddedPluginVersion() string {
 	meta, err := pluginFS.ReadFile("plugin/koligilo.koplugin/_meta.lua")
 	if err != nil {

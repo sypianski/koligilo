@@ -13,17 +13,17 @@ import (
 	"time"
 )
 
-// Duże repozytoria (monorepo aplikacji z wtyczką w podkatalogu, np.
-// readest/readest → apps/readest.koplugin) mają zipballe po kilkaset MB —
-// ponad galleryMaxZip. Dla nich zamiast zipballa pobieramy drzewo commita
-// (jedno zapytanie do API) i tylko pliki wybranego katalogu *.koplugin
-// z raw.githubusercontent.com (bez limitu API). Wynik to syntetyczny ZIP
-// o tym samym układzie co zipball ("owner-repo-sha7/..."), więc dalej idzie
-// przez packGalleryPlugin i NormalizePluginZip bez żadnych wyjątków.
+// Large repositories (an app monorepo with the plugin in a subdirectory, e.g.
+// readest/readest -> apps/readest.koplugin) have zipballs of several hundred MB --
+// above galleryMaxZip. For those, instead of the zipball we fetch the commit tree
+// (one API request) and only the files of the chosen *.koplugin directory
+// from raw.githubusercontent.com (no API limit). The result is a synthetic ZIP
+// with the same layout as the zipball ("owner-repo-sha7/..."), so it goes on
+// through packGalleryPlugin and NormalizePluginZip with no exceptions.
 
 const (
 	ghDefaultRaw        = "https://raw.githubusercontent.com"
-	galleryTreeRepoKB   = 20 << 10 // repo większe niż 20 MB → drzewo zamiast zipballa
+	galleryTreeRepoKB   = 20 << 10 // repo larger than 20 MB -> tree instead of zipball
 	galleryTreeParallel = 8
 )
 
@@ -37,8 +37,8 @@ type ghTree struct {
 	} `json:"tree"`
 }
 
-// fetchRepoZip zwraca archiwum repozytorium przypięte do sha: zwykły zipball
-// dla małych repo, a dla dużych — syntetyczny ZIP z samą wtyczką.
+// fetchRepoZip returns the repository archive pinned to sha: a plain zipball
+// for small repos, and for large ones a synthetic ZIP with only the plugin.
 func (g *Gallery) fetchRepoZip(owner, repo, sha, wantPath string) ([]byte, error) {
 	var info struct {
 		Size int64 `json:"size"` // KB
@@ -57,8 +57,8 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 	if t.Truncated {
 		return nil, fmt.Errorf("repozytorium %s/%s jest za duże nawet na listę plików GitHuba", owner, repo)
 	}
-	// Kandydaci jak w findKopluginCandidates: katalog *.koplugin z _meta.lua
-	// albo _meta.lua w korzeniu ("").
+	// Candidates as in findKopluginCandidates: a *.koplugin directory with _meta.lua
+	// or _meta.lua in the root ("").
 	var cands []string
 	for _, e := range t.Tree {
 		if e.Type != "blob" || path.Base(e.Path) != "_meta.lua" {
@@ -84,7 +84,7 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 
 	type file struct {
 		path string
-		size int64 // rozmiar blobu wg drzewa — pobranie nie może go przekroczyć
+		size int64 // blob size per the tree -- the download must not exceed it
 		data []byte
 	}
 	var files []*file
@@ -105,8 +105,8 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 			total += e.Size
 			files = append(files, &file{path: e.Path, size: e.Size})
 		case path.Base(e.Path) == "_meta.lua" && (path.Dir(e.Path) == "." || strings.HasSuffix(path.Dir(e.Path), ".koplugin")):
-			// Pozostali kandydaci: sama nazwa wystarczy, żeby packGalleryPlugin
-			// zwrócił tę samą listę candidates co przy zipballu.
+			// Remaining candidates: the name alone is enough for packGalleryPlugin
+			// to return the same candidates list as with a zipball.
 			files = append(files, &file{path: e.Path, data: []byte{}})
 		default:
 			continue
@@ -116,7 +116,7 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 		}
 	}
 
-	// Pobieranie równoległe; pierwszy błąd przerywa całość.
+	// Downloads in parallel; the first error aborts everything.
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -132,8 +132,8 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			// Każdy plik najwyżej tyle, ile zapowiada drzewo (suma pilnowana wyżej),
-			// więc łącznie nie pobierzemy więcej niż pluginMaxUnpacked.
+			// Each file at most as much as the tree announces (the sum is checked above),
+			// so in total we will not download more than pluginMaxUnpacked.
 			data, err := g.rawFile(owner, repo, sha, f.path, f.size)
 			mu.Lock()
 			defer mu.Unlock()
@@ -166,7 +166,7 @@ func (g *Gallery) pluginZipFromTree(owner, repo, sha, wantPath string) ([]byte, 
 	return buf.Bytes(), nil
 }
 
-// rawFile pobiera jeden plik; max to rozmiar blobu z drzewa (więcej = błąd).
+// rawFile downloads one file; max is the blob size from the tree (more = error).
 func (g *Gallery) rawFile(owner, repo, sha, p string, max int64) ([]byte, error) {
 	base := g.rawURL
 	if base == "" {

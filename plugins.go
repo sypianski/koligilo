@@ -20,24 +20,24 @@ import (
 	"time"
 )
 
-// Magazyn wtyczek KOReadera (PC-004). Wtyczka to kod Lua z pełnymi
-// uprawnieniami, więc serwer tylko przechowuje i przypisuje wersje — zgodę na
-// instalację daje wyłącznie czytnik (?plugins_allowed=1 w GET /api/v1/sync),
-// a każdą operację potwierdza człowiek na czytniku.
+// KOReader plugin store (PC-004). A plugin is Lua code with full
+// privileges, so the server only stores and assigns versions -- consent to
+// installation is given solely by the reader (?plugins_allowed=1 in GET /api/v1/sync),
+// and every operation is confirmed by a human on the reader.
 //
-// ZIP-y leżą w <dane>/plugins/<sha256>.zip. Zapisujemy postać znormalizowaną
-// (tylko wpisy X.koplugin/…, posortowane, stały czas, bez __MACOSX): czytnik
-// dostaje dokładnie to, co przeszło walidację, sha256 liczymy z tych samych
-// bajtów, które serwujemy, a ten sam kod wgrany drugi raz daje ten sam sha.
+// ZIPs live in <data>/plugins/<sha256>.zip. We store the normalized form
+// (only X.koplugin/... entries, sorted, fixed time, no __MACOSX): the reader
+// gets exactly what passed validation, we compute sha256 from the same
+// bytes that we serve, and the same code uploaded a second time gives the same sha.
 
 const (
-	pluginMaxZip      = 20 << 20  // limit wgrywanego ZIP-a
-	pluginMaxUnpacked = 100 << 20 // limit po rozpakowaniu (zip-bomba)
+	pluginMaxZip      = 20 << 20  // limit for an uploaded ZIP
+	pluginMaxUnpacked = 100 << 20 // limit after unpacking (zip bomb)
 	pluginMaxFiles    = 5000
 	pluginMaxMeta     = 64 << 10
 )
 
-// Źródła wersji.
+// Version sources.
 const (
 	SrcUpload  = "upload"
 	SrcGallery = "galeria"
@@ -46,40 +46,40 @@ const (
 
 type PluginVersion struct {
 	SHA256      string    `json:"sha256"`
-	Dir         string    `json:"dir"` // np. "foo.koplugin"
+	Dir         string    `json:"dir"` // e.g. "foo.koplugin"
 	Name        string    `json:"name"`
 	Fullname    string    `json:"fullname"`
 	Description string    `json:"description"`
 	Version     string    `json:"version"`
 	Size        int64     `json:"size"`
-	Source      string    `json:"source"`               // upload | galeria | urządzenie
-	SourceRef   string    `json:"source_ref,omitempty"` // owner/repo@sha albo ID urządzenia
-	Path        string    `json:"path,omitempty"`       // TASK-12: ścieżka *.koplugin względem korzenia repo (galeria, monorepo); "" = korzeń
-	Approved    bool      `json:"approved"`             // wersja z urządzenia czeka na akceptację admina
+	Source      string    `json:"source"`               // upload | gallery | device
+	SourceRef   string    `json:"source_ref,omitempty"` // owner/repo@sha or device ID
+	Path        string    `json:"path,omitempty"`       // TASK-12: path of *.koplugin relative to the repo root (gallery, monorepo); "" = root
+	Approved    bool      `json:"approved"`             // a version from a device awaits admin approval
 	Added       time.Time `json:"added"`
-	Dev         string    `json:"dev,omitempty"` // TASK-68.4: ID czytnika, który wysłał wersję (limity czekających)
+	Dev         string    `json:"dev,omitempty"` // TASK-68.4: ID of the reader that sent the version (limits on pending ones)
 }
 
-// InstalledPlugin — wpis inwentarza zgłoszony przez czytnik.
+// InstalledPlugin -- an inventory entry reported by the reader.
 type InstalledPlugin struct {
 	Dir  string `json:"dir"`
 	Name string `json:"name,omitempty"`
-	// Fullname: nazwa „po ludzku” z _meta.lua czytnika (np. „Calibre”) — dla wtyczek,
-	// których nie ma w magazynie, więc panel nie zna ich fullname. Starsze pluginy nie wysyłają.
+	// Fullname: human-readable name from the reader's _meta.lua (e.g. "Calibre") -- for plugins
+	// that are not in the store, so the panel does not know their fullname. Older plugins do not send it.
 	Fullname string `json:"fullname,omitempty"`
 	Version  string `json:"version,omitempty"`
-	Managed  bool   `json:"managed"` // ma znacznik .koligilo
+	Managed  bool   `json:"managed"` // has the .koligilo marker
 	SHA256   string `json:"sha256,omitempty"`
-	// Origin (TASK-43): skąd wtyczka na czytniku — "builtin" (wbudowana w KOReadera),
-	// "manual" (wgrana ręcznie do katalogu danych) albo "" (nie da się ustalić:
-	// stary plugin, wspólny katalog danych i instalacji, wtyczka zarządzana).
+	// Origin (TASK-43): where the plugin on the reader came from -- "builtin" (built into KOReader),
+	// "manual" (put by hand into the data directory) or "" (cannot be determined:
+	// old plugin, shared data and install directory, managed plugin).
 	Origin string `json:"origin,omitempty"`
 }
 
-// normalizePluginOrigin: czytnik jest niezaufany, więc dopuszczamy tylko znane
-// wartości. Gdy pochodzenia brak (stary plugin albo ten sam katalog danych co
-// instalacja), zgaduje po nazwie z builtinPlugins — lista niepełna, więc to
-// tylko podpowiedź dla panelu, nigdy podstawa decyzji o ruszaniu wtyczki.
+// normalizePluginOrigin: the reader is untrusted, so we allow only known
+// values. When the origin is missing (old plugin or the same data directory as
+// the install), it guesses from the name in builtinPlugins -- the list is incomplete, so this is
+// only a hint for the panel, never a basis for deciding whether to touch a plugin.
 func normalizePluginOrigin(dir, origin string, managed bool) string {
 	switch origin {
 	case "builtin", "manual":
@@ -94,7 +94,7 @@ func normalizePluginOrigin(dir, origin string, managed bool) string {
 	return ""
 }
 
-// PluginResult — wynik jednej operacji na czytniku.
+// PluginResult -- the result of one operation on a reader.
 type PluginResult struct {
 	Dir    string    `json:"dir"`
 	SHA256 string    `json:"sha256,omitempty"`
@@ -104,25 +104,25 @@ type PluginResult struct {
 	At     time.Time `json:"at"`
 }
 
-// PluginReport — pole "plugins" w POST /api/v1/sync.
+// PluginReport -- the "plugins" field in POST /api/v1/sync.
 type PluginReport struct {
 	Installed []InstalledPlugin `json:"installed"`
 	Results   []PluginResult    `json:"results"`
-	// TASK-65: katalog, do którego koligilo instaluje (pluginRoot), i czy PluginLoader
-	// KOReadera go wczytuje (extra_plugin_paths ustawione bez katalogu danych → nie).
-	// Starszy plugin nie wysyła root_loaded (nil) — wtedy nic nie wiemy i nie ostrzegamy.
+	// TASK-65: the directory koligilo installs into (pluginRoot), and whether KOReader's
+	// PluginLoader loads it (extra_plugin_paths set without the data directory -> no).
+	// An older plugin does not send root_loaded (nil) -- then we know nothing and do not warn.
 	Root       string   `json:"root"`
 	RootLoaded *bool    `json:"root_loaded"`
 	ExtraPaths []string `json:"extra_paths"`
 }
 
-// maxPluginResults: ile wyników operacji (po jednym na katalog) pamiętamy na urządzenie.
+// maxPluginResults: how many operation results (one per directory) we remember per device.
 const maxPluginResults = 300
 
-// Wtyczki wbudowane w KOReadera (plugins/ w wydaniu). Lista niepełna i tylko
-// pomocnicza — o tym, czego nie ruszać, decyduje głównie czytnik (znacznik
-// .koligilo). Serwer odmawia przyjęcia ZIP-a o takiej nazwie, żeby nie
-// przesłonić wtyczki z wydania.
+// Plugins built into KOReader (plugins/ in the release). The list is incomplete and only
+// auxiliary -- what not to touch is decided mainly by the reader (the
+// .koligilo marker). The server refuses to accept a ZIP with such a name, so as not to
+// shadow a plugin from the release.
 var builtinPlugins = map[string]bool{
 	"archiveviewer": true, "autodim": true, "autofrontlight": true, "autostandby": true,
 	"autosuspend": true, "autoturn": true, "autowarmth": true, "backgroundrunner": true,
@@ -139,13 +139,13 @@ var builtinPlugins = map[string]bool{
 var pluginDirRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}\.koplugin$`)
 var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// inventoryDirRe (TASK-68.4): nazwa katalogu wtyczki w raporcie czytnika. Luźniejsza
-// niż pluginDirRe, bo ręcznie wgrane wtyczki bywają nazwane dowolnie (np. ze spacją),
-// ale bez ścieżek, znaków sterujących i kropki na początku (katalogi robocze
-// instalatora). Wpisy z inną nazwą odrzucamy, a nie przycinamy.
+// inventoryDirRe (TASK-68.4): plugin directory name in the reader's report. Looser
+// than pluginDirRe, because manually installed plugins can be named arbitrarily (e.g. with a space),
+// but with no paths, control characters or leading dot (the installer's
+// working directories). Entries with another name are rejected, not trimmed.
 var inventoryDirRe = regexp.MustCompile(`^[^./\\\x00-\x1f\x7f][^/\\\x00-\x1f\x7f]{0,70}\.koplugin$`)
 
-// reportedSHA: suma z raportu czytnika — tylko poprawny sha256, inaczej pusta.
+// reportedSHA: sum from the reader's report -- only a valid sha256, otherwise empty.
 func reportedSHA(s string) string {
 	if shaRe.MatchString(s) {
 		return s
@@ -153,7 +153,7 @@ func reportedSHA(s string) string {
 	return ""
 }
 
-// checkPluginDir: czy wolno przyjąć/przypisać wtyczkę o tej nazwie katalogu.
+// checkPluginDir: whether a plugin with this directory name may be accepted/assigned.
 func checkPluginDir(dir string) error {
 	if !pluginDirRe.MatchString(dir) {
 		return fmt.Errorf("zła nazwa katalogu wtyczki %q", dir)
@@ -168,12 +168,12 @@ func checkPluginDir(dir string) error {
 	return nil
 }
 
-// --- walidacja i normalizacja ZIP-a ---
+// --- ZIP validation and normalization ---
 
 type pluginMeta struct{ Name, Fullname, Description, Version string }
 
-// NormalizePluginZip sprawdza ZIP wtyczki i zwraca jego postać znormalizowaną,
-// nazwę katalogu i pola z _meta.lua. Błąd = ZIP odrzucony (400).
+// NormalizePluginZip checks a plugin ZIP and returns its normalized form,
+// the directory name and the fields from _meta.lua. An error = ZIP rejected (400).
 func NormalizePluginZip(b []byte) ([]byte, string, pluginMeta, error) {
 	var meta pluginMeta
 	if len(b) > pluginMaxZip {
@@ -198,7 +198,7 @@ func NormalizePluginZip(b []byte) ([]byte, string, pluginMeta, error) {
 	for _, f := range zr.File {
 		name := f.Name
 		if strings.HasPrefix(name, "__MACOSX/") || path.Base(name) == ".DS_Store" {
-			continue // śmieci Findera
+			continue // Finder junk
 		}
 		if err := checkZipName(name); err != nil {
 			return nil, "", meta, err
@@ -277,7 +277,7 @@ func NormalizePluginZip(b []byte) ([]byte, string, pluginMeta, error) {
 	}
 	meta = parsePluginMeta(string(metaSrc))
 
-	// Postać znormalizowana: katalogi i pliki posortowane, stały czas i tryby.
+	// Normalized form: directories and files sorted, fixed time and modes.
 	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
 	dirList := []string{top}
 	for d := range dirs {
@@ -285,7 +285,7 @@ func NormalizePluginZip(b []byte) ([]byte, string, pluginMeta, error) {
 			dirList = append(dirList, d)
 		}
 	}
-	for _, f := range files { // katalogi pośrednie, których ZIP nie wymienił
+	for _, f := range files { // intermediate directories that the ZIP did not list
 		for d := path.Dir(f.name); d != top && d != "."; d = path.Dir(d) {
 			if !dirs[d] {
 				dirs[d] = true
@@ -321,8 +321,8 @@ func NormalizePluginZip(b []byte) ([]byte, string, pluginMeta, error) {
 	return out.Bytes(), top, meta, nil
 }
 
-// checkZipName odrzuca ścieżki absolutne, '..', backslashe i inne dziwactwa
-// (zip-slip). Dopuszcza tylko postać już kanoniczną.
+// checkZipName rejects absolute paths, '..', backslashes and other oddities
+// (zip-slip). Allows only an already canonical form.
 func checkZipName(name string) error {
 	bad := func() error { return fmt.Errorf("niedozwolona ścieżka w ZIP-ie: %q", name) }
 	if name == "" || strings.HasPrefix(name, "/") || strings.ContainsAny(name, "\\\x00:") {
@@ -340,14 +340,14 @@ func checkZipName(name string) error {
 	return nil
 }
 
-// --- _meta.lua: ekstraktor pól, nigdy nie wykonuje kodu ---
+// --- _meta.lua: field extractor, never executes code ---
 
-// parsePluginMeta wyciąga name/fullname/description/version z _meta.lua.
-// Typowa postać: `local _ = require("gettext") return { name = "x",
+// parsePluginMeta extracts name/fullname/description/version from _meta.lua.
+// Typical form: `local _ = require("gettext") return { name = "x",
 // fullname = _("X"), description = _([[...]]), version = "1.2" }`.
-// Tokenizer rozumie komentarze, stringi "…"/'…'/[[…]]/[==[…]==], liczby
-// i identyfikatory; bierzemy pierwsze wystąpienie `pole = wartość`, gdzie
-// wartość to string, liczba albo `_(string)`. Czego nie rozumiemy → pusto.
+// The tokenizer understands comments, strings "..."/'...'/[[...]]/[==[...]==], numbers
+// and identifiers; we take the first occurrence of `field = value`, where
+// value is a string, a number or `_(string)`. What we do not understand -> empty.
 func parsePluginMeta(src string) pluginMeta {
 	toks := luaTokens(src)
 	found := map[string]string{}
@@ -372,7 +372,7 @@ func parsePluginMeta(src string) pluginMeta {
 			toks[i+3].kind == tkPunct && toks[i+3].s == "(" && toks[i+4].kind == tkString:
 			found[t.s] = toks[i+4].s
 		case v.kind == tkIdent && v.s == "_" && i+3 < len(toks) && toks[i+3].kind == tkString:
-			found[t.s] = toks[i+3].s // _"x" / _[[x]] bez nawiasów
+			found[t.s] = toks[i+3].s // _"x" / _[[x]] without parentheses
 		}
 	}
 	return pluginMeta{
@@ -395,7 +395,7 @@ type luaTok struct {
 	s    string
 }
 
-// longBracket: jeśli src[i:] zaczyna się od [==[ zwraca poziom i długość otwarcia.
+// longBracket: if src[i:] starts with [==[ returns the level and the opening length.
 func longBracket(src string, i int) (int, int) {
 	if i >= len(src) || src[i] != '[' {
 		return -1, 0
@@ -439,7 +439,7 @@ func luaTokens(src string) []luaTok {
 					return out
 				}
 				s := src[i+n : i+n+end]
-				s = strings.TrimPrefix(strings.TrimPrefix(s, "\r"), "\n") // Lua pomija pierwszy znak nowej linii
+				s = strings.TrimPrefix(strings.TrimPrefix(s, "\r"), "\n") // Lua skips the first newline character
 				out = append(out, luaTok{tkString, s})
 				i += n + end + len(closer)
 			} else {
@@ -475,8 +475,8 @@ func luaTokens(src string) []luaTok {
 	return out
 }
 
-// luaQuoted czyta string w cudzysłowach (s[0] to ' albo "). Zwraca treść,
-// liczbę zjedzonych bajtów i czy string był domknięty.
+// luaQuoted reads a quoted string (s[0] is ' or "). Returns the content,
+// the number of bytes consumed and whether the string was closed.
 func luaQuoted(s string) (string, int, bool) {
 	q := s[0]
 	var b strings.Builder
@@ -520,7 +520,7 @@ func luaQuoted(s string) (string, int, bool) {
 					}
 					i = j - 1
 				} else {
-					b.WriteByte(e) // \\ \" \' i inne
+					b.WriteByte(e) // \\ \" \' and others
 				}
 			}
 		default:
@@ -530,7 +530,7 @@ func luaQuoted(s string) (string, int, bool) {
 	return "", 0, false
 }
 
-// --- magazyn ---
+// --- store ---
 
 func (st *Store) pluginDir() string { return filepath.Join(filepath.Dir(st.path), "plugins") }
 
@@ -538,14 +538,14 @@ func (st *Store) pluginPath(sha string) string {
 	return filepath.Join(st.pluginDir(), sha+".zip")
 }
 
-// Limity wersji wysłanych z czytników i czekających na akceptację (TASK-68.4).
-// Sparowany czytnik mógłby w pętli wysyłać ZIP-y po 20 MB i zapchać dysk.
-// Ręcznie zainstalowanych wtyczek na jednym czytniku jest zwykle kilka, a ZIP
-// typowej wtyczki to setki kB — 10 wersji / 100 MB na czytnik mieści każdą
-// rozsądną przeprowadzkę (także 5 wtyczek z limitem 20 MB). Limit globalny
-// (30 / 300 MB) ogranicza szkodę przy wielu czytnikach. Zaakceptowane wersje
-// i wersje z panelu/galerii się nie liczą, więc śmieci z czytnika nigdy nie
-// blokują administratora.
+// Limits on versions sent from readers and awaiting approval (TASK-68.4).
+// A paired reader could send 20 MB ZIPs in a loop and fill the disk.
+// A reader usually has several manually installed plugins, and the ZIP of
+// a typical plugin is hundreds of kB -- 10 versions / 100 MB per reader fits any
+// reasonable move (also 5 plugins at the 20 MB limit). The global limit
+// (30 / 300 MB) bounds the damage with many readers. Approved versions
+// and versions from the panel/gallery do not count, so junk from a reader never
+// blocks the administrator.
 const (
 	devPendingPluginsMax     = 10
 	devPendingPluginBytesMax = 100 << 20
@@ -553,11 +553,11 @@ const (
 	pendingPluginBytesMax    = 300 << 20
 )
 
-// errUploadLimit: przekroczony limit czekających na akceptację → HTTP 429.
+// errUploadLimit: limit on versions awaiting approval exceeded -> HTTP 429.
 type errUploadLimit struct{ error }
 
-// fromDevice: czy wpis pochodzi z czytnika devID. Starsze wpisy (sprzed pola
-// Dev) rozpoznajemy po końcówce „(ID)” w SourceRef.
+// fromDevice: whether the entry comes from reader devID. Older entries (from before the
+// Dev field) are recognized by the trailing "(ID)" in SourceRef.
 func fromDevice(dev, ref, devID string) bool {
 	if devID == "" {
 		return false
@@ -565,8 +565,8 @@ func fromDevice(dev, ref, devID string) bool {
 	return dev == devID || (dev == "" && strings.HasSuffix(ref, "("+devID+")"))
 }
 
-// checkPendingPluginsLocked: czy wolno dodać czekającą wersję o rozmiarze size
-// od czytnika devID ("" = bez limitu per czytnik). Wołać pod st.mu.
+// checkPendingPluginsLocked: whether a pending version of size size from
+// reader devID may be added ("" = no per-reader limit). Call under st.mu.
 func (st *Store) checkPendingPluginsLocked(devID string, size int64) error {
 	var n, dn int
 	var total, dtotal int64
@@ -590,19 +590,19 @@ func (st *Store) checkPendingPluginsLocked(devID string, size int64) error {
 	return nil
 }
 
-// AddPlugin waliduje, normalizuje i zapisuje ZIP. Ten sam sha → istniejąca wersja.
-// path (TASK-12) to ścieżka *.koplugin względem korzenia repo — tylko dla
-// source == SrcGallery, zapamiętywana, żeby POST /api/admin/gallery/update
-// wiedziała, którego kandydata z monorepo wybrać ponownie bez pytania admina.
+// AddPlugin validates, normalizes and stores a ZIP. The same sha -> the existing version.
+// path (TASK-12) is the *.koplugin path relative to the repo root -- only for
+// source == SrcGallery, remembered so that POST /api/admin/gallery/update
+// knows which monorepo candidate to pick again without asking the admin.
 func (st *Store) AddPlugin(raw []byte, source, ref, path string) (*PluginVersion, error) {
 	return st.addPlugin(raw, source, ref, path, "")
 }
 
-// AddDevicePlugin (TASK-13): wersja wysłana przez czytnik d — czeka na
-// akceptację w panelu i podlega limitom czekających (TASK-68.4).
+// AddDevicePlugin (TASK-13): a version sent by reader d -- awaits
+// approval in the panel and is subject to the pending limits (TASK-68.4).
 func (st *Store) AddDevicePlugin(raw []byte, d *Device) (*PluginVersion, error) {
 	st.mu.Lock()
-	ref, id := fmt.Sprintf("%s (%s)", d.Name, d.ID), d.ID // d.Name zmienia Rename pod zamkiem
+	ref, id := fmt.Sprintf("%s (%s)", d.Name, d.ID), d.ID // d.Name is changed by Rename under the lock
 	st.mu.Unlock()
 	return st.addPlugin(raw, SrcDevice, ref, "", id)
 }
@@ -616,7 +616,7 @@ func (st *Store) addPlugin(raw []byte, source, ref, path, devID string) (*Plugin
 	sha := hex.EncodeToString(sum[:])
 	pending := source == SrcDevice
 	size := int64(len(norm))
-	// Limit sprawdzamy, zanim plik trafi na dysk (ten sam sha = nic nowego).
+	// We check the limit before the file hits the disk (same sha = nothing new).
 	if pending {
 		st.mu.Lock()
 		var err error
@@ -628,7 +628,7 @@ func (st *Store) addPlugin(raw []byte, source, ref, path, devID string) (*Plugin
 			return nil, err
 		}
 	}
-	// Plik adresowany treścią — zapis poza zamkiem jest bezpieczny.
+	// Content-addressed file -- writing outside the lock is safe.
 	if err := os.MkdirAll(st.pluginDir(), 0o700); err != nil {
 		return nil, err
 	}
@@ -647,7 +647,7 @@ func (st *Store) addPlugin(raw []byte, source, ref, path, devID string) (*Plugin
 		return &c, nil
 	}
 	if pending {
-		// równoległe wysyłki mogły dojść do limitu, kiedy zapisywaliśmy plik
+		// parallel uploads could have reached the limit while we were writing the file
 		if err := st.checkPendingPluginsLocked(devID, size); err != nil {
 			if created {
 				os.Remove(p)
@@ -655,7 +655,7 @@ func (st *Store) addPlugin(raw []byte, source, ref, path, devID string) (*Plugin
 			return nil, err
 		}
 	}
-	// Plik mógł zniknąć, jeśli równoległa wysyłka tej samej treści odbiła się od limitu.
+	// The file could have vanished if a parallel upload of the same content bounced off the limit.
 	if _, err := os.Stat(p); err != nil {
 		if err := writeAtomic(p, norm); err != nil {
 			return nil, err
@@ -690,9 +690,9 @@ func (st *Store) ListPlugins() []PluginVersion {
 	return out
 }
 
-// DeletePlugin usuwa wersję, o ile nie jest przypisana do żadnego urządzenia
-// (inaczej czytniki dostałyby polecenie odinstalowania — to musi być świadome
-// odpięcie w panelu, nie efekt uboczny sprzątania magazynu).
+// DeletePlugin deletes a version unless it is assigned to any device
+// (otherwise readers would get an uninstall command -- that must be a deliberate
+// unassignment in the panel, not a side effect of cleaning up the store).
 func (st *Store) DeletePlugin(sha string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -726,8 +726,8 @@ func (st *Store) DeletePlugin(sha string) error {
 
 var errNotFound = errors.New("nie ma takiej wersji")
 
-// ApprovePlugin oznacza wersję z urządzenia (TASK-13) jako zaakceptowaną przez
-// admina — dopiero wtedy SetDevicePlugins pozwoli przypisać ją innym urządzeniom.
+// ApprovePlugin marks a version from a device (TASK-13) as approved by the
+// admin -- only then will SetDevicePlugins allow assigning it to other devices.
 func (st *Store) ApprovePlugin(sha string) (*PluginVersion, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -745,10 +745,10 @@ func (st *Store) ApprovePlugin(sha string) (*PluginVersion, error) {
 	return &c, nil
 }
 
-// UpdateGalleryPluginSHA (TASK-12) podmienia w stanie docelowym urządzeń stary
-// sha wtyczki z danego repozytorium galerii (dowolna wersja tego katalogu,
-// której source_ref zaczyna się od "owner/repo@") na nowy sha po aktualizacji.
-// Zwraca posortowaną listę nazw zmienionych urządzeń.
+// UpdateGalleryPluginSHA (TASK-12) replaces, in the target state of devices, the old
+// sha of a plugin from the given gallery repository (any version of that directory
+// whose source_ref starts with "owner/repo@") with the new sha after an update.
+// Returns a sorted list of names of the changed devices.
 func (st *Store) UpdateGalleryPluginSHA(dir, repoFullName, newSHA string) ([]string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -782,7 +782,7 @@ func (st *Store) UpdateGalleryPluginSHA(dir, repoFullName, newSHA string) ([]str
 			plugins[k] = v
 		}
 		plugins[dir] = newSHA
-		d.Plugins = plugins // nowa mapa: adminState kopiuje Device płytko i serializuje bez zamka
+		d.Plugins = plugins // new map: adminState copies Device shallowly and serializes without the lock
 		changed = append(changed, d.Name)
 	}
 	if len(changed) > 0 {
@@ -794,8 +794,8 @@ func (st *Store) UpdateGalleryPluginSHA(dir, repoFullName, newSHA string) ([]str
 	return changed, nil
 }
 
-// checkPluginSetLocked sprawdza zbiór katalog → sha256: wersje muszą istnieć, pasować do
-// katalogu i być zaakceptowane. Zwraca kopię. Wołać pod st.mu.
+// checkPluginSetLocked checks a directory -> sha256 set: versions must exist, match the
+// directory and be approved. Returns a copy. Call under st.mu.
 func (st *Store) checkPluginSetLocked(want map[string]string) (map[string]string, error) {
 	next := map[string]string{}
 	for dir, sha := range want {
@@ -817,8 +817,8 @@ func (st *Store) checkPluginSetLocked(want map[string]string) (map[string]string
 	return next, nil
 }
 
-// SetDevicePlugins zastępuje docelowy zbiór wtyczek urządzenia
-// (katalog → sha256). Wtyczki to zbiór wersji, bez scalania klucz po kluczu.
+// SetDevicePlugins replaces the device's target plugin set
+// (directory -> sha256). Plugins are a set of versions, with no key-by-key merging.
 func (st *Store) SetDevicePlugins(devID string, want map[string]string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -830,12 +830,12 @@ func (st *Store) SetDevicePlugins(devID string, want map[string]string) error {
 	if err != nil {
 		return err
 	}
-	d.Plugins = next // nowa mapa: adminState kopiuje Device płytko
+	d.Plugins = next // new map: adminState copies Device shallowly
 	return st.saveLocked()
 }
 
-// applySharedLocked (PC-017) dopisuje wtyczki wspólne do stanu docelowego nowego
-// urządzenia. Pomija wersje, które przestały być zaakceptowane albo zniknęły z magazynu.
+// applySharedLocked (PC-017) adds shared plugins to the target state of a new
+// device. Skips versions that stopped being approved or vanished from the store.
 func (st *Store) applySharedLocked(d *Device) {
 	for dir, sha := range st.S.SharedPlugins {
 		if v := st.S.Plugins[sha]; v != nil && v.Approved && v.Dir == dir {
@@ -847,7 +847,7 @@ func (st *Store) applySharedLocked(d *Device) {
 	}
 }
 
-// SharedPluginList zwraca kopię listy wtyczek wspólnych (katalog → sha256).
+// SharedPluginList returns a copy of the shared plugin list (directory -> sha256).
 func (st *Store) SharedPluginList() map[string]string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -858,10 +858,10 @@ func (st *Store) SharedPluginList() map[string]string {
 	return out
 }
 
-// SetSharedPlugins (PC-017) zastępuje listę wtyczek wspólnych i dopisuje nowe oraz zmienione
-// pozycje do stanu docelowego WSZYSTKICH sparowanych urządzeń. Usunięcie pozycji z listy
-// nie rusza urządzeń (to nie jest odinstalowanie) — przestaje tylko trafiać do nowych.
-// Zwraca posortowane nazwy urządzeń, którym zmieniono stan docelowy.
+// SetSharedPlugins (PC-017) replaces the shared plugin list and adds new and changed
+// entries to the target state of ALL paired devices. Removing an entry from the list
+// does not touch devices (it is not an uninstall) -- it only stops going to new ones.
+// Returns sorted names of devices whose target state changed.
 func (st *Store) SetSharedPlugins(want map[string]string) ([]string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -887,7 +887,7 @@ func (st *Store) SetSharedPlugins(want map[string]string) ([]string, error) {
 			}
 		}
 		if touched {
-			d.Plugins = plugins // nowa mapa: adminState kopiuje Device płytko
+			d.Plugins = plugins // new map: adminState copies Device shallowly
 			changed = append(changed, d.Name)
 		}
 	}
@@ -895,8 +895,8 @@ func (st *Store) SetSharedPlugins(want map[string]string) ([]string, error) {
 	return changed, st.saveLocked()
 }
 
-// DevicePluginTarget zwraca stan docelowy urządzenia i zapamiętuje, czy
-// czytnik zgłosił zgodę. Zgoda pochodzi wyłącznie z żądania czytnika.
+// DevicePluginTarget returns the device's target state and remembers whether
+// the reader reported consent. Consent comes solely from the reader's request.
 func (st *Store) DevicePluginTarget(d *Device, allowed bool) []PluginVersion {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -917,7 +917,7 @@ func (st *Store) DevicePluginTarget(d *Device, allowed bool) []PluginVersion {
 	return out
 }
 
-// ReportPlugins zapisuje inwentarz i wyniki instalacji od czytnika.
+// ReportPlugins stores the inventory and installation results from the reader.
 func (st *Store) ReportPlugins(d *Device, rep *PluginReport) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -937,9 +937,9 @@ func (st *Store) ReportPlugins(d *Device, rep *PluginReport) error {
 		})
 	}
 	sort.Slice(inv, func(i, j int) bool { return inv[i].Dir < inv[j].Dir })
-	d.PluginInventory = inv // nowe slice'y, nie modyfikacja w miejscu
+	d.PluginInventory = inv // new slices, not an in-place modification
 	d.PluginReportAt = &now
-	// TASK-65: ostrzeżenie „wtyczki koligilo nie są wczytywane na tym czytniku”
+	// TASK-65: warning "koligilo plugins are not loaded on this reader"
 	d.PluginRootUnloaded = rep.RootLoaded != nil && !*rep.RootLoaded
 	d.PluginRoot, d.PluginExtraPaths = "", nil
 	if d.PluginRootUnloaded {
@@ -957,12 +957,12 @@ func (st *Store) ReportPlugins(d *Device, rep *PluginReport) error {
 	return st.saveLocked()
 }
 
-// mergePluginResults (TASK-66): wyniki łączymy PER KATALOG, nowszy wygrywa — zamiast
-// zastępować całą listę. Czytnik wysyła wyniki dopiero przy następnej synchronizacji
-// (POST idzie przed instalacją), a kolejne raporty niosą tylko nowe zdarzenia; bez
-// łączenia raport z samym „vortpaf ok” kasowałby błąd kopada i odwrotnie — stary błąd
-// zostawałby w panelu jako stan bieżący, choć następny przebieg wtyczkę zainstalował.
-// W jednym raporcie wpisy są chronologiczne, więc późniejszy wpis o tym samym katalogu wygrywa.
+// mergePluginResults (TASK-66): we merge results PER DIRECTORY, the newer wins -- instead of
+// replacing the whole list. The reader sends results only at the next sync
+// (the POST goes before installation), and subsequent reports carry only new events; without
+// merging, a report with just "vortpaf ok" would erase kopad's error and vice versa -- the old error
+// would stay in the panel as the current state although the next run had installed the plugin.
+// Within one report the entries are chronological, so a later entry for the same directory wins.
 func mergePluginResults(prev []PluginResult, in []PluginResult, now time.Time) []PluginResult {
 	byDir := map[string]PluginResult{}
 	for _, r := range prev {
@@ -972,12 +972,12 @@ func mergePluginResults(prev []PluginResult, in []PluginResult, now time.Time) [
 		if i >= maxPluginResults {
 			break
 		}
-		// "*" = błąd całego planu wtyczek (main.lua), poza tym tylko nazwy katalogów
+		// "*" = error of the whole plugin plan (main.lua), otherwise only directory names
 		if r.Dir != "*" && !inventoryDirRe.MatchString(r.Dir) {
 			continue
 		}
 		switch r.Status {
-		case "ok", "rejected", "error", "pending": // pending (TASK-97): ręczna kopia czeka na zgodę na przejęcie
+		case "ok", "rejected", "error", "pending": // pending (TASK-97): the manual copy awaits consent to adoption
 		default:
 			r.Status = "error"
 		}
@@ -991,7 +991,7 @@ func mergePluginResults(prev []PluginResult, in []PluginResult, now time.Time) [
 	for _, r := range byDir {
 		out = append(out, r)
 	}
-	// najnowsze pierwsze; przy limicie odpadają najstarsze
+	// newest first; at the limit the oldest drop off
 	sort.Slice(out, func(i, j int) bool {
 		if !out[i].At.Equal(out[j].At) {
 			return out[i].At.After(out[j].At)
@@ -1005,7 +1005,7 @@ func mergePluginResults(prev []PluginResult, in []PluginResult, now time.Time) [
 	return out
 }
 
-// PluginForDevice: ścieżka ZIP-a, o ile urządzenie ma zgodę i tę wersję przypisaną.
+// PluginForDevice: path of the ZIP, provided the device has consent and this version assigned.
 func (st *Store) PluginForDevice(d *Device, sha string) (string, int) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -1024,22 +1024,22 @@ func (st *Store) PluginForDevice(d *Device, sha string) (string, int) {
 	return st.pluginPath(sha), 200
 }
 
-// --- ulubione (TASK-20) ---
+// --- favorites (TASK-20) ---
 //
-// Klucz ulubionej wtyczki ma jeden z dwóch prefiksów — rozróżniają dwie
-// przestrzenie nazw, żeby repozytorium galerii o takiej samej nazwie jak
-// katalog wtyczki w magazynie nie kolidowały:
-//   gh:owner/repo        — wpis z galerii GitHuba (niezależnie, czy już
-//                           zainstalowany)
-//   dir:nazwa.koplugin    — katalog wtyczki w magazynie
-// Ulubione są współdzielone przez panel na komputerze i na serwerze
-// (State.Favorites, store.go) i przechodzą przez eksport/import razem z
-// resztą stanu. Oznaczenie gwiazdką NIE instaluje niczego — to tylko
-// zakładka/filtr w panelu.
+// A favorite plugin key has one of two prefixes -- they distinguish two
+// namespaces, so that a gallery repository with the same name as a
+// plugin directory in the store do not collide with each other:
+//   gh:owner/repo        -- entry from the GitHub gallery (whether or not already
+//                           installed)
+//   dir:name.koplugin     -- plugin directory in the store
+// Favorites are shared by the panel on the desktop and on the server
+// (State.Favorites, store.go) and go through export/import along with
+// the rest of the state. A star mark does NOT install anything -- it is only a
+// bookmark/filter in the panel.
 
 var favKeyRe = regexp.MustCompile(`^(gh:[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}|dir:[A-Za-z0-9][A-Za-z0-9._-]{0,62}\.koplugin)$`)
 
-// Favorites zwraca posortowaną listę kluczy ulubionych wtyczek.
+// Favorites returns a sorted list of favorite plugin keys.
 func (st *Store) Favorites() []string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -1048,8 +1048,8 @@ func (st *Store) Favorites() []string {
 	return out
 }
 
-// SetFavorite dodaje (on=true) albo usuwa (on=false) klucz z ulubionych i
-// zwraca pełną, posortowaną listę po zmianie.
+// SetFavorite adds (on=true) or removes (on=false) a key from favorites and
+// returns the full, sorted list after the change.
 func (st *Store) SetFavorite(key string, on bool) ([]string, error) {
 	if !favKeyRe.MatchString(key) {
 		return nil, fmt.Errorf("zła nazwa ulubionej wtyczki: %q", key)
@@ -1075,7 +1075,7 @@ func (st *Store) SetFavorite(key string, on bool) ([]string, error) {
 	sort.Strings(st.S.Favorites)
 	out := append([]string{}, st.S.Favorites...)
 	if !changed {
-		return out, nil // już w żądanym stanie
+		return out, nil // already in the requested state
 	}
 	if err := st.saveLocked(); err != nil {
 		return nil, err
@@ -1098,7 +1098,7 @@ func (s *Server) pluginRoutes(m *http.ServeMux) {
 	m.HandleFunc("DELETE /api/admin/plugins/favorites", s.admin(s.adminFavoriteDelete))
 }
 
-// adminFavoritePut/adminFavoriteDelete: {"key": "gh:owner/repo" | "dir:nazwa.koplugin"}.
+// adminFavoritePut/adminFavoriteDelete: {"key": "gh:owner/repo" | "dir:name.koplugin"}.
 func (s *Server) adminFavoritePut(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Key string `json:"key"`
@@ -1155,12 +1155,12 @@ func (s *Server) pluginDownload(w http.ResponseWriter, r *http.Request, d *Devic
 	http.ServeContent(w, r, sha+".zip", time.Time{}, f)
 }
 
-// devicePluginUpload (TASK-13): czytnik wysyła wtyczkę zainstalowaną ręcznie
-// (spoza galerii), żeby przenieść ją na inny czytnik bez kabla. Ciało to
-// surowy ZIP (Content-Type: application/zip), nie multipart. Nie wymagamy
-// plugins_allowed — to czytnik wysyła kod, a nie przyjmuje polecenie jego
-// wykonania, i tak czy inaczej zgoda w menu poprzedza samo żądanie (PC-004);
-// wersja i tak trafia jako Approved=false i czeka na admina w panelu.
+// devicePluginUpload (TASK-13): a reader sends a plugin installed by hand
+// (outside the gallery) so it can be moved to another reader without a cable. The body is
+// a raw ZIP (Content-Type: application/zip), not multipart. We do not require
+// plugins_allowed -- the reader is sending code, not accepting a command to
+// run it, and either way the consent in the menu precedes the request itself (PC-004);
+// the version lands as Approved=false anyway and awaits the admin in the panel.
 func (s *Server) devicePluginUpload(w http.ResponseWriter, r *http.Request, d *Device) {
 	r.Body = http.MaxBytesReader(w, r.Body, pluginMaxZip+1<<20)
 	raw, err := io.ReadAll(r.Body)
@@ -1188,7 +1188,7 @@ func (s *Server) adminPlugins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"plugins": s.st.ListPlugins()})
 }
 
-// adminPluginUpload: multipart, pole "file" z ZIP-em.
+// adminPluginUpload: multipart, field "file" with a ZIP.
 func (s *Server) adminPluginUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, pluginMaxZip+1<<20)
 	f, _, err := r.FormFile("file")
@@ -1214,8 +1214,8 @@ func (s *Server) adminPluginUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"plugin": v})
 }
 
-// adminPluginApprove (TASK-13): akceptuje wersję wysłaną z czytnika — dopiero
-// wtedy SetDevicePlugins pozwoli przypisać ją innym urządzeniom.
+// adminPluginApprove (TASK-13): approves a version sent from a reader -- only
+// then will SetDevicePlugins allow assigning it to other devices.
 func (s *Server) adminPluginApprove(w http.ResponseWriter, r *http.Request) {
 	v, err := s.st.ApprovePlugin(r.PathValue("sha"))
 	switch {
@@ -1240,11 +1240,11 @@ func (s *Server) adminPluginDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// decodePluginSet czyta ciało {"plugins": {katalog: sha256}} i wymaga pola "plugins".
-// Puste {} to świadome „nic nie ma być zainstalowane”, ale ciało bez tego pola (np. goła
-// mapa katalog → sha256 zamiast {"plugins": …}) NIE może się zdekodować jako pusty zestaw:
-// przypisanie jest pełnym stanem docelowym, więc czytnik odinstalowałby wszystko (zdarzyło się
-// 2026-12-18 skryptowi wdrożeniowemu). Błąd 400 jest już wysłany, gdy ok == false.
+// decodePluginSet reads the body {"plugins": {directory: sha256}} and requires the "plugins" field.
+// An empty {} is a deliberate "nothing should be installed", but a body without that field (e.g. a bare
+// directory -> sha256 map instead of {"plugins": ...}) must NOT decode as an empty set:
+// an assignment is a full target state, so the reader would uninstall everything (this happened
+// on 2026-12-18 to a deployment script). The 400 error has already been sent when ok == false.
 func decodePluginSet(w http.ResponseWriter, r *http.Request) (map[string]string, bool) {
 	var in struct {
 		Plugins *map[string]string `json:"plugins"`
@@ -1260,9 +1260,9 @@ func decodePluginSet(w http.ResponseWriter, r *http.Request) (map[string]string,
 	return *in.Plugins, true
 }
 
-// adminDevicePlugins: {"plugins": {"foo.koplugin": "<sha256>", …}} — pełny
-// stan docelowy (brak katalogu = do odinstalowania, o ile ma znacznik .koligilo).
-// Panel NIE może tu włączyć zgody urządzenia na instalację.
+// adminDevicePlugins: {"plugins": {"foo.koplugin": "<sha256>", ...}} -- the full
+// target state (missing directory = to be uninstalled, provided it has the .koligilo marker).
+// The panel must NOT enable the device's installation consent here.
 func (s *Server) adminDevicePlugins(w http.ResponseWriter, r *http.Request) {
 	want, ok := decodePluginSet(w, r)
 	if !ok {
@@ -1275,9 +1275,9 @@ func (s *Server) adminDevicePlugins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
-// adminSharedPlugins (PC-017): {"plugins": {"foo.koplugin": "<sha256>", …}} — pełna lista
-// wtyczek wspólnych. Odpowiedź: {"ok": true, "changed": [nazwy urządzeń ze zmienionym celem]}.
-// Jak przy przypisaniu pojedynczego urządzenia: panel nie włącza zgody czytnika.
+// adminSharedPlugins (PC-017): {"plugins": {"foo.koplugin": "<sha256>", ...}} -- the full list of
+// shared plugins. Response: {"ok": true, "changed": [names of devices with a changed target]}.
+// As with a single-device assignment: the panel does not enable the reader's consent.
 func (s *Server) adminSharedPlugins(w http.ResponseWriter, r *http.Request) {
 	want, ok := decodePluginSet(w, r)
 	if !ok {
@@ -1291,7 +1291,7 @@ func (s *Server) adminSharedPlugins(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "changed": changed})
 }
 
-// pluginsWire — pole "plugins" w GET /api/v1/sync.
+// pluginsWire -- the "plugins" field in GET /api/v1/sync.
 func pluginsWire(vs []PluginVersion) []map[string]any {
 	out := []map[string]any{}
 	for _, v := range vs {

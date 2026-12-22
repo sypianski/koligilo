@@ -21,39 +21,39 @@ import (
 	"time"
 )
 
-// Galeria wtyczek z GitHuba (TASK-9). Serwer nie ufa GitHubowi bardziej niż
-// zwykłemu uploadowi: zipball przechodzi przez tę samą walidację/normalizację
-// co ZIP wgrany ręcznie (NormalizePluginZip w plugins.go), a wersja trafia do
-// magazynu ze źródłem "galeria" i SourceRef "owner/repo@sha" — czyli
-// zapisanym, niezmiennym commitem, nie ruchomą gałęzią.
+// Plugin gallery from GitHub (TASK-9). The server does not trust GitHub more than
+// a plain upload: the zipball goes through the same validation/normalization
+// as a ZIP uploaded by hand (NormalizePluginZip in plugins.go), and the version lands in
+// the store with source "gallery" and SourceRef "owner/repo@sha" -- that is, a
+// recorded, immutable commit, not a moving branch.
 //
-// Cache wyników wyszukiwania leży w <dane>/gallery.json (TTL 24h) i jest
-// jedynym źródłem dla GET /api/admin/gallery — samo wyszukiwanie po GitHubie
-// robi POST /api/admin/gallery/refresh, GET raz (gdy cache jest zupełnie
-// pusty) oraz RefreshIfStale w tle (ticker i GET po przekroczeniu TTL). Token GitHuba (KOLIGILO_GITHUB_TOKEN) jest opcjonalny:
-// bez niego limit to 60 zapytań/h, więc dociąganie "najnowszego release" per
-// repozytorium ucina się samo, gdy limit się kończy.
+// The search results cache lives in <data>/gallery.json (TTL 24h) and is
+// the only source for GET /api/admin/gallery -- the GitHub search itself
+// is done by POST /api/admin/gallery/refresh, by GET once (when the cache is completely
+// empty) and by RefreshIfStale in the background (ticker, and GET after the TTL is exceeded). The GitHub token (KOLIGILO_GITHUB_TOKEN) is optional:
+// without it the limit is 60 requests/h, so fetching the "latest release" per
+// repository cuts itself off when the limit runs out.
 
 const (
 	ghDefaultBase = "https://api.github.com"
-	galleryMaxZip = 50 << 20 // limit zipballa z GitHuba
-	// galleryMaxEntries: wpisów w całym zipballu (nie tylko we wtyczce). Zip
-	// 50 MB może mieć ich miliony (puste/malutkie pliki), a każdy kosztuje
-	// pamięć w zip.Reader i czas w findKopluginCandidates (TASK-70).
+	galleryMaxZip = 50 << 20 // GitHub zipball limit
+	// galleryMaxEntries: entries in the whole zipball (not only in the plugin). A 50 MB
+	// zip can have millions of them (empty/tiny files), and each costs
+	// memory in zip.Reader and time in findKopluginCandidates (TASK-70).
 	galleryMaxEntries = 100000
 	galleryTTL        = 24 * time.Hour
-	// Po nieudanym odświeżeniu w tle (limit GitHuba, brak sieci) nie próbujemy
-	// ponownie przy każdym GET, tylko po tym czasie.
+	// After a failed background refresh (GitHub limit, no network) we do not retry
+	// on every GET, only after this time.
 	galleryRetry  = time.Hour
 	galleryPageSz = 30
 
-	// Autor koligilo: jego wtyczki galeria pokazuje osobno, na samej górze
-	// („Od autora koligilo”), niezależnie od gwiazdek — ogólne wyszukiwanie
-	// bierze najwyżej 300 wyników na zapytanie, a te z 0–2 gwiazdkami wypadają.
+	// The koligilo author: the gallery shows his plugins separately, at the very top
+	// ("Od autora koligilo", from the koligilo author), regardless of stars -- the general search
+	// takes at most 300 results per query, and those with 0-2 stars fall out.
 	galleryPromotedOwner = "sypianski"
 )
 
-// GalleryRepo — jeden wpis w indeksie (appstore.koplugin nazywa to "cached plugin").
+// GalleryRepo -- one entry in the index (appstore.koplugin calls this a "cached plugin").
 type GalleryRepo struct {
 	Owner         string    `json:"owner"`
 	Repo          string    `json:"repo"`
@@ -72,41 +72,41 @@ type galleryCache struct {
 	Repos     []GalleryRepo `json:"repos"`
 }
 
-// Gallery — klient GitHub API + cache na dysku. baseURL jest konfigurowalny,
-// żeby testy mogły podstawić httptest.Server zamiast prawdziwego GitHuba.
+// Gallery -- GitHub API client + on-disk cache. baseURL is configurable,
+// so tests can substitute an httptest.Server for the real GitHub.
 type Gallery struct {
 	st      *Store
 	baseURL string
-	rawURL  string // raw.githubusercontent.com; pusty = domyślny (gallery_tree.go)
+	rawURL  string // raw.githubusercontent.com; empty = default (gallery_tree.go)
 	token   string
-	// promoted: właściciel, którego wtyczki idą do sekcji „Od autora
-	// koligilo” (pusty = brak sekcji; testy go nie ustawiają).
+	// promoted: the owner whose plugins go into the "Od autora
+	// koligilo" section (empty = no section; tests do not set it).
 	promoted string
 	hc       *http.Client
 	path     string
 
 	mu         sync.Mutex
 	cache      galleryCache
-	refreshing bool      // trwa RefreshIfStale
-	lastTry    time.Time // ostatnia próba RefreshIfStale
+	refreshing bool      // RefreshIfStale in progress
+	lastTry    time.Time // last RefreshIfStale attempt
 
-	// TASK-12: cache aktualizacji, osobny plik i osobny zamek (odświeżanie
-	// aktualizacji robi dużo więcej zapytań do GitHuba niż odczyt z cache
-	// repozytoriów, więc nie chcemy blokować GET /api/admin/gallery na czas
-	// długiego sprawdzania).
+	// TASK-12: updates cache, a separate file and a separate lock (refreshing
+	// updates makes many more GitHub requests than reading from the
+	// repository cache, so we do not want to block GET /api/admin/gallery for the duration of
+	// a long check).
 	updMu   sync.Mutex
 	upd     updatesCache
 	updPath string
 }
 
-// GalleryUpdate — jeden wpis w GET /api/admin/gallery/updates: repozytorium z
-// galerii, z którego zainstalowano co najmniej jedną wersję wtyczki, wraz z
-// wynikiem porównania z najnowszym release'em (albo, gdy repo nie ma
-// release'ów, z najnowszym commitem domyślnej gałęzi).
+// GalleryUpdate -- one entry in GET /api/admin/gallery/updates: a gallery
+// repository from which at least one plugin version was installed, together with
+// the result of comparing with the latest release (or, when the repo has no
+// releases, with the latest commit of the default branch).
 type GalleryUpdate struct {
 	Repo            string    `json:"repo"`
-	Dir             string    `json:"dir"` // katalog *.koplugin (dla aktualizacji SetDevicePlugins)
-	Path            string    `json:"-"`   // ścieżka w repo (monorepo), do ponownej instalacji
+	Dir             string    `json:"dir"` // *.koplugin directory (for the SetDevicePlugins update)
+	Path            string    `json:"-"`   // path in the repo (monorepo), for reinstalling
 	CurrentSHA      string    `json:"current_sha"`
 	CurrentVersion  string    `json:"current_version,omitempty"`
 	LatestSHA       string    `json:"latest_sha,omitempty"`
@@ -115,7 +115,7 @@ type GalleryUpdate struct {
 	Changelog       string    `json:"changelog,omitempty"`
 	HTMLURL         string    `json:"html_url,omitempty"`
 	UpdateAvailable bool      `json:"update_available"`
-	Error           string    `json:"error,omitempty"` // repo się nie sprawdziło (np. limit) — reszta pól z poprzedniego sprawdzenia
+	Error           string    `json:"error,omitempty"` // the repo was not checked (e.g. limit) -- the other fields are from the previous check
 }
 
 type updatesCache struct {
@@ -202,7 +202,7 @@ func (g *Gallery) saveCache() error {
 	return os.Rename(tmp, g.path)
 }
 
-// --- limit zapytań ---
+// --- request limit ---
 
 var errGHNotFound = errors.New("nie ma takiego repozytorium, gałęzi ani commita na GitHubie")
 
@@ -240,12 +240,12 @@ func galleryErrCode(err error) int {
 	return 502
 }
 
-// --- klient GitHub API ---
+// --- GitHub API client ---
 
-// ghCheckRedirect (TASK-70): zapytania mogą nieść token GitHuba (Authorization).
-// Go sam zdejmuje ten nagłówek przy przejściu na INNĄ domenę, ale nie przy
-// zmianie schematu na tym samym hoście — przekierowanie https→http wysłałoby
-// token jawnym tekstem. Odrzucamy każdy zjazd ze schematu https oraz za długi łańcuch.
+// ghCheckRedirect (TASK-70): requests may carry the GitHub token (Authorization).
+// Go itself strips this header when moving to a DIFFERENT domain, but not on a
+// scheme change on the same host -- an https->http redirect would send the
+// token in plain text. We reject any downgrade from the https scheme and an overly long chain.
 func ghCheckRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 5 {
 		return errors.New("za dużo przekierowań")
@@ -256,9 +256,9 @@ func ghCheckRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// doGet: GET do GitHub API, dekoduje JSON do out (o ile nie nil). Zwraca
-// nagłówki odpowiedzi (nawet przy błędzie) — wołający czyta z nich
-// X-RateLimit-Remaining, żeby dociągać dane, dopóki starcza limitu.
+// doGet: GET to the GitHub API, decodes JSON into out (unless nil). Returns
+// the response headers (even on error) -- the caller reads X-RateLimit-Remaining
+// from them, to keep fetching data while the limit lasts.
 func (g *Gallery) doGet(p string, out any) (http.Header, error) {
 	req, err := http.NewRequest("GET", g.baseURL+p, nil)
 	if err != nil {
@@ -330,8 +330,8 @@ type ghRepoItem struct {
 	HTMLURL         string    `json:"html_url"`
 }
 
-// search: strony wyników wyszukiwania repozytoriów (do 3×100), zatrzymuje się
-// wcześniej, gdy strona zwróci mniej niż pełną setkę.
+// search: pages of repository search results (up to 3x100), stops
+// early when a page returns fewer than a full hundred.
 func (g *Gallery) search(query string, remaining *int) ([]GalleryRepo, error) {
 	var out []GalleryRepo
 	for pg := 1; pg <= 3; pg++ {
@@ -365,7 +365,7 @@ func (g *Gallery) latestReleaseTag(owner, repo string) (string, int, error) {
 	hdr, err := g.doGet(fmt.Sprintf("/repos/%s/%s/releases/latest", owner, repo), &resp)
 	rem := rateRemaining(hdr)
 	if errors.Is(err, errGHNotFound) {
-		return "", rem, nil // brak release'ów to nie błąd
+		return "", rem, nil // no releases is not an error
 	}
 	if err != nil {
 		return "", rem, err
@@ -380,9 +380,9 @@ type ghRelease struct {
 	HTMLURL     string    `json:"html_url"`
 }
 
-// latestRelease (pełne dane, TASK-12): jak latestReleaseTag, ale zwraca też
-// datę publikacji i treść release'u (changelog) — nil, gdy repo nie ma
-// żadnego release'u (to nie jest błąd).
+// latestRelease (full data, TASK-12): like latestReleaseTag, but also returns
+// the publication date and the release body (changelog) -- nil when the repo has
+// no release at all (this is not an error).
 func (g *Gallery) latestRelease(owner, repo string) (*ghRelease, int, error) {
 	var resp ghRelease
 	hdr, err := g.doGet(fmt.Sprintf("/repos/%s/%s/releases/latest", owner, repo), &resp)
@@ -396,13 +396,13 @@ func (g *Gallery) latestRelease(owner, repo string) (*ghRelease, int, error) {
 	return &resp, rem, nil
 }
 
-// updateTargets: dla każdego repozytorium galerii reprezentowanego w
-// magazynie wybiera "bieżącą" wersję (najświeżej dodaną) — to ona daje
-// current_sha/current_version/dir/path w wyniku CheckUpdates. Repo z
-// wieloma zainstalowanymi wtyczkami (monorepo) dostaje jeden wpis na
-// repozytorium, licząc od jego ostatnio dodanej wtyczki — uproszczenie,
-// bo GitHub API nie daje taniego sposobu porównania wielu wtyczek z tego
-// samego repo naraz bez dodatkowych zapytań na każdą z osobna.
+// updateTargets: for each gallery repository represented in the
+// store, picks the "current" version (most recently added) -- it supplies
+// current_sha/current_version/dir/path in the CheckUpdates result. A repo with
+// several installed plugins (monorepo) gets one entry per
+// repository, counted from its most recently added plugin -- a simplification,
+// because the GitHub API gives no cheap way to compare several plugins from the
+// same repo at once without extra requests for each one separately.
 func updateTargets(versions []PluginVersion) map[string]PluginVersion {
 	out := map[string]PluginVersion{}
 	for _, v := range versions {
@@ -426,12 +426,12 @@ func updateTargets(versions []PluginVersion) map[string]PluginVersion {
 	return out
 }
 
-// CheckUpdates (TASK-12) sprawdza, dla każdego repozytorium galerii użytego w
-// magazynie, czy jest nowszy release (albo, gdy repo nie ma release'ów,
-// nowszy commit domyślnej gałęzi) niż sha przypięty w source_ref bieżącej
-// wersji. Zapytania robi tylko dla repo faktycznie użytych (nie całej
-// galerii) i przerywa, gdy limit GitHub API się kończy — wynik (nawet
-// częściowy) trafia do cache na dysku.
+// CheckUpdates (TASK-12) checks, for each gallery repository used in the
+// store, whether there is a newer release (or, when the repo has no releases,
+// a newer commit of the default branch) than the sha pinned in the source_ref of the current
+// version. It makes requests only for repos actually used (not the whole
+// gallery) and stops when the GitHub API limit runs out -- the result (even a
+// partial one) goes to the on-disk cache.
 func (g *Gallery) CheckUpdates() (int, error) {
 	targets := updateTargets(g.st.ListPlugins())
 	repos := make([]string, 0, len(targets))
@@ -464,9 +464,9 @@ func (g *Gallery) CheckUpdates() (int, error) {
 			}
 			var rl *rateLimitError
 			if errors.As(err, &rl) {
-				break // limit wyczerpany — reszta zostaje przy ostatniej znanej wartości (jeśli była)
+				break // limit exhausted -- the rest keep the last known value (if there was one)
 			}
-			continue // repo się nie sprawdziło (np. skasowane) — pomiń, zostanie stara wartość z cache
+			continue // the repo was not checked (e.g. deleted) -- skip, the old value from the cache stays
 		}
 		fresh[full] = u
 	}
@@ -476,7 +476,7 @@ func (g *Gallery) CheckUpdates() (int, error) {
 		if u, ok := fresh[full]; ok {
 			out = append(out, u)
 		} else if u, ok := prevByRepo[full]; ok {
-			out = append(out, u) // nieodświeżone w tym przebiegu — zostaje ostatnia znana wartość
+			out = append(out, u) // not refreshed in this pass -- the last known value stays
 		}
 	}
 
@@ -493,9 +493,9 @@ func (g *Gallery) CheckUpdates() (int, error) {
 	return len(out), nil
 }
 
-// checkOneRepo sprawdza jedno repozytorium galerii (release albo, w jego
-// braku, commit domyślnej gałęzi) i zwraca gotowy GalleryUpdate. Zużywa 1-2
-// zapytania do GitHub API.
+// checkOneRepo checks one gallery repository (a release or, if there is
+// none, the default branch commit) and returns a ready GalleryUpdate. Uses 1-2
+// GitHub API requests.
 func (g *Gallery) checkOneRepo(full string, cur PluginVersion) (GalleryUpdate, int, error) {
 	parts := strings.SplitN(full, "/", 2)
 	owner, repo := parts[0], parts[1]
@@ -534,14 +534,14 @@ func (g *Gallery) checkOneRepo(full string, cur PluginVersion) (GalleryUpdate, i
 	u.LatestSHA = latestSHA
 	u.UpdateAvailable = latestSHA != "" && latestSHA != curSHA
 	if rem >= 0 {
-		rem-- // druga runda zapytań (ResolveSHA) nie zwraca tu nagłówka — przybliżenie
+		rem-- // the second round of requests (ResolveSHA) does not return the header here -- an approximation
 	}
 	return u, rem, nil
 }
 
-// RefreshIfStale odświeża katalog galerii, gdy cache jest starszy niż
-// galleryTTL. Jedna próba naraz, a po porażce kolejna dopiero po galleryRetry.
-// Brak cache (UpdatedAt zerowe) też liczy się jako przeterminowany.
+// RefreshIfStale refreshes the gallery catalog when the cache is older than
+// galleryTTL. One attempt at a time, and after a failure the next one only after galleryRetry.
+// No cache (zero UpdatedAt) also counts as stale.
 func (g *Gallery) RefreshIfStale() {
 	g.mu.Lock()
 	if time.Since(g.cache.UpdatedAt) <= galleryTTL || g.refreshing || time.Since(g.lastTry) < galleryRetry {
@@ -560,10 +560,10 @@ func (g *Gallery) RefreshIfStale() {
 	}
 }
 
-// Refresh odpytuje GitHub Search API (temat koreader-plugin + nazwy
-// *koplugin*), scala i odduplikowuje wyniki po full_name, po czym dociąga
-// najnowszy release dla każdego repo, dopóki starcza limitu zapytań. Wynik
-// zapisuje do cache na dysku (nawet częściowy, jeśli limit padł w trakcie).
+// Refresh queries the GitHub Search API (topic koreader-plugin + names
+// *koplugin*), merges and deduplicates the results by full_name, then fetches
+// the latest release for each repo while the request limit lasts. The result is
+// written to the on-disk cache (even a partial one, if the limit ran out midway).
 func (g *Gallery) Refresh() (int, error) {
 	remaining := 1000
 	var repos []GalleryRepo
@@ -577,7 +577,7 @@ func (g *Gallery) Refresh() (int, error) {
 		items, err := g.search(q, &remaining)
 		if err != nil {
 			if len(repos) > 0 {
-				break // częściowe wyniki (np. limit padł na drugim zapytaniu) lepsze niż żadne
+				break // partial results (e.g. the limit ran out on the second request) are better than none
 			}
 			return 0, err
 		}
@@ -590,7 +590,7 @@ func (g *Gallery) Refresh() (int, error) {
 			repos = append(repos, it)
 		}
 	}
-	// Polecane pierwsze, żeby to one dostały tag release, gdy limit API się kończy.
+	// Featured first, so that they get the release tag when the API limit runs out.
 	sort.Slice(repos, func(i, j int) bool {
 		if repos[i].Promoted != repos[j].Promoted {
 			return repos[i].Promoted
@@ -622,8 +622,8 @@ func (g *Gallery) Refresh() (int, error) {
 	return len(repos), err
 }
 
-// defaultBranch: podpowiedź z cache, żeby nie płacić dodatkowym zapytaniem
-// o /repos/{o}/{r}, kiedy repo jest już zindeksowane.
+// defaultBranch: a hint from the cache, so as not to pay for an extra request
+// to /repos/{o}/{r} when the repo is already indexed.
 func (g *Gallery) defaultBranch(owner, repo string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -636,9 +636,9 @@ func (g *Gallery) defaultBranch(owner, repo string) string {
 	return ""
 }
 
-// ResolveSHA zamienia ref (tag, gałąź, sha albo pusty = domyślna gałąź) na
-// pełny SHA commita — instalacja zawsze przypina konkretny commit, nigdy
-// ruchomą gałąź.
+// ResolveSHA turns a ref (tag, branch, sha or empty = default branch) into
+// the full commit SHA -- installation always pins a specific commit, never
+// a moving branch.
 func (g *Gallery) ResolveSHA(owner, repo, ref string) (string, error) {
 	if ref == "" {
 		ref = g.defaultBranch(owner, repo)
@@ -664,16 +664,16 @@ func (g *Gallery) ResolveSHA(owner, repo, ref string) (string, error) {
 	if c.SHA == "" {
 		return "", errors.New("GitHub nie zwrócił sha commita")
 	}
-	// sha trafia dalej do adresów (zipball/{sha}, raw/…/{sha}/…) i do SourceRef —
-	// wolno tylko pełne 40 znaków szesnastkowych, nic, co zmieniłoby ścieżkę.
+	// the sha goes on into addresses (zipball/{sha}, raw/.../{sha}/...) and into SourceRef --
+	// only full 40 hex characters are allowed, nothing that would change the path.
 	if !fullGitShaRe.MatchString(c.SHA) {
 		return "", errors.New("GitHub zwrócił niepoprawny sha commita")
 	}
 	return c.SHA, nil
 }
 
-// downloadZipball ściąga archiwum repozytorium przypięte do konkretnego sha
-// (https://api.github.com/repos/{o}/{r}/zipball/{sha}) z limitem rozmiaru.
+// downloadZipball downloads the repository archive pinned to a specific sha
+// (https://api.github.com/repos/{o}/{r}/zipball/{sha}) with a size limit.
 func (g *Gallery) downloadZipball(owner, repo, sha string) ([]byte, error) {
 	req, err := http.NewRequest("GET", fmt.Sprintf("%s/repos/%s/%s/zipball/%s", g.baseURL, owner, repo, sha), nil)
 	if err != nil {
@@ -706,14 +706,14 @@ func (g *Gallery) downloadZipball(owner, repo, sha string) ([]byte, error) {
 	return data, nil
 }
 
-// --- repakowanie zipballa do formatu magazynu (task-6) ---
+// --- repacking the zipball into the store format (task-6) ---
 
-// findKopluginCandidates szuka katalogów *.koplugin z _meta.lua w środku,
-// gdziekolwiek w zipballu (także w monorepo, np. KoInsight:
-// plugins/koinsight.koplugin). Zwraca prefiks katalogu-korzenia zipballa
-// (zawsze "owner-repo-sha") i listę kandydatów: pełną ścieżkę katalogu, albo
-// "" jako oznaczenie specjalnego przypadku "_meta.lua leży w korzeniu
-// repozytorium" (samo repo jest wtyczką).
+// findKopluginCandidates looks for *.koplugin directories with _meta.lua inside,
+// anywhere in the zipball (also in a monorepo, e.g. KoInsight:
+// plugins/koinsight.koplugin). Returns the prefix of the zipball's root directory
+// (always "owner-repo-sha") and a list of candidates: the full directory path, or
+// "" as the marker of the special case "_meta.lua lies in the root of the
+// repository" (the repo itself is the plugin).
 func findKopluginCandidates(zr *zip.Reader) (topPrefix string, candidates []string, err error) {
 	for _, f := range zr.File {
 		name := strings.TrimSuffix(f.Name, "/")
@@ -749,8 +749,8 @@ func findKopluginCandidates(zr *zip.Reader) (topPrefix string, candidates []stri
 	return topPrefix, candidates, nil
 }
 
-// candidateRel: ścieżka kandydata względem korzenia repo, do pokazania
-// userowi i do porównania z parametrem "path" żądania instalacji.
+// candidateRel: the candidate's path relative to the repo root, to show to
+// the user and to compare with the "path" parameter of the install request.
 func candidateRel(c, topPrefix string) string {
 	if c == "" {
 		return ""
@@ -758,19 +758,19 @@ func candidateRel(c, topPrefix string) string {
 	return strings.TrimPrefix(c, topPrefix+"/")
 }
 
-// needsDirName: błąd zwracany, gdy _meta.lua leży w korzeniu repozytorium,
-// którego nazwa nie kończy się na .koplugin, a żądanie nie podało "dir". Nazwy
-// katalogu nie da się wtedy ustalić z repo ani z _meta.lua (pole "name" jest
-// opcjonalne), więc pyta o nią usera; suggest to tylko podpowiedź do pola.
+// needsDirName: the error returned when _meta.lua lies in the repository root
+// whose name does not end in .koplugin, and the request gave no "dir". The directory
+// name then cannot be determined from the repo or from _meta.lua (the "name" field is
+// optional), so it asks the user; suggest is only a hint for the field.
 type needsDirName struct{ repo, suggest string }
 
 func (e *needsDirName) Error() string {
 	return fmt.Sprintf("_meta.lua jest w korzeniu repozytorium, ale nazwa repo %q nie kończy się na .koplugin — podaj nazwę katalogu wtyczki", e.repo)
 }
 
-// suggestDirName: z nazwy repo robi podpowiedź nazwy katalogu (bez .koplugin):
-// zdejmuje przedrostek "koreader-"/"koreader." i przyrostek "-koreader"/
-// "-koplugin". Pusty wynik = brak sensownej podpowiedzi.
+// suggestDirName: turns a repo name into a directory name hint (without .koplugin):
+// strips the prefix "koreader-"/"koreader." and the suffix "-koreader"/
+// "-koplugin". An empty result = no sensible hint.
 func suggestDirName(repo string) string {
 	n := strings.ToLower(repo)
 	for _, p := range []string{"koreader-", "koreader.", "koreader_"} {
@@ -785,9 +785,9 @@ func suggestDirName(repo string) string {
 	return n
 }
 
-// cleanDirName sprawdza nazwę katalogu podaną przez usera (z .koplugin albo
-// bez) i zwraca ją z przyrostkiem .koplugin. Reguła ta sama co dla każdej
-// wtyczki w magazynie (pluginDirRe), więc nic spoza niej nie przejdzie.
+// cleanDirName checks a directory name given by the user (with .koplugin or
+// without) and returns it with the .koplugin suffix. The same rule as for every
+// plugin in the store (pluginDirRe), so nothing outside it passes.
 func cleanDirName(in string) (string, error) {
 	n := strings.TrimSpace(in)
 	if len(n) > len(".koplugin") && strings.EqualFold(n[len(n)-len(".koplugin"):], ".koplugin") {
@@ -800,10 +800,10 @@ func cleanDirName(in string) (string, error) {
 	return dir, nil
 }
 
-// pluginDirFor ustala nazwę katalogu docelowego wtyczki w magazynie. dirName
-// (z "dir" żądania albo z już zainstalowanej wersji przy aktualizacji) liczy
-// się tylko wtedy, gdy _meta.lua leży w korzeniu repo bez .koplugin w nazwie;
-// katalog *.koplugin w repo zawsze ma pierwszeństwo.
+// pluginDirFor determines the target directory name of a plugin in the store. dirName
+// (from the request's "dir" or from the already installed version on update) counts
+// only when _meta.lua lies in the repo root without .koplugin in the name;
+// a *.koplugin directory in the repo always takes precedence.
 func pluginDirFor(chosen, repo, dirName string) (string, error) {
 	if chosen == "" {
 		if !strings.HasSuffix(strings.ToLower(repo), ".koplugin") {
@@ -817,12 +817,12 @@ func pluginDirFor(chosen, repo, dirName string) (string, error) {
 	return path.Base(chosen), nil
 }
 
-// repackPlugin przepakowuje pliki spod prefiksu (katalog *.koplugin w
-// zipballu) do nowego ZIP-a z jednym katalogiem najwyższego poziomu o nazwie
-// pluginDir. Wynik trafia dalej do AddPlugin/NormalizePluginZip — to ona
-// pilnuje bezpieczeństwa nazw (checkZipName) i poprawności wtyczki. Tu, w trakcie
-// rozpakowania, pilnujemy liczby plików i łącznego rozmiaru (zip-bomba w zipballu
-// rozdęłaby bufor, zanim walidacja zobaczy wynik) oraz odrzucamy dowiązania.
+// repackPlugin repacks the files under a prefix (a *.koplugin directory in
+// the zipball) into a new ZIP with a single top-level directory named
+// pluginDir. The result goes on to AddPlugin/NormalizePluginZip -- that is what
+// guards name safety (checkZipName) and plugin validity. Here, during
+// unpacking, we guard the file count and total size (a zip bomb in the zipball
+// would inflate the buffer before validation sees the result) and reject symlinks.
 func repackPlugin(zr *zip.Reader, prefix, pluginDir string) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -888,11 +888,11 @@ func (s *Server) galleryRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/admin/gallery/update", s.admin(s.adminGalleryUpdate))
 }
 
-// adminGalleryList: GET /api/admin/gallery?q=&sort=stars|updated&page= —
-// czyta wyłącznie z cache. Gdy cache jeszcze nigdy nie był odświeżony, robi
-// to raz sam (bo pusta galeria przy pierwszym uruchomieniu nie jest
-// użyteczna); błąd tego jednorazowego odświeżenia trafia do pola "note",
-// nie przerywa odpowiedzi.
+// adminGalleryList: GET /api/admin/gallery?q=&sort=stars|updated&page= --
+// reads solely from the cache. When the cache has never been refreshed, it does
+// so once itself (because an empty gallery on first run is not
+// useful); an error of that one-off refresh goes into the "note" field,
+// it does not abort the response.
 func (s *Server) adminGalleryList(w http.ResponseWriter, r *http.Request) {
 	g := s.gal
 	c := g.Cached()
@@ -937,7 +937,7 @@ func (s *Server) adminGalleryList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{
 		"repos":      filtered[start:end],
-		"promoted":   promoted, // osobna sekcja nad listą, poza stronicowaniem
+		"promoted":   promoted, // a separate section above the list, outside pagination
 		"total":      total,
 		"page":       page,
 		"updated_at": c.UpdatedAt,
@@ -948,7 +948,7 @@ func (s *Server) adminGalleryList(w http.ResponseWriter, r *http.Request) {
 	case c.UpdatedAt.IsZero():
 		out["note"] = "galeria jeszcze nie odświeżona — wywołaj POST /api/admin/gallery/refresh"
 	case time.Since(c.UpdatedAt) > galleryTTL:
-		out["stale"] = true // odpowiedź idzie ze starego cache; świeży będzie przy następnym GET
+		out["stale"] = true // the response comes from the stale cache; a fresh one will be there at the next GET
 		go g.RefreshIfStale()
 	}
 	writeJSON(w, 200, out)
@@ -965,8 +965,8 @@ func (s *Server) adminGalleryRefresh(w http.ResponseWriter, r *http.Request) {
 
 var repoRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}$`)
 
-// validRepo: "owner/nazwa" jak w repoRe, ale bez segmentów "." i ".." — obie części
-// trafiają do ścieżek API GitHuba (/repos/{owner}/{repo}/…), a "../.." zmieniłoby adres.
+// validRepo: "owner/name" as in repoRe, but without "." and ".." segments -- both parts
+// go into GitHub API paths (/repos/{owner}/{repo}/...), and "../.." would change the address.
 func validRepo(full string) bool {
 	if !repoRe.MatchString(full) {
 		return false
@@ -975,28 +975,28 @@ func validRepo(full string) bool {
 	return owner != "." && owner != ".." && repo != "." && repo != ".."
 }
 
-// fullGitShaRe — sha commita zwrócone przez ResolveSHA: zawsze pełne 40 znaków.
+// fullGitShaRe -- a commit sha returned by ResolveSHA: always the full 40 characters.
 var fullGitShaRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// gitShaRe — sha commita w SourceRef ("owner/repo@sha"); to sha z GitHuba
-// (git, zwykle 40 znaków), nie mylić z shaRe w plugins.go (sha256 zawartości
-// ZIP-a wtyczki w magazynie, zawsze 64 znaki).
+// gitShaRe -- a commit sha in SourceRef ("owner/repo@sha"); this is a sha from GitHub
+// (git, usually 40 characters), not to be confused with shaRe in plugins.go (sha256 of the contents of
+// the plugin ZIP in the store, always 64 characters).
 var gitShaRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
-// ambiguousCandidates: błąd zwracany zamiast pliku, kiedy repo ma więcej niż
-// jeden katalog *.koplugin, a "path" nie wskazał jednoznacznie, który.
+// ambiguousCandidates: the error returned instead of a file when the repo has more than
+// one *.koplugin directory and "path" did not say unambiguously which one.
 type ambiguousCandidates struct{ rels []string }
 
 func (e *ambiguousCandidates) Error() string {
 	return `wiele katalogów *.koplugin w repozytorium — podaj "path" z jednym z candidates`
 }
 
-// packGalleryPlugin (lokalne, bez sieci) znajduje kandydatów *.koplugin w już
-// pobranym zipballu i repakuje wybranego (wantPath) do ZIP-a gotowego dla
-// AddPlugin. Współdzielone przez POST /api/admin/gallery/install (task-9) i
-// POST /api/admin/gallery/update (task-12) — ta sama logika wyboru
-// kandydata, żeby aktualizacja z zapamiętanym Path działała identycznie jak
-// pierwsza instalacja.
+// packGalleryPlugin (local, no network) finds *.koplugin candidates in the already
+// downloaded zipball and repacks the chosen one (wantPath) into a ZIP ready for
+// AddPlugin. Shared by POST /api/admin/gallery/install (task-9) and
+// POST /api/admin/gallery/update (task-12) -- the same candidate selection
+// logic, so that an update with a remembered Path works identically to the
+// first installation.
 func packGalleryPlugin(zr *zip.Reader, repoName, wantPath, dirName string) ([]byte, string, string, error) {
 	if len(zr.File) > galleryMaxEntries {
 		return nil, "", "", fmt.Errorf("zipball repozytorium ma więcej niż %d wpisów", galleryMaxEntries)
@@ -1023,7 +1023,7 @@ func packGalleryPlugin(zr *zip.Reader, repoName, wantPath, dirName string) ([]by
 			for i, c := range candidates {
 				rel := candidateRel(c, topPrefix)
 				if rel == "" {
-					rel = "." // korzeń repozytorium
+					rel = "." // repository root
 				}
 				rels[i] = rel
 			}
@@ -1046,8 +1046,8 @@ func packGalleryPlugin(zr *zip.Reader, repoName, wantPath, dirName string) ([]by
 }
 
 // adminGalleryInstall: POST /api/admin/gallery/install
-// {"repo":"owner/name","ref":"tag albo sha (opcjonalnie)","path":"do
-// rozstrzygnięcia wielu kandydatów *.koplugin (opcjonalnie)"}.
+// {"repo":"owner/name","ref":"tag or sha (optional)","path":"to
+// resolve several *.koplugin candidates (optional)"}.
 func (s *Server) adminGalleryInstall(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Repo string `json:"repo"`
@@ -1108,9 +1108,9 @@ func (s *Server) adminGalleryInstall(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// adminGalleryUpdatesList: GET /api/admin/gallery/updates — czyta wyłącznie z
-// cache (jak adminGalleryList), z jednorazowym auto-sprawdzeniem, gdy cache
-// jeszcze nigdy nie było liczone i jest co sprawdzać.
+// adminGalleryUpdatesList: GET /api/admin/gallery/updates -- reads solely from
+// the cache (like adminGalleryList), with a one-off auto-check when the cache
+// has never been computed and there is something to check.
 func (s *Server) adminGalleryUpdatesList(w http.ResponseWriter, r *http.Request) {
 	g := s.gal
 	c := g.CachedUpdates()
@@ -1141,11 +1141,11 @@ func (s *Server) adminGalleryUpdatesCheck(w http.ResponseWriter, r *http.Request
 	writeJSON(w, 200, out)
 }
 
-// adminGalleryUpdate: POST /api/admin/gallery/update {"repo":"owner/name"} —
-// instaluje najnowszy sha z ostatnio policzonych /api/admin/gallery/updates
-// (ten sam Path co poprzednia wersja tego repo) i podmienia sha w stanie
-// docelowym każdego urządzenia, które miało starą wersję tej wtyczki.
-// Czytnik i tak poprosi o osobne potwierdzenie instalacji.
+// adminGalleryUpdate: POST /api/admin/gallery/update {"repo":"owner/name"} --
+// installs the latest sha from the most recently computed /api/admin/gallery/updates
+// (the same Path as the previous version of this repo) and replaces the sha in the
+// target state of every device that had the old version of this plugin.
+// The reader will still ask for a separate installation confirmation.
 func (s *Server) adminGalleryUpdate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Repo string `json:"repo"`
@@ -1187,8 +1187,8 @@ func (s *Server) adminGalleryUpdate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "zipball z GitHuba nie jest poprawnym ZIP-em: " + err.Error()})
 		return
 	}
-	// Wtyczka z korzenia repo bez .koplugin w nazwie: nazwa katalogu to ta, pod którą
-	// zainstalowano poprzednią wersję (upd.Dir), więc aktualizacja niczego nie pyta.
+	// A plugin from the repo root without .koplugin in the name: the directory name is the one under which
+	// the previous version was installed (upd.Dir), so the update asks about nothing.
 	repacked, _, rel, err := packGalleryPlugin(zr, repo, upd.Path, upd.Dir)
 	var amb *ambiguousCandidates
 	switch {

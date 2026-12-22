@@ -2,37 +2,37 @@ package main
 
 import "strings"
 
-// Katalog grup ustawień — jedyne źródło prawdy o tym, CO wolno synchronizować.
-// Plugin dostaje z serwera tylko wpisy grup włączonych dla danego urządzenia,
-// a serwer odrzuca zapisy spoza nich. Niezależnie od tego plugin ma własną,
-// twardą czarną listę kluczy urządzenia (DEVICE_KEYS w sync.lua).
+// Catalog of setting groups -- the single source of truth on WHAT may be synchronized.
+// The plugin receives from the server only the entries of groups enabled for the given device,
+// and the server rejects writes outside them. Independently of that, the plugin has its own
+// hard blacklist of device keys (DEVICE_KEYS in sync.lua).
 //
-// Identyfikator wartości (ID):
-//   "<plik>|<ścieżka.z.kropkami>" — wpis Key (zagnieżdżony klucz),
-//   "<plik>#<klucz>"              — klucz najwyższego poziomu dopasowany Prefix
-//                                    (bez dzielenia po kropkach: nazwy profili
-//                                    mogą zawierać kropki).
+// Value identifier (ID):
+//   "<file>|<path.with.dots>"  -- Key entry (nested key),
+//   "<file>#<key>"             -- top-level key matched by Prefix
+//                                    (no splitting on dots: profile names
+//                                    may contain dots).
 
 type Entry struct {
 	File   string   `json:"file"`
-	Key    string   `json:"key,omitempty"`    // dokładna ścieżka, np. "wallabag.server_url"
-	Prefix *string  `json:"prefix,omitempty"` // klucze top-level z tym prefiksem ("" = wszystkie)
-	Except []string `json:"except,omitempty"` // wyjątki dla Prefix
+	Key    string   `json:"key,omitempty"`    // exact path, e.g. "wallabag.server_url"
+	Prefix *string  `json:"prefix,omitempty"` // top-level keys with this prefix ("" = all)
+	Except []string `json:"except,omitempty"` // exceptions for Prefix
 }
 
 type Group struct {
 	ID          string  `json:"id"`
-	Category    string  `json:"category"` // klucz z Categories: porządek grup w panelu (TASK-30), nie wpływa na synchronizację
+	Category    string  `json:"category"` // key from Categories: group order in the panel (TASK-30), does not affect synchronization
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
-	Warning     string  `json:"warning,omitempty"` // dlaczego domyślnie wyłączone / na co uważać
-	Secret      bool    `json:"secret,omitempty"`  // zawiera hasła/tokeny
+	Warning     string  `json:"warning,omitempty"` // why disabled by default / what to watch out for
+	Secret      bool    `json:"secret,omitempty"`  // contains passwords/tokens
 	Default     bool    `json:"default"`
 	Entries     []Entry `json:"entries"`
 }
 
-// Kategorie grup — tylko do układu panelu („Co synchronizować”): kolejność i nazwy sekcji.
-// Nie zmieniają identyfikatorów grup ani tego, co wolno synchronizować.
+// Group categories -- only for the panel layout ("Co synchronizować", what to sync): order and section names.
+// They change neither group IDs nor what may be synchronized.
 type Category struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -47,17 +47,17 @@ var Categories = []Category{
 
 const readerFile = "settings.reader.lua"
 
-// Plik ustawień KOPada. Wspólny jest tylko klucz padmap (format: PC-011 i PC-014,
-// walidacja: padmap.go); flaga enabled i wybór układu pada zostają lokalne
-// (PC-012) — włączenie KOPada na Decku nie może włączać go na czytniku bez pada.
+// KOPad settings file. Only the padmap key is shared (format: PC-011 and PC-014,
+// validation: padmap.go); the enabled flag and the pad layout choice stay local
+// (PC-012) -- enabling KOPad on the Deck must not enable it on a reader without a pad.
 const kopadFile = "settings/kopad.lua"
 
 func pfx(s string) *string { return &s }
 
-// Klucze zależne od fizycznego ekranu mają własne grupy, domyślnie off (TASK-96): marginesy
-// („uklad”) i rozmiar czcionki („rozmiar”). Układ akapitu („akapit”) i liczba kolumn
-// („kolumny”) są osobne, żeby dało się je synchronizować niezależnie od reszty wyglądu.
-// Wszystkie te klucze są wpisami Key (ID `plik|klucz`), a „wyglad” bierze resztę copt_*.
+// Keys that depend on the physical screen have their own groups, default off (TASK-96): margins
+// ("uklad") and font size ("rozmiar"). Paragraph layout ("akapit") and the number of columns
+// ("kolumny") are separate so they can be synchronized independently of the rest of the appearance.
+// All these keys are Key entries (ID `file|key`), and "wyglad" takes the rest of copt_*.
 var (
 	marginKeys = []string{
 		"copt_h_page_margins", "copt_t_page_margin", "copt_b_page_margin",
@@ -68,7 +68,7 @@ var (
 	}
 )
 
-// wygladExcept: klucze copt_*, które mają własne grupy albo zostają lokalne.
+// wygladExcept: copt_* keys that have their own groups or stay local.
 func wygladExcept() []string {
 	out := []string{"copt_rotation_mode", "copt_visible_pages", "copt_font_size"}
 	out = append(out, marginKeys...)
@@ -95,8 +95,8 @@ var Catalog = []Group{
 		Entries:     keys(readerFile, "copt_font_size"),
 	},
 	{
-		// ID „uklad” zostaje z dawnej grupy „Rozmiar czcionki i marginesy”: pod nim czytniki
-		// i grupy czytników mają zapisany wybór.
+		// The ID "uklad" stays from the former group "Rozmiar czcionki i marginesy" (font size and margins): readers
+		// and reader groups have their choice saved under it.
 		ID: "uklad", Category: "wyglad", Name: "Marginesy",
 		Description: "Marginesy strony: lewy i prawy, górny i dolny oraz ich synchronizacja. Osobno od rozmiaru czcionki.",
 		Warning:     "Zależą od wielkości i rozdzielczości ekranu. Włącz tylko między urządzeniami o podobnym ekranie.",
@@ -262,8 +262,8 @@ var Catalog = []Group{
 			"vortpaf_text_gap", "vortpaf_strip_pad", "vortpaf_numbers_from"),
 	},
 	{
-		// Adresy (API, ingest) jadą wyłącznie razem z kluczami: adres w grupie
-		// jawnej pozwoliłby jednemu urządzeniu przekierować cudzy klucz na obcy serwer.
+		// Addresses (API, ingest) travel only together with keys: an address in an
+		// explicit group would let one device redirect another's key to a foreign server.
 		ID: "vortpaf_klucze", Category: "wtyczki", Name: "Vortpaf: klucz API i Vortuyo",
 		Description: "Dostęp do modelu AI Vortpafa (adres API, model, klucz) oraz adres i token usługi vortuyo-ingest, do której każdy czytnik wysyła wyszukane słowa (wspólna baza Vortuyo).",
 		Warning:     "Klucz API i token to sekrety. Włączaj tylko między urządzeniami, którym ufasz.",
@@ -273,8 +273,8 @@ var Catalog = []Group{
 	},
 }
 
-// NeverSynced — pokazywane w UI jako „zostaje na urządzeniu”, z uzasadnieniem.
-// Faktyczne egzekwowanie: DEVICE_KEYS w pluginie + brak tych kluczy w Catalog.
+// NeverSynced -- shown in the UI as "stays on the device", with a justification.
+// Actual enforcement: DEVICE_KEYS in the plugin + absence of these keys in Catalog.
 type NeverItem struct {
 	Name   string `json:"name"`
 	Reason string `json:"reason"`
@@ -307,7 +307,7 @@ func groupByID(id string) *Group {
 	return nil
 }
 
-// Matches mówi, czy ID wartości należy do wpisu.
+// Matches tells whether the value ID belongs to the entry.
 func (e Entry) Matches(id string) bool {
 	if e.Prefix != nil {
 		f, k, ok := strings.Cut(id, "#")
@@ -324,7 +324,7 @@ func (e Entry) Matches(id string) bool {
 	return id == e.File+"|"+e.Key
 }
 
-// GroupOf zwraca grupę, do której należy ID (albo nil).
+// GroupOf returns the group the ID belongs to (or nil).
 func GroupOf(id string) *Group {
 	for i := range Catalog {
 		for _, e := range Catalog[i].Entries {

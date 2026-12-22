@@ -10,23 +10,23 @@ import (
 	"time"
 )
 
-// Grupy czytników (TASK-90): urządzenia o podobnym ekranie dostają własny zestaw wartości
-// wybranych grup katalogu (np. marginesów i rozmiaru czcionki), reszta ustawień zostaje
-// wspólna dla wszystkich. Nie mylić z grupami KATALOGU (Group w catalog.go = „co synchronizować”).
+// Reader groups (TASK-90): devices with a similar screen get their own set of values for
+// selected catalog groups (e.g. margins and font size), while the rest of the settings stays
+// shared by all. Not to be confused with catalog GROUPS (Group in catalog.go = "what to sync").
 //
-// Model: State.Values to przestrzeń wspólna. Grupa czytników ma własną przestrzeń
-// ReaderGroup.Values, ale tylko dla grup katalogu z ReaderGroup.Scoped; wartość z innej
-// grupy katalogu zawsze leży w przestrzeni wspólnej. Czytnik bez grupy (albo z grupą,
-// której już nie ma) widzi wyłącznie przestrzeń wspólną, więc wtyczka nie zna żadnych zmian:
-// dostaje po prostu inny zestaw `values`/`deleted`. „Co synchronizować” (Device.Groups)
-// działa jak dotąd, niezależnie od grupy czytników.
+// Model: State.Values is the shared space. A reader group has its own space
+// ReaderGroup.Values, but only for catalog groups in ReaderGroup.Scoped; a value from another
+// catalog group always lives in the shared space. A reader without a group (or with a group
+// that no longer exists) sees only the shared space, so the plugin knows nothing about changes:
+// it simply receives a different set of `values`/`deleted`. "Co synchronizować" (what to sync, Device.Groups)
+// works as before, independently of the reader group.
 
 type ReaderGroup struct {
 	ID      string    `json:"id"`
 	Name    string    `json:"name"`
 	Created time.Time `json:"created"`
-	// Scoped: ID grup katalogu, których wartości ta grupa ma osobne. Zawsze same
-	// grupy z readerGroupScopable, w kolejności katalogu.
+	// Scoped: IDs of catalog groups whose values this group keeps separately. Always only
+	// groups from readerGroupScopable, in catalog order.
 	Scoped []string          `json:"scoped"`
 	Values map[string]*Value `json:"values,omitempty"`
 }
@@ -38,14 +38,14 @@ const (
 
 var readerGroupIDRe = regexp.MustCompile(`^[0-9a-f]{8}$`)
 
-// readerGroupScopable: grupy z danymi logowania i konta zostają wspólne — panel zapisuje
-// je przez osobne trasy (accounts.go), które znają tylko przestrzeń wspólną.
+// readerGroupScopable: groups with credentials and accounts stay shared -- the panel saves
+// them through separate routes (accounts.go), which know only the shared space.
 func readerGroupScopable(g *Group) bool {
 	return g != nil && !g.Secret && g.Category != "konta"
 }
 
-// defaultReaderScope: nowa grupa dostaje osobny „wygląd” (czcionka, marginesy, stopka),
-// bo to różni czytniki o różnych ekranach; resztę użytkownik dopisuje sam.
+// defaultReaderScope: a new group gets a separate "wyglad" (appearance: font, margins, footer),
+// because that is what differs between readers with different screens; the user adds the rest.
 func defaultReaderScope() []string {
 	out := []string{}
 	for i := range Catalog {
@@ -56,8 +56,8 @@ func defaultReaderScope() []string {
 	return out
 }
 
-// normScope zostawia same istniejące, dozwolone grupy katalogu, bez powtórzeń,
-// w kolejności katalogu. Nieznane albo zabronione ID to błąd (nie ciche pominięcie).
+// normScope keeps only existing, allowed catalog groups, without repeats,
+// in catalog order. An unknown or forbidden ID is an error (not a silent skip).
 func normScope(in []string) ([]string, error) {
 	want := map[string]bool{}
 	for _, id := range in {
@@ -88,8 +88,8 @@ func (g *ReaderGroup) scopes(catalogGroup string) bool {
 	return false
 }
 
-// spaceLocked wybiera przestrzeń wartości dla ID u czytnika z grupą rg ("" = bez grupy).
-// Wołać pod zamkiem. Zwraca mapę, do której wolno pisać (grupowa jest tworzona leniwie).
+// spaceLocked picks the value space for an ID on a reader with group rg ("" = no group).
+// Call under the lock. Returns a map that may be written to (the group one is created lazily).
 func (st *Store) spaceLocked(rg, id string) map[string]*Value {
 	if g := st.S.ReaderGroups[rg]; g != nil {
 		if cg := GroupOf(id); cg != nil && g.scopes(cg.ID) {
@@ -102,7 +102,7 @@ func (st *Store) spaceLocked(rg, id string) map[string]*Value {
 	return st.S.Values
 }
 
-// ownsLocked: czy ID leży w przestrzeni grupy rg (a nie we wspólnej).
+// ownsLocked: whether the ID lives in the space of group rg (and not in the shared one).
 func (st *Store) ownsLocked(rg, id string) bool {
 	g := st.S.ReaderGroups[rg]
 	if g == nil {
@@ -112,10 +112,10 @@ func (st *Store) ownsLocked(rg, id string) bool {
 	return cg != nil && g.scopes(cg.ID)
 }
 
-// seedLocked kopiuje aktualne wartości wspólne grupy katalogu cg do przestrzeni grupy
-// czytników (tylko te, których tam jeszcze nie ma; nagrobków nie kopiujemy). Dzięki temu
-// rozdzielenie ustawień niczego nie zmienia czytnikom, dopóki ktoś nie zmieni wartości
-// w jednej z grup.
+// seedLocked copies the current shared values of catalog group cg into the space of the reader
+// group (only those not yet there; tombstones are not copied). Thanks to this,
+// splitting the settings changes nothing for readers until someone changes a value
+// in one of the groups.
 func (st *Store) seedLocked(g *ReaderGroup, cg string) {
 	for id, v := range st.S.Values {
 		if v == nil || v.V == nil {
@@ -142,7 +142,7 @@ func cleanReaderGroupName(name string) (string, error) {
 	return name, nil
 }
 
-// CreateReaderGroup zakłada grupę; scoped == nil → defaultReaderScope().
+// CreateReaderGroup creates a group; scoped == nil -> defaultReaderScope().
 func (st *Store) CreateReaderGroup(name string, scoped []string) (*ReaderGroup, error) {
 	name, err := cleanReaderGroupName(name)
 	if err != nil {
@@ -178,10 +178,10 @@ func (st *Store) CreateReaderGroup(name string, scoped []string) (*ReaderGroup, 
 	return &cp, nil
 }
 
-// UpdateReaderGroup zmienia nazwę (name != "") i/albo zestaw osobnych grup katalogu
-// (scoped != nil). Dodanie grupy katalogu do zestawu kopiuje do niej bieżące wartości
-// wspólne; zdjęcie jej z zestawu odkłada wartości grupy w uśpieniu (wracają po ponownym
-// dodaniu), a czytniki grupy zaczynają widzieć wartości wspólne.
+// UpdateReaderGroup changes the name (name != "") and/or the set of separate catalog groups
+// (scoped != nil). Adding a catalog group to the set copies the current shared values into it;
+// removing it from the set puts the group's values to sleep (they return after it is
+// added again), and the group's readers start to see the shared values.
 func (st *Store) UpdateReaderGroup(id, name string, scoped []string) error {
 	if name != "" {
 		var err error
@@ -229,8 +229,8 @@ func (st *Store) UpdateReaderGroup(id, name string, scoped []string) error {
 	return nil
 }
 
-// DeleteReaderGroup usuwa grupę razem z jej wartościami; jej czytniki wracają do wartości wspólnych.
-// Zwraca liczbę czytników, które w niej były.
+// DeleteReaderGroup deletes the group together with its values; its readers return to the shared values.
+// Returns the number of readers that were in it.
 func (st *Store) DeleteReaderGroup(id string) (int, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -256,7 +256,7 @@ func (st *Store) DeleteReaderGroup(id string) (int, error) {
 	return len(members), nil
 }
 
-// SetDeviceReaderGroup przypisuje czytnik do grupy ("" = bez grupy).
+// SetDeviceReaderGroup assigns a reader to a group ("" = no group).
 func (st *Store) SetDeviceReaderGroup(devID, group string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -279,7 +279,7 @@ func (st *Store) SetDeviceReaderGroup(devID, group string) error {
 	return nil
 }
 
-// readerGroupOfLocked: ID grupy czytnika po zweryfikowaniu, że grupa istnieje (wołać pod zamkiem).
+// readerGroupOfLocked: the reader's group ID after verifying that the group exists (call under the lock).
 func (st *Store) readerGroupOfLocked(d *Device) string {
 	if d.ReaderGroup != "" && st.S.ReaderGroups[d.ReaderGroup] != nil {
 		return d.ReaderGroup
@@ -287,7 +287,7 @@ func (st *Store) readerGroupOfLocked(d *Device) string {
 	return ""
 }
 
-// validReaderGroup: czy ID z panelu wskazuje istniejącą grupę ("" = przestrzeń wspólna).
+// validReaderGroup: whether an ID from the panel points to an existing group ("" = shared space).
 func (st *Store) validReaderGroup(id string) bool {
 	if id == "" {
 		return true
@@ -300,9 +300,9 @@ func (st *Store) validReaderGroup(id string) bool {
 	return st.S.ReaderGroups[id] != nil
 }
 
-// fillReaderGroups: po wczytaniu stanu (state.json albo archiwum przenosin) — mapy, nagłówki
-// i wskazania na nieistniejące grupy. Dane z archiwum są niezaufane, więc Scoped przechodzi
-// przez te same reguły co zapis z panelu.
+// fillReaderGroups: after loading the state (state.json or the migration archive) -- maps, headers
+// and references to nonexistent groups. Data from the archive is untrusted, so Scoped goes
+// through the same rules as a write from the panel.
 func fillReaderGroups(s *State) {
 	if s.ReaderGroups == nil {
 		s.ReaderGroups = map[string]*ReaderGroup{}
@@ -332,7 +332,7 @@ func fillReaderGroups(s *State) {
 	}
 }
 
-// normScopeLoose: jak normScope, ale pomija złe ID zamiast zgłaszać błąd.
+// normScopeLoose: like normScope, but skips bad IDs instead of reporting an error.
 func normScopeLoose(in []string) []string {
 	ok := []string{}
 	for _, id := range in {
@@ -340,7 +340,7 @@ func normScopeLoose(in []string) []string {
 			ok = append(ok, id)
 		}
 	}
-	out, _ := normScope(ok) // po filtrze błąd nie zachodzi
+	out, _ := normScope(ok) // after the filter no error occurs
 	return out
 }
 
@@ -350,11 +350,11 @@ type readerGroupView struct {
 	ID      string      `json:"id"`
 	Name    string      `json:"name"`
 	Scoped  []string    `json:"scoped"`
-	Devices []string    `json:"devices"` // ID czytników w grupie
-	Values  []valueView `json:"values"`  // widok „jak widzi to czytnik z tej grupy”: osobne + wspólne
+	Devices []string    `json:"devices"` // IDs of readers in the group
+	Values  []valueView `json:"values"`  // view "as the reader from this group sees it": separate + shared
 }
 
-// effectiveViewLocked: lista wartości widoczna dla czytnika z grupą rg ("" = wspólne).
+// effectiveViewLocked: list of values visible to a reader with group rg ("" = shared).
 func (s *Server) effectiveViewLocked(rg string) []valueView {
 	vals := []valueView{}
 	add := func(id string, v *Value) {
@@ -442,7 +442,7 @@ func (s *Server) adminReaderGroupCreate(w http.ResponseWriter, r *http.Request) 
 func (s *Server) adminReaderGroupUpdate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name   string   `json:"name"`
-		Scoped []string `json:"scoped"` // brak pola = bez zmian; [] = żadna grupa katalogu nie jest osobna
+		Scoped []string `json:"scoped"` // absent field = no change; [] = no catalog group is separate
 	}
 	if !readJSON(w, r, &in) {
 		return

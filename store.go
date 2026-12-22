@@ -19,8 +19,8 @@ import (
 	"time"
 )
 
-// Stan serwera — jeden plik state.json w katalogu danych, zapisywany atomowo
-// (tmp + rename). Skala to kilka urządzeń jednej osoby, więc bez bazy danych.
+// Server state -- a single state.json file in the data directory, written atomically
+// (tmp + rename). The scale is a few devices of one person, so no database.
 
 type Device struct {
 	ID        string          `json:"id"`
@@ -32,68 +32,68 @@ type Device struct {
 	PairedAt  time.Time       `json:"paired_at"`
 	LastSeen  time.Time       `json:"last_seen"`
 	LastSync  *SyncReport     `json:"last_sync,omitempty"`
-	Groups    map[string]bool `json:"groups"` // brak klucza = Group.Default
-	// ReaderGroup: grupa czytników (readergroups.go, TASK-90); "" = tylko wartości wspólne.
+	Groups    map[string]bool `json:"groups"` // no key = Group.Default
+	// ReaderGroup: reader group (readergroups.go, TASK-90); "" = shared values only.
 	ReaderGroup string  `json:"reader_group,omitempty"`
-	Screen      *Screen `json:"screen,omitempty"` // zgłasza plugin przy synchronizacji (podgląd strony w panelu)
-	// SeenHost: host:port, pod którym czytnik ostatnio dotarł do serwera (nagłówek Host
-	// żądania) albo, przed pierwszą synchronizacją, adres, który dostał przy parowaniu.
-	// Panel pokazuje go na karcie czytnika (stary adres Tailscale to częsta przyczyna timeoutu).
+	Screen      *Screen `json:"screen,omitempty"` // reported by the plugin during sync (page preview in the panel)
+	// SeenHost: host:port at which the reader last reached the server (the request's Host
+	// header) or, before the first sync, the address it got during pairing.
+	// The panel shows it on the reader card (an old Tailscale address is a common cause of timeouts).
 	SeenHost string `json:"seen_host,omitempty"`
 
-	// Wtyczki (plugins.go, PC-004). PluginsAllowed ustawia wyłącznie czytnik.
+	// Plugins (plugins.go, PC-004). PluginsAllowed is set solely by the reader.
 	PluginsAllowed  bool              `json:"plugins_allowed"`
-	Plugins         map[string]string `json:"plugins,omitempty"` // cel: katalog → sha256
+	Plugins         map[string]string `json:"plugins,omitempty"` // target: directory -> sha256
 	PluginInventory []InstalledPlugin `json:"plugin_inventory,omitempty"`
 	PluginResults   []PluginResult    `json:"plugin_results,omitempty"`
 	PluginReportAt  *time.Time        `json:"plugin_report_at,omitempty"`
-	// TASK-65: czytnik zgłosił, że KOReader NIE wczytuje katalogu, do którego koligilo
-	// instaluje (extra_plugin_paths bez katalogu danych). Zgłasza wyłącznie czytnik.
+	// TASK-65: the reader reported that KOReader does NOT load the directory koligilo
+	// installs into (extra_plugin_paths without the data directory). Reported solely by the reader.
 	PluginRootUnloaded bool     `json:"plugin_root_unloaded,omitempty"`
 	PluginRoot         string   `json:"plugin_root,omitempty"`
 	PluginExtraPaths   []string `json:"plugin_extra_paths,omitempty"`
 
-	// Czcionki (fonts.go, PC-018). FontsAllowed ustawia wyłącznie czytnik.
+	// Fonts (fonts.go, PC-018). FontsAllowed is set solely by the reader.
 	FontsAllowed  bool            `json:"fonts_allowed"`
 	FontInventory []InstalledFont `json:"font_inventory,omitempty"`
 	FontReportAt  *time.Time      `json:"font_report_at,omitempty"`
-	FontsOff      []string        `json:"fonts_off,omitempty"` // rodziny wyłączone dla tego czytnika (TASK-38); domyślnie wszystkie włączone
+	FontsOff      []string        `json:"fonts_off,omitempty"` // families disabled for this reader (TASK-38); all enabled by default
 
-	// Słowniki (dicts.go, PC-020). DictsAllowed ustawia wyłącznie czytnik.
+	// Dictionaries (dicts.go, PC-020). DictsAllowed is set solely by the reader.
 	DictsAllowed  bool            `json:"dicts_allowed"`
 	DictInventory []InstalledDict `json:"dict_inventory,omitempty"`
 	DictReportAt  *time.Time      `json:"dict_report_at,omitempty"`
 
-	// Wtyczka koligilo na czytniku (TASK-49). Oba pola zgłasza wyłącznie czytnik przy
-	// synchronizacji; SelfUpdateAllowed to zgoda z menu (PC-019), panel jej nie ustawia.
+	// The koligilo plugin on the reader (TASK-49). Both fields are reported solely by the reader during
+	// sync; SelfUpdateAllowed is the consent from the menu (PC-019), the panel does not set it.
 	PluginVersion string `json:"plugin_version,omitempty"`
-	// UpdateChannel: "beta", gdy czytnik w swoim menu wybrał kanał beta wtyczki (TASK-98); inaczej puste.
+	// UpdateChannel: "beta" when the reader chose the plugin's beta channel in its menu (TASK-98); otherwise empty.
 	UpdateChannel     string `json:"update_channel,omitempty"`
 	SelfUpdateAllowed bool   `json:"self_update_allowed"`
-	// Zgoda na ciche scalanie statystyk i słowniczka po synchronizacji (TASK-42/46) — też tylko
-	// z menu czytnika; panel ją pokazuje, nie ustawia.
+	// Consent to silent merging of statistics and vocabulary builder after sync (TASK-42/46) -- also only
+	// from the reader menu; the panel shows it, does not set it.
 	MergeAfterSync bool `json:"merge_after_sync"`
-	// Zgoda na pobieranie artykułów Wallabag po synchronizacji (TASK-45) — tylko poza książką;
-	// też wyłącznie z menu czytnika.
+	// Consent to downloading Wallabag articles after sync (TASK-45) -- only outside a book;
+	// also solely from the reader menu.
 	WallabagAfterSync bool `json:"wallabag_after_sync"`
 
-	// Synchronizacja wstrzymana przez bezpiecznik wtyczki (TASK-50): czytnik wraca przed
-	// wysłaniem czegokolwiek, więc bez tego zgłoszenia panel widziałby go jako „cicho”.
-	// Zgłasza wyłącznie czytnik; czyści je udana synchronizacja (Apply) albo zgłoszenie bez liczby.
+	// Sync blocked by the plugin's safeguard (TASK-50): the reader returns before
+	// sending anything, so without this report the panel would see it as "silent".
+	// Reported solely by the reader; cleared by a successful sync (Apply) or a report without a count.
 	SyncBlocked *SyncBlocked `json:"sync_blocked,omitempty"`
 }
 
-// SyncBlocked: kiedy czytnik zgłosił wstrzymanie i ile ustawień „zniknęło naraz”.
+// SyncBlocked: when the reader reported the block and how many settings "vanished at once".
 type SyncBlocked struct {
 	At    time.Time `json:"at"`
 	Count int       `json:"count"`
-	// Kind (TASK-70): "remote" = serwer chciał usunąć ustawienia (nagrobki), puste = ustawienia
-	// zniknęły z samego czytnika. Panel opisuje te dwa przypadki inaczej.
+	// Kind (TASK-70): "remote" = the server wanted to delete settings (tombstones), empty = settings
+	// vanished from the reader itself. The panel describes these two cases differently.
 	Kind string `json:"kind,omitempty"`
 }
 
-// Screen to ekran czytnika widziany przez KOReadera (piksele i ppi). Panel buduje
-// z niego profil podglądu strony, więc nowy model nie wymaga zmian w kodzie.
+// Screen is the reader screen as seen by KOReader (pixels and ppi). The panel builds
+// the page preview profile from it, so a new model needs no code changes.
 type Screen struct {
 	W     int  `json:"w"`
 	H     int  `json:"h"`
@@ -101,16 +101,16 @@ type Screen struct {
 	Color bool `json:"color,omitempty"`
 }
 
-// ParseScreen czyta parametr `screen` synchronizacji: "1404x1872@227" z
-// opcjonalnym ",c" (ekran kolorowy). Wartości spoza rozsądnych zakresów odpadają —
-// panel liczy z nich rozmiar czcionki, a dane pochodzą z urządzenia.
+// ParseScreen reads the sync parameter `screen`: "1404x1872@227" with an
+// optional ",c" (colour screen). Values outside sensible ranges are dropped --
+// the panel computes the font size from them, and the data comes from the device.
 func ParseScreen(v string) *Screen {
 	var s Screen
 	rest, color := strings.CutSuffix(v, ",c")
 	if n, err := fmt.Sscanf(rest, "%dx%d@%d", &s.W, &s.H, &s.DPI); err != nil || n != 3 {
 		return nil
 	}
-	if fmt.Sprintf("%dx%d@%d", s.W, s.H, s.DPI) != rest { // bez śmieci za liczbami
+	if fmt.Sprintf("%dx%d@%d", s.W, s.H, s.DPI) != rest { // no junk after the numbers
 		return nil
 	}
 	if s.W < 200 || s.W > 10000 || s.H < 200 || s.H > 10000 || s.DPI < 50 || s.DPI > 1000 {
@@ -120,8 +120,8 @@ func ParseScreen(v string) *Screen {
 	return &s
 }
 
-// SetScreen zapisuje ekran zgłoszony przez czytnik; plik state.json rusza tylko
-// przy zmianie (synchronizacja woła to za każdym razem).
+// SetScreen stores the screen reported by the reader; state.json is touched only
+// on change (sync calls this every time).
 func (st *Store) SetScreen(d *Device, s *Screen) error {
 	if s == nil {
 		return nil
@@ -136,8 +136,8 @@ func (st *Store) SetScreen(d *Device, s *Screen) error {
 	return st.saveLocked()
 }
 
-// SetSeenHost zapisuje adres, pod którym czytnik łączy się z serwerem; bez zapisu na dysk,
-// gdy się nie zmienił (synchronizacja woła to co kilka minut).
+// SetSeenHost stores the address at which the reader connects to the server; no disk write
+// when it did not change (sync calls this every few minutes).
 func (st *Store) SetSeenHost(devID, host string) {
 	host = clip(host, 100)
 	if host == "" {
@@ -155,7 +155,7 @@ func (st *Store) SetSeenHost(devID, host string) {
 	}
 }
 
-// hostOfURL zwraca host:port z adresu http(s) albo "".
+// hostOfURL returns host:port from an http(s) address or "".
 func hostOfURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -166,18 +166,18 @@ func hostOfURL(raw string) string {
 
 var pluginVersionRe = regexp.MustCompile(`^\d{1,4}\.\d{1,5}\.\d{1,6}(?:-beta\.\d{1,3})?$`)
 
-// PluginInfo to dane o wtyczce koligilo zgłaszane przez czytnik w zapytaniu o synchronizację.
+// PluginInfo is data about the koligilo plugin reported by the reader in the sync request.
 type PluginInfo struct {
 	Version           string
 	SelfUpdate        bool
 	MergeAfterSync    bool
 	WallabagAfterSync bool
-	Channel           string // "beta" albo puste; każda inna wartość = stabilny
+	Channel           string // "beta" or empty; any other value = stable
 }
 
-// SetPluginInfo zapamiętuje wersję wtyczki koligilo i zgody zgłoszone przez czytnik.
-// Dane są niezaufane: zły format wersji = puste pole, a stary plugin bez parametrów
-// zeruje wszystko (nigdy nie psuje stanu).
+// SetPluginInfo remembers the koligilo plugin version and the consents reported by the reader.
+// The data is untrusted: a bad version format = empty field, and an old plugin without parameters
+// zeroes everything (never corrupts the state).
 func (st *Store) SetPluginInfo(d *Device, in PluginInfo) error {
 	if !pluginVersionRe.MatchString(in.Version) {
 		in.Version = ""
@@ -197,8 +197,8 @@ func (st *Store) SetPluginInfo(d *Device, in PluginInfo) error {
 
 var syncBlockedRe = regexp.MustCompile(`^[0-9]{1,7}$`)
 
-// ParseSyncBlocked: liczba ustawień z zapytania `sync_blocked`. Zwraca 0 (= brak zgłoszenia),
-// gdy tekst nie jest liczbą całkowitą z zakresu 1..1000000 — dane z czytnika są niezaufane.
+// ParseSyncBlocked: number of settings from the `sync_blocked` query. Returns 0 (= no report)
+// when the text is not an integer in the range 1..1000000 -- data from the reader is untrusted.
 func ParseSyncBlocked(raw string) int {
 	if !syncBlockedRe.MatchString(raw) {
 		return 0
@@ -210,7 +210,7 @@ func ParseSyncBlocked(raw string) int {
 	return n
 }
 
-// ParseSyncBlockedKind: rodzaj wstrzymania z zapytania `sync_blocked_kind`; tylko „remote”, reszta to puste.
+// ParseSyncBlockedKind: kind of block from the `sync_blocked_kind` query; only "remote", anything else is empty.
 func ParseSyncBlockedKind(raw string) string {
 	if raw == "remote" {
 		return "remote"
@@ -218,8 +218,8 @@ func ParseSyncBlockedKind(raw string) string {
 	return ""
 }
 
-// SetSyncBlocked zapisuje (count > 0) albo czyści (count == 0) zgłoszenie wstrzymanej synchronizacji.
-// Powtórne zgłoszenie tej samej liczby nie odświeża czasu: „od kiedy” ma zostać pierwszym zgłoszeniem.
+// SetSyncBlocked stores (count > 0) or clears (count == 0) the report of a blocked sync.
+// Repeating the same count does not refresh the time: "since when" must stay the first report.
 func (st *Store) SetSyncBlocked(d *Device, count int, kind string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -254,13 +254,13 @@ type PairRequest struct {
 	Created   time.Time `json:"created"`
 	Status    string    `json:"status"` // pending | approved | rejected
 	DeviceID  string    `json:"device_id,omitempty"`
-	token     string    // tylko w pamięci: plugin odbiera go odpytaniem (do terminu albo pierwszej synchronizacji)
-	from      string    // tylko w pamięci: klucz adresu czytnika (addrKey), limit pairPerAddr
-	polled    time.Time // tylko w pamięci: ostatnie odpytanie przez czytnik (porzucona = cisza ponad pairAbandoned)
+	token     string    // in memory only: the plugin picks it up by polling (until the deadline or the first sync)
+	from      string    // in memory only: the reader's address key (addrKey), limit pairPerAddr
+	polled    time.Time // in memory only: the reader's last poll (abandoned = silence longer than pairAbandoned)
 }
 
 type Value struct {
-	V   *string   `json:"v"` // literał Lua; nil = usunięte
+	V   *string   `json:"v"` // Lua literal; nil = deleted
 	T   time.Time `json:"t"`
 	Dev string    `json:"dev"`
 }
@@ -269,26 +269,26 @@ type State struct {
 	AdminHash string             `json:"admin_hash"`
 	Devices   map[string]*Device `json:"devices"`
 	Values    map[string]*Value  `json:"values"`
-	// ReaderGroups (TASK-90): grupy czytników z własnymi wartościami wybranych grup katalogu.
+	// ReaderGroups (TASK-90): reader groups with their own values of selected catalog groups.
 	ReaderGroups map[string]*ReaderGroup   `json:"reader_groups,omitempty"`
-	Plugins      map[string]*PluginVersion `json:"plugins"`         // sha256 → wersja
-	Fonts        map[string]*FontFile      `json:"fonts,omitempty"` // sha256 → plik czcionki (fonts.go)
-	Dicts        map[string]*DictFile      `json:"dicts,omitempty"` // sha256 → słownik StarDict (dicts.go)
-	// Favorites (TASK-20): ulubione wtyczki, wspólne dla panelu na komputerze i
-	// na serwerze — "gh:owner/repo" (galeria) albo "dir:nazwa.koplugin"
-	// (magazyn); prefiks rozróżnia obie przestrzenie nazw. Nie oznacza
-	// instalacji — tylko zakładkę/filtr w panelu. Przechodzi przez
-	// export/import razem z resztą State (transfer.go), bez osobnego kodu.
+	Plugins      map[string]*PluginVersion `json:"plugins"`         // sha256 -> version
+	Fonts        map[string]*FontFile      `json:"fonts,omitempty"` // sha256 -> font file (fonts.go)
+	Dicts        map[string]*DictFile      `json:"dicts,omitempty"` // sha256 -> StarDict dictionary (dicts.go)
+	// Favorites (TASK-20): favorite plugins, shared by the panel on the desktop and
+	// on the server -- "gh:owner/repo" (gallery) or "dir:name.koplugin"
+	// (store); the prefix distinguishes the two namespaces. Does not mean
+	// installation -- only a bookmark/filter in the panel. Goes through
+	// export/import with the rest of State (transfer.go), with no separate code.
 	Favorites []string `json:"favorites,omitempty"`
-	// SharedPlugins (TASK-33, PC-017): „wtyczki wspólne” — katalog → sha256 zaakceptowanej
-	// wersji. Każdy nowo sparowany czytnik dostaje je jako stan docelowy (applySharedLocked),
-	// a zmiana listy trafia też do już sparowanych (SetSharedPlugins). To tylko stan
-	// docelowy: zgodę i potwierdzenie instalacji nadal daje wyłącznie czytnik (PC-004).
+	// SharedPlugins (TASK-33, PC-017): "shared plugins" -- directory -> sha256 of the approved
+	// version. Every newly paired reader gets them as its target state (applySharedLocked),
+	// and a change to the list also goes to already paired ones (SetSharedPlugins). This is only the target
+	// state: consent and confirmation of installation are still given solely by the reader (PC-004).
 	SharedPlugins map[string]string `json:"shared_plugins,omitempty"`
-	// MovedTo: dane przeniesiono na inny serwer (TASK-15). Czytnik ze znanym
-	// tokenem dostaje na /api/v1/* odpowiedź 410 {moved_to} i sam się przepina.
+	// MovedTo: the data was moved to another server (TASK-15). A reader with a known
+	// token gets a 410 {moved_to} response on /api/v1/* and re-points itself.
 	MovedTo string `json:"moved_to,omitempty"`
-	// CatalogRev: do której zmiany katalogu stan został już przeniesiony (catalog_migrate.go).
+	// CatalogRev: up to which catalog change the state has already been migrated (catalog_migrate.go).
 	CatalogRev int `json:"catalog_rev,omitempty"`
 	pending    map[string]*PairRequest
 }
@@ -297,11 +297,11 @@ type Store struct {
 	mu   sync.Mutex
 	path string
 	S    State
-	lock *os.File // blokada katalogu danych (lock.go); nil przy OpenStoreShared
+	lock *os.File // data directory lock (lock.go); nil for OpenStoreShared
 
-	// movingUntil: do tej chwili API czytników odpowiada 503 — trwa pobieranie
-	// eksportu przez komputer (moveHere), zapis w tym oknie by zginął. Tylko
-	// w pamięci i z wygasaniem, żeby przerwane przenosiny nie zablokowały serwera.
+	// movingUntil: until this moment the reader API answers 503 -- the desktop is downloading the
+	// export (moveHere), and a write in this window would be lost. In memory
+	// only and expiring, so an interrupted migration does not block the server.
 	movingUntil time.Time
 }
 
@@ -309,9 +309,9 @@ const pairTTL = 10 * time.Minute
 
 func OpenStore(dir string) (*Store, string, error) { return openStore(dir, true) }
 
-// OpenStoreShared otwiera stan bez blokady katalogu — wyłącznie do odczytu
-// (`koligilo export` działa też przy włączonym serwerze; state.json jest
-// zapisywany atomowo, więc odczyt zawsze widzi spójną kopię).
+// OpenStoreShared opens the state without the directory lock -- read-only use
+// (`koligilo export` also works while the server is running; state.json is
+// written atomically, so a read always sees a consistent copy).
 func OpenStoreShared(dir string) (*Store, string, error) { return openStore(dir, false) }
 
 func openStore(dir string, lock bool) (*Store, string, error) {
@@ -326,7 +326,7 @@ func openStore(dir string, lock bool) (*Store, string, error) {
 		}
 		st.lock = lf
 	}
-	// Każdy wczesny powrót z błędem zwalnia blokadę.
+	// Every early return with an error releases the lock.
 	ok := false
 	defer func() {
 		if !ok {
@@ -345,8 +345,8 @@ func openStore(dir string, lock bool) (*Store, string, error) {
 	}
 	fillStateMaps(&st.S)
 	st.S.pending = map[string]*PairRequest{}
-	// Pierwsze uruchomienie: generujemy token administratora i zwracamy go
-	// JEDEN raz, do wypisania na konsolę. Na dysku leży tylko hash.
+	// First run: we generate the administrator token and return it
+	// ONCE, to be printed on the console. Only the hash is stored on disk.
 	var newAdmin string
 	if st.S.AdminHash == "" {
 		newAdmin = "kol-" + randHex(16)
@@ -359,8 +359,8 @@ func openStore(dir string, lock bool) (*Store, string, error) {
 	return st, newAdmin, nil
 }
 
-// Close zwalnia blokadę katalogu danych (idempotentne). Proces serwera trzyma
-// ją do końca życia; potrzebne głównie testom i ponownemu otwarciu stanu.
+// Close releases the data directory lock (idempotent). The server process holds
+// it until the end of its life; needed mainly by tests and reopening the state.
 func (st *Store) Close() error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -372,7 +372,7 @@ func (st *Store) Close() error {
 	return err
 }
 
-// SetMoving włącza (d > 0) albo wyłącza (d <= 0) tryb „przenoszę”.
+// SetMoving turns on (d > 0) or off (d <= 0) the "migrating" mode.
 func (st *Store) SetMoving(d time.Duration) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -383,21 +383,21 @@ func (st *Store) SetMoving(d time.Duration) {
 	st.movingUntil = time.Now().Add(d)
 }
 
-// Moving: czy trwają przenosiny (patrz movingUntil).
+// Moving: whether a migration is in progress (see movingUntil).
 func (st *Store) Moving() bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return time.Now().Before(st.movingUntil)
 }
 
-// fillStateMaps (TASK-68.4): brakujące mapy z state.json albo z archiwum
-// przenosin zamienia na puste, a wpisy `null` usuwa. Bez tego np. SetGroup
-// (d.Groups[g] = …) panikuje na urządzeniu z `"groups": null`, a adminState —
-// na wartości `null`.
+// fillStateMaps (TASK-68.4): missing maps from state.json or from the migration
+// archive are turned into empty ones, and `null` entries are removed. Without this e.g. SetGroup
+// (d.Groups[g] = ...) panics on a device with `"groups": null`, and adminState --
+// on a `null` value.
 func fillStateMaps(s *State) {
 	defer func() {
-		migrateCatalog(s)   // po oczyszczeniu map; przed normalizacją zakresów grup czytników
-		fillReaderGroups(s) // po oczyszczeniu urządzeń (wpisy null) poniżej
+		migrateCatalog(s)   // after the maps are cleaned; before normalizing the reader group scopes
+		fillReaderGroups(s) // after the devices are cleaned (null entries) below
 	}()
 	if s.Devices == nil {
 		s.Devices = map[string]*Device{}
@@ -443,7 +443,7 @@ func fillStateMaps(s *State) {
 	}
 }
 
-// Dir: katalog danych (state.json, plugins/, gallery*.json).
+// Dir: data directory (state.json, plugins/, gallery*.json).
 func (st *Store) Dir() string { return filepath.Dir(st.path) }
 
 func (st *Store) MovedTo() string {
@@ -452,7 +452,7 @@ func (st *Store) MovedTo() string {
 	return st.S.MovedTo
 }
 
-// SetMovedTo ustawia (albo czyści pustym napisem) adres, na który przeniesiono dane.
+// SetMovedTo sets (or clears with an empty string) the address the data was moved to.
 func (st *Store) SetMovedTo(u string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -460,14 +460,14 @@ func (st *Store) SetMovedTo(u string) error {
 	return st.saveLocked()
 }
 
-// Empty: brak urządzeń i wartości — import nie ma czego nadpisać.
+// Empty: no devices and no values -- an import has nothing to overwrite.
 func (st *Store) Empty() bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	return len(st.S.Devices) == 0 && len(st.S.Values) == 0 && len(st.S.Plugins) == 0
 }
 
-// ResetAdmin wystawia nowy token administratora (na dysku tylko hash).
+// ResetAdmin issues a new administrator token (only the hash on disk).
 func (st *Store) ResetAdmin() (string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -486,8 +486,8 @@ func (st *Store) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	// Sync przed Rename: inaczej po awarii zasilania rename może przetrwać,
-	// a dane pliku nie — i state.json (z tokenami urządzeń) zostaje pusty.
+	// Sync before Rename: otherwise after a power failure the rename may survive
+	// while the file data does not -- and state.json (with device tokens) is left empty.
 	_, werr := f.Write(b)
 	if serr := f.Sync(); werr == nil {
 		werr = serr
@@ -523,24 +523,24 @@ func (st *Store) DeviceByToken(tok string) *Device {
 	return nil
 }
 
-// --- parowanie ---
+// --- pairing ---
 
-// Limity oczekujących próśb: pairMaxPending razem, pairPerAddr z jednego
-// klucza adresu (addrKey: IPv4 = adres, IPv6 = /64). Bez limitu per adres
-// jeden klient zajmował wszystkie miejsca i blokował parowanie innym
-// (TASK-68.2); 2 zostawia miejsce na dwa czytniki w jednym domu za NAT-em.
+// Limits on pending requests: pairMaxPending in total, pairPerAddr from one
+// address key (addrKey: IPv4 = address, IPv6 = /64). Without a per-address limit
+// one client took all the slots and blocked pairing for others
+// (TASK-68.2); 2 leaves room for two readers in one home behind NAT.
 const (
 	pairMaxPending = 5
 	pairPerAddr    = 2
 )
 
-// NewPairRequest: prośba bez znanego adresu (wywołania wewnętrzne i testy) —
-// liczy się tylko do limitu globalnego. Żądania HTTP idą przez NewPairRequestFrom.
+// NewPairRequest: a request without a known address (internal calls and tests) --
+// counts only toward the global limit. HTTP requests go through NewPairRequestFrom.
 func (st *Store) NewPairRequest(name, model, platform, kover string) (*PairRequest, error) {
 	return st.NewPairRequestFrom("", name, model, platform, kover)
 }
 
-// NewPairRequestFrom: from = klucz adresu czytnika (addrKey(clientIP(r))).
+// NewPairRequestFrom: from = the reader's address key (addrKey(clientIP(r))).
 func (st *Store) NewPairRequestFrom(from, name, model, platform, kover string) (*PairRequest, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -555,12 +555,12 @@ func (st *Store) NewPairRequestFrom(from, name, model, platform, kover string) (
 			}
 		}
 	}
-	// Ten sam adres ma już komplet oczekujących (TASK-83): nowa prośba zastępuje
-	// najstarszą PORZUCONĄ z tego adresu zamiast 429. Przerwane próby (okno z kodem
-	// zamknięte stuknięciem, starszy plugin bez DELETE) blokowały inaczej parowanie
-	// na 10 minut. Porzucona = czytnik nie odpytuje jej od pairAbandoned (żywy pyta
-	// co 2 s) — dzięki temu ktoś spod tego samego adresu (dom, NAT) nie wypchnie
-	// prośby, na którą inny czytnik właśnie czeka; wtedy zostaje 429.
+	// The same address already has a full set of pending requests (TASK-83): the new request replaces
+	// the oldest ABANDONED one from that address instead of 429. Aborted attempts (a code window
+	// closed with a tap, an older plugin without DELETE) otherwise blocked pairing
+	// for 10 minutes. Abandoned = the reader has not polled it for pairAbandoned (a live one asks
+	// every 2 s) -- so someone from the same address (home, NAT) does not push out
+	// a request another reader is just waiting on; then 429 remains.
 	for len(mine) >= pairPerAddr {
 		old := -1
 		for i, p := range mine {
@@ -591,11 +591,11 @@ func (st *Store) NewPairRequestFrom(from, name, model, platform, kover string) (
 	return p, nil
 }
 
-// pairAbandoned: po takiej ciszy (bez odpytania przez czytnik) prośbę może zastąpić
-// nowa spod tego samego adresu. Zmienna na potrzeby testów.
+// pairAbandoned: after such silence (no poll by the reader) the request may be replaced by
+// a new one from the same address. A variable for tests.
 var pairAbandoned = 15 * time.Second
 
-// lastSeen: ostatnie odpytanie albo, gdy czytnik jeszcze nie pytał, utworzenie.
+// lastSeen: the last poll or, if the reader has not polled yet, the creation time.
 func (p *PairRequest) lastSeen() time.Time {
 	if p.polled.After(p.Created) {
 		return p.polled
@@ -611,13 +611,13 @@ func (st *Store) expireLocked() {
 	}
 }
 
-// PollPair zwraca stan prośby. Token zatwierdzonej prośby wydaje przy KAŻDYM
-// odpytaniu do końca terminu odbioru (TASK-83): odpowiedź z tokenem ginęła przy
-// zerwanym Wi-Fi albo uśpieniu, a następne odpytanie dawało 404 — czytnik pisał
-// „wygasło”, w panelu zostawało urządzenie bez właściciela. `id` to 128-bitowy
-// sekret znany tylko czytnikowi, więc ponowne wydanie nikomu innemu go nie daje.
-// Prośbę kasuje termin albo pierwsze uwierzytelnione żądanie urządzenia
-// (DropDelivered). Odrzucona znika po pierwszym odczycie.
+// PollPair returns the request state. The token of an approved request is issued on EVERY
+// poll until the end of the pickup deadline (TASK-83): a response with the token was lost on
+// dropped Wi-Fi or sleep, and the next poll gave 404 -- the reader wrote
+// "expired", and the panel was left with a device without an owner. `id` is a 128-bit
+// secret known only to the reader, so reissuing it gives it to no one else.
+// The request is deleted by the deadline or the device's first authenticated request
+// (DropDelivered). A rejected one disappears after the first read.
 func (st *Store) PollPair(id string) (*PairRequest, string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -631,12 +631,12 @@ func (st *Store) PollPair(id string) (*PairRequest, string) {
 	if p.Status == "rejected" {
 		delete(st.S.pending, id)
 	}
-	cp := *p // kopia: wołający czyta ją już bez zamka, a Decide zmienia oryginał
+	cp := *p // copy: the caller reads it without the lock, and Decide changes the original
 	return &cp, tok
 }
 
-// CancelPair: czytnik wycofuje własną, jeszcze nierozpatrzoną prośbę (TASK-83;
-// zamknięte okno z kodem). Zatwierdzonej nie rusza — token czeka na odbiór.
+// CancelPair: the reader withdraws its own, still unresolved request (TASK-83;
+// closed code window). Does not touch an approved one -- the token awaits pickup.
 func (st *Store) CancelPair(id string) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -648,9 +648,9 @@ func (st *Store) CancelPair(id string) bool {
 	return true
 }
 
-// DropDelivered: urządzenie użyło tokenu, więc zatwierdzona prośba z tym tokenem
-// nie jest już potrzebna (TASK-83). Wołane przy każdym uwierzytelnionym żądaniu;
-// mapa ma najwyżej kilka wpisów.
+// DropDelivered: the device used the token, so the approved request with that token
+// is no longer needed (TASK-83). Called on every authenticated request;
+// the map has at most a few entries.
 func (st *Store) DropDelivered(devID string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -665,10 +665,10 @@ func (st *Store) Pending() []*PairRequest {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.expireLocked()
-	// Kopie (TASK-70): adminState serializuje wynik już po zwolnieniu zamka,
-	// a równoległe Decide zmienia Status/DeviceID/token na żywych wskaźnikach
-	// (wyścig danych, zauważalny pod -race). Kopia niesie też pola prywatne
-	// (token, from), ale JSON ich nie widzi.
+	// Copies (TASK-70): adminState serializes the result after the lock is released,
+	// and a concurrent Decide changes Status/DeviceID/token on live pointers
+	// (data race, noticeable under -race). The copy also carries private fields
+	// (token, from), but JSON does not see them.
 	out := []*PairRequest{}
 	for _, p := range st.S.pending {
 		if p.Status == "pending" {
@@ -679,15 +679,15 @@ func (st *Store) Pending() []*PairRequest {
 	return out
 }
 
-// ErrPairGone: prośby nie ma (wygasła, wycofana) albo już ją rozpatrzono — 409 w panelu.
-// Każdy inny błąd Decide to błąd zapisu stanu (500).
+// ErrPairGone: the request does not exist (expired, withdrawn) or has already been resolved -- 409 in the panel.
+// Any other Decide error is a state write error (500).
 var ErrPairGone = errors.New("prośba wygasła albo została już rozpatrzona")
 
 func (st *Store) Decide(id string, approve bool) (*Device, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	// Bez tego wygasłą prośbę dało się zatwierdzić: powstawało urządzenie,
-	// którego token zniknąłby z pamięcią razem z prośbą przy najbliższym PollPair.
+	// Without this an expired request could be approved: a device was created
+	// whose token would vanish from memory along with the request at the next PollPair.
 	st.expireLocked()
 	p := st.S.pending[id]
 	if p == nil || p.Status != "pending" {
@@ -706,22 +706,22 @@ func (st *Store) Decide(id string, approve bool) (*Device, error) {
 	st.applySharedLocked(d)
 	st.S.Devices[d.ID] = d
 	if err := st.saveLocked(); err != nil {
-		// Bez zapisu urządzenie zniknęłoby przy restarcie, a czytnik zdążyłby odebrać
-		// token i potem go stracić (401). Cofamy zmianę; prośba dalej czeka (TASK-83).
+		// Without the write the device would vanish on restart, and the reader would have had time to pick up
+		// the token and then lose it (401). We roll the change back; the request keeps waiting (TASK-83).
 		delete(st.S.Devices, d.ID)
 		return nil, err
 	}
 	p.Status, p.DeviceID, p.token = "approved", d.ID, tok
-	// Termin odbioru liczy się od zatwierdzenia (TASK-81): prośba zatwierdzona tuż
-	// przed końcem TTL wygasała, zanim czytnik odpytał, i zostawało urządzenie,
-	// którego tokenu nikt nie odebrał.
+	// The pickup deadline counts from approval (TASK-81): a request approved just
+	// before the end of the TTL expired before the reader polled, leaving a device
+	// whose token nobody picked up.
 	p.Created = time.Now()
 	return d, nil
 }
 
-// Provision zakłada urządzenie od razu, bez prośby z kodem — dla parowania
-// kablem z panelu (fizyczne podłączenie = dowód, że urządzenie jest właściciela).
-// Wywoływane wyłącznie przez API administratora.
+// Provision creates a device right away, without a request with a code -- for pairing
+// by cable from the panel (a physical connection is proof that the device is the owner's).
+// Called solely by the administrator API.
 func (st *Store) Provision(name, model, platform, kover string) (*Device, string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -734,13 +734,13 @@ func (st *Store) Provision(name, model, platform, kover string) (*Device, string
 	st.applySharedLocked(d)
 	st.S.Devices[d.ID] = d
 	if err := st.saveLocked(); err != nil {
-		delete(st.S.Devices, d.ID) // bez zapisu nie zostawiamy urządzenia tylko w pamięci (TASK-83)
+		delete(st.S.Devices, d.ID) // without the write we do not leave the device only in memory (TASK-83)
 		return nil, "", err
 	}
 	return d, tok, nil
 }
 
-// --- urządzenia ---
+// --- devices ---
 
 func (st *Store) SetGroup(devID, group string, on bool) error {
 	st.mu.Lock()
@@ -781,8 +781,8 @@ func (d *Device) GroupOn(g *Group) bool {
 	return g.Default
 }
 
-// DeviceEntries: włączone grupy urządzenia i ich wpisy katalogu, liczone pod
-// zamkiem (d.Groups zmienia SetGroup).
+// DeviceEntries: the device's enabled groups and their catalog entries, computed under
+// the lock (d.Groups is changed by SetGroup).
 func (st *Store) DeviceEntries(d *Device) ([]Entry, []string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -797,16 +797,16 @@ func (st *Store) DeviceEntries(d *Device) ([]Entry, []string) {
 	return entries, groups
 }
 
-// Allowed: czy urządzenie synchronizuje dane ID (grupa istnieje i jest włączona).
+// Allowed: whether the device synchronizes data ID (the group exists and is enabled).
 func (d *Device) Allowed(id string) bool {
 	g := GroupOf(id)
 	return g != nil && d.GroupOn(g)
 }
 
-// --- wartości ---
+// --- values ---
 
-// Snapshot zwraca wartości widoczne dla urządzenia (łącznie z nagrobkami): wspólne
-// i, jeśli czytnik jest w grupie czytników, jej własne (readergroups.go).
+// Snapshot returns the values visible to the device (including tombstones): shared
+// and, if the reader is in a reader group, its own (readergroups.go).
 func (st *Store) Snapshot(d *Device) map[string]*string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -828,8 +828,8 @@ func (st *Store) Snapshot(d *Device) map[string]*string {
 	return out
 }
 
-// Apply zapisuje zmiany od urządzenia (last-writer-wins po kolejności dotarcia) do
-// przestrzeni jego grupy czytników albo wspólnej. Zwraca ID odrzucone jako spoza włączonych grup.
+// Apply stores changes from the device (last-writer-wins by arrival order) into
+// the space of its reader group or the shared one. Returns IDs rejected as outside the enabled groups.
 func (st *Store) Apply(d *Device, set map[string]*string, received int, note string) ([]string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -849,22 +849,22 @@ func (st *Store) Apply(d *Device, set map[string]*string, received int, note str
 	}
 	d.LastSeen = now
 	d.LastSync = &SyncReport{At: now, Sent: len(set) - len(rejected), Received: received, Note: clip(note, 200)}
-	d.SyncBlocked = nil // udana synchronizacja (TASK-50)
+	d.SyncBlocked = nil // successful sync (TASK-50)
 	return rejected, st.saveLocked()
 }
 
-// PanelDev — autor wartości wpisanych w panelu (zamiast ID urządzenia).
+// PanelDev -- the author of values entered in the panel (instead of a device ID).
 const PanelDev = "panel"
 
-// SetFromPanel zapisuje wartości wpisane w panelu (np. konta). Dla czytnika
-// to zwykła zmiana zdalna, jak z innego urządzenia. nil = usunięcie.
+// SetFromPanel stores values entered in the panel (e.g. accounts). For a reader
+// this is an ordinary remote change, as from another device. nil = deletion.
 func (st *Store) SetFromPanel(set map[string]*string) error {
 	return st.SetFromPanelIn("", set)
 }
 
-// SetFromPanelIn: jak SetFromPanel, ale „z punktu widzenia” grupy czytników rg
-// ("" = wspólne). Wartość z grupy katalogu, której grupa rg nie ma osobno, i tak
-// ląduje w przestrzeni wspólnej — czytnik tej grupy widzi ją stamtąd.
+// SetFromPanelIn: like SetFromPanel, but "from the point of view" of reader group rg
+// ("" = shared). A value from a catalog group that group rg does not keep separately still
+// lands in the shared space -- a reader of that group sees it from there.
 func (st *Store) SetFromPanelIn(rg string, set map[string]*string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -880,17 +880,17 @@ func (st *Store) SetFromPanelIn(rg string, set map[string]*string) error {
 	for id, v := range set {
 		space := st.spaceLocked(rg, id)
 		if v == nil && space[id] == nil {
-			continue // nie ma czego usuwać — bez zbędnych nagrobków
+			continue // nothing to delete -- no needless tombstones
 		}
 		space[id] = &Value{V: v, T: now, Dev: PanelDev}
 	}
 	return st.saveLocked()
 }
 
-// Get zwraca bieżący literał wartości wspólnej (nil = brak albo usunięta).
+// Get returns the current literal of a shared value (nil = absent or deleted).
 func (st *Store) Get(id string) *string { return st.GetIn("", id) }
 
-// GetIn: jak Get, z punktu widzenia grupy czytników rg.
+// GetIn: like Get, from the point of view of reader group rg.
 func (st *Store) GetIn(rg, id string) *string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -900,7 +900,7 @@ func (st *Store) GetIn(rg, id string) *string {
 	return nil
 }
 
-// --- pomocnicze ---
+// --- helpers ---
 
 func randHex(n int) string {
 	b := make([]byte, n)

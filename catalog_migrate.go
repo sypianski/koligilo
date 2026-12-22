@@ -1,32 +1,32 @@
 package main
 
-// Migracje stanu po zmianach katalogu (State.CatalogRev). Każda jest raz na stan:
-// state.json i archiwum przenosin przechodzą przez nią w fillStateMaps.
+// State migrations after catalog changes (State.CatalogRev). Each runs once per state:
+// state.json and the migration archive both go through it in fillStateMaps.
 
 const catalogRevNow = 1
 
-// Rev 1 (TASK-96): z grupy „wyglad” (wpis Prefix `copt_`, ID `settings.reader.lua#klucz`)
-// wyszły klucze do własnych grup, a te mają wpisy Key (ID `settings.reader.lua|klucz`).
-// Żeby użytkownik nie zauważył zmiany, dopóki sam jej nie wykorzysta:
-//   - wartości (wspólne i osobne w grupach czytników) dostają nowe ID,
-//   - nowa grupa u czytnika dziedziczy włączenie grupy, z której wyszła (jeśli czytnik
-//     miał je ustawione jawnie),
-//   - grupa czytników, która miała osobną grupę-źródło, ma osobną także nową.
+// Rev 1 (TASK-96): keys moved out of the "wyglad" group (Prefix entry `copt_`, ID `settings.reader.lua#key`)
+// into their own groups, and those have Key entries (ID `settings.reader.lua|key`).
+// So the user does not notice the change until they make use of it:
+//   - values (shared and the separate ones in reader groups) get the new ID,
+//   - a new group on a reader inherits the enablement of the group it came from (if the reader
+//     had it set explicitly),
+//   - a reader group that had a separate source group gets the new one separate as well.
 //
-// Klucz z „wyglad” do „uklad” (copt_sync_t_b_page_margins) tylko zmienia ID: marginesy
-// miały i mają własny wybór, więc nic nie dziedziczy ani nie dopisuje do zakresów.
+// A key from "wyglad" to "uklad" (copt_sync_t_b_page_margins) only changes ID: margins
+// had and still have their own choice, so nothing is inherited or added to scopes.
 
-// catalogSplits: nowa grupa → grupa, z której czytniki i grupy czytników dziedziczą wybór.
+// catalogSplits: new group -> group from which readers and reader groups inherit the choice.
 var catalogSplits = []struct{ id, from string }{
 	{"kolumny", "wyglad"},
 	{"akapit", "wyglad"},
-	{"rozmiar", "uklad"}, // rozmiar czcionki był kluczem Key w „uklad”: ID bez zmian
+	{"rozmiar", "uklad"}, // font size was a Key entry in "uklad": ID unchanged
 }
 
-// catalogMovedToKey: klucze, których ID zmieniło się z `#` na `|`.
+// catalogMovedToKey: keys whose ID changed from `#` to `|`.
 var catalogMovedToKey = append([]string{"copt_visible_pages", "copt_sync_t_b_page_margins"}, paragraphKeys...)
 
-// migrateCatalog doprowadza stan do bieżącej wersji katalogu.
+// migrateCatalog brings the state up to the current catalog version.
 func migrateCatalog(s *State) {
 	if s.CatalogRev >= catalogRevNow {
 		return
