@@ -110,3 +110,15 @@ Po zmianie w `web/` trzeba przebudować binarkę, bo UI jest wbudowane przez `//
 
 Plugin kopiuje się do `koreader/plugins/`. Na Androidzie to `/sdcard/koreader/plugins/`.
 Logi pluginu (`logger.warn("koligilo: …")`) trafiają do `crash.log` w katalogu KOReadera.
+
+## Kod po angielsku: słowniczek (TASK-100)
+
+Komentarze i docstringi w kodzie są po angielsku (zasada „Kod po angielsku” z globalnego `CLAUDE.md`); teksty UI, `CLAUDE.md`, tikety i commity zostają po polsku. Tłumacząc, trzymaj się tych odpowiedników, żeby kolejne sesje pisały tak samo:
+
+- czytnik → reader; urządzenie (wpis na serwerze) → device; panel → panel (admin web UI); serwer / punkt kontaktowy → server / rendezvous (point)
+- wtyczka → plugin; samoaktualizacja → self-update; wydanie → release; kanał beta → beta channel; galeria → gallery
+- parowanie / prośba o połączenie / kod parowania → pairing / pairing request / pairing code; przenosiny (serwera) → migration (the server is being moved)
+- katalog (grup ustawień) → catalog; grupa katalogu → catalog group; grupa czytników → reader group; wartości wspólne → shared values; osobne (per grupa) → scoped
+- nagrobek → tombstone; baza (ostatnio zsynchronizowany stan do scalania) → base (snapshot of the last synced state); bezpiecznik → safeguard; wstrzymanie synchronizacji → sync hold/block; stan docelowy → target state; inwentarz → inventory; przejęcie (ręcznej wtyczki) → adoption
+- zgoda / opt-in → consent / opt-in; konto → account; słownik (StarDict) → dictionary; czcionka → font; magazyn → store; nasłuch → listener; podgląd → preview; atrapa → mock / stub; katalog (folder) → directory; katalog danych → data directory
+- etykiety UI w komentarzach zostają po polsku w cudzysłowie (np. „Sprawdź połączenie”), żeby dało się je wyszukać; odwołania `TASK-N` / `PC-N` bez zmian.
