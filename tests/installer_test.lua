@@ -535,8 +535,8 @@ check("font: inwentarz", #inv == 2 and inv[1].file == "Charis.ttf" and inv[2].fi
 check("font: bez zmian", K:handleFonts({ ftA, ftB }).n == 0)
 
 -- conflict with a foreign file in our directory
-local ftObca = serve_font("Obca.ttf", TTF .. "N")
-r = K:handleFonts({ ftA, ftB, ftObca })
+local ftForeign = serve_font("Obca.ttf", TTF .. "N")
+r = K:handleFonts({ ftA, ftB, ftForeign })
 check("font: konflikt nie nadpisuje", r.n == 0 and slurp(FDIR .. "/Obca.ttf") == TTF .. "O")
 
 -- wrong sum: nothing written, old file untouched

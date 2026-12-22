@@ -68,8 +68,8 @@ var (
 	}
 )
 
-// wygladExcept: copt_* keys that have their own groups or stay local.
-func wygladExcept() []string {
+// appearanceExcept: copt_* keys that have their own groups or stay local.
+func appearanceExcept() []string {
 	out := []string{"copt_rotation_mode", "copt_visible_pages", "copt_font_size"}
 	out = append(out, marginKeys...)
 	return append(out, paragraphKeys...)
@@ -80,7 +80,7 @@ var Catalog = []Group{
 		ID: "wyglad", Category: "wyglad", Name: "Wygląd tekstu",
 		Description: "Domyślne opcje dokumentu poza układem akapitu, kolumnami, rozmiarem czcionki i marginesami: tryb przeglądania i renderowania, DPI, kontrast, grubość, kerning, wbudowane style i czcionki wydawcy, obrazy. To, jak wygląda tekst po otwarciu nowej książki.",
 		Default:     true,
-		Entries:     []Entry{{File: readerFile, Prefix: pfx("copt_"), Except: wygladExcept()}},
+		Entries:     []Entry{{File: readerFile, Prefix: pfx("copt_"), Except: appearanceExcept()}},
 	},
 	{
 		ID: "akapit", Category: "wyglad", Name: "Układ akapitu",

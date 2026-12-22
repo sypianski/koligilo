@@ -708,7 +708,7 @@ async function setMode(mode) {
 // Server, Data (computer only), Panel and About. No tabs - nothing is hidden. The card title does not
 // repeat the view name. The result of an action (S.srvMsg = {sec, ok, text}) stands right under its button, in section
 // `sec` (srvNote); it disappears on a view change, an error stays until "Zamknij" (close).
-function ustawieniaTab() {
+function settingsTab() {
   const desktop = S.mode === "desktop";
   return h("div", { class: "appcards" },
     appCard("serwer", t("Serwer"), desktop ? serverTab() : serverTabServe()),
@@ -1499,7 +1499,7 @@ function main() {
     S.error && h("p", { class: "err" }, S.error),
     h("div", { id: "view-body", role: content ? "tabpanel" : null, "aria-labelledby": content ? "ctab-" + S.tab : null },
       { urzadzenia: devicesTab, grupy: groupsTab, konta: accountsTab, wspolne: valuesTab,
-        wtyczki: pluginsTab, czcionki: fontsTab, slowniki: dictsTab, jak: howTab, ustawienia: ustawieniaTab }[S.tab]()));
+        wtyczki: pluginsTab, czcionki: fontsTab, slowniki: dictsTab, jak: howTab, ustawienia: settingsTab }[S.tab]()));
 }
 
 function pairBanner(p, hl = "h3") {

@@ -43,11 +43,11 @@ type FontFamily struct {
 
 // Variables only so tests can substitute their own server.
 var (
-	fontCatalogList   = fontCatalog
-	fontAllowedHosts  = map[string]bool{"raw.githubusercontent.com": true}
-	fontFetchClient   = &http.Client{Timeout: 90 * time.Second}
-	fontTestHTTP      = false // tests substitute a local http server
-	errFontNoSuchFamy = errors.New("nie ma takiej rodziny w katalogu")
+	fontCatalogList     = fontCatalog
+	fontAllowedHosts    = map[string]bool{"raw.githubusercontent.com": true}
+	fontFetchClient     = &http.Client{Timeout: 90 * time.Second}
+	fontTestHTTP        = false // tests substitute a local http server
+	errFontNoSuchFamily = errors.New("nie ma takiej rodziny w katalogu")
 )
 
 func findFamily(id string) *FontFamily {
@@ -102,7 +102,7 @@ func fetchCatalogFont(ctx context.Context, c CatalogFont) ([]byte, error) {
 func (st *Store) AddCatalogFamily(ctx context.Context, id string) (added, had int, err error) {
 	fam := findFamily(id)
 	if fam == nil {
-		return 0, 0, errFontNoSuchFamy
+		return 0, 0, errFontNoSuchFamily
 	}
 	for _, c := range fam.Fonts {
 		st.mu.Lock()
@@ -168,7 +168,7 @@ func (s *Server) adminFontCatalogAdd(w http.ResponseWriter, r *http.Request) {
 	added, had, err := s.st.AddCatalogFamily(r.Context(), r.PathValue("id"))
 	var bf *badFont
 	switch {
-	case errors.Is(err, errFontNoSuchFamy):
+	case errors.Is(err, errFontNoSuchFamily):
 		writeJSON(w, 404, map[string]string{"error": err.Error()})
 	case errors.As(err, &bf):
 		writeJSON(w, 400, map[string]string{"error": bf.Error()})
