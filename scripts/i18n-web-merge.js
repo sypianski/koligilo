@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// TASK-67.2: scala tłumaczenia (pliki JSON od tłumaczy) z katalogiem web/i18n_en.js i zapisuje
-// ten plik od nowa, deterministycznie.
+// TASK-67.2: merges translations (JSON files from translators) into the web/i18n_en.js catalog and rewrites
+// that file from scratch, deterministically.
 //
-// Użycie: node scripts/i18n-web-merge.js [opcje] plik1.json plik2.json …
-//   każdy plik: { "klucz polski": "tłumaczenie", "forma pojedyncza": ["singular", "plural"], … }
-//   --out plik        zapisz tam zamiast web/i18n_en.js (np. do prób)
-//   --dry-run         tylko policz i zgłoś błędy, nic nie zapisuj
-//   --overwrite       wartość z wejścia zastępuje inną, już obecną w katalogu (domyślnie: błąd)
-//   --drop-orphans    usuń z katalogu klucze, których nie ma już w kodzie (domyślnie: błąd)
+// Usage: node scripts/i18n-web-merge.js [options] file1.json file2.json ...
+//   each file: { "Polish key": "translation", "singular form": ["singular", "plural"], ... }
+//   --out file        write there instead of web/i18n_en.js (e.g. for trials)
+//   --dry-run         only count and report errors, write nothing
+//   --overwrite       a value from the input replaces a different one already in the catalog (default: error)
+//   --drop-orphans    remove from the catalog keys that no longer exist in the code (default: error)
 //
-// Do którego katalogu trafia klucz, wynika z listy kluczy z scripts/i18n-web-keys.js (t i data-i18n*
-// → I18N_EN, tp → I18N_EN_PL), a typ wartości musi się z tym zgadzać (tp = tablica, t = tekst);
-// gdy polski napis jest jednocześnie kluczem t i formą pojedynczą tp, rozstrzyga typ wartości.
-// Kolejność wpisów = pierwsze wystąpienie klucza w kodzie. Konflikt dwóch plików wejściowych
-// (ten sam klucz, różne wartości) = błąd z listą. Wpisy bez tłumaczenia nie trafiają do pliku.
+// Which catalog a key goes to follows from the key list of scripts/i18n-web-keys.js (t and data-i18n*
+// -> I18N_EN, tp -> I18N_EN_PL), and the value type must agree with it (tp = array, t = text);
+// when a Polish string is both a t key and a tp singular form, the value type decides.
+// Entry order = first occurrence of the key in the code. A conflict between two input files
+// (same key, different values) = an error with a list. Entries without a translation do not go into the file.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -22,21 +22,21 @@ const K = require("./i18n-web-keys.js");
 const lit = s => JSON.stringify(s).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 const fileOf = e => e.refs[0].replace(/:\d+$/, "");
 
-const HEADER = `// Katalog angielski panelu (TASK-67.2): polski napis → angielski, wg docs/glosariusz-en.md.
-// Brak wpisu = polski oryginał. PLIK GENEROWANY: scripts/i18n-web-merge.js scala w niego
-// tłumaczenia (JSON od tłumaczy); lista kluczy pochodzi z scripts/i18n-web-keys.js
-// (--check = braki, sieroty, zgodność %N; --missing = co jeszcze przetłumaczyć).
-// Kolejność wpisów = pierwsze wystąpienie klucza w kodzie, więc ręczne zmiany kolejności
-// przepadną przy następnym scaleniu (wartości można poprawiać ręcznie).
+const HEADER = `// English catalog of the panel (TASK-67.2): Polish string -> English, per docs/glosariusz-en.md.
+// No entry = Polish original. GENERATED FILE: scripts/i18n-web-merge.js merges the
+// translations (JSON from translators) into it; the key list comes from scripts/i18n-web-keys.js
+// (--check = gaps, orphans, %N consistency; --missing = what is still to translate).
+// Entry order = first occurrence of the key in the code, so manual reordering
+// is lost on the next merge (values may be corrected by hand).
 //
-// I18N_EN: zwykłe napisy t("…") i data-i18n*="…" (placeholdery %1, %2… zostają w tłumaczeniu).
-// I18N_EN_PL: liczba mnoga tp(n, one, few, many); klucz = polska forma pojedyncza,
-// wartość ["singular", "plural"]. To osobny obiekt, bo t("czytnik") i tp(n, "czytnik", …)
-// to różne rzeczy.
-// Każdy klucz musi występować w kodzie (pilnuje tests/i18n_web_test.js).
+// I18N_EN: plain strings t("...") and data-i18n*="..." (placeholders %1, %2... stay in the translation).
+// I18N_EN_PL: plural tp(n, one, few, many); key = Polish singular form,
+// value ["singular", "plural"]. A separate object, because t("czytnik") and tp(n, "czytnik", ...)
+// are different things.
+// Every key must appear in the code (enforced by tests/i18n_web_test.js).
 `;
 
-// entries: z K.extract; cat: {en, pl}. Zwraca tekst pliku.
+// entries: from K.extract; cat: {en, pl}. Returns the file text.
 function render(entries, cat) {
   const sec = ns => {
     const lines = [];
@@ -54,20 +54,20 @@ function render(entries, cat) {
   return `${HEADER}window.I18N_EN = {\n${sec("en")}\n};\nwindow.I18N_EN_PL = {\n${sec("pl")}\n};\n`;
 }
 
-// inputs: [{name, data}]; zwraca { cat, errors, added }. Nic nie zapisuje.
+// inputs: [{name, data}]; returns { cat, errors, added }. Writes nothing.
 function merge(entries, existing, inputs, { overwrite = false, dropOrphans = false } = {}) {
   const errors = [];
   const kinds = { en: new Set(), pl: new Set() };
   for (const e of entries) kinds[e.kind === "tp" ? "pl" : "en"].add(e.key);
   const cat = { en: {}, pl: {} };
-  // istniejący katalog: sieroty
+  // existing catalog: orphans
   for (const ns of ["en", "pl"]) {
     for (const [k, v] of Object.entries(existing[ns])) {
       if (kinds[ns].has(k)) cat[ns][k] = v;
       else if (!dropOrphans) errors.push(`sierota w katalogu (${ns === "en" ? "I18N_EN" : "I18N_EN_PL"}): ${lit(k)} (użyj --drop-orphans)`);
     }
   }
-  const fromInput = { en: {}, pl: {} }; // ns → klucz → {value, file}
+  const fromInput = { en: {}, pl: {} }; // ns -> key -> {value, file}
   let added = 0;
   const valid = (v, arr) => arr
     ? Array.isArray(v) && v.length === 2 && v.every(x => typeof x === "string" && x.trim() !== "")
@@ -78,7 +78,7 @@ function merge(entries, existing, inputs, { overwrite = false, dropOrphans = fal
       const isArr = Array.isArray(v);
       const inEn = kinds.en.has(k), inPl = kinds.pl.has(k);
       if (!inEn && !inPl) { errors.push(`${name}: klucz ${lit(k)} nie występuje w kodzie`); continue; }
-      // typ wartości rozstrzyga, gdy klucz jest w obu katalogach; inaczej typ musi pasować do katalogu
+      // the value type decides when the key is in both catalogs; otherwise the type must match the catalog
       let ns;
       if (inEn && inPl) ns = isArr ? "pl" : "en";
       else ns = inPl ? "pl" : "en";

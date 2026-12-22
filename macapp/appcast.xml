@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- koligilo Sparkle feed. Ten plik jest źródłem prawdy; jest kopiowany na serwer www i serwowany jako
-     https://sypian.ski/koligilo/appcast.xml (scripts/mac-release.sh). Najnowszy <item> na górze.
-     Wpisy dodaje scripts/appcast.sh po notaryzacji i staplerze: każdy enclosure jest podpisany
-     sign_update (klucz prywatny poza repo, patrz CLAUDE.md); sparkle:version = CFBundleVersion
-     zbudowanej aplikacji (znacznik czasu), sparkle:shortVersionString = numer wersji. -->
+<!-- koligilo Sparkle feed. This file is the source of truth; it is copied to the web server and served as
+     https://sypian.ski/koligilo/appcast.xml (scripts/mac-release.sh). The newest <item> is on top.
+     Entries are added by scripts/appcast.sh after notarization and stapling: every enclosure is signed with
+     sign_update (private key outside the repo, see CLAUDE.md); sparkle:version = CFBundleVersion
+     of the built app (a timestamp), sparkle:shortVersionString = the version number. -->
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>koligilo</title>

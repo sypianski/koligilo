@@ -1,25 +1,25 @@
-// koligilo.app — natywna nakładka na panel koligilo dla macOS.
+// koligilo.app — native wrapper around the koligilo panel for macOS.
 //
-// Uruchamia wbudowaną binarkę Go (Contents/Resources/koligilo --no-browser),
-// pokazuje panel w oknie WKWebView i zostaje w pasku menu po zamknięciu okna:
-// wtedy komputer dalej odpowiada czytnikom (tryb „komputer jako serwer”,
-// discovery UDP). Logika panelu jest w Go i web/ — tu tylko okno i proces.
+// Launches the embedded Go binary (Contents/Resources/koligilo --no-browser),
+// shows the panel in a WKWebView window and stays in the menu bar after the window is closed:
+// the computer keeps answering readers then ("computer as server" mode,
+// UDP discovery). The panel logic lives in Go and web/ -- this file only handles the window and the process.
 //
-// Budowanie: scripts/mac-app.sh (na Macu).
+// Build: scripts/mac-app.sh (on a Mac).
 
 import AppKit
 import ServiceManagement
 import WebKit
 #if SPARKLE
-import Sparkle // scripts/mac-app.sh dokłada -DSPARKLE i framework z scripts/sparkle-fetch.sh (TASK-76, etap 2)
+import Sparkle // scripts/mac-app.sh adds -DSPARKLE and the framework from scripts/sparkle-fetch.sh (TASK-76, stage 2)
 #endif
 
 let panelPort = 47471
 let panelURL = URL(string: "http://127.0.0.1:\(panelPort)/")!
 
-/// Czy aktualizacjami zajmuje się Sparkle: framework jest w programie ORAZ plist ma adres kanału i klucz
-/// publiczny (dopisuje je mac-app.sh tylko przy wydaniu albo jawnym buildzie testowym). Bez tego aplikacja
-/// działa jak dawniej, a baner z panelu (Go) zostaje jedyną ścieżką.
+/// Whether Sparkle handles updates: the framework is in the program AND the plist has the feed URL and the public
+/// key (added by mac-app.sh only for a release or an explicit test build). Without them the app
+/// works as before, and the banner from the panel (Go) remains the only path.
 func sparkleConfigured() -> Bool {
     #if SPARKLE
     func has(_ k: String) -> Bool {
@@ -31,11 +31,11 @@ func sparkleConfigured() -> Bool {
     #endif
 }
 
-/// Czy użytkownik wybrał w panelu kanał beta (TASK-98). Panel (Go) zapisuje wybór w config.json jako
-/// "update_channel": "beta" (brak pola = stabilny); Go liczy ścieżkę z os.UserConfigDir(), czyli na macOS
-/// ~/Library/Application Support/koligilo/config.json. Plik czytamy przy KAŻDYM sprawdzeniu aktualizacji,
-/// bo wybór zmienia się w trakcie działania aplikacji. Czytanie jest tolerancyjne: brak pliku, zły JSON
-/// albo inna wartość = kanał stabilny (bezpieczniejszy).
+/// Whether the user chose the beta channel in the panel (TASK-98). The panel (Go) stores the choice in config.json as
+/// "update_channel": "beta" (no field = stable); Go computes the path from os.UserConfigDir(), i.e. on macOS
+/// ~/Library/Application Support/koligilo/config.json. We read the file on EVERY update check,
+/// because the choice changes while the app is running. Reading is tolerant: missing file, bad JSON
+/// or any other value = stable channel (the safer one).
 func updateChannelIsBeta() -> Bool {
     guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
           let data = try? Data(contentsOf: base.appendingPathComponent("koligilo/config.json")),
@@ -44,9 +44,9 @@ func updateChannelIsBeta() -> Bool {
     return (obj["update_channel"] as? String) == "beta"
 }
 
-// MARK: - proces panelu
+// MARK: - panel process
 
-final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głównego
+final class PanelProcess: @unchecked Sendable { // used only from the main thread
     private var proc: Process?
     private(set) var ownsProcess = false
     var onExit: ((Int32) -> Void)?
@@ -58,16 +58,16 @@ final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głó
         return dir.appendingPathComponent("panel.log")
     }
 
-    /// Czy panel już odpowiada (np. uruchomiony z terminala) — wtedy go nie dublujemy.
+    /// Whether the panel already responds (e.g. started from a terminal) -- then we do not duplicate it.
     static func isUp() async -> Bool {
         var req = URLRequest(url: panelURL.appendingPathComponent("api/local/config"), timeoutInterval: 1)
-        req.setValue("1", forHTTPHeaderField: "X-Koligilo") // wymóg guard() w desktop.go
+        req.setValue("1", forHTTPHeaderField: "X-Koligilo") // requirement of guard() in desktop.go
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return (resp as? HTTPURLResponse)?.statusCode == 200
     }
 
-    /// Czy proces Go ma wiedzieć, że aktualizacje obsługuje Sparkle (KOLIGILO_UPDATES=sparkle):
-    /// ustawiane tylko, gdy Sparkle faktycznie wystartował (patrz AppDelegate.setupUpdater).
+    /// Whether the Go process should know that Sparkle handles updates (KOLIGILO_UPDATES=sparkle):
+    /// set only when Sparkle actually started (see AppDelegate.setupUpdater).
     var sparkleManaged = false
 
     func start() async throws {
@@ -79,7 +79,7 @@ final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głó
         p.executableURL = bin
         p.arguments = ["--no-browser", "--port", String(panelPort)]
         var env = ProcessInfo.processInfo.environment
-        env.removeValue(forKey: "KOLIGILO_UPDATES") // zmienna z otoczenia nie może udawać Sparkle
+        env.removeValue(forKey: "KOLIGILO_UPDATES") // a variable from the environment must not pose as Sparkle
         if sparkleManaged { env["KOLIGILO_UPDATES"] = "sparkle" }
         p.environment = env
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
@@ -93,7 +93,7 @@ final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głó
         try p.run()
         proc = p
         ownsProcess = true
-        for _ in 0..<60 { // pierwsze uruchomienie bywa wolne (Gatekeeper)
+        for _ in 0..<60 { // the first launch can be slow (Gatekeeper)
             if await Self.isUp() { return }
             if !p.isRunning { break }
             try await Task.sleep(nanoseconds: 250_000_000)
@@ -106,35 +106,35 @@ final class PanelProcess: @unchecked Sendable { // używana tylko z wątku głó
     func stop() {
         guard let p = proc, p.isRunning else { return }
         p.terminationHandler = nil
-        p.terminate() // SIGTERM — serwer Go zapisuje stan atomowo, więc to bezpieczne
+        p.terminate() // SIGTERM -- the Go server saves state atomically, so this is safe
         p.waitUntilExit()
     }
 }
 
-// MARK: - przeciąganie okna (TASK-17)
+// MARK: - window dragging (TASK-17)
 //
-// WebKit na macOS nie zna -webkit-app-region, więc WKWebView (jako contentView
-// na całą powierzchnię, przez fullSizeContentView) połyka wszystkie zdarzenia
-// myszy — okna nie da się przeciągnąć za to, co wygląda jak pasek tytułu.
-// Dwa uzupełniające się mechanizmy:
-//  1. wąski, przezroczysty pasek nad WKWebView (sam obsługuje drag przez
-//     mouseDownCanMoveWindow — najpewniejszy sposób, bo bez żadnego JS);
-//  2. WKScriptMessageHandler: strona JS-em zgłasza mousedown na elementach
-//     [data-drag] (patrz web/app.js), a Swift woła performDrag na bieżącym
-//     zdarzeniu — pokrywa puste miejsca w pasku bocznym/nagłówku poza paskiem.
-// Podwójny klik w obu ścieżkach idzie do wspólnej funkcji niżej.
+// WebKit on macOS does not know -webkit-app-region, so WKWebView (as the contentView
+// over the whole area, via fullSizeContentView) swallows all mouse events --
+// the window cannot be dragged by what looks like a title bar.
+// Two complementary mechanisms:
+//  1. a narrow, transparent strip above the WKWebView (handles dragging itself via
+//     mouseDownCanMoveWindow -- the most reliable way, with no JS at all);
+//  2. WKScriptMessageHandler: the page reports mousedown on [data-drag] elements
+//     via JS (see web/app.js), and Swift calls performDrag on the current
+//     event -- covers empty spots in the sidebar/header outside the strip.
+// A double click in both paths goes to the shared function below.
 
-/// Odwzorowuje systemowe zachowanie podwójnego kliku w tytuł okna (Ustawienia > Pulpit i Dock).
+/// Mirrors the system behavior of a double click on the window title (Settings > Desktop & Dock).
 func performTitlebarDoubleClickAction(_ window: NSWindow) {
     switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
     case "Minimize": window.performMiniaturize(nil)
     case "None": break
-    default: window.performZoom(nil) // domyślne w macOS: "Powiększ"
+    default: window.performZoom(nil) // macOS default: "Zoom"
     }
 }
 
-/// Przezroczysty pasek u góry okna — jedyne zadanie to przeciąganie/zoom, reszta (rysowanie,
-/// treść) zostaje w WKWebView pod spodem. Wysokość dobrana pod rząd przycisków semaforów.
+/// A transparent strip at the top of the window -- its only job is dragging/zoom; the rest (drawing,
+/// content) stays in the WKWebView underneath. Height chosen to fit the row of traffic-light buttons.
 final class DragStripView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
 
@@ -142,14 +142,14 @@ final class DragStripView: NSView {
         if event.clickCount >= 2, let win = window {
             performTitlebarDoubleClickAction(win)
         } else {
-            super.mouseDown(with: event) // mouseDownCanMoveWindow == true => AppKit sam przesuwa okno
+            super.mouseDown(with: event) // mouseDownCanMoveWindow == true => AppKit moves the window itself
         }
     }
 }
 
 let dragStripHeight: CGFloat = 28
 
-// MARK: - okno panelu
+// MARK: - panel window
 
 final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate,
                           WKScriptMessageHandler, NSWindowDelegate {
@@ -158,19 +158,19 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
 
     init() {
         let cfg = WKWebViewConfiguration()
-        cfg.websiteDataStore = .default() // localStorage (motyw, token trybu serwera) przeżywa restart
+        cfg.websiteDataStore = .default() // localStorage (theme, server-mode token) survives a restart
         web = WKWebView(frame: .zero, configuration: cfg)
         let contentSize = NSSize(width: 1180, height: 780)
         let win = NSWindow(contentRect: NSRect(origin: .zero, size: contentSize),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                            backing: .buffered, defer: false)
-        win.title = "koligilo" // zostaje dla Mission Control / menu Okno
-        win.titleVisibility = .hidden // ...ale nie rysuje się w pasku tytułu — .brand w web/index.html pokazuje nazwę raz
+        win.title = "koligilo" // stays for Mission Control / the Window menu
+        win.titleVisibility = .hidden // ...but is not drawn in the title bar -- .brand in web/index.html shows the name once
         win.titlebarAppearsTransparent = true
         win.minSize = NSSize(width: 720, height: 480)
         win.setFrameAutosaveName("koligilo.panel")
 
-        // WKWebView wypełnia okno tak jak wcześniej; pasek przeciągania leży nad nim.
+        // WKWebView fills the window as before; the drag strip sits above it.
         let container = NSView(frame: NSRect(origin: .zero, size: contentSize))
         web.frame = container.bounds
         web.autoresizingMask = [.width, .height]
@@ -194,8 +194,8 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // Oznacza <html> klasą "mac-app" (web/style.css dorzuca odstęp na semafory nad .brand)
-    // i przekazuje mousedown na pustych obszarach [data-drag] (web/index.html, app.js) do performDrag.
+    // Marks <html> with the class "mac-app" (web/style.css adds spacing for the traffic lights above .brand)
+    // and forwards mousedown on empty [data-drag] areas (web/index.html, app.js) to performDrag.
     private static let dragBridgeScript = """
     document.documentElement.classList.add('mac-app');
     document.addEventListener('mousedown', function (e) {
@@ -218,13 +218,13 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
     func load() { web.load(URLRequest(url: panelURL)) }
 
     func windowWillClose(_ notification: Notification) {
-        // userContentController trzyma self silnie (WKScriptMessageHandler) — bez tego
-        // PanelWindow nigdy by się nie zwolniło (cykl retencji: PanelWindow -> web -> ... -> self).
+        // userContentController holds self strongly (WKScriptMessageHandler) -- without this
+        // PanelWindow would never be released (retain cycle: PanelWindow -> web -> ... -> self).
         web.configuration.userContentController.removeScriptMessageHandler(forName: "drag")
         onClose?()
     }
 
-    // Linki zewnętrzne (Dropbox, GitHub): target=_blank i window.open → przeglądarka.
+    // External links (Dropbox, GitHub): target=_blank and window.open -> browser.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let u = navigationAction.request.url { NSWorkspace.shared.open(u) }
@@ -236,7 +236,7 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
         if navigationAction.shouldPerformDownload { return decisionHandler(.download) }
         if let u = navigationAction.request.url, let host = u.host,
            !["127.0.0.1", "localhost"].contains(host), u.scheme?.hasPrefix("http") == true {
-            NSWorkspace.shared.open(u) // panel nie opuszcza okna aplikacji
+            NSWorkspace.shared.open(u) // the panel does not leave the app window
             return decisionHandler(.cancel)
         }
         decisionHandler(.allow)
@@ -253,7 +253,7 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.load() }
     }
 
-    // Pobieranie (kopia danych: blob + <a download>).
+    // Downloads (data export: blob + <a download>).
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
@@ -264,12 +264,12 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         panel.beginSheetModal(for: window!) { resp in
             guard resp == .OK, let u = panel.url else { return completionHandler(nil) }
-            try? FileManager.default.removeItem(at: u) // NSSavePanel już zapytał o nadpisanie
+            try? FileManager.default.removeItem(at: u) // NSSavePanel already asked about overwriting
             completionHandler(u)
         }
     }
 
-    // Okienka JS: confirm / alert / prompt (panel używa ich przy usuwaniu i zmianie nazwy).
+    // JS dialogs: confirm / alert / prompt (the panel uses them for deletion and renaming).
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let a = alert(message)
@@ -304,7 +304,7 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
         return a
     }
 
-    // <input type=file> (ZIP wtyczki, import kopii danych).
+    // <input type=file> (plugin ZIP, data import).
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
@@ -315,12 +315,12 @@ final class PanelWindow: NSWindowController, WKUIDelegate, WKNavigationDelegate,
     }
 }
 
-// MARK: - aplikacja
+// MARK: - application
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
     let panel = PanelProcess()
     #if SPARKLE
-    var updater: SPUStandardUpdaterController? // nil, gdy Sparkle nie jest skonfigurowany (sparkleConfigured)
+    var updater: SPUStandardUpdaterController? // nil when Sparkle is not configured (sparkleConfigured)
     #endif
     var status: NSStatusItem!
     var window: PanelWindow?
@@ -329,7 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     var failure: String?
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        setupUpdater() // przed menu (pozycje aktualizacji) i przed startem procesu Go (env)
+        setupUpdater() // before the menu (update items) and before the Go process starts (env)
         buildMainMenu()
         buildStatusItem()
         panel.onExit = { [weak self] code in
@@ -346,7 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 
     func applicationWillTerminate(_ n: Notification) { panel.stop() }
 
-    // Kliknięcie w ikonę w Docku / ponowne otwarcie aplikacji → okno.
+    // Click on the Dock icon / reopening the app -> window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showWindow()
         return true
@@ -359,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             let w = PanelWindow()
             w.web.pageZoom = AppDelegate.savedZoom
             w.onClose = { [weak self] in
-                // bez okna: tylko ikona w pasku menu, bez ikony w Docku
+                // without a window: only the menu bar icon, no Dock icon
                 NSApp.setActivationPolicy(.accessory)
                 self?.window = nil
             }
@@ -372,7 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    // MARK: aktualizacje (Sparkle)
+    // MARK: updates (Sparkle)
 
     private func setupUpdater() {
         #if SPARKLE
@@ -382,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         #endif
     }
 
-    /// Pozycje menu aktualizacji (puste, gdy Sparkle nie działa).
+    /// Update menu items (empty when Sparkle is not running).
     private func updateMenuItems() -> [NSMenuItem] {
         #if SPARKLE
         guard let u = updater else { return [] }
@@ -488,7 +488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         loginItem?.state = SMAppService.mainApp.status == .enabled ? .on : .off
     }
 
-    // Menu aplikacji z Edycją — bez niego ⌘C/⌘V/⌘A nie działają w polach panelu.
+    // App menu with Edit -- without it Cmd+C/V/A do not work in panel fields.
     private func buildMainMenu() {
         let main = NSMenu()
         let appItem = NSMenuItem()
@@ -524,15 +524,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         win.addItem(withTitle: "Odśwież panel", action: #selector(reloadPanel), keyEquivalent: "r").target = self
         winItem.submenu = win
 
-        // Powiększenie panelu (TASK-74): słabowidzący nie mają w aplikacji paska przeglądarki z ⌘+/⌘−.
-        // pageZoom skaluje całą stronę (tekst i odstępy), wartość przeżywa restart.
+        // Panel zoom (TASK-74): low-vision users have no browser bar with Cmd+/Cmd- in the app.
+        // pageZoom scales the whole page (text and spacing); the value survives a restart.
         let viewItem = NSMenuItem()
         let view = NSMenu(title: "Widok")
         view.addItem(withTitle: "Rzeczywisty rozmiar", action: #selector(zoomReset), keyEquivalent: "0").target = self
         view.addItem(withTitle: "Powiększ", action: #selector(zoomIn), keyEquivalent: "+").target = self
         let zoomInEq = NSMenuItem(title: "Powiększ", action: #selector(zoomIn), keyEquivalent: "=")
         zoomInEq.target = self
-        zoomInEq.isHidden = true // ⌘= to ten sam klawisz co ⌘+ bez Shift na klawiaturze US
+        zoomInEq.isHidden = true // Cmd= is the same key as Cmd+ without Shift on a US keyboard
         zoomInEq.allowsKeyEquivalentWhenHidden = true
         view.addItem(zoomInEq)
         view.addItem(withTitle: "Pomniejsz", action: #selector(zoomOut), keyEquivalent: "-").target = self
@@ -566,22 +566,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
 }
 
 #if SPARKLE
-// MARK: - Sparkle: delegat i „łagodne” przypomnienia
+// MARK: - Sparkle: delegate and "gentle" reminders
 //
-// Aplikacja bywa w trybie .accessory (tylko ikona w pasku menu), a wtedy okno Sparkle z zaplanowanego
-// sprawdzenia mogłoby pojawić się za innymi albo bez fokusu. Dlatego deklarujemy obsługę łagodnych
-// przypomnień i na czas okna Sparkle przechodzimy na .regular, a po zamknięciu wracamy do .accessory
-// (jeśli panel jest zamknięty). Instalacja nigdy nie rusza sama: SUAutomaticallyUpdate=NO w Info.plist.
+// The app is sometimes in .accessory mode (menu bar icon only), and then the Sparkle window from a scheduled
+// check could appear behind others or without focus. So we declare support for gentle
+// reminders and for the duration of the Sparkle window switch to .regular, then return to .accessory
+// (if the panel is closed). Installation never starts on its own: SUAutomaticallyUpdate=NO in Info.plist.
 extension AppDelegate: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
-    // Okna nie pokazujemy za plecami użytkownika: tuż przed relaunchem zatrzymujemy proces Go
-    // (porty 47471 i 7210 muszą być wolne, gdy wystartuje nowa wersja; stan zapisuje się atomowo).
+    // We do not show the window behind the user's back: right before relaunch we stop the Go process
+    // (ports 47471 and 7210 must be free when the new version starts; state is saved atomically).
     func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
         panel.stop()
     }
 
-    // Kanał beta (TASK-98): pozycje appcastu z <sparkle:channel>beta</sparkle:channel> widzą tylko aktualizatory,
-    // które ten kanał dopuszczają; pozycje bez kanału (stabilne) widzą wszyscy. Metodę woła Sparkle przy
-    // każdym sprawdzeniu, więc przełącznik w panelu działa od razu, bez restartu aplikacji.
+    // Beta channel (TASK-98): appcast items with <sparkle:channel>beta</sparkle:channel> are seen only by updaters
+    // that allow that channel; items without a channel (stable) are seen by everyone. Sparkle calls this method on
+    // every check, so the switch in the panel takes effect immediately, without restarting the app.
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         updateChannelIsBeta() ? ["beta"] : []
     }

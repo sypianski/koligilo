@@ -1,19 +1,19 @@
 #!/usr/bin/env node
-// TASK-67.2: lint i18n panelu. Znajduje w web/{app,padmap,preview,dicts}.js literały napisów
-// (", ', `…${}…`) z polskimi znakami albo słowami z scripts/i18n-pl-words.txt, które NIE stoją
-// bezpośrednio jako argument t( / tp( / plPl( / I18n.x(. Komentarze i regexy są pomijane.
-// Użycie: node scripts/i18n-lint-web.js [--list] [--no-allow]   (kod wyjścia 1, gdy są znaleziska;
-// bez --list tylko podsumowanie na plik; --no-allow ignoruje listę wyjątków, np. do przeglądu
-// tego, co dziś przykrywa). Wyjątki: scripts/i18n-lint-allow.txt, linia `plik:fragment`
-// (podciąg literału), `plik:=pełny literał` (cały literał co do znaku) albo `plik:^początek`
-// (literał zaczyna się od tego, po obcięciu białych znaków z lewej; do długich próbek tekstu).
-// Preferuj `=`: podciąg przykrywa też prawdziwe napisy UI, które go zawierają.
+// TASK-67.2: i18n lint of the panel. Finds in web/{app,padmap,preview,dicts}.js string literals
+// (", ', `...${}...`) with Polish characters or words from scripts/i18n-pl-words.txt that are NOT directly
+// an argument of t( / tp( / plPl( / I18n.x(. Comments and regexes are skipped.
+// Usage: node scripts/i18n-lint-web.js [--list] [--no-allow]   (exit code 1 when there are findings;
+// without --list only a per-file summary; --no-allow ignores the exceptions list, e.g. to review
+// what it covers today). Exceptions: scripts/i18n-lint-allow.txt, a line `file:fragment`
+// (substring of the literal), `file:=full literal` (the whole literal, character for character) or `file:^beginning`
+// (the literal starts with this, after trimming left whitespace; for long text samples).
+// Prefer `=`: a substring also covers real UI strings that contain it.
 "use strict";
 const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..");
-const extra = process.argv.slice(2).filter(a => !a.startsWith("--")); // opcjonalnie: własne pliki (np. do prób)
+const extra = process.argv.slice(2).filter(a => !a.startsWith("--")); // optional: own files (e.g. for trials)
 const FILES = extra.length ? extra : ["app.js", "padmap.js", "preview.js", "dicts.js"].map(f => path.join("web", f));
 const list = process.argv.includes("--list");
 const noAllow = process.argv.includes("--no-allow");
@@ -37,16 +37,16 @@ const DIACR = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ„”]/;
 const I18N_FN = new Set(["t", "tp", "plPl"]);
 const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do"]);
 
-// Skaner kodu JS. Zwraca [{ line, text }] — treść każdego literału bez wyjątku „argument t()”.
+// JS code scanner. Returns [{ line, text }] -- the content of every literal except the "t() argument" exception.
 function scan(src) {
   const out = [];
   let i = 0, line = 1;
   const n = src.length;
 
-  // kod do niesparowanego `}` (gdy inTpl) albo do końca; stos ramek ( [ {
+  // code up to an unpaired `}` (when inTpl) or to the end; stack of frames ( [ {
   function code(inTpl) {
     const stack = [];
-    let prev = "", prevWord = ""; // ostatni znaczący znak / ostatnie słowo
+    let prev = "", prevWord = ""; // last significant character / last word
     while (i < n) {
       const c = src[i];
       if (c === "\n") { line++; i++; continue; }
@@ -99,7 +99,7 @@ function scan(src) {
       if (/[A-Za-z_$]/.test(c)) {
         let j = i; while (j < n && /[\w$]/.test(src[j])) j++;
         const w = src.slice(i, j);
-        // wywołanie funkcji i18n: t( tp( plPl( — nie jako .t( (metoda) ani I18n.x(
+        // i18n function call: t( tp( plPl( -- not as .t( (method) nor I18n.x(
         let k = j; while (k < n && /[ \t]/.test(src[k])) k++;
         const before = src[i - 1];
         const dot = before === ".";

@@ -1,27 +1,27 @@
 #!/bin/bash
-# Buduje dist/koligilo.app i dist/koligilo-<wersja>.dmg — uruchamiać NA MACU
-# (swiftc, lipo, iconutil, hdiutil). Binarka Go w środku jest uniwersalna
+# Builds dist/koligilo.app and dist/koligilo-<version>.dmg -- run ON THE MAC
+# (swiftc, lipo, iconutil, hdiutil). The Go binary inside is universal
 # (arm64 + x86_64).
-#   make mac-app                 podpis ad hoc — działa tylko na tym komputerze
-#   make mac-app NOTARIZE=1        Developer ID + notaryzacja + dopisanie wersji do appcastu Sparkle
-#                                (do wydania); tylko z Terminal.app, bo przez SSH pęk kluczy
-#                                jest zablokowany. Profil notarytool jak w diktilo:
+#   make mac-app                 ad hoc signature -- works only on this computer
+#   make mac-app NOTARIZE=1        Developer ID + notarization + appending the version to the Sparkle appcast
+#                                (for a release); only from Terminal.app, because over SSH the keychain
+#                                is locked. notarytool profile as in diktilo:
 #                                xcrun notarytool store-credentials diktilo-notary ...
-#   NO_NOTARY=1                  razem z NOTARIZE=1: podpis Developer ID, ale bez notaryzacji,
-#                                staplera i appcastu (do prób aktualizacji na własnym Macu)
-# Sparkle (TASK-76, etap 2): framework z scripts/sparkle-fetch.sh jest zawsze linkowany i wbudowany
-# (NO_SPARKLE=1 wyłącza — tylko dla ad hoc). Uruchamia się jednak wyłącznie, gdy plist ma adres kanału
-# i klucz publiczny: dopisujemy je przy NOTARIZE=1 (klucz z macapp/sparkle_ed_public.txt; bez niego
-# skrypt odmawia) albo w buildzie próbnym, gdy podasz SPARKLE_FEED_URL (+ ewentualnie
-# SPARKLE_PUBLIC_KEY_FILE). Bez tego aplikacja działa bez Sparkle, a baner z panelu zostaje.
-# NOTARY_KEY_FILE/NOTARY_KEY_ID/NOTARY_ISSUER: notaryzacja kluczem API zamiast profilu w pęku.
-# Zmienne: VERSION, BUILD (domyślnie wersja z main.go i znacznik czasu; VERSION inna niż w main.go
-# trafia też do binarki Go przez -X main.Version), SIGN_KEYCHAIN, NOTARY_PROFILE, RELEASE_NOTES
-# (plik z wierszami „- …” do appcastu; przekazuje go scripts/mac-release.sh).
+#   NO_NOTARY=1                  together with NOTARIZE=1: Developer ID signature, but no notarization,
+#                                stapler or appcast (for update trials on your own Mac)
+# Sparkle (TASK-76, stage 2): the framework from scripts/sparkle-fetch.sh is always linked and embedded
+# (NO_SPARKLE=1 disables it -- ad hoc only). It runs, however, only when the plist has the feed URL
+# and the public key: we add them with NOTARIZE=1 (key from macapp/sparkle_ed_public.txt; without it the
+# script refuses) or in a trial build when you pass SPARKLE_FEED_URL (+ optionally
+# SPARKLE_PUBLIC_KEY_FILE). Without that the app runs without Sparkle, and the banner from the panel stays.
+# NOTARY_KEY_FILE/NOTARY_KEY_ID/NOTARY_ISSUER: notarization with an API key instead of a keychain profile.
+# Variables: VERSION, BUILD (default: version from main.go and a timestamp; a VERSION different from main.go's
+# also goes into the Go binary via -X main.Version), SIGN_KEYCHAIN, NOTARY_PROFILE, RELEASE_NOTES
+# (file with "- ..." lines for the appcast; passed by scripts/mac-release.sh).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 die() { echo "$*" >&2; exit 1; }
-[ ! -e .git ] || scripts/version-guard.sh || exit 1 # bez .git (git archive) sprawdź wcześniej: make version-guard
+[ ! -e .git ] || scripts/version-guard.sh || exit 1 # without .git (git archive) check earlier: make version-guard
 GO_VERSION=$(grep -o 'Version = "[^"]*"' main.go | cut -d'"' -f2)
 VERSION=${VERSION:-$GO_VERSION}
 BUILD=${BUILD:-$(date +%Y%m%d%H%M)}
@@ -31,8 +31,8 @@ APP=$OUT/koligilo.app
 NOTARIZE=${NOTARIZE:-}
 NO_NOTARY=${NO_NOTARY:-}
 
-# Sparkle: klucz publiczny i adres kanału. Przy wydaniu klucz jest obowiązkowy — sprawdzamy to
-# przed długim buildem, żeby nie wypuścić aplikacji, która nigdy się nie zaktualizuje.
+# Sparkle: public key and feed URL. For a release the key is mandatory -- we check it
+# before the long build, so we do not ship an app that will never update itself.
 SPARKLE_FEED=${SPARKLE_FEED_URL:-https://sypian.ski/koligilo/appcast.xml}
 SPARKLE_KEY_FILE=${SPARKLE_PUBLIC_KEY_FILE:-macapp/sparkle_ed_public.txt}
 SPARKLE_KEY=""
@@ -50,7 +50,7 @@ nie przez SSH): scripts/sparkle-fetch.sh podaje katalog z bin/generate_keys; opi
 (sekcja Sparkle). Klucz publiczny zapisz w $SPARKLE_KEY_FILE, prywatny trzymaj poza repo."
   SPARKLE_ON=1
 elif [ -n "${SPARKLE_FEED_URL:-}" ] && [ -n "$SPARKLE_KEY" ] && [ -z "${NO_SPARKLE:-}" ]; then
-  SPARKLE_ON=1 # build próbny: kanał podany jawnie
+  SPARKLE_ON=1 # trial build: channel given explicitly
 fi
 
 TMP=$(mktemp -d)
@@ -79,7 +79,7 @@ done
 lipo -create -output "$APP/Contents/MacOS/koligilo-app" "$TMP/app-arm64" "$TMP/app-x86_64"
 
 echo "== ikona"
-# macapp/icon.png jest wynikiem `python3 macapp/icon.py macapp/icon.png` (numpy/scipy, których Mac nie ma)
+# macapp/icon.png is the output of `python3 macapp/icon.py macapp/icon.png` (numpy/scipy, which the Mac lacks)
 cp macapp/icon.png "$TMP/icon.png"
 ICONSET="$TMP/AppIcon.iconset"
 mkdir -p "$ICONSET"
@@ -102,8 +102,8 @@ if [ -n "$SPARKLE_DIR" ]; then
 fi
 
 NOTARY_PROFILE=${NOTARY_PROFILE:-diktilo-notary}
-# Uwierzytelnienie notarytool: klucz API App Store Connect (NOTARY_KEY_FILE + NOTARY_KEY_ID + NOTARY_ISSUER,
-# bez pęku kluczy — najpewniejsze) albo zapisany profil (NOTARY_PROFILE).
+# notarytool authentication: App Store Connect API key (NOTARY_KEY_FILE + NOTARY_KEY_ID + NOTARY_ISSUER,
+# no keychain -- the most reliable) or a stored profile (NOTARY_PROFILE).
 if [ -n "${NOTARY_KEY_FILE:-}" ]; then
   [ -f "$NOTARY_KEY_FILE" ] && [ -n "${NOTARY_KEY_ID:-}" ] && [ -n "${NOTARY_ISSUER:-}" ] ||
     die "NOTARY_KEY_FILE wymaga istniejącego pliku .p8 oraz NOTARY_KEY_ID i NOTARY_ISSUER."
@@ -112,8 +112,8 @@ else
   NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
 fi
 if [ -n "$NOTARIZE" ]; then
-  # SIGN_KEYCHAIN: osobny pęk z certyfikatem (np. ~/Library/Keychains/koligilo-signing.keychain-db, hasło w 1Password),
-  # odblokowany przed uruchomieniem; bez niego szukamy w domyślnych pękach.
+  # SIGN_KEYCHAIN: a separate keychain with the certificate (e.g. ~/Library/Keychains/koligilo-signing.keychain-db, password in 1Password),
+  # unlocked before running; without it we search the default keychains.
   KCARGS=(); [ -n "${SIGN_KEYCHAIN:-}" ] && KCARGS=("$SIGN_KEYCHAIN")
   IDENTITY=$(security find-identity -v -p codesigning "${KCARGS[@]}" | grep -o '"Developer ID Application[^"]*"' | head -1 | tr -d '"')
   [ -n "$IDENTITY" ] || { echo "brak certyfikatu „Developer ID Application” w pęku kluczy"; exit 1; }
@@ -121,15 +121,15 @@ if [ -n "$NOTARIZE" ]; then
   SIGN=(--sign "$IDENTITY" --timestamp ${SIGN_KEYCHAIN:+--keychain "$SIGN_KEYCHAIN"})
   RT=(--options runtime)
 else
-  # Ad hoc BEZ hardened runtime: z nim biblioteki (Sparkle) muszą mieć ten sam Team ID co program, a podpis
-  # ad hoc go nie ma — dyld odmawia wczytania frameworka („different Team IDs”). Notaryzacja i tak wymaga
-  # Developer ID, więc runtime jest tylko tam.
+  # Ad hoc WITHOUT hardened runtime: with it, libraries (Sparkle) must have the same Team ID as the program, and the ad hoc
+  # signature has none -- dyld refuses to load the framework ("different Team IDs"). Notarization requires
+  # Developer ID anyway, so the runtime is only there.
   echo "== podpis ad hoc"
   SIGN=(--sign -)
   RT=()
 fi
-# Od środka, bez --deep: każdy plik wykonywalny dostaje własny podpis z hardened runtime (wymóg
-# notaryzacji). Sparkle: usługi XPC, Autoupdate, Updater.app, potem sam framework.
+# From the inside out, without --deep: every executable gets its own signature with hardened runtime (a
+# notarization requirement). Sparkle: XPC services, Autoupdate, Updater.app, then the framework itself.
 if [ -n "$SPARKLE_DIR" ]; then
   SFW="$APP/Contents/Frameworks/Sparkle.framework"
   for x in "$SFW/Versions/B/XPCServices/Installer.xpc" "$SFW/Versions/B/XPCServices/Downloader.xpc" \
@@ -161,7 +161,7 @@ if [ -n "$NOTARIZE" ]; then
     xcrun notarytool submit "$DMG" ${NOTARY_AUTH[@]+"${NOTARY_AUTH[@]}"} --wait
     xcrun stapler staple "$DMG"
     spctl -a -t open --context context:primary-signature -v "$DMG"
-    # appcast dopiero PO staplerze: sparkle:edSignature i length liczą się z ostatecznego pliku DMG
+    # appcast only AFTER stapling: sparkle:edSignature and length are computed from the final DMG file
     echo "== appcast Sparkle"
     scripts/appcast.sh "$DMG" "${RELEASE_NOTES:-}"
   fi

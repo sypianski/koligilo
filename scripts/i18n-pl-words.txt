@@ -1,5 +1,5 @@
-# Polskie słowa bez znaków diakrytycznych, które zdradzają napis UI (i18n-lint-web.js).
-# Jedno słowo na linię; wielkość liter ma znaczenie; `*` na końcu = dowolne zakończenie.
+# Polish words without diacritics that give away a UI string (i18n-lint-web.js).
+# One word per line; case matters; `*` at the end = any ending.
 Zapisz*
 Anuluj*
 Usun*

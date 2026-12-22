@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// TASK-67.2: wyciąga z panelu (web/app.js, padmap.js, preview.js, dicts.js oraz atrybutów
-// data-i18n* w index.html) KOMPLET kluczy do tłumaczenia i sprawdza z nimi katalog angielski.
+// TASK-67.2: extracts from the panel (web/app.js, padmap.js, preview.js, dicts.js and the data-i18n*
+// attributes in index.html) the COMPLETE set of keys to translate and checks the English catalog against them.
 //
-// Użycie (z katalogu repo, bez zależności):
-//   node scripts/i18n-web-keys.js [--out plik]   JSON z kluczami (domyślnie stdout)
-//   node scripts/i18n-web-keys.js --missing      JSON samych kluczy bez tłumaczenia (dla tłumaczy)
-//   node scripts/i18n-web-keys.js --check        raport: braki, sieroty, %N, puste, wartości = klucz
-//                                                (kod wyjścia 1, gdy są problemy)
+// Usage (from the repo directory, no dependencies):
+//   node scripts/i18n-web-keys.js [--out file]   JSON with the keys (default: stdout)
+//   node scripts/i18n-web-keys.js --missing      JSON of only the keys without a translation (for translators)
+//   node scripts/i18n-web-keys.js --check        report: gaps, orphans, %N, empty, values = key
+//                                                (exit code 1 when there are problems)
 //
-// Wpis: {key, kind: "t"|"tp"|"html", forms: [one, few, many] (tylko tp), placeholders: N
-//        (największe %N w kluczu), refs: ["plik:linia", …], context: fragment linii z pierwszego
-//        wystąpienia}. Klucz to literał po interpretacji escape'ów JS. Dwa osobne katalogi:
-//        t/html → window.I18N_EN (polski napis → tekst), tp → window.I18N_EN_PL (polska forma
-//        pojedyncza → ["singular", "plural"]); ten sam napis w obu to dwa różne wpisy.
-// Wyjątki od „wartość różna od klucza” i od „brak tłumaczenia”: scripts/i18n-same-in-en.txt
-// (po jednym kluczu na linię jako literał JSON, np. "OK"; # = komentarz).
+// Entry: {key, kind: "t"|"tp"|"html", forms: [one, few, many] (tp only), placeholders: N
+//        (largest %N in the key), refs: ["file:line", ...], context: a line fragment from the first
+//        occurrence}. The key is the literal after interpreting JS escapes. Two separate catalogs:
+//        t/html -> window.I18N_EN (Polish string -> text), tp -> window.I18N_EN_PL (Polish singular
+//        form -> ["singular", "plural"]); the same string in both is two different entries.
+// Exceptions to "value differs from key" and to "missing translation": scripts/i18n-same-in-en.txt
+// (one key per line as a JSON literal, e.g. "OK"; # = comment).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -25,12 +25,12 @@ const WEB = path.join(ROOT, "web");
 const SOURCES = ["index.html", "app.js", "padmap.js", "preview.js", "dicts.js"];
 const CATALOG_FILE = path.join(WEB, "i18n_en.js");
 const SAME_FILE = path.join(__dirname, "i18n-same-in-en.txt");
-const FUNCS = new Set(["t", "tp", "plPl"]); // plPl to alias tp w app.js
+const FUNCS = new Set(["t", "tp", "plPl"]); // plPl is an alias of tp in app.js
 const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do"]);
 
-// ---------- tokenizer JS (tylko tyle, ile trzeba do wywołań t/tp) ----------
+// ---------- JS tokenizer (only as much as needed for t/tp calls) ----------
 
-// Escape JS w literale: src[i] === "\\"; zwraca [tekst, nowe i, ile nowych linii].
+// JS escape in a literal: src[i] === "\\"; returns [text, new i, number of new lines].
 function readEscape(src, i) {
   const c = src[i + 1];
   switch (c) {
@@ -51,13 +51,13 @@ function readEscape(src, i) {
       if (/^[0-9a-fA-F]{4}$/.test(h)) return [String.fromCharCode(parseInt(h, 16)), i + 6, 0];
       break;
     }
-    case "\n": return ["", i + 2, 1]; // kontynuacja linii
+    case "\n": return ["", i + 2, 1]; // line continuation
     case "\r": return ["", src[i + 2] === "\n" ? i + 3 : i + 2, 1];
   }
   return [c === undefined ? "" : c, i + 2, 0];
 }
 
-// Zwraca tablicę tokenów {type: str|tpl|word|num|re|punct, v, line, pos, expr?}.
+// Returns an array of tokens {type: str|tpl|word|num|re|punct, v, line, pos, expr?}.
 function tokenize(src) {
   const toks = [];
   const n = src.length;
@@ -139,7 +139,7 @@ function tokenize(src) {
   return toks;
 }
 
-// Kontekst: linia kodu z wywołaniem, przycięta do ~140 znaków wokół klucza.
+// Context: the code line with the call, trimmed to ~140 characters around the key.
 function contextOf(src, pos) {
   const s = src.lastIndexOf("\n", pos - 1) + 1;
   let e = src.indexOf("\n", pos); if (e < 0) e = src.length;
@@ -154,7 +154,7 @@ function contextOf(src, pos) {
 const isLit = t => t && (t.type === "str" || (t.type === "tpl" && !t.expr));
 const isP = (t, v) => t && t.type === "punct" && t.v === v;
 
-// Wywołania t( / tp( / plPl( w kodzie JS. Zwraca { found: [...], dynamic: [...] }.
+// Calls of t( / tp( / plPl( in JS code. Returns { found: [...], dynamic: [...] }.
 function extractJs(src, file) {
   const toks = tokenize(src);
   const found = [], dynamic = [];
@@ -165,7 +165,7 @@ function extractJs(src, file) {
     const prev = toks[k - 1];
     if (prev && ((prev.type === "punct" && prev.v === ".") || (prev.type === "word" && prev.v === "function"))) continue;
     const ctx = contextOf(src, w.pos);
-    // definicja aliasu plPl przekazuje argumenty dalej — to nie jest użycie z kluczem
+    // the plPl alias definition passes its arguments on -- it is not a use with a key
     if (/^function plPl\(/.test(ctx)) continue;
     if (w.v === "t") {
       const a = toks[k + 2], after = toks[k + 3];
@@ -173,7 +173,7 @@ function extractJs(src, file) {
       else dynamic.push({ fn: "t", ref: ref(w), context: ctx });
       continue;
     }
-    // tp(n, one, few, many): pierwszy argument to dowolne wyrażenie — do przecinka na głębokości 0
+    // tp(n, one, few, many): the first argument is any expression -- up to the comma at depth 0
     let j = k + 2, depth = 0, ok = false;
     for (; j < toks.length; j++) {
       const x = toks[j];
@@ -224,15 +224,15 @@ function extractHtml(src, file) {
 const maxPlaceholder = s => { let m = 0; for (const x of String(s).matchAll(/%(\d+)/g)) m = Math.max(m, +x[1]); return m; };
 const placeholderSet = s => new Set([...String(s).matchAll(/%(\d+)/g)].map(x => +x[1]));
 
-// sources: [{name, text}] (nazwa z rozszerzeniem decyduje: .html → atrybuty, reszta → JS).
-// Zwraca { entries, dynamic }; entries w kolejności pierwszego wystąpienia (kolejność plików, linii).
+// sources: [{name, text}] (the name with its extension decides: .html -> attributes, the rest -> JS).
+// Returns { entries, dynamic }; entries in order of first occurrence (file order, line order).
 function extract(sources) {
   const entries = [], byId = new Map(), dynamic = [];
   for (const { name, text } of sources) {
     const r = /\.html?$/.test(name) ? extractHtml(text, name) : extractJs(text, name);
     dynamic.push(...r.dynamic);
     for (const f of r.found) {
-      const id = (f.kind === "tp" ? "pl" : "en") + "\0" + f.key; // t i html dzielą katalog, tp ma własny
+      const id = (f.kind === "tp" ? "pl" : "en") + "\0" + f.key; // t and html share a catalog, tp has its own
       let e = byId.get(id);
       if (!e) {
         e = { key: f.key, kind: f.kind };
@@ -242,7 +242,7 @@ function extract(sources) {
         e.context = f.context;
         byId.set(id, e); entries.push(e);
       } else if (f.kind === "tp" && f.forms.some(x => !e.forms.includes(x))) {
-        // ta sama forma pojedyncza z inną odmianą — katalog i tak jest jeden (po `one`); zapamiętaj
+        // the same singular form with a different declension -- the catalog is one anyway (by `one`); remember it
         for (const x of f.forms) if (!e.forms.includes(x)) e.forms.push(x);
       }
       if (!e.refs.includes(f.ref)) e.refs.push(f.ref);
@@ -255,7 +255,7 @@ function readSources(dir = WEB) {
   return SOURCES.filter(f => fs.existsSync(path.join(dir, f))).map(f => ({ name: f, text: fs.readFileSync(path.join(dir, f), "utf8") }));
 }
 
-// ---------- katalog ----------
+// ---------- catalog ----------
 function loadCatalog(file = CATALOG_FILE) {
   const ctx = {};
   ctx.window = ctx;

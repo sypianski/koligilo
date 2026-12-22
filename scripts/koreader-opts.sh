@@ -1,9 +1,9 @@
 #!/bin/bash
-# Odświeża web/koreader_opts.js (pl) i web/koreader_opts_en.js (oryginalne angielskie
-# napisy KOReadera, TASK-67) ze źródeł KOReadera przypiętych do tagu (TASK-22).
-#   scripts/koreader-opts.sh [TAG]      (domyślnie tag zapisany w obecnym pliku)
-# Tłumaczenia bierzemy z commitu submodułu l10n TEGO tagu, nie z gałęzi.
-# Źródła lądują w cache (KOREADER_SRC_CACHE, domyślnie ~/.cache/koligilo-koreader), nie w repo.
+# Refreshes web/koreader_opts.js (pl) and web/koreader_opts_en.js (original English
+# KOReader strings, TASK-67) from KOReader sources pinned to a tag (TASK-22).
+#   scripts/koreader-opts.sh [TAG]      (default: the tag stored in the current file)
+# Translations come from the l10n submodule commit of THAT tag, not from a branch.
+# Sources land in a cache (KOREADER_SRC_CACHE, default ~/.cache/koligilo-koreader), not in the repo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=web/koreader_opts.js
@@ -23,7 +23,7 @@ L10N=$(git -C "$SRC" ls-tree HEAD l10n | awk '{print $3}')
 git -C "$L10N_DIR" cat-file -e "$L10N^{commit}" 2>/dev/null || git -C "$L10N_DIR" fetch -q origin "$L10N"
 git -C "$L10N_DIR" checkout -q "$L10N"
 
-# crengine (domyślny arkusz epub.css) — commit przypięty w submodule base tego tagu
+# crengine (default epub.css stylesheet) -- commit pinned in the base submodule of this tag
 BASE=$(git -C "$SRC" ls-tree HEAD base | awk '{print $3}')
 CRE_SHA_FILE=$CACHE/crengine-of-base-$BASE
 [ -s "$CRE_SHA_FILE" ] || curl -sfL "https://api.github.com/repos/koreader/koreader-base/contents/thirdparty/kpvcrlib/crengine?ref=$BASE" \

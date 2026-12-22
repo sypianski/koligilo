@@ -1,30 +1,30 @@
 --[[--
-Generator web/koreader_opts.js — mapa ustawień KOReadera dla widoku
-„Wspólne ustawienia” (TASK-22). Uruchamiaj przez scripts/koreader-opts.sh,
-który przypina źródła KOReadera do tagu.
+Generator of web/koreader_opts.js -- the KOReader settings map for the
+"Wspólne ustawienia" (shared settings) view (TASK-22). Run it through scripts/koreader-opts.sh,
+which pins the KOReader sources to a tag.
 
     lua scripts/koreader-opts.lua <koreader-src> <koreader.po> <tag> <commit-l10n> <epub.css> <commit-crengine> [pl|en] > web/koreader_opts.js
 
-Siódmy argument wybiera język napisów: „pl” (domyślnie) — tłumaczenia z .po,
-plik web/koreader_opts.js ze stałą KO; „en” — oryginalne angielskie msgid-y
-KOReadera (.po nie jest czytany), plik web/koreader_opts_en.js ze stałą KO_EN.
-Kształt danych (klucze, wartości, kolejność) jest w obu identyczny
-(pilnuje tests/ko_opts_parity_test.js).
+The seventh argument selects the language of the strings: "pl" (default) -- translations from the .po,
+file web/koreader_opts.js with the constant KO; "en" -- the original English msgids of
+KOReader (the .po is not read), file web/koreader_opts_en.js with the constant KO_EN.
+The shape of the data (keys, values, order) is identical in both
+(guarded by tests/ko_opts_parity_test.js).
 
-Czyta prosto ze źródeł KOReadera:
-  • frontend/ui/data/creoptions.lua — opcje dolnego menu (nazwy, values,
-    toggle/labels, domyślne, zakresy z more_options_param, help_text),
-  • frontend/ui/data/css_tweaks.lua — poprawki stylu (id, tytuł, opis, kategorie),
-  • defaults.lua — wartości G_defaults (presety marginesów, interlinii…),
-  • l10n/pl/koreader.po — polskie teksty (msgctxt+msgid → msgstr),
-  • dane do podglądu strony (TASK-23): CSS poprawek stylu, domyślny arkusz
-    crengine epub.css (plik z repo crengine przypiętego w submodule base),
-    ReaderFooter.default_settings, czcionki z credocument.lua.
-Stopka, listy i czcionki mają małą ręczną mapę (klucz → msgid) na dole.
+Reads straight from the KOReader sources:
+  • frontend/ui/data/creoptions.lua -- bottom menu options (names, values,
+    toggle/labels, defaults, ranges from more_options_param, help_text),
+  • frontend/ui/data/css_tweaks.lua -- style tweaks (id, title, description, categories),
+  • defaults.lua -- G_defaults values (margin presets, line spacing...),
+  • l10n/pl/koreader.po -- Polish texts (msgctxt+msgid → msgstr),
+  • data for the page preview (TASK-23): CSS of the style tweaks, the default
+    crengine stylesheet epub.css (file from the crengine repo pinned in the base submodule),
+    ReaderFooter.default_settings, fonts from credocument.lua.
+The footer, lists and fonts have a small manual map (key → msgid) at the bottom.
 
-Pliki KOReadera wykonujemy (dofile/require) z atrapami modułów — to lokalne,
-przypięte do tagu źródła, nie dane z serwera. Wynik jest deterministyczny
-(posortowane klucze), żeby diff przy odświeżeniu pokazywał tylko zmiany.
+We execute the KOReader files (dofile/require) with module stubs -- these are local sources
+pinned to a tag, not data from the server. The output is deterministic
+(sorted keys), so the diff on refresh shows only the changes.
 --]]--
 
 local SRC, PO, TAG, L10N, EPUB_CSS, CRENGINE = arg[1], arg[2], arg[3], arg[4], arg[5], arg[6]
@@ -39,9 +39,9 @@ local function po_unescape(s)
     return (s:gsub("\\(.)", { n = "\n", t = "\t", ['"'] = '"', ["\\"] = "\\" }))
 end
 
--- KOReader (gettext.lua) pomija wpisy fuzzy i puste — robimy tak samo.
+-- KOReader (gettext.lua) skips fuzzy and empty entries -- we do the same.
 local TR = {}
-if not IS_EN then -- po angielsku tłumaczeń nie ma: tr() zwraca msgid
+if not IS_EN then -- in English there are no translations: tr() returns the msgid
     local f = assert(io.open(PO, "rb"))
     local cur, field, fuzzy = {}, nil, false
     local function flush()
@@ -53,7 +53,7 @@ if not IS_EN then -- po angielsku tłumaczeń nie ma: tr() zwraca msgid
     for line in f:lines() do
         if line:match("^#,.*fuzzy") then fuzzy = true
         elseif line:match("^%s*$") then flush()
-        elseif line:match("^#") then -- komentarz
+        elseif line:match("^#") then -- comment
         else
             local kw, str = line:match('^(msg%a+)%s+"(.*)"%s*$')
             if kw then
@@ -69,9 +69,9 @@ if not IS_EN then -- po angielsku tłumaczeń nie ma: tr() zwraca msgid
     f:close()
 end
 
-local missing, EN = {}, {} -- EN: tekst PL → angielski msgid (rozpoznawanie „off/on”)
--- pl: własny tekst, gdy KOReader nie ma takiego napisu (np. nazwy kart dolnego menu to ikony);
--- w wersji angielskiej pomijany — wychodzi angielski msgid.
+local missing, EN = {}, {} -- EN: PL text → English msgid (recognizing "off/on")
+-- pl: own text when KOReader has no such string (e.g. bottom-menu tab names are icons);
+-- skipped in the English version -- the English msgid comes out.
 local function tr(msgid, ctx, pl)
     if IS_EN then EN[msgid] = EN[msgid] or msgid; return msgid end
     local s = TR[(ctx and (ctx .. "\4") or "") .. msgid]
@@ -81,7 +81,7 @@ local function tr(msgid, ctx, pl)
     return s
 end
 
----------------------------------------------------------------- atrapy KOReadera
+---------------------------------------------------------------- KOReader stubs
 
 local function template(s, ...)
     local args = { ... }
@@ -110,7 +110,7 @@ package.loaded["ui/data/optionsutil"] = setmetatable({ rotation_labels = {}, rot
 local CreOptions = dofile(SRC .. "/frontend/ui/data/creoptions.lua")
 local CssTweaks = dofile(SRC .. "/frontend/ui/data/css_tweaks.lua")
 
----------------------------------------------------------------- sekcje (jak menu czytnika)
+---------------------------------------------------------------- sections (as in the reader menu)
 
 local R = "settings.reader.lua"
 local SECTIONS = {
@@ -132,7 +132,7 @@ local SECTION_OF = {
     embedded_css = "doc", embedded_fonts = "doc", smooth_scaling = "doc", nightmode_images = "doc",
 }
 
----------------------------------------------------------------- creoptions → opcje
+---------------------------------------------------------------- creoptions → options
 
 local function is_pair(v) return type(v) == "table" and #v == 2 end
 
@@ -169,7 +169,7 @@ for _, tab in ipairs(CreOptions) do
                     defaults.DCREREADER_CONFIG_WORD_EXPANSION_SOME, defaults.DCREREADER_CONFIG_WORD_EXPANSION_MORE }
                 opt.default = defaults.DCREREADER_CONFIG_WORD_EXPANSION_NONE
             end
-            if o.show == false then vals = {} end -- ukryte w menu: tylko pole liczbowe
+            if o.show == false then vals = {} end -- hidden in the menu: only the numeric field
             local labels = {}
             for i, v in ipairs(vals) do
                 local l = (o.toggle and o.toggle[i]) or (o.labels and o.labels[i]) or (o.item_text and o.item_text[i])
@@ -177,12 +177,12 @@ for _, tab in ipairs(CreOptions) do
             end
             opt.kind = "choice"
             opt.values, opt.labels = vals, labels
-            -- przełącznik: dwie wartości opisane w KOReaderze jako „off/on” (po angielskim msgid)
+            -- switch: two values described in KOReader as "off/on" (by the English msgid)
             if #vals == 2 and o.toggle and EN[o.toggle[1]] == "off" and EN[o.toggle[2]] == "on" then
                 opt.kind, opt.off, opt.on = "switch", vals[1], vals[2]
             end
             if mp.left_min and type(opt.default) ~= "table" then
-                -- górny/dolny margines osobno: KOReader edytuje je parą, my każdy z osobna
+                -- top/bottom margin separately: KOReader edits them as a pair, we edit each one on its own
                 opt.custom = { min = mp.left_min, max = mp.left_max, step = mp.left_step, unit = unit }
             elseif mp.left_min then
                 opt.custom = { pair = true, unit = mp.unit or unit,
@@ -192,13 +192,13 @@ for _, tab in ipairs(CreOptions) do
                 opt.custom = { min = mp.value_min, max = mp.value_max, step = mp.value_step, unit = mp.unit or unit }
             end
             opts[#opts + 1] = opt
-            -- rozmiar czcionki: presety z font_size, zakres z font_fine_tune
+            -- font size: presets from font_size, range from font_fine_tune
             if o.name == "font_size" then opt.custom = { min = 12, max = 255, step = 0.5, unit = "pt" } end
         end
     end
 end
 
----------------------------------------------------------------- mapa ręczna (klucz → msgid)
+---------------------------------------------------------------- manual map (key → msgid)
 
 local function strip_tpl(s) return (s:gsub("%s*%(%%1%)", ""):gsub("%s*%%1", "")) end
 
@@ -249,7 +249,7 @@ add({ file = R, key = "statistics.freeze_finished_books", section = "stats", kin
 add({ file = R, key = "statistics.calendar_show_histogram", section = "stats", kind = "bool",
     label = tr("Show hourly histogram in calendar days") })
 
----------------------------------------------------------------- poprawki stylu
+---------------------------------------------------------------- style tweaks
 
 local tweaks = {}
 local function walk(node, path)
@@ -266,14 +266,14 @@ local function walk(node, path)
 end
 walk(CssTweaks, nil)
 
----------------------------------------------------------------- podgląd strony (TASK-23)
+---------------------------------------------------------------- page preview (TASK-23)
 
 local function readfile(path)
     local f = assert(io.open(path, "rb")); local t = f:read("a"); f:close(); return t
 end
 
--- ReaderFooter.default_settings: sam literał tabeli, wykonany w piaskownicy
--- z atrapami Device/Screen (readerfooter.lua ciągnie za sobą pół UI).
+-- ReaderFooter.default_settings: just the table literal, executed in a sandbox
+-- with Device/Screen stubs (readerfooter.lua drags half of the UI along).
 local function footer_defaults()
     local src = readfile(SRC .. "/frontend/apps/reader/modules/readerfooter.lua")
     local body = assert(src:match("\nReaderFooter%.default_settings = (%b{})"), "brak ReaderFooter.default_settings")
@@ -303,7 +303,7 @@ local PREVIEW = {
         :match("CRE_HEADER_DEFAULT_SIZE = (%d+)")),
 }
 
----------------------------------------------------------------- wyjście
+---------------------------------------------------------------- output
 
 local function json(v)
     local t = type(v)
@@ -333,12 +333,12 @@ local function json(v)
     error("typ " .. t)
 end
 
-io.write("// WYGENEROWANE przez scripts/koreader-opts.sh — nie edytuj ręcznie.\n")
+io.write("// GENERATED by scripts/koreader-opts.sh -- do not edit by hand.\n")
 local CONST = IS_EN and "KO_EN" or "KO"
 if IS_EN then
-    io.write("// Źródło: KOReader " .. TAG .. ", oryginalne angielskie napisy (en; para do web/koreader_opts.js).\n")
+    io.write("// Source: KOReader " .. TAG .. ", original English strings (en; pair of web/koreader_opts.js).\n")
 else
-    io.write("// Źródło: KOReader " .. TAG .. ", tłumaczenia koreader-translations@" .. L10N:sub(1, 12) .. " (pl).\n")
+    io.write("// Source: KOReader " .. TAG .. ", translations koreader-translations@" .. L10N:sub(1, 12) .. " (pl).\n")
 end
 io.write('"use strict";\n')
 io.write("const " .. CONST .. " = {\n")
@@ -346,8 +346,8 @@ io.write("  version: " .. json(TAG) .. ",\n")
 io.write("  l10n: " .. json(L10N) .. ",\n")
 io.write("  generated: " .. json(os.date("!%Y-%m-%d")) .. ",\n")
 io.write("  sections: " .. json(SECTIONS) .. ",\n")
--- Opis → bloki: napis = akapit, tablica = lista punktów. Znaczniki „- ”/„• ”
--- z formatowania KOReadera zdejmujemy tutaj, UI rysuje listę po swojemu.
+-- Description → blocks: a string = paragraph, an array = bullet list. We strip the "- "/"• " markers
+-- from KOReader's formatting here; the UI draws the list its own way.
 local function help_blocks(text)
     if not text then return nil end
     local blocks, list = {}, nil
@@ -368,7 +368,7 @@ local function help_blocks(text)
 end
 
 for _, o in ipairs(opts) do
-    -- każda opcja musi mieć nazwę do pokazania — pusta etykieta rozjeżdża wiersz
+    -- every option must have a name to display -- an empty label breaks the row layout
     assert(type(o.label) == "string" and o.label ~= "" and o.label ~= o.key, "brak etykiety: " .. o.key)
     o.help = help_blocks(o.help)
     for _, f in ipairs(o.flags or {}) do assert(f.label ~= "", "brak etykiety: " .. o.key .. "." .. f.k) end

@@ -1,16 +1,16 @@
 #!/bin/bash
-# koligilo na Macu (TASK-15): jeden proces — serwer dla czytników + panel.
+# koligilo on the Mac (TASK-15): one process -- server for readers + panel.
 #   bash ~/build/koligilo/start.sh
-# Dane z dawnego `koligilo serve --data ~/build/koligilo/dane` są używane dalej
-# (ten sam format), więc sparowane czytniki synchronizują się bez zmian.
+# Data from the former `koligilo serve --data ~/build/koligilo/dane` keeps being used
+# (same format), so paired readers sync unchanged.
 set -e
 B=~/build/koligilo
 CFG="$HOME/Library/Application Support/koligilo/config.json"
 pkill -f "$B/koligilo" 2>/dev/null || true
 sleep 0.5
-# Stary skrypt wpisywał do config.json lokalny serwer (http://IP:7210) jako
-# „zewnętrzny”. Teraz ten serwer jest wbudowany — przełączamy na tryb komputera.
-# Konfiguracji wskazującej prawdziwy własny serwer (np. https://…) nie ruszamy.
+# The old script wrote the local server (http://IP:7210) into config.json as an
+# "external" one. That server is now built in -- we switch to computer mode.
+# A configuration pointing to a real own server (e.g. https://...) is left alone.
 if [ -f "$CFG" ] && grep -Eq '"server": *"http://[^"/]*:7210"' "$CFG"; then
   (umask 077; echo '{"mode":"local","chosen":true,"server":"","admin_token":""}' > "$CFG")
 fi

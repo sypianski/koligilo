@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Generuje dictcatalog.json — katalog słowników StarDict z listy KOReadera (TASK-55).
+"""Generates dictcatalog.json -- a catalog of StarDict dictionaries from the KOReader list (TASK-55).
 
-Źródło: frontend/ui/data/dictionaries.lua oraz dictionaries_wikdict.lua i
-dictionaries_koreader_dicts.lua z repozytorium koreader/koreader, przypięte do
-commitu (REF). Wymaga sieci i `gh` (tylko do rozwiązania gałęzi na commit).
+Source: frontend/ui/data/dictionaries.lua plus dictionaries_wikdict.lua and
+dictionaries_koreader_dicts.lua from the koreader/koreader repository, pinned to a
+commit (REF). Needs network and `gh` (only to resolve a branch to a commit).
 
-    python3 scripts/dict-catalog.py [REF]     # domyślnie bieżący master
+    python3 scripts/dict-catalog.py [REF]     # default: current master
 
-Adresy KOReadera często wskazują „latest” (wydania GitHuba), więc sumy sha256
-NIE da się przypiąć w katalogu: serwer liczy ją przy pobraniu (patrz dictcatalog.go
-i PC-020). Pozycje spoza listy dozwolonych hostów (dictAllowedHosts) są pomijane.
+KOReader URLs often point to "latest" (GitHub releases), so the sha256
+CANNOT be pinned in the catalog: the server computes it at download time (see dictcatalog.go
+and PC-020). Entries outside the allowed host list (dictAllowedHosts) are skipped.
 """
 import hashlib
 import json
@@ -27,7 +27,7 @@ FILES = [
     ("frontend/ui/data/dictionaries_wikdict.lua", "wikdict"),
     ("frontend/ui/data/dictionaries_koreader_dicts.lua", "koreader-dicts"),
 ]
-# Musi się zgadzać z dictAllowedHosts w dictcatalog.go (pilnuje TestDictCatalogIntegrity).
+# Must match dictAllowedHosts in dictcatalog.go (guarded by TestDictCatalogIntegrity).
 ALLOWED = {
     "github.com", "gitlab.com", "build.koreader.rocks", "download.wikdict.com",
     "www.reader-dict.com", "khoicandev.github.io", "cyphar.github.io", "dicionario-aberto.net",
@@ -46,10 +46,10 @@ def fetch(ref, path):
 
 
 def entry_blocks(text):
-    """Treść każdego `{ … }` leżącego bezpośrednio w tabeli głównej pliku Lua.
+    """Body of every `{ ... }` lying directly in the top-level table of a Lua file.
 
-    Skaner liczy nawiasy klamrowe i pomija napisy ("…", '…') oraz komentarze (-- …), więc nie
-    zależy od wcięć ani od tego, czy wpis ma pola w osobnych liniach (TASK-70).
+    The scanner counts braces and skips strings ("...", '...') and comments (-- ...), so it does not
+    depend on indentation or on whether an entry has its fields on separate lines (TASK-70).
     """
     depth, start, i, n = 0, None, 0, len(text)
     while i < n:
@@ -75,7 +75,7 @@ def entry_blocks(text):
 
 
 def entries(text):
-    # Każdy wpis to blok `{ name = …, lang_in = …, … url = … }` na poziomie 1 tabeli.
+    # Each entry is a block `{ name = ..., lang_in = ..., ... url = ... }` at level 1 of the table.
     for blk in entry_blocks(text):
         def f(key, num=False):
             if num:
@@ -97,8 +97,8 @@ def sanitize(s):
 
 
 def main():
-    # zawsze względem katalogu repo (jak scripts/font-catalog.py): dictcatalog.json ma trafić tu,
-    # a nie do bieżącego katalogu roboczego
+    # always relative to the repo directory (like scripts/font-catalog.py): dictcatalog.json must land here,
+    # not in the current working directory
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     ref = sys.argv[1] if len(sys.argv) > 1 else "master"
     if not re.fullmatch(r"[0-9a-f]{40}", ref):

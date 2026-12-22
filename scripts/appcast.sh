@@ -1,20 +1,20 @@
 #!/bin/bash
-# Dopisuje wydanie do macapp/appcast.xml (kanał Sparkle). Uruchamiać NA MACU, PO notaryzacji i
-# staplerze DMG: podpis EdDSA i rozmiar liczą się z ostatecznego pliku (stapler go zmienia).
-#   scripts/appcast.sh dist/koligilo-0.12.0.dmg [plik-z-notatkami]
-# Notatki: zwykły tekst, jedna zmiana na wiersz zaczynający się od „- ” (jak w diktilo);
-# trafiają do okna Sparkle jako lista. Bez pliku wpis nie ma opisu.
-# Wersję, numer buildu (sparkle:version) i minimalny macOS czyta z dist/koligilo.app — czyli z tej
-# samej aplikacji, która jest w DMG. Adres DMG to stały tag wydania (nie „latest”).
-# Kanał beta (TASK-98): wersja X.Y.Z-beta.N trafia do tego samego appcastu jako <item> z
-# <sparkle:channel>beta</sparkle:channel> — widzą go tylko aplikacje, których panel ma włączoną betę
-# (macapp/main.swift: allowedChannels). Stabilne wpisy nie mają znacznika kanału i widzą je wszyscy.
-# Kolejność wydań wyznacza sparkle:version (CFBundleVersion = znacznik czasu builda), NIE numer
-# wersji: użytkownik bety dostaje najnowszy z obu kanałów wg czasu publikacji, a stabilny tylko
-# stabilne. Dlatego po bety.N wydanie stabilne X.Y.Z (zbudowane później) jest dla użytkownika bety
-# nowsze, a beta zbudowana później niż stabilna jest nowsza od niej.
-# Zmienne: SPARKLE_KEY_FILE (domyślnie ~/.config/koligilo/sparkle_ed_private.txt, chmod 600),
-# SKIP_STAPLE_CHECK=1 (tylko próby: pominięcie sprawdzenia staplera), APP (domyślnie dist/koligilo.app).
+# Appends a release to macapp/appcast.xml (Sparkle channel). Run ON THE MAC, AFTER notarization and
+# stapling of the DMG: the EdDSA signature and size are computed from the final file (stapler changes it).
+#   scripts/appcast.sh dist/koligilo-0.12.0.dmg [notes-file]
+# Notes: plain text, one change per line starting with "- " (as in diktilo);
+# they go into the Sparkle window as a list. Without a file the entry has no description.
+# Version, build number (sparkle:version) and minimum macOS are read from dist/koligilo.app -- i.e. from the
+# same app that is in the DMG. The DMG URL is a fixed release tag (not "latest").
+# Beta channel (TASK-98): version X.Y.Z-beta.N goes into the same appcast as an <item> with
+# <sparkle:channel>beta</sparkle:channel> -- seen only by apps whose panel has beta enabled
+# (macapp/main.swift: allowedChannels). Stable entries have no channel marker and everyone sees them.
+# Release order is determined by sparkle:version (CFBundleVersion = build timestamp), NOT by the version
+# number: a beta user gets the newest of both channels by publication time, while a stable user gets only
+# stable ones. So after beta.N a stable release X.Y.Z (built later) is newer for a beta user,
+# and a beta built later than the stable one is newer than it.
+# Variables: SPARKLE_KEY_FILE (default ~/.config/koligilo/sparkle_ed_private.txt, chmod 600),
+# SKIP_STAPLE_CHECK=1 (trials only: skips the stapler check), APP (default dist/koligilo.app).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 die() { echo "appcast: $*" >&2; exit 1; }

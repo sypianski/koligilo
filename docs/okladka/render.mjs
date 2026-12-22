@@ -1,6 +1,6 @@
-// Renderuje okladka.html do JPG przez headless Chromium (CDP, bez zależności; Node ≥ 22).
-// Użycie: node render.mjs <katalog-wyjściowy>   (CHROME=… wskazuje inną przeglądarkę)
-// Powstaje okladka-<lang>.jpg (1200×630, og:image) i okladka-<lang>@2x.jpg (2400×1260, do wklejania).
+// Renders okladka.html to JPG via headless Chromium (CDP, no dependencies; Node >= 22).
+// Usage: node render.mjs <output-directory>   (CHROME=... points to another browser)
+// Produces okladka-<lang>.jpg (1200x630, og:image) and okladka-<lang>@2x.jpg (2400x1260, for pasting).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -38,11 +38,11 @@ try {
       await cdp("Emulation.setDeviceMetricsOverride", { width: 1200, height: 630, deviceScaleFactor: scale, mobile: false });
       await cdp("Page.navigate", { url: `${page}?lang=${lang}` });
       await sleep(1200);
-      // bez fontów z sieci obraz wyszedłby w zastępczym kroju — wtedy przerywamy
+      // without web fonts the image would come out in a fallback typeface -- so we abort
       const fonts = await ev(`document.fonts.ready.then(() => Promise.all(['134px "Jacquard 12"', '55px "Alegreya"', '29px "Alegreya Sans"'].map(f => document.fonts.load(f).then(l => l.length > 0))))`);
       if (!fonts?.every(Boolean)) throw new Error(`fonty się nie wczytały (${lang})`);
       await sleep(300);
-      // czy tekst lewej stronicy mieści się w niej
+      // whether the text of the left page fits in it
       const overflow = await ev(`(() => { const l = document.querySelector('.l'); return Math.max(l.scrollHeight - l.clientHeight, l.scrollWidth - l.clientWidth); })()`);
       if (overflow > 0) throw new Error(`tekst nie mieści się (${lang}, o ${overflow} px)`);
       const shot = await cdp("Page.captureScreenshot", { format: "jpeg", quality });

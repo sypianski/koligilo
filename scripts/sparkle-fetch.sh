@@ -1,11 +1,11 @@
 #!/bin/bash
-# Pobiera Sparkle (framework + narzędzia sign_update/generate_appcast/generate_keys) do
-# .cache/sparkle/<wersja>/ i drukuje na stdout ścieżkę tego katalogu. Wersja i suma sha256
-# archiwum są przypięte poniżej: niezgodność = błąd, nic się nie rozpakowuje.
-# Podbicie wersji: zmień SPARKLE_VERSION i SPARKLE_SHA256 (suma: `gh api
-# repos/sparkle-project/Sparkle/releases/tags/<wersja> --jq '.assets[]|[.name,.digest]|@tsv'`,
-# potem zweryfikuj na pobranym pliku) oraz numer w THIRD_PARTY_LICENSES.
-# Używane przez scripts/mac-app.sh i scripts/appcast.sh (na Macu); komunikaty idą na stderr.
+# Downloads Sparkle (framework + sign_update/generate_appcast/generate_keys tools) into
+# .cache/sparkle/<version>/ and prints that directory's path to stdout. The version and the sha256 of the
+# archive are pinned below: a mismatch = error, nothing gets unpacked.
+# Bumping the version: change SPARKLE_VERSION and SPARKLE_SHA256 (the sum: `gh api
+# repos/sparkle-project/Sparkle/releases/tags/<version> --jq '.assets[]|[.name,.digest]|@tsv'`,
+# then verify on the downloaded file) and the number in THIRD_PARTY_LICENSES.
+# Used by scripts/mac-app.sh and scripts/appcast.sh (on the Mac); messages go to stderr.
 set -euo pipefail
 SPARKLE_VERSION=2.10.1
 SPARKLE_SHA256=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
@@ -30,7 +30,7 @@ if [ "$GOT" != "$SPARKLE_SHA256" ]; then
   exit 1
 fi
 mkdir "$TMP/x"
-# tylko to, czego używamy (reszta archiwum to symbole debugowania i aplikacja testowa)
+# only what we use (the rest of the archive is debug symbols and a test app)
 tar -xf "$TMP/sparkle.tar.xz" -C "$TMP/x" ./Sparkle.framework ./bin ./LICENSE
 rm -rf "$DIR"
 mv "$TMP/x" "$DIR"

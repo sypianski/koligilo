@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Ikona koligilo.app: dwa splecione ogniwa, tusz na papierze (jak panel).
+"""koligilo.app icon: two interlocked links, ink on paper (like the panel).
 
     python3 macapp/icon.py OUT.png   # 1024×1024, z niej iconutil robi .icns
 
 Wynik jest zacommitowany jako macapp/icon.png i to jego bierze scripts/mac-app.sh
-(na Macu nie ma numpy/scipy). Ten skrypt uruchamia się tylko przy zmianie ikony.
+(there is no numpy/scipy on the Mac). This script runs only when the icon changes.
 
-Ikona jest pełną kratką 1024 px (bez przezroczystego marginesu): macOS 26+ sam
-nakłada na każdą ikonę swoją maskę, normalizuje jej rozmiar i dodaje cień oraz skos
-u krawędzi. Własna ramka w kształcie zwykłego prostokąta z zaokrągleniem nie jest
-współśrodkowa z tą maską — na bokach wychodzi gruba, na rogach i u góry cienka.
-Dlatego ramka jest tu liczona równolegle do maski systemu: macapp/icon-mask.png to
-jej kształt (kanał alfa renderu czarnego kwadratu przez NSWorkspace.icon(forFile:),
-przycięty do bryły), a papier to wnętrze maski cofnięte o stałą odległość.
-Góra i dół dostają ramkę grubszą o RULE_V − RULE, bo skos systemu zjada tam
-ok. 10% czerni.
+The icon is a full 1024 px grid (no transparent margin): macOS 26+ applies
+its own mask to every icon, normalizes its size and adds a shadow and a bevel
+at the edge. A custom frame shaped like a plain rounded rectangle is not
+concentric with that mask -- it comes out thick at the sides, thin at the corners and the top.
+So the frame is computed here in parallel with the system mask: macapp/icon-mask.png is
+its shape (alpha channel of a black square rendered via NSWorkspace.icon(forFile:),
+cropped to the solid), and the paper is the mask interior pulled in by a constant distance.
+The top and bottom get a frame thicker by RULE_V - RULE, because the system bevel eats about
+10% of the black there.
 """
 import os
 import sys
@@ -24,11 +24,11 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt
 
 S = 1024
-SS = 2                     # nadpróbkowanie zamiast antyaliasingu, którego ImageDraw nie ma
+SS = 2                     # supersampling instead of antialiasing, which ImageDraw lacks
 PAPER = (247, 247, 244)
 INK = (22, 22, 22)
-RULE = 53                  # grubość ramki na bokach (px na 1024) = 3/58 kafelka jak w web/icon.svg
-RULE_V = 60                # u góry i u dołu
+RULE = 53                  # frame thickness on the sides (px of 1024) = 3/58 of the tile as in web/icon.svg
+RULE_V = 60                # at the top and bottom
 
 MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon-mask.png")
 
@@ -36,10 +36,10 @@ MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon-mask.png")
 def main(out):
     big = S * SS
     mask = np.array(Image.open(MASK).convert("L").resize((big, big), Image.LANCZOS)) > 127
-    # pad: krawędź kratki też jest krawędzią maski
+    # pad: the edge of the grid is also an edge of the mask
     dist = distance_transform_edt(np.pad(mask, 1))[1:-1, 1:-1]
 
-    # waga 1 przy górze/dole, 0 przy bokach; grubość ramki płynnie między RULE a RULE_V
+    # weight 1 at top/bottom, 0 at the sides; frame thickness blends smoothly between RULE and RULE_V
     t = np.abs(np.linspace(-1, 1, big))
     wv = t[:, None] ** 4 / (t[:, None] ** 4 + t[None, :] ** 4 + 1e-9)
     thick = (RULE + (RULE_V - RULE) * wv) * SS
@@ -51,18 +51,18 @@ def main(out):
     im = Image.fromarray(px, "RGBA")
     d = ImageDraw.Draw(im)
 
-    k = big / 58               # siatka 64 jak web/icon.svg: kafelek 3..61 = cała kratka
+    k = big / 58               # 64 grid as in web/icon.svg: tile 3..61 = the whole grid
     P = lambda v: big / 2 + (v - 32) * k
 
     def ring(cx, cy, r, w):
-        # ImageDraw rysuje obrys do środka ramki — poszerzamy ją o pół grubości
+        # ImageDraw draws the outline inward from the box edge -- widen the box by half the thickness
         R = (r + w / 2) * k
         return (P(cx) - R, P(cy) - R, P(cx) + R, P(cy) + R), round(w * k)
 
     for cx in (25.5, 38.5):
         box, w = ring(cx, 32, 11.5, 4.4)
         d.ellipse(box, outline=INK, width=w)
-    # na dolnym skrzyżowaniu lewe ogniwo przechodzi nad prawym
+    # at the lower crossing the left link passes over the right one
     box, w = ring(25.5, 32, 11.5, 8)
     d.arc(box, 35, 80, fill=PAPER, width=w)
     box, w = ring(25.5, 32, 11.5, 4.4)

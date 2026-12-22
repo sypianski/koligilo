@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<!-- Okładka koligilo do zajawek linków (og:image) i do wklejania w mediach społecznościowych.
-     Płótno 1200×630 (1.91:1); języki: ?lang=en|pl|eo. Obrazy robi render.mjs.
-     Styl = strona sypian.ski/koligilo: e-ink, rozkładówka, Jacquard 12 + Alegreya.
-     Treść i rysunek wybrane przez usera w serii wariantów (TASK-86); tabela po prawej pokazuje, że każdy
-     czytnik bierze, co chce — czytniki i zaznaczenia są przykładowe. -->
+<!-- koligilo cover for link previews (og:image) and for pasting into social media.
+     1200x630 canvas (1.91:1); languages: ?lang=en|pl|eo. The images are made by render.mjs.
+     Style = the sypian.ski/koligilo page: e-ink, double-page spread, Jacquard 12 + Alegreya.
+     Content and drawing chosen by the user in a series of variants (TASK-86); the table on the right shows that each
+     reader takes what it wants; the readers and ticks are examples. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -83,7 +83,7 @@ const lang = asked in T ? asked : "en";
 document.documentElement.lang = lang;
 for (const k of ["lead", "list", "meta"]) document.getElementById(k).textContent = T[lang][k];
 
-// który czytnik bierze który wiersz (Kobo, Kindle, Boox)
+// which reader takes which row (Kobo, Kindle, Boox)
 const TAKES = ["111", "101", "111", "110", "111", "111"];
 const dot = c => `<td><i${c === "1" ? ' class="on"' : ""}></i></td>`;
 document.getElementById("table").innerHTML = "<tr><th></th><th>Kobo</th><th>Kindle</th><th>Boox</th></tr>" +

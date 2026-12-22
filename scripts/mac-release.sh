@@ -1,27 +1,27 @@
 #!/bin/bash
-# Wydanie koligilo: podbija wersję, buduje i notaryzuje DMG (Sparkle + appcast), składa pliki wydania
-# (Windows/Linux, wtyczka, SHA256SUMS), a po jawnym „yes” wypycha kod, tworzy GitHub Release i
-# publikuje appcast.   scripts/mac-release.sh <X.Y.Z | X.Y.Z-beta.N> <plik-z-notatkami>
+# koligilo release: bumps the version, builds and notarizes the DMG (Sparkle + appcast), assembles the release files
+# (Windows/Linux, plugin, SHA256SUMS), and after an explicit "yes" pushes the code, creates a GitHub Release and
+# publishes the appcast.   scripts/mac-release.sh <X.Y.Z | X.Y.Z-beta.N> <notes-file>
 #
-# Beta (TASK-98): numer X.Y.Z-beta.N (np. 0.14.0-beta.1) daje PUBLICZNĄ betę: tag vX.Y.Z-beta.N,
-# GitHub Release oznaczony jako pre-release (bez „latest”, więc releases/latest i kanał stabilny
-# jej nie widzą), wpis w appcaście z kanałem beta (widzą go tylko aplikacje z włączoną betą w panelu)
-# i te same pliki co zwykłe wydanie. Plik koligilo.koplugin.zip MUSI być w wydaniu: serwery koligilo
-# pobierają betę wtyczki dla czytników właśnie z tego pliku. Beta nie rusza README ani karty
-# na sypian.ski (app.json) — pokazują wersję stabilną.
+# Beta (TASK-98): version X.Y.Z-beta.N (e.g. 0.14.0-beta.1) makes a PUBLIC beta: tag vX.Y.Z-beta.N,
+# GitHub Release marked as pre-release (not "latest", so releases/latest and the stable channel
+# do not see it), an appcast entry with the beta channel (seen only by apps with beta enabled in the panel)
+# and the same files as a regular release. The file koligilo.koplugin.zip MUST be in the release: koligilo servers
+# download the plugin beta for readers from exactly this file. A beta does not touch the README or the card
+# on sypian.ski (app.json) -- they show the stable version.
 #
-# Notatki: zwykły tekst, jedna zmiana na wiersz zaczynający się od „- ” (treść wydania na GitHubie
-# i lista w oknie Sparkle). Uruchamiać w Terminal.app NA MACU (notarytool i podpis wymagają
-# odblokowanego pęku kluczy; przez SSH nie zadziała), na czystej gałęzi main = public/main.
-# `gh` nie jest zalogowane na Macu, więc Release powstaje przez SSH na hoście z `gh`, który też
-# serwuje appcast. Nazwy tego hosta tu nie ma (repo jest publiczne): ustaw KOLIGILO_VPS (host SSH)
-# w środowisku albo w scripts/release.env (poza repo):
+# Notes: plain text, one change per line starting with "- " (the release body on GitHub
+# and the list in the Sparkle window). Run in Terminal.app ON THE MAC (notarytool and signing need
+# an unlocked keychain; it will not work over SSH), on a clean branch main = public/main.
+# `gh` is not logged in on the Mac, so the Release is created over SSH on the host with `gh`, which also
+# serves the appcast. The name of that host is not here (the repo is public): set KOLIGILO_VPS (SSH host)
+# in the environment or in scripts/release.env (outside the repo):
 #     KOLIGILO_VPS=<host-ssh>
-# Kolejność jest ważna: DMG w GitHub Release PRZED appcastem (kanał nie może wskazywać 404);
-# sypian.ski zwraca index.html z kodem 200 dla brakujących plików, więc appcast musi istnieć na
-# serwerze, zanim pierwsze DMG ze Sparkle trafi do użytkowników.
-# Wydania stabilne nigdy nie są pre-release (releases/latest pomija pre-release, więc stabilne musi
-# nim nie być); jedynie bety (X.Y.Z-beta.N) są pre-release.
+# Order matters: the DMG in the GitHub Release BEFORE the appcast (the channel must not point to a 404);
+# sypian.ski returns index.html with status 200 for missing files, so the appcast must exist on the
+# server before the first Sparkle-enabled DMG reaches users.
+# Stable releases are never pre-release (releases/latest skips pre-releases, so a stable one must not
+# be one); only betas (X.Y.Z-beta.N) are pre-release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -52,7 +52,7 @@ git fetch -q "$REMOTE"
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && die "tag v$VERSION już istnieje"
 
 CURRENT=$(grep -o 'Version = "[^"]*"' main.go | cut -d'"' -f2)
-# kolejność jak w semver: X.Y.Z-beta.N < X.Y.Z (beta ma numer N, stabilna „nieskończony”)
+# order as in semver: X.Y.Z-beta.N < X.Y.Z (a beta has number N, a stable one has "infinity")
 python3 -c 'import sys,re
 def v(s):
     m = re.match(r"^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$", s)
@@ -64,7 +64,7 @@ echo "==> Podbijam wersję $CURRENT -> $VERSION (main.go, _meta.lua wtyczki, REA
 sed -i '' "s/^var Version = \"$CURRENT\"/var Version = \"$VERSION\"/" main.go
 sed -i '' "s/version = \"$CURRENT\",/version = \"$VERSION\",/" plugin/koligilo.koplugin/_meta.lua
 TODAY=$(LC_ALL=C python3 -c 'import datetime as D; d=D.date.today(); print(d.day, d.strftime("%B"), d.year)')
-if [ -z "$BETA" ]; then # README pokazuje wersję stabilną; numer bieżący może być betą, więc wzorzec ogólny
+if [ -z "$BETA" ]; then # the README shows the stable version; the current number may be a beta, so a general pattern
   sed -i '' -E -e "s/Version [0-9.]+(-beta\.[0-9]+)? · updated [0-9]* [A-Za-z]* [0-9]*/Version $VERSION · updated $TODAY/" \
     -e "s/version [0-9.]+(-beta\.[0-9]+)?, released [0-9]* [A-Za-z]* [0-9]*/version $VERSION, released $TODAY/" README.md
 fi
@@ -129,12 +129,12 @@ scp -q "$NOTES" "$VPS:$STAGE/notes.md"
 ssh -n "$VPS" "cd $STAGE && gh release create v$VERSION koligilo.dmg koligilo-windows-amd64.exe koligilo-linux-amd64 koligilo-linux-arm64 koligilo.koplugin.zip SHA256SUMS \
   -R $REPO --title 'koligilo $VERSION' --notes-file notes.md --verify-tag ${BETA:+--prerelease} && cd / && rm -rf $STAGE"
 
-# Dopiero gdy DMG da się pobrać — kanał nie może wskazywać 404.
+# Only once the DMG can be downloaded -- the channel must not point to a 404.
 echo "==> Appcast"
 scp -q macapp/appcast.xml "$VPS:$FEED_DEST"
-# Karta na sypian.ski czyta numer wersji z app.json obok appcastu — bez tego zostaje stara.
-# (bash -s, bo login shell hosta może być fish)
-# Beta nie zmienia karty (pokazuje wersję stabilną).
+# The card on sypian.ski reads the version number from app.json next to the appcast -- without this the old one stays.
+# (bash -s, because the host's login shell may be fish)
+# A beta does not change the card (it shows the stable version).
 [ -n "$BETA" ] || ssh "$VPS" bash -s "$VERSION" "$(date +%F)" <<'REMOTE' || echo "UWAGA: nie podbito www/sypian.ski/koligilo/app.json — zrób to ręcznie"
 sed -i -e "s/\"version\": \"[0-9.]*\"/\"version\": \"$1\"/" \
        -e "s/\"updated\": \"[0-9-]*\"/\"updated\": \"$2\"/" www/sypian.ski/koligilo/app.json

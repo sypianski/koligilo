@@ -1,7 +1,7 @@
-# Klucze, których angielskie tłumaczenie jest celowo identyczne z polskim kluczem
-# (nazwy własne, skróty, jednostki) albo które nie wymagają wpisu w katalogu.
-# Po jednym kluczu na linię jako literał JSON, np. "OK". Linie z # to komentarze.
-# Używa tego scripts/i18n-web-keys.js (--check, --missing).
+# Keys whose English translation is deliberately identical to the Polish key
+# (proper names, abbreviations, units) or which need no catalog entry.
+# One key per line as a JSON literal, e.g. "OK". Lines with # are comments.
+# Used by scripts/i18n-web-keys.js (--check, --missing).
 "Panel"
 "Login"
 " · folder %1"
