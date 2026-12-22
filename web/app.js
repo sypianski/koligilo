@@ -1,22 +1,22 @@
-// Panel koligilo — vanilla JS, bez zależności. Dwa tryby:
-//  • desktop (`koligilo`): /api/local/* istnieje; w trybie komputera (TASK-15)
-//    /api/admin/* obsługuje wbudowany serwer, w trybie „Mój serwer” proxy
-//    z tokenem doklejanym przez lokalny proces,
-//  • serwer (`koligilo serve`): token administratora w localStorage.
+// koligilo panel - vanilla JS, no dependencies. Two modes:
+//  • desktop (`koligilo`): /api/local/* exists; in desktop mode (TASK-15)
+//    /api/admin/* is served by the built-in server, in "Mój serwer" (my server) mode by a proxy
+//    with the token attached by the local process,
+//  • server (`koligilo serve`): admin token in localStorage.
 "use strict";
 
 const app = document.getElementById("app");
 
-// Widok „Wtyczki” (TASK-33): jedna strona z macierzą, kreator dodawania w arkuszu
-// (S.addSheet). Ustawienia samych wtyczek są sekcjami „Ustawień czytników” (PLUG_SECS, TASK-74).
-// TASK-74: ustawienia samych wtyczek (Rosetta, Asystent AI, KOPad) to sekcje „Ustawień czytników”
-// (S.valSec = pl-…), nie osobny ekran w Wtyczkach. Dla użytkownika to też „ustawienia czytnika”.
+// "Wtyczki" (plugins) view (TASK-33): one page with a matrix, the add wizard in a sheet
+// (S.addSheet). The plugins' own settings are sections of "Ustawienia czytników" (reader settings; PLUG_SECS, TASK-74).
+// TASK-74: the plugins' own settings (Rosetta, AI Assistant, KOPad) are sections of "Ustawienia czytników"
+// (S.valSec = pl-…), not a separate screen under Plugins. For the user they are also "reader settings".
 const PLUG_SECS = ["pl-rosetta", "pl-assistant", "pl-kopad"];
 const plugSecOpen = id => S.tab === "wspolne" && S.valSec === id;
 function openPlugSec(id) { S.valSec = id; S.valEx = null; S.valQ = ""; secReveal = true; showTab("wspolne"); }
-const STEPS_KEY = "koligilo.plugSteps"; // „Zrozumiano” przy kartce „Trzy kroki” (zapamiętane w tej przeglądarce)
+const STEPS_KEY = "koligilo.plugSteps"; // "Zrozumiano" (understood) on the "Trzy kroki" (three steps) note (remembered in this browser)
 function stepsGet() { try { return localStorage.getItem(STEPS_KEY) !== "0"; } catch { return true; } }
-const PLUGOTHER_KEY = "koligilo.plugOther"; // „Pokaż ręczne i wbudowane” w macierzy wtyczek (TASK-77)
+const PLUGOTHER_KEY = "koligilo.plugOther"; // "Pokaż ręczne i wbudowane" (show manual and built-in) in the plugin matrix (TASK-77)
 function plugOtherGet() { try { return localStorage.getItem(PLUGOTHER_KEY) === "1"; } catch { return false; } }
 function stepsSet(on) { try { localStorage.setItem(STEPS_KEY, on ? "1" : "0"); } catch {} }
 
@@ -27,103 +27,103 @@ const S = {
   tab: "urzadzenia",
   error: null,
   wizardChoice: "local",
-  srvMsg: null,        // widok „Aplikacja”: {sec, ok, text} — wynik akcji pod jej przyciskiem w sekcji sec (srvNote)
-  upd: null,           // /api/local/update: stan sprawdzania i pobierania nowej wersji aplikacji (TASK-76), tylko tryb desktop
-  updHide: null,       // wersja, którą użytkownik odłożył przyciskiem „Później” (poza zapamiętaniem w localStorage)
-  updMsg: null,        // błąd ostatniej akcji z banera
-  updBusy: false,      // trwa „Sprawdź teraz” w ustawieniach
-  addrEdit: false,     // widok „Aplikacja” → Serwer: rozwinięte pole „zmień adres”
-  srvCopied: null,     // widok „Aplikacja”: wynik „Kopiuj” przy adresie dla czytników ("ok" | "fail")
+  srvMsg: null,        // "Aplikacja" (app) view: {sec, ok, text} - result of an action under its button in section sec (srvNote)
+  upd: null,           // /api/local/update: state of checking for and downloading a new app version (TASK-76), desktop mode only
+  updHide: null,       // version the user postponed with the "Później" (later) button (besides being remembered in localStorage)
+  updMsg: null,        // error of the last banner action
+  updBusy: false,      // "Sprawdź teraz" (check now) in progress in settings
+  addrEdit: false,     // "Aplikacja" view -> Server: the "change address" field is expanded
+  srvCopied: null,     // "Aplikacja" view: result of "Kopiuj" (copy) next to the address for readers ("ok" | "fail")
   srvBusy: false,
   busy: false,
-  usb: null,           // {readers, adb} — tylko tryb desktop
-  usbBusy: null,       // id czytnika w trakcie parowania
+  usb: null,           // {readers, adb} - desktop mode only
+  usbBusy: null,       // id of the reader being paired
   usbMsg: null,
-  addReader: null,     // dodawanie czytnika (TASK-59, TASK-78): {step: 1|2, way: "usb"|"url"|"zip" (sposób DOSTARCZENIA wtyczki), picked, privOpen, copied, open}; null = zamknięte, domyślny krok 1
-  pairDismissed: [],   // id próśb o połączenie odłożonych Esc/kliknięciem w tło okna (TASK-78); wtedy zostaje jedna linia „Pokaż kod”
-  pairErr: null,       // błąd zatwierdzenia/odrzucenia prośby, pokazywany w oknie prośby
-  devMenu: null,       // id czytnika z otwartym menu „⋯” (TASK-59)
-  howOpen: {},         // rozwinięte „Szczegóły” tematów w „Jak to działa”: id tematu -> bool
-  devOpen: {},         // rozwinięte wiersze listy czytników: id -> bool (brak wpisu = otwarty tylko nowy czytnik)
-  devEdit: null,       // otwarty pasek pod wierszem czytnika: {id, mode: "rename"|"forget", name, busy, error} (TASK-29)
-  rvCode: "",          // wpisywany kod z czytnika
-  rvFound: null,       // {name, platform, ...} po sprawdzeniu kodu
+  addReader: null,     // adding a reader (TASK-59, TASK-78): {step: 1|2, way: "usb"|"url"|"zip" (how the plugin is DELIVERED), picked, privOpen, copied, open}; null = closed, default step 1
+  pairDismissed: [],   // ids of pairing requests dismissed with Esc/a click on the dialog backdrop (TASK-78); then a single "Pokaż kod" (show code) line remains
+  pairErr: null,       // error from approving/rejecting a request, shown in the request dialog
+  devMenu: null,       // id of the reader with the "⋯" menu open (TASK-59)
+  howOpen: {},         // expanded "Szczegóły" (details) of topics in "Jak to działa" (how it works): topic id -> bool
+  devOpen: {},         // expanded rows of the reader list: id -> bool (no entry = only a new reader is open)
+  devEdit: null,       // open bar under a reader row: {id, mode: "rename"|"forget", name, busy, error} (TASK-29)
+  rvCode: "",          // code being typed in from the reader
+  rvFound: null,       // {name, platform, ...} after the code is checked
   rvMsg: null,
   rvBusy: false,
   acc: null,           // /api/admin/accounts
-  dr: {},              // szkice formularzy kont (przeżywają przerysowanie)
-  accOpen: null,       // usługa z otwartym oknem formularza w widoku „Konta”: "kosync" | "wallabag" | "cloud" | "opds" | "targets" | "rosetta" (TASK-31)
-  accMsg: {},          // komunikaty per formularz: {ok, text}
-  accFilter: "all",    // filtr listy usług: "all" | "warn" | "partial" (niezapisywany)
-  accMenu: null,       // otwarte menu ⋯ w tabeli podkont: "cloud:<i>"
-  accDone: null,       // {text}: potwierdzenie zapisu po zamknięciu okna formularza
-  accBusy: null,       // który formularz się zapisuje
-  accTesting: null,    // ścieżka trwającego „Sprawdź połączenie” (TASK-31)
-  valDrafts: {},       // edytory wartości: id -> {type, text, bool, error, isNew}
-  valMsg: {},          // komunikaty per wartość: {ok, text}
-  valBusy: null,       // id wartości w trakcie zapisu/wczytywania
-  valNew: {},          // szkice nowych wartości (klucz spoza katalogu): groupId -> {key, type, text, bool, error}
-  valSec: null,        // wybrana sekcja w spisie widoku „Ustawienia czytników” (id sekcji KO, null = pierwsza, TASK-32)
-  valQ: "",           // pole „Szukaj ustawienia” w widoku „Ustawienia czytników” (TASK-32)
-  valSel: null,        // zaznaczone ustawienie (id) — otwiera panel podglądu strony (TASK-23, web/preview.js)
-  valFull: {},         // pełne literały przyciętych podglądów: id -> {t, lit}
-  valAdv: false,       // sekcja „Zaawansowane” rozwinięta?
-  valOpen: {},         // rozwinięte kategorie/opisy w widoku ustawień: klucz -> true
-  valEx: null,         // rozwinięty wiersz ustawienia (id) — jeden naraz (TASK-32)
-  valDev: null,        // czytnik wybrany na pasku „Pokaż dla” (id) albo null = wszystkie (TASK-32)
-  rgScope: "",         // grupa czytników, z której punktu widzenia edytuje się „Ustawienia czytników”; "" = wspólne (TASK-90)
-  rg: { edit: null, del: null, busy: false, error: null, msg: null }, // karta „Grupy czytników” w „Urządzeniach” (TASK-90): edit {id|null, name, scoped: [id grup katalogu]}, del = id grupy do usunięcia
-  grp: { cats: { wyglad: true }, rows: {}, menu: null, snack: null, never: false, busy: false }, // widok „Co synchronizować” (TASK-30): rozwinięte sekcje i wiersze, otwarte menu „⋯”, pasek „Cofnij”
-  ctl: {},             // szkice pól liczbowych/tekstowych kontrolek: id(+część) -> tekst
-  pad: { view: "btn", layout: "xbox", drafts: {}, fresh: false, msg: null, busy: false, actDraft: null, actMsg: null, qDraft: null, qMsg: null }, // edytor mapowania gamepada (TASK-25): drafts układ -> {kontrolka: rola}; actDraft (TASK-27) rola -> akcja w czytaniu; qDraft (kopad TASK-26) zestaw -> {kierunek: akcja}
+  dr: {},              // drafts of account forms (survive re-rendering)
+  accOpen: null,       // service whose form dialog is open in the "Konta" (accounts) view: "kosync" | "wallabag" | "cloud" | "opds" | "targets" | "rosetta" (TASK-31)
+  accMsg: {},          // per-form messages: {ok, text}
+  accFilter: "all",    // service list filter: "all" | "warn" | "partial" (not persisted)
+  accMenu: null,       // open ⋯ menu in the sub-accounts table: "cloud:<i>"
+  accDone: null,       // {text}: save confirmation after the form dialog closes
+  accBusy: null,       // which form is being saved
+  accTesting: null,    // path of the "Sprawdź połączenie" (check connection) in progress (TASK-31)
+  valDrafts: {},       // value editors: id -> {type, text, bool, error, isNew}
+  valMsg: {},          // per-value messages: {ok, text}
+  valBusy: null,       // id of the value being saved/loaded
+  valNew: {},          // drafts of new values (key outside the catalog): groupId -> {key, type, text, bool, error}
+  valSec: null,        // section selected in the index of the "Ustawienia czytników" view (KO section id, null = first, TASK-32)
+  valQ: "",           // "Szukaj ustawienia" (search setting) field in the "Ustawienia czytników" view (TASK-32)
+  valSel: null,        // selected setting (id) - opens the page preview panel (TASK-23, web/preview.js)
+  valFull: {},         // full literals of truncated previews: id -> {t, lit}
+  valAdv: false,       // is the "Zaawansowane" (advanced) section expanded?
+  valOpen: {},         // expanded categories/descriptions in the settings view: key -> true
+  valEx: null,         // expanded setting row (id) - one at a time (TASK-32)
+  valDev: null,        // reader selected on the "Pokaż dla" (show for) bar (id) or null = all (TASK-32)
+  rgScope: "",         // reader group whose point of view "Ustawienia czytników" is edited from; "" = shared (TASK-90)
+  rg: { edit: null, del: null, busy: false, error: null, msg: null }, // "Grupy czytników" (reader groups) card in "Urządzenia" (devices) (TASK-90): edit {id|null, name, scoped: [catalog group ids]}, del = id of the group to delete
+  grp: { cats: { wyglad: true }, rows: {}, menu: null, snack: null, never: false, busy: false }, // "Co synchronizować" (what to sync) view (TASK-30): expanded sections and rows, open "⋯" menu, "Cofnij" (undo) bar
+  ctl: {},             // drafts of numeric/text control fields: id(+part) -> text
+  pad: { view: "btn", layout: "xbox", drafts: {}, fresh: false, msg: null, busy: false, actDraft: null, actMsg: null, qDraft: null, qMsg: null }, // gamepad mapping editor (TASK-25): drafts layout -> {control: role}; actDraft (TASK-27) role -> in-reading action; qDraft (kopad TASK-26) set -> {direction: action}
 
-  // wtyczki (TASK-10/11); TASK-33: jedna strona + arkusz „Dodaj wtyczkę”,
-  // TASK-20: gwiazdki ulubionych.
-  plugins: null,       // /api/admin/plugins → lista PluginVersion
-  fontView: "lib",     // zakładka wewnętrzna „Czcionek”: "lib" | "cat" | "dev" (TASK-38)
-  fontScript: "all",   // filtr pisma w katalogu polecanych
-  fontOpen: {},        // rozwinięte rodziny w Bibliotece: nazwa -> true
-  fontAddedOpen: false, // rozwinięta lista „Dodane” w katalogu
-  dicts: null,         // /api/admin/dicts → słowniki StarDict w magazynie (TASK-55)
-  dictJobs: {},        // trwające i nieudane pobrania z katalogu: id katalogu -> {state, error, done, total}
-  dictCat: null,       // katalog słowników z KOReadera (GET /api/admin/dict-catalog, ładowany raz)
-  dictSheet: false,    // arkusz „Dodaj słownik” (katalog), TASK-58
-  dictQ: "", dictIn: [], dictOut: [], dictLangOpen: null, dictLangQ: { in: "", out: "" }, dictLangHi: 0, dictTab: "cat", dictOrigin: "", dictOnly: false, // filtry katalogu (języki: listy kodów)
-  dictShown: 50,       // ile wierszy katalogu jest narysowanych („Pokaż więcej”)
-  dictPick: new Set(), // zaznaczone w katalogu (id) — „Pobierz zaznaczone”, TASK-58
-  dictSel: new Set(),  // zaznaczone w bibliotece (sha256) — „Usuń zaznaczone”, TASK-60
-  dictSort: "size",    // kolejność katalogu: "size" (największe) | "name" (A–Z), TASK-60
-  dictMsg: null,       // komunikat {ok, text}
-  dictBusy: false,     // trwa wgrywanie
-  plugSteps: stepsGet(), // kartka „Trzy kroki” widoczna?
-  addSheet: null,      // arkusz „Dodaj wtyczkę”: patrz newSheet()
-  plugFlash: null,     // Set katalogów świeżo dodanych wtyczek: wiersz macierzy podświetlony przez kilka sekund (TASK-54)
-  plugToast: null,     // komunikat po dodaniu wtyczek (na dole strony, znika sam)
-  plugSel: null,       // zaznaczona wtyczka w macierzy „Zainstalowane”: {dir, dev|null} (TASK-33)
-  plugMsg: null,       // komunikat po zapisie przypisań: {ok, text}
-  favBusy: null,       // klucz ulubionej w trakcie zapisu
-  favOnly: false,      // filtr „Tylko ulubione” w macierzy „Zainstalowane” (TASK-20 AC2)
-  otherQ: "",          // pole „Szukaj wśród” ręcznych i wbudowanych wtyczek (TASK-77)
-  plugOther: plugOtherGet(), // pokaż ręczne i wbudowane jako szare wiersze macierzy (zapamiętane w przeglądarce)
-  builtinOpen: false,  // wiersze „Wbudowane w KOReadera” rozwinięte?
-  plugFilter: "all",   // filtr macierzy wg stanu: all | attn | wait | upd | consent | bad
-  plugLegend: false,   // legenda znaków rozwinięta?
-  plugFrom: null,      // id przycisku, z którego otwarto szufladę szczegółów (fokus wraca tam po Esc)
-  gallery: null,       // /api/admin/gallery → {repos, total, page, updated_at, note, stale}
+  // plugins (TASK-10/11); TASK-33: one page + the "Dodaj wtyczkę" (add plugin) sheet,
+  // TASK-20: favourite stars.
+  plugins: null,       // /api/admin/plugins -> list of PluginVersion
+  fontView: "lib",     // inner tab of "Czcionki" (fonts): "lib" | "cat" | "dev" (TASK-38)
+  fontScript: "all",   // script filter in the recommended catalog
+  fontOpen: {},        // expanded families in the Library: name -> true
+  fontAddedOpen: false, // expanded "Dodane" (added) list in the catalog
+  dicts: null,         // /api/admin/dicts -> StarDict dictionaries in the store (TASK-55)
+  dictJobs: {},        // downloads from the catalog in progress or failed: catalog id -> {state, error, done, total}
+  dictCat: null,       // KOReader dictionary catalog (GET /api/admin/dict-catalog, loaded once)
+  dictSheet: false,    // "Dodaj słownik" (add dictionary) sheet (catalog), TASK-58
+  dictQ: "", dictIn: [], dictOut: [], dictLangOpen: null, dictLangQ: { in: "", out: "" }, dictLangHi: 0, dictTab: "cat", dictOrigin: "", dictOnly: false, // catalog filters (languages: lists of codes)
+  dictShown: 50,       // how many catalog rows are drawn ("Pokaż więcej" = show more)
+  dictPick: new Set(), // selected in the catalog (id) - "Pobierz zaznaczone" (download selected), TASK-58
+  dictSel: new Set(),  // selected in the library (sha256) - "Usuń zaznaczone" (delete selected), TASK-60
+  dictSort: "size",    // catalog order: "size" (largest) | "name" (A-Z), TASK-60
+  dictMsg: null,       // message {ok, text}
+  dictBusy: false,     // upload in progress
+  plugSteps: stepsGet(), // is the "Trzy kroki" note visible?
+  addSheet: null,      // "Dodaj wtyczkę" sheet: see newSheet()
+  plugFlash: null,     // Set of directories of freshly added plugins: the matrix row is highlighted for a few seconds (TASK-54)
+  plugToast: null,     // message after adding plugins (at the bottom of the page, disappears on its own)
+  plugSel: null,       // plugin selected in the "Zainstalowane" (installed) matrix: {dir, dev|null} (TASK-33)
+  plugMsg: null,       // message after saving assignments: {ok, text}
+  favBusy: null,       // key of the favourite being saved
+  favOnly: false,      // "Tylko ulubione" (favourites only) filter in the "Zainstalowane" matrix (TASK-20 AC2)
+  otherQ: "",          // "Szukaj wśród" (search among) field for manual and built-in plugins (TASK-77)
+  plugOther: plugOtherGet(), // show manual and built-in plugins as grey matrix rows (remembered in the browser)
+  builtinOpen: false,  // are the "Wbudowane w KOReadera" (built into KOReader) rows expanded?
+  plugFilter: "all",   // matrix filter by state: all | attn | wait | upd | consent | bad
+  plugLegend: false,   // is the symbol legend expanded?
+  plugFrom: null,      // id of the button that opened the details drawer (focus returns there after Esc)
+  gallery: null,       // /api/admin/gallery -> {repos, total, page, updated_at, note, stale}
   galQ: "",
   galSort: "stars",
-  galFilter: "all",     // filtr wyników galerii w arkuszu „Dodaj wtyczkę”: all | author | panel | update
+  galFilter: "all",     // filter of gallery results in the "Dodaj wtyczkę" sheet: all | author | panel | update
   galPage: 1,
   galBusy: false,
   uploadBusy: false,
   uploadMsg: null,
   devPluginBusy: null,
-  approveBusy: null,    // sha wersji z czytnika w trakcie akceptacji (TASK-12 dodatek)
+  approveBusy: null,    // sha of the reader's version being approved (TASK-12 addendum)
 
-  // aktualizacje wtyczek z galerii (TASK-12)
-  galUpdates: null,     // /api/admin/gallery/updates → {updates, updated_at, note}
+  // gallery plugin updates (TASK-12)
+  galUpdates: null,     // /api/admin/gallery/updates -> {updates, updated_at, note}
   galUpdatesBusy: false,
-  galUpdateBusy: null,  // repo w trakcie aktualizacji
+  galUpdateBusy: null,  // repo being updated
   galUpdateMsg: {},     // per repo: {ok, text}
 };
 
@@ -144,9 +144,9 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 
-// ---------------------------------------------------------------- powłoka aplikacji (TASK-16)
-// Ikony: własne ścieżki SVG (stałe napisy, żadnych danych z serwera), bez bibliotek.
-// Tylko motyw — zakładki widoków mają wyłącznie napisy (z samych ikon nie było wiadomo, co jest gdzie).
+// ---------------------------------------------------------------- app shell (TASK-16)
+// Icons: our own SVG paths (constant strings, no server data), no libraries.
+// Theme only - view tabs carry text labels only (icons alone did not tell what is where).
 
 const ICONS = {
   auto: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
@@ -159,13 +159,13 @@ function icon(name) {
   return s.firstChild;
 }
 
-// Widoki: [id, etykieta, licznik?]. Kolejność = skróty Alt+1…9. „Aplikacja”
-// (dawne „Ustawienia” w stopce paska) to zwykła zakładka; „Ustawienia czytników”
-// to dawne „Wspólne ustawienia” — dwie różne rzeczy, więc dwie różne nazwy.
-// TASK-33: „Wtyczki” to jedna strona (macierz + arkusz „Dodaj wtyczkę”, patrz
-// pluginsTab()). TASK-26: „Ustawienia
-// czytników” to ustawienia urządzenia/KOReadera; ustawienia samych wtyczek (np.
-// mapowanie przycisków KOPada) to osobne sekcje w spisie „Ustawień czytników” (TASK-74).
+// Views: [id, label, counter?]. Order = Alt+1…9 shortcuts. "Aplikacja"
+// (formerly "Ustawienia" in the sidebar footer) is an ordinary tab; "Ustawienia czytników"
+// is the former "Wspólne ustawienia" (shared settings) - two different things, so two different names.
+// TASK-33: "Wtyczki" is a single page (matrix + "Dodaj wtyczkę" sheet, see
+// pluginsTab()). TASK-26: "Ustawienia
+// czytników" are device/KOReader settings; the plugins' own settings (e.g.
+// KOPad button mapping) are separate sections in the "Ustawienia czytników" index (TASK-74).
 const VIEWS = [
   ["urzadzenia", t("Urządzenia"), st => st.devices.length, n => tp(n, "czytnik połączony", "czytniki połączone", "czytników połączonych")],
   ["grupy", t("Co synchronizować")],
@@ -176,11 +176,11 @@ const VIEWS = [
   ["ustawienia", t("Aplikacja")],
 ];
 
-// „Zawartość” (TASK-73): jedna pozycja nawigacji dla wtyczek, czcionek i słowników. Widoki dalej mają
-// własne id (S.tab, #wtyczki itd.), więc odświeżanie i stare adresy działają bez zmian; zakładka
-// nawigacji i nagłówek są wspólne, a między widokami przełączają zakładki wewnętrzne.
+// "Zawartość" (content, TASK-73): one navigation entry for plugins, fonts and dictionaries. The views still have
+// their own ids (S.tab, #wtyczki etc.), so refresh and old addresses work unchanged; the navigation
+// tab and the header are shared, and inner tabs switch between the views.
 const CONTENT_VIEWS = [
-  ["wtyczki", t("Wtyczki"), () => null], // stan nie niesie liczby wtyczek bez osobnego zapytania
+  ["wtyczki", t("Wtyczki"), () => null], // the state does not carry the plugin count without a separate request
   ["czcionki", t("Czcionki"), st => (st.fonts || []).length],
   ["slowniki", t("Słowniki"), () => (S.dicts || []).length],
 ];
@@ -204,9 +204,9 @@ function contentTabs(st) {
     }));
 }
 
-// Motyw: "auto" (wg prefers-color-scheme) | "light" (papier) | "dark" (odwrócony e-ink).
-// Podpis pod nagłówkiem widoku (TASK-29): jedna linia zamiast karty ze wstępem. Widok bez wpisu go nie ma.
-function plPl(n, one, few, many) { return tp(n, one, few, many); } // logika w i18n.js
+// Theme: "auto" (per prefers-color-scheme) | "light" (paper) | "dark" (inverted e-ink).
+// Caption under the view header (TASK-29): one line instead of an intro card. A view with no entry has none.
+function plPl(n, one, few, many) { return tp(n, one, few, many); } // logic in i18n.js
 const VIEW_SUB = {
   urzadzenia: st => st.devices.length === 0 ? t("Nie połączono jeszcze żadnego czytnika")
     : `${st.devices.length} ${tp(st.devices.length, "czytnik połączony", "czytniki połączone", "czytników połączonych")}`,
@@ -214,14 +214,14 @@ const VIEW_SUB = {
   czcionki: st => fontSentence(st.fonts || []),
   slowniki: () => S.dicts ? dictSentence(S.dicts.filter(d => d.active && d.approved)) : "",
 };
-// Główna akcja widoku, z prawej w nagłówku (TASK-69; dawniej każdy widok stawiał ją gdzie indziej).
+// The view's main action, on the right of the header (TASK-69; formerly each view put it somewhere else).
 const VIEW_ACT = {
   wtyczki: () => h("button", { type: "button", id: "b-add", class: "primary view-act", onclick: () => openAddSheet("galeria") }, t("＋ Dodaj wtyczkę")),
   czcionki: () => h("button", { type: "button", class: "primary view-act", id: "b-font-add", disabled: S.fontBusy,
     onclick: () => { if (S.fontView !== "lib") { S.fontView = "lib"; render(); } document.getElementById("f-font-files")?.click(); } }, t("＋ Dodaj czcionki")),
   slowniki: () => h("button", { type: "button", class: "primary view-act", id: "b-dict-add", onclick: openDictSheet }, t("＋ Dodaj słownik")),
-  // węższe okno (≤1100 px): podgląd nie mieści się obok listy, więc otwiera się na żądanie jako panel (TASK-73)
-  // zakres, szukanie i (na węższym oknie) przycisk podglądu stoją w nagłówku (TASK-32)
+  // narrower window (≤1100 px): the preview does not fit beside the list, so it opens on demand as a panel (TASK-73)
+  // scope, search and (on a narrower window) the preview button sit in the header (TASK-32)
   wspolne: () => h("div", { class: "vh-ctl" },
     rgScopeMenu(),
     KOMAP && findBar(),
@@ -243,8 +243,8 @@ function themeSet(t) {
   document.querySelector(`#theme [data-t="${t}"]`)?.focus();
 }
 const THEME_OPTS = [["auto", t("Jak w systemie")], ["light", t("Jasny")], ["dark", t("Ciemny")]];
-// Radiogroup motywu — węzeł budowany na nowo przy każdym renderze widoku Ustawień
-// (w odróżnieniu od dawnego renderTheme(), które mutowało stały #theme poza #app).
+// Theme radiogroup - a node rebuilt on every render of the Settings view
+// (unlike the former renderTheme(), which mutated a fixed #theme outside #app).
 function themeControl() {
   const cur = themeGet();
   return h("div", { id: "theme", class: "theme", role: "radiogroup", "aria-label": t("Motyw") },
@@ -259,13 +259,13 @@ function themeControl() {
 }
 themeApply(themeGet());
 
-// Kreator tylko przy pierwszym uruchomieniu — wbudowany serwer działa już wtedy.
+// Wizard only on first launch - the built-in server is already running then.
 function needsWizard() { return S.mode === "desktop" && !(S.local?.chosen && S.local?.configured); }
 
-// Zakładki mają zawsze napis (bez samych ikon). Gdy pasek jest za wąski, przewija się
-// poziomo: przy zmianie widoku aktywna zakładka ląduje na środku, a przy zwykłym
-// odświeżeniu (co 3 s) zostaje tam, gdzie ją ustawił użytkownik. Przyciemniona krawędź
-// (.more-l / .more-r) mówi, że po tamtej stronie są kolejne zakładki.
+// Tabs always have a label (no icon-only tabs). When the bar is too narrow it scrolls
+// horizontally: on a view change the active tab lands in the middle, and on an ordinary
+// refresh (every 3 s) it stays where the user put it. A dimmed edge
+// (.more-l / .more-r) says there are more tabs on that side.
 let navShownTab = null;
 function navFit() {
   const nav = document.getElementById("nav");
@@ -284,9 +284,9 @@ function renderNav() {
   nav.replaceChildren(h("ul", {}, VIEWS.map(([id, label, count, what], i) => {
     const n = count ? count(S.state) : 0;
     const waiting = id === "urzadzenia" && S.state.pending.length > 0;
-    // licznik zawsze z opisem, czego dotyczy (TASK-73): sama liczba w nawiasie nic nie mówiła
+    // the counter always comes with a description of what it refers to (TASK-73): a bare number in parentheses said nothing
     const cnt = n > 0 && `${n} ${what(n)}`;
-    // nazwa dla czytnika ekranu niesie też licznik i kropkę „czeka” (TASK-69; sam label je gubił)
+    // the screen-reader name also carries the counter and the "waiting" dot (TASK-69; the label alone lost them)
     const name = [label, cnt, waiting && t("czytnik czeka na połączenie")].filter(Boolean).join(", ");
     return h("li", {},
       h("button", {
@@ -294,7 +294,7 @@ function renderNav() {
         "aria-current": navOf(S.tab) === id ? "page" : null, "aria-keyshortcuts": "Alt+" + (i + 1),
         title: (cnt ? `${label}: ${cnt}` : label) + ` (Alt+${i + 1})`, onclick: () => showTab(id),
       },
-        h("span", { class: "label", "data-t": label }, label), // data-t rezerwuje szerokość pogrubionej etykiety (TASK-74)
+        h("span", { class: "label", "data-t": label }, label), // data-t reserves the width of the bold label (TASK-74)
         waiting && h("span", { class: "pend", title: t("Czytnik czeka na połączenie") }),
         n > 0 && h("span", { class: "count" }, n)));
   })));
@@ -307,9 +307,9 @@ function renderNav() {
   navFit();
 }
 
-// Czytnik ekranu słyszy tylko zmiany (TASK-73): stopka przerysowuje się co 3 s, więc nie jest
-// regionem aria-live; komunikat idzie do ukrytego #live, gdy zmieni się stan połączenia albo
-// przyjdzie nowa synchronizacja (nie przy każdej zmianie „5 min temu” → „6 min temu”).
+// A screen reader hears only changes (TASK-73): the footer re-renders every 3 s, so it is not
+// an aria-live region; the message goes to the hidden #live when the connection state changes or
+// a new sync arrives (not on every "5 min temu" -> "6 min temu" change).
 const liveSeen = {};
 function announce(kind, key, text) {
   if (liveSeen[kind] === key) return;
@@ -330,14 +330,14 @@ function explain(...paras) {
   return h("div", { class: "explain" }, paras.map(p => h("p", {}, p)));
 }
 
-// Wstęp, który po przeczytaniu tylko zabiera miejsce nad treścią: <details> z jednozdaniowym
-// nagłówkiem (zawiera sedno, więc zwinięty dalej coś mówi). Domyślnie rozwinięty, dopóki
-// użytkownik go nie zwinie; wybór zapamiętany w tej przeglądarce (localStorage), a gdy
-// storage nie działa — w pamięci strony, żeby odświeżenie co 3 s nie rozwijało go z powrotem.
+// An intro that only takes up space above the content once read: a <details> with a one-sentence
+// heading (it holds the gist, so even collapsed it still says something). Expanded by default until the
+// user collapses it; the choice is remembered in this browser (localStorage), and when
+// storage does not work - in page memory, so the 3 s refresh does not expand it back.
 const FOLD_KEY = "koligilo.fold.";
 const foldMem = {};
-// Objaśnienie jest rozwinięte przy pierwszej wizycie, a od następnej (nowe wczytanie panelu) zwinięte, chyba że
-// ktoś je sam rozwinął (TASK-74: na telefonie rozwinięte zajmowało cały pierwszy ekran przy każdym wejściu).
+// The explanation is expanded on the first visit and collapsed from the next one (fresh panel load), unless
+// the user expanded it themselves (TASK-74: on a phone the expanded one filled the whole first screen on every visit).
 function foldOpen(key) {
   if (key in foldMem) return foldMem[key];
   try {
@@ -373,13 +373,13 @@ function adminToken() {
   try { return localStorage.getItem("koligilo.admin") || ""; } catch { return ""; }
 }
 
-// Nagłówek, który guard() (desktop.go) wymaga na każde żądanie /api/* w trybie
-// desktopowym: proste żądania cross-site (formularz, <img>, <script src>) nie
-// mogą go ustawić bez preflightu CORS, a panel nigdy nie odpowiada
-// Access-Control-Allow-*, więc obca strona nie dostanie na to zgody. W trybie
-// serwera (koligilo serve) nagłówek jest niegroźny — serwer go ignoruje.
+// Header that guard() (desktop.go) requires on every /api/* request in desktop
+// mode: simple cross-site requests (form, <img>, <script src>) cannot
+// set it without a CORS preflight, and the panel never answers with
+// Access-Control-Allow-*, so a foreign page will not get permission for it. In server
+// mode (koligilo serve) the header is harmless - the server ignores it.
 const HDR = "X-Koligilo";
-// Język panelu dla serwera (i18n.go tłumaczy pola error/message i katalog grup po tym nagłówku).
+// Panel language for the server (i18n.go translates the error/message fields and the group catalog based on this header).
 const LANGH = () => ({ "X-Koligilo-Lang": I18n.lang() });
 
 async function api(method, path, body) {
@@ -387,7 +387,7 @@ async function api(method, path, body) {
   if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
   const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   let data = null;
-  try { data = await r.json(); } catch { /* pusta odpowiedź */ }
+  try { data = await r.json(); } catch { /* empty response */ }
   if (!r.ok) {
     const e = new Error((data && data.error) || `HTTP ${r.status}`);
     e.status = r.status;
@@ -396,25 +396,25 @@ async function api(method, path, body) {
   return data;
 }
 
-// apiRaw: jak api(), ale nie rzuca na błąd HTTP — potrzebne tam, gdzie ciało
-// błędu niesie dodatkowe pola (np. "candidates" przy instalacji z galerii).
+// apiRaw: like api(), but does not throw on an HTTP error - needed where the body
+// of the error carries extra fields (e.g. "candidates" when installing from the gallery).
 async function apiRaw(method, path, body) {
   const headers = { "Content-Type": "application/json", [HDR]: "1", ...LANGH() };
   if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
   const r = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   let data = null;
-  try { data = await r.json(); } catch { /* pusta odpowiedź */ }
+  try { data = await r.json(); } catch { /* empty response */ }
   return { ok: r.ok, status: r.status, data };
 }
 
-// apiUpload: multipart/form-data (ZIP wtyczki) — api() wymusza JSON, więc to
-// osobna funkcja. Bez nagłówka Content-Type: przeglądarka sama dokleja boundary.
+// apiUpload: multipart/form-data (plugin ZIP) - api() forces JSON, so this is
+// a separate function. No Content-Type header: the browser adds the boundary itself.
 async function apiUpload(path, formData) {
   const headers = { [HDR]: "1", ...LANGH() };
   if (S.mode === "serve") headers.Authorization = "Bearer " + adminToken();
   const r = await fetch(path, { method: "POST", headers, body: formData });
   let data = null;
-  try { data = await r.json(); } catch { /* pusta odpowiedź */ }
+  try { data = await r.json(); } catch { /* empty response */ }
   if (!r.ok) {
     const e = new Error((data && data.error) || `HTTP ${r.status}`);
     e.status = r.status;
@@ -430,11 +430,11 @@ async function detectMode() {
 }
 
 async function loadLocal() {
-  try { S.local = await (await fetch("/api/local/config", { headers: { [HDR]: "1", ...LANGH() } })).json(); } catch { /* zostaje poprzedni */ }
+  try { S.local = await (await fetch("/api/local/config", { headers: { [HDR]: "1", ...LANGH() } })).json(); } catch { /* the previous one stays */ }
 }
 
-// Odświeżanie w tle nie nakłada się na trwające (TASK-85): na „Urządzeniach” z kablem jedno
-// przejście czeka na adb, a setInterval co 3 s nie czeka na poprzednie.
+// Background refresh does not overlap a running one (TASK-85): on "Urządzenia" with a cable one
+// pass waits for adb, and setInterval every 3 s does not wait for the previous one.
 let refreshBusy = 0;
 async function refresh(opt = {}) {
   if (opt.background && refreshBusy) return;
@@ -451,13 +451,13 @@ async function refreshNow(opt = {}) {
     rgApplyScope();
     S.error = null;
     if (S.tab === "wspolne") await valLoadFull();
-    if (plugSecOpen("pl-kopad")) await padLoadFull(); // pełny padmap (565 znaków) przekracza podgląd 400 znaków
-    await dictsLoad(); // lekka lista + zadania; licznik w nawigacji i zakładka „Słowniki”
+    if (plugSecOpen("pl-kopad")) await padLoadFull(); // the full padmap (565 characters) exceeds the 400-character preview
+    await dictsLoad(); // light list + jobs; counter in the navigation and the "Słowniki" (dictionaries) tab
     if (S.tab === "slowniki") await dictCatLoad();
     if (S.tab === "czcionki") {
       try { S.fontCat = (await api("GET", "/api/admin/font-catalog")).families; } catch (e) { S.fontCat = S.fontCat || null; S.error = e.message; }
     }
-    if (S.tab === "konta" || S.tab === "grupy" || plugSecOpen("pl-rosetta")) { // sekcja Rosetty podpowiada brak klucza Rosetty (TASK-42), „Co synchronizować” brak konta (TASK-51)
+    if (S.tab === "konta" || S.tab === "grupy" || plugSecOpen("pl-rosetta")) { // the Rosetta section hints at a missing Rosetta key (TASK-42), "Co synchronizować" at a missing account (TASK-51)
       try { S.acc = await api("GET", "/api/admin/accounts"); } catch (e) { S.acc = null; S.error = e.message; }
     }
     if (S.tab === "wtyczki") {
@@ -481,22 +481,22 @@ async function refreshNow(opt = {}) {
       S.error = e.message;
     }
   }
-  // odświeżanie w tle (co 3 s) nie przerysowuje panelu, gdy nic się nie zmieniło: przerysowanie
-  // gubi pozycję czytnika ekranu i przewija mu stronę od nowa (TASK-73)
+  // background refresh (every 3 s) does not re-render the panel when nothing changed: re-rendering
+  // loses the screen reader's position and scrolls its page from the top again (TASK-73)
   if (opt.background && viewPrint() === lastPrint) return;
   render();
 }
 
 // ---------------------------------------------------------------- render
 
-// Odcisk tego, co widać: cały S (dane z serwera i stan widoku), język i bieżąca minuta (czasy względne).
+// Fingerprint of what is visible: the whole S (server data and view state), the language and the current minute (relative times).
 let lastPrint = "";
 function viewPrint() {
   try { return JSON.stringify(S) + "|" + I18n.lang() + "|" + Math.floor(Date.now() / 60000); } catch { return String(Math.random()); }
 }
 
-// Fokus po przerysowaniu (TASK-73): element z id odnajdujemy po id, a bez id po pozycji wśród
-// elementów fokusowalnych #app i po podpisie (etykieta + tekst), żeby klawiatura nie wracała na początek strony.
+// Focus after re-rendering (TASK-73): an element with an id is found by id, and one without by position among
+// the focusable elements of #app and by caption (label + text), so the keyboard does not return to the page start.
 const FOCUSABLE = 'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 function focusSig(el) {
   return el.tagName + "|" + (el.getAttribute("aria-label") || "") + "|" + (el.getAttribute("name") || "") + "|" + (el.textContent || "").trim().slice(0, 60);
@@ -522,9 +522,9 @@ function render() {
   const scroll = app.scrollTop;
   const sheetBody = app.querySelector(".sheet-body"), sheetScroll = sheetBody ? sheetBody.scrollTop : 0;
   const langList = app.querySelector(".langlist"), langScroll = langList ? langList.scrollTop : 0;
-  const pmx = app.querySelector(".pmx-wrap"), pmxScroll = pmx ? pmx.scrollLeft : 0; // macierz wtyczek przewija się poziomo
-  const gsc = app.querySelector(".grp-scroll"), gscL = gsc ? gsc.scrollLeft : 0, gscT = gsc ? gsc.scrollTop : 0; // tabela „Co synchronizować” w obie strony
-  const stb = app.querySelector(".sectabs"), stbL = stb ? stb.scrollLeft : 0; // zakładki sekcji „Ustawień czytników”
+  const pmx = app.querySelector(".pmx-wrap"), pmxScroll = pmx ? pmx.scrollLeft : 0; // plugin matrix scrolls horizontally
+  const gsc = app.querySelector(".grp-scroll"), gscL = gsc ? gsc.scrollLeft : 0, gscT = gsc ? gsc.scrollTop : 0; // the "Co synchronizować" table both ways
+  const stb = app.querySelector(".sectabs"), stbL = stb ? stb.scrollLeft : 0; // tabs of the "Ustawienia czytników" sections
   app.replaceChildren();
   renderConn();
   renderNav();
@@ -550,19 +550,19 @@ function render() {
     secShadows(stbNew.parentElement);
   }
   focusRestore(focused);
-  syncPairDialog(); // okno prośby o połączenie żyje poza #app
-  syncAccDialog(); // okno formularza usługi („Konta”) też
+  syncPairDialog(); // the pairing request dialog lives outside #app
+  syncAccDialog(); // the service form dialog ("Konta") too
   lastPrint = viewPrint();
-  // panel podglądu żyje poza #app (ramki nie przeładowują się co 3 s)
-  // TASK-32: w „Ustawieniach czytników” podgląd stoi od początku (na wybranym ustawieniu albo „Rozmiar czcionki”),
-  // ale tylko na szerokim oknie (poniżej 1100 px nie ma miejsca i jest ukryty, nie nakładany na listę).
+  // the preview panel lives outside #app (frames do not reload every 3 s)
+  // TASK-32: in "Ustawienia czytników" the preview is there from the start (on the selected setting or "Rozmiar czcionki"),
+  // but only on a wide window (below 1100 px there is no room and it is hidden, not laid over the list).
   if (typeof Preview !== "undefined") {
     if (S.pvNarrow && (S.tab !== "wspolne" || PV_WIDE.matches)) pvNarrowSet(false, true);
-    // sekcje wtyczek (TASK-74) nie zmieniają strony książki, więc podgląd nie stoi obok i nie zabiera miejsca edytorowi
+    // plugin sections (TASK-74) do not change the book page, so the preview does not stand beside them and take space from the editor
     if (S.tab === "wspolne" && !PLUG_SECS.includes(S.valSec) && S.state && !needsWizard() && pvAvail()) {
       if (Preview.isOpen()) Preview.update(pvSettings(), S.state.devices, S.state.fonts); else pvOpenDefault();
     } else Preview.close();
-    if (S.tab === "wspolne") pvThumbWatch(); // miniatura „Po” w otwartym wierszu (TASK-32)
+    if (S.tab === "wspolne") pvThumbWatch(); // "Po" (after) thumbnail in the open row (TASK-32)
   }
 }
 
@@ -581,8 +581,8 @@ function renderConn() {
       : [S.error ? t("Brak połączenia z ") : t("Połączono z "), location.origin];
   const dot = h("span", { class: "dot" }), label = h("span", {}, ...text);
   announce("conn", (bad ? "bad|" : "ok|") + label.textContent, label.textContent);
-  // tryb desktop: cały wskaźnik prowadzi do Ustawień → Serwer (dawny osobny przycisk
-  // „Zmień” zniknął, TASK-18); w trybie serve nie ma czego zmieniać — zostaje tekst.
+  // desktop mode: the whole indicator leads to Settings -> Server (the former separate
+  // "Zmień" button is gone, TASK-18); in serve mode there is nothing to change - only text remains.
   if (S.mode === "desktop") {
     c.replaceChildren(h("button", { type: "button", onclick: () => showTab("ustawienia"), title: t("Aplikacja → Serwer") }, dot, label));
   } else {
@@ -597,7 +597,7 @@ function errorCard(msg) {
     h("p", { class: "muted" }, t("Sprawdzam ponownie co kilka sekund. Jeśli serwer stoi na VPS-ie, upewnij się, że działa (np. "), h("code", {}, "systemctl status koligilo"), ")."));
 }
 
-// ------------------------------------------------ kreator (tryb desktop)
+// ------------------------------------------------ wizard (desktop mode)
 
 const TRANSPORTS = [
   {
@@ -687,7 +687,7 @@ async function saveServer(ev) {
   S.busy = false;
   await refresh();
   if (S.error) {
-    // zachowaj wpisane wartości po błędzie
+    // keep the typed values after an error
     const s = document.getElementById("f-server"); if (s) s.value = f.server.value;
   }
 }
@@ -700,14 +700,14 @@ async function setMode(mode) {
   await refresh();
 }
 
-// ------------------------------------------------ widok „Ustawienia” (TASK-18)
-// Wygląd (motyw) + Serwer (dawny osobny widok „Serwer”, TASK-15) + O aplikacji —
-// jeden wpis w stopce paska bocznego zamiast luźnego przełącznika motywu i przycisku trybu.
+// ------------------------------------------------ "Ustawienia" (settings) view (TASK-18)
+// Appearance (theme) + Server (the former separate "Serwer" view, TASK-15) + About -
+// one entry in the sidebar footer instead of a loose theme switch and a mode button.
 
-// TASK-35: widok „Aplikacja” to jedna strona z kartami jedna pod drugą (wybór użytkownika, 2026-12-09):
-// Serwer, Dane (tylko komputer), Panel i O aplikacji. Bez zakładek — nic nie jest schowane. Tytuł karty nie
-// powtarza nazwy widoku. Wynik akcji (S.srvMsg = {sec, ok, text}) stoi tuż pod jej przyciskiem, w sekcji
-// `sec` (srvNote); znika po zmianie widoku, błąd zostaje do „Zamknij”.
+// TASK-35: the "Aplikacja" view is one page with cards one under another (user's choice, 2026-12-09):
+// Server, Data (computer only), Panel and About. No tabs - nothing is hidden. The card title does not
+// repeat the view name. The result of an action (S.srvMsg = {sec, ok, text}) stands right under its button, in section
+// `sec` (srvNote); it disappears on a view change, an error stays until "Zamknij" (close).
 function ustawieniaTab() {
   const desktop = S.mode === "desktop";
   return h("div", { class: "appcards" },
@@ -722,7 +722,7 @@ function appCard(id, title, body) {
     h("h2", { id: "appcard-" + id + "-t" }, title), body);
 }
 
-// Komunikat po akcji tuż pod jej przyciskiem. Błąd (role=alert) ma „Zamknij”, sukces znika po zmianie widoku.
+// Message after an action right under its button. An error (role=alert) has "Zamknij", a success disappears on a view change.
 function srvNote(sec) {
   const m = S.srvMsg;
   if (!m || m.sec !== sec) return null;
@@ -731,14 +731,14 @@ function srvNote(sec) {
     !m.ok && h("button", { type: "button", class: "srvnote-x", onclick: () => { S.srvMsg = null; render(); } }, t("Zamknij")));
 }
 
-// Lista faktów: etykieta i wartość w dwóch kolumnach (na wąskim oknie jedna pod drugą).
+// List of facts: label and value in two columns (one under the other on a narrow window).
 function factList(rows) {
   return h("dl", { class: "facts" },
     rows.filter(Boolean).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
 }
 
-// Wygląd i język w jednym bloku (TASK-73, wybór użytkownika: motyw i język obok siebie, jeden podpis).
-// Język był tylko w stopce, motyw tylko tutaj; stopka zostaje skrótem do języka.
+// Appearance and language in one block (TASK-73, user's choice: theme and language side by side, one caption).
+// The language was only in the footer, the theme only here; the footer stays as a shortcut to the language.
 function panelPane() {
   return h("div", {},
     h("section", { class: "appsec" },
@@ -749,7 +749,7 @@ function panelPane() {
       h("p", { class: "muted small" }, t("Motyw jest zapamiętywany w tej przeglądarce. Zmiana języka przeładowuje panel; ten sam przełącznik jest w stopce (PL | EN)."))),
     S.mode === "desktop" && updSettings());
 }
-const LANG_OPTS = [["pl", "Polski"], ["en", "English"]]; // nazwy języków zawsze w ich własnym języku
+const LANG_OPTS = [["pl", "Polski"], ["en", "English"]]; // language names always in their own language
 function langControl() {
   const cur = I18n.lang();
   return h("div", { class: "theme", role: "radiogroup", "aria-label": t("Język") },
@@ -763,10 +763,10 @@ function langControl() {
     }, h("span", {}, label))));
 }
 
-// ------------------------------------------------ aktualizacje aplikacji (TASK-76)
-// Tylko tryb komputera: serwer lokalny pyta GitHuba o najnowsze wydanie (stały adres, rzadko, z cache)
-// i na prośbę pobiera plik do katalogu Pobrane. Niczego nie instaluje ani nie uruchamia — zgoda jest
-// zawsze jawnym kliknięciem tutaj. W `koligilo serve` tras nie ma, więc panel nic nie pokazuje.
+// ------------------------------------------------ app updates (TASK-76)
+// Desktop mode only: the local server asks GitHub for the latest release (fixed address, rarely, cached)
+// and on request downloads the file to the Downloads directory. It installs and runs nothing - consent is
+// always an explicit click here. `koligilo serve` has no such routes, so the panel shows nothing.
 
 const UPD_LATER_KEY = "koligilo.upd.later";
 const UPD_LATER_MS = 24 * 3600 * 1000;
@@ -782,11 +782,11 @@ function updLater(ver) {
 
 function updPostpone(ver) {
   S.updHide = ver;
-  try { localStorage.setItem(UPD_LATER_KEY, ver + "|" + Date.now()); } catch { /* zostaje w pamięci strony */ }
+  try { localStorage.setItem(UPD_LATER_KEY, ver + "|" + Date.now()); } catch { /* stays in page memory */ }
   render();
 }
 
-// Zapisuje odpowiedź serwera i przerysowuje panel tylko, gdy coś się zmieniło.
+// Stores the server's response and re-renders the panel only when something changed.
 function updSet(d) {
   const before = JSON.stringify(S.upd);
   S.upd = d;
@@ -806,7 +806,7 @@ async function updLoad(method = "GET", path = "/api/local/update", body) {
     const r = await apiRaw(method, path, body);
     if (r.ok && r.data && r.data.current) { updSet(r.data); return r; }
     return r;
-  } catch { /* brak odpowiedzi: zostaje poprzedni stan */ }
+  } catch { /* no response: the previous state stays */ }
 }
 
 async function updCheckNow() {
@@ -821,8 +821,8 @@ async function updSetEnabled(on) {
   render();
 }
 
-// TASK-98: kanał aktualizacji aplikacji (stabilny / beta). Czytniki, które same wybrały betę w swoim menu,
-// dostają wtyczkę beta od serwera niezależnie od tego ustawienia.
+// TASK-98: app update channel (stable / beta). Readers that chose beta themselves in their menu
+// get the beta plugin from the server regardless of this setting.
 async function updSetChannel(ch) {
   const u = S.upd;
   if (u && u.channel === ch) return;
@@ -836,7 +836,7 @@ async function updSetChannel(ch) {
   render();
 }
 
-// Przełącznik kanału: dwie radiowe opcje + jedno zdanie po ludzku.
+// Channel switch: two radio options + one plain-language sentence.
 function updChannelPicker() {
   const u = S.upd;
   const ch = (u && u.channel) || "stable";
@@ -862,7 +862,7 @@ async function updDownload() {
 
 function updBanner() {
   const u = S.upd;
-  if (S.mode !== "desktop" || needsWizard() || !u || u.managed || !u.enabled || !u.available) return null; // managed: baner zastępuje Sparkle
+  if (S.mode !== "desktop" || needsWizard() || !u || u.managed || !u.enabled || !u.available) return null; // managed: the banner is replaced by Sparkle
   const dl = u.download && u.download.version === u.version ? u.download : {};
   if (!dl.state && updLater(u.version)) return null;
   const link = u.url && u.url.startsWith(UPD_PAGE)
@@ -897,12 +897,12 @@ function updBanner() {
     h("div", { class: "row upd-acts" }, acts));
 }
 
-// Sekcja w Aplikacja → Panel (wybór użytkownika): jedna linia stanu z wersją („koligilo X · aktualna ·
-// sprawdzono …”, przy nowej wersji „Pobierz” i „Co nowego”), opis zwinięty pod „Co wysyła aplikacja?”.
-// Baner nad widokiem (updBanner) zostaje; na macOS ze Sparkle (managed) jest jeden akapit o menu aplikacji.
+// Section in Aplikacja -> Panel (user's choice): one status line with the version ("koligilo X · aktualna ·
+// sprawdzono …", with a new version "Pobierz" and "Co nowego"), the description collapsed under "Co wysyła aplikacja?".
+// The banner above the view (updBanner) stays; on macOS with Sparkle (managed) there is one paragraph about the app menu.
 function updSettings() {
   const u = S.upd;
-  if (u && u.managed) { // macOS: Sparkle w aplikacji (menu „Sprawdź aktualizacje…”); panel niczego nie proponuje
+  if (u && u.managed) { // macOS: Sparkle in the app (menu "Sprawdź aktualizacje…"); the panel proposes nothing
     return h("section", { class: "appsec" },
       h("h3", {}, t("Aktualizacje")),
       h("p", { class: "muted small" }, t("Aktualizacje obsługuje aplikacja (Sparkle). Sprawdzisz je w menu koligilo → „Sprawdź aktualizacje…”; tam też włączysz lub wyłączysz automatyczne sprawdzanie. Instalacja zawsze wymaga Twojej zgody.")),
@@ -937,8 +937,8 @@ function updSettings() {
       h("p", { class: "muted small" }, t("Aplikacja pyta GitHub o najnowsze wydanie (stały adres, nie częściej niż co 6 godzin, bez wysyłania Twoich danych). Pobranie zawsze wymaga Twojego kliknięcia; plik trafia do katalogu Pobrane i niczego nie instaluje."))));
 }
 
-// Karta „O aplikacji” (wybór użytkownika): wersja aplikacji i wtyczki, licencja, linki, a pod spodem lista
-// skrótów klawiszowych stale na stronie (to samo co w oknie „? skróty”, które zostaje). Adresy z README.
+// "O aplikacji" (about) card (user's choice): app and plugin version, license, links, and below it a list of
+// keyboard shortcuts permanently on the page (the same as in the "? skróty" window, which stays). Addresses from the README.
 const APP_SITE = "https://sypian.ski/koligilo/";
 const APP_ISSUES = "https://github.com/sypianski/koligilo/issues";
 const APP_LICENSE = "https://github.com/sypianski/koligilo/blob/main/LICENSE";
@@ -946,7 +946,7 @@ function extLink(href, text) { return h("a", { href, target: "_blank", rel: "noo
 function aboutPane() {
   const st = S.state || {};
   const remote = S.mode === "desktop" && S.local && S.local.mode === "remote";
-  // wersja aplikacji = proces panelu; st.version to wersja serwera, z którym panel rozmawia (w trybie „Mój serwer” może być inna)
+  // app version = the panel process; st.version is the version of the server the panel talks to (in "Mój serwer" mode it may differ)
   const app = S.mode === "desktop" ? ((S.upd && S.upd.current) || st.version) : st.version;
   return h("div", {},
     h("section", { class: "appsec" },
@@ -966,8 +966,8 @@ function aboutPane() {
       shortcutsList()));
 }
 
-// Tryb serwera (VPS, koligilo serve): panel zarządza serwerem, na którym sam działa —
-// nie ma tu „zmiany serwera” jak w trybie komputera (S.local), sekcja jest okrojona.
+// Server mode (VPS, koligilo serve): the panel manages the server it runs on -
+// there is no "server change" as in desktop mode (S.local), the section is trimmed down.
 function serverPane() { return S.mode === "desktop" ? serverTab() : serverTabServe(); }
 
 function serverTabServe() {
@@ -984,8 +984,8 @@ function serverTabServe() {
       srvNote("kopia")));
 }
 
-// „Zapomnij token” (TASK-35): usuwa token z tej przeglądarki i wraca do ekranu logowania. Serwer niczego nie zmienia.
-// Token pokazuje się tylko przy pierwszym uruchomieniu serwera, więc ostrzegamy, że nie da się go odzyskać z panelu.
+// "Zapomnij token" (forget token, TASK-35): removes the token from this browser and returns to the login screen. The server changes nothing.
+// The token is shown only on the server's first launch, so we warn that it cannot be recovered from the panel.
 async function forgetToken() {
   if (!await askConfirm(t("Zapomnieć token administratora w tej przeglądarce? Żeby wrócić do panelu, trzeba będzie wkleić go ponownie — serwer pokazał go tylko przy pierwszym uruchomieniu, a ten panel nie potrafi go odtworzyć."), t("Zapomnij token"), true)) return;
   try { localStorage.removeItem("koligilo.admin"); } catch {}
@@ -1001,8 +1001,8 @@ function shortcutsList() {
     h("dt", {}, h("kbd", {}, "?")), h("dd", {}, t("ta lista skrótów")));
 }
 
-// Okno ze skrótami (TASK-35): przycisk „? skróty” w stopce i klawisz „?”. Natywny <dialog> — fokus zostaje w oknie,
-// Esc zamyka, po zamknięciu fokus wraca tam, skąd go otwarto.
+// Shortcuts window (TASK-35): the "? skróty" button in the footer and the "?" key. Native <dialog> - focus stays in the window,
+// Esc closes, after closing focus returns to where it was opened from.
 function openKeys() {
   const d = document.getElementById("keys-dialog");
   if (d.open) return;
@@ -1014,17 +1014,17 @@ function openKeys() {
   d.showModal();
 }
 document.getElementById("keys-btn").addEventListener("click", openKeys);
-document.getElementById("keys-dialog").addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); }); // klik w tło
+document.getElementById("keys-dialog").addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); }); // click on the backdrop
 
-// ------------------------------------------------ formularz uwag w aplikacji (TASK-93)
-// Przycisk „Uwagi” w stopce i wiersz w Aplikacja → O aplikacji otwierają okno z formularzem. W trybie komputera
-// wysyła go lokalny serwer (POST /api/local/feedback: sam liczy proof-of-work i wysyła do fidbekilo na sypian.ski →
-// GitHub Issues), bo fidbekilo wpuszcza CORS tylko z sypian.ski. Nic nie idzie bez kliknięcia „Wyślij”; wersja,
-// system i nazwa widoku dołączają się tylko za zgodą i są pokazane przed wysłaniem. W trybie serwera (koligilo serve)
-// formularza wysłać stąd nie można, więc okno odsyła na stronę sypian.ski/fidbek. Okno jest poza #app, więc
-// odświeżanie widoku go nie rusza; szkic przeżywa zamknięcie okna (FB), znika po wysłaniu.
-// Wybór usera (seria koligilo-uwagi-ux, 2026-12-09): najpierw sama treść + „Więcej opcji”, rodzaj jako przełącznik segmentowy,
-// „Tylko autor” jako jedno pole, dane techniczne jako lista, stopka okna przyklejona, po wysłaniu komunikat w panelu.
+// ------------------------------------------------ in-app feedback form (TASK-93)
+// The "Uwagi" (feedback) button in the footer and the row in Aplikacja -> O aplikacji open a window with a form. In desktop mode
+// the local server sends it (POST /api/local/feedback: it computes the proof-of-work itself and sends to fidbekilo on sypian.ski ->
+// GitHub Issues), because fidbekilo allows CORS only from sypian.ski. Nothing is sent without clicking "Wyślij" (send); version,
+// system and view name are attached only with consent and are shown before sending. In server mode (koligilo serve)
+// the form cannot be sent from here, so the window points to the sypian.ski/fidbek page. The window is outside #app, so
+// refreshing the view does not touch it; the draft survives closing the window (FB) and disappears after sending.
+// User's choice (koligilo-uwagi-ux series, 2026-12-09): the text itself first + "Więcej opcji" (more options), kind as a segmented switch,
+// "Tylko autor" (author only) as one field, technical data as a list, sticky window footer, a message in the panel after sending.
 const FB_MAX = 4000;
 const FB_FORM_URL = "https://sypian.ski/fidbek/";
 const FB = { kind: "inne", text: "", contact: "", priv: false, diag: true, more: false, busy: false, err: null, info: null };
@@ -1036,7 +1036,7 @@ function fbViewLabel() {
   return v ? v[1] : "";
 }
 
-// Szkic z pól okna do FB (przed przerysowaniem i zamknięciem).
+// Draft from the window's fields into FB (before re-rendering and closing).
 function fbCapture() {
   const d = fbDialog(), ta = d.querySelector("#fb-text");
   if (!ta) return;
@@ -1049,12 +1049,12 @@ function fbCapture() {
   if (k) FB.kind = k.value;
 }
 
-// Rodzaj jako przełącznik segmentowy na prawdziwych polach radiowych (strzałki, fokus i odczyt bez dodatkowego kodu).
+// Kind as a segmented switch on real radio inputs (arrows, focus and reading with no extra code).
 function fbSegOpt(value, label) {
   return h("label", { class: "segopt" }, h("input", { type: "radio", name: "fb-kind", value, checked: FB.kind === value }), h("span", {}, label));
 }
 
-// Zdanie pod polem treści: co się stanie po kliknięciu. Zmienia się razem ze zgodą na dane techniczne.
+// Sentence under the text field: what will happen after the click. It changes together with consent for technical data.
 const fbNoteText = () => FB.diag
   ? t("Wyślemy tylko po kliknięciu „Wyślij”, razem z wersją i systemem (zmienisz to w „Więcej opcji”).")
   : t("Wyślemy tylko po kliknięciu „Wyślij”.");
@@ -1069,7 +1069,7 @@ function fbForm() {
     oninput: ev => { count.textContent = ev.target.value.length + " / " + FB_MAX; },
     onkeydown: ev => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); fbSend(); } },
   }, FB.text);
-  // „Więcej opcji” otwarte od razu, gdy coś odbiega od domyślnych (nic nie ma zostać ukryte przed piszącym).
+  // "Więcej opcji" opens right away when anything differs from the defaults (nothing should stay hidden from the writer).
   const open = FB.more || FB.kind !== "inne" || FB.contact !== "" || FB.priv || !FB.diag;
   return h("form", { class: "fb-form", novalidate: true, onsubmit: ev => { ev.preventDefault(); fbSend(); } },
     h("fieldset", { class: "fb-set", id: "fb-set" },
@@ -1094,7 +1094,7 @@ function fbForm() {
             h("li", {}, t("wersja aplikacji: %1", info.version || "—")),
             h("li", {}, t("system: %1", info.system || "—")),
             fbViewLabel() && h("li", {}, t("widok panelu: %1", fbViewLabel())))))),
-    // Stopka okna stoi poza przewijanym polem, więc „Wyślij” i komunikat błędu są zawsze w kadrze.
+    // The window footer sits outside the scrolling area, so "Wyślij" and the error message are always in frame.
     h("div", { class: "fb-foot" },
       FB.err && h("p", { class: "srvnote err", role: "alert", id: "fb-err" }, FB.err),
       h("div", { class: "row cf-acts" },
@@ -1102,7 +1102,7 @@ function fbForm() {
         h("button", { type: "submit", id: "fb-send", class: "primary", disabled: FB.busy }, FB.busy ? t("Wysyłam…") : t("Wyślij")))));
 }
 
-// Tryb serwera: wysyłać stąd nie ma jak (zgłoszenie szłoby z adresu serwera), więc odsyłamy na stronę formularza.
+// Server mode: there is no way to send from here (the report would go from the server's address), so we point to the form page.
 function fbExternal() {
   const v = S.state && S.state.version;
   const href = FB_FORM_URL + "?app=koligilo" + (v ? "&v=" + encodeURIComponent(v) : "");
@@ -1127,7 +1127,7 @@ async function openFeedback() {
   const d = fbDialog();
   if (d.open) return;
   if (S.mode === "desktop" && !FB.info) {
-    try { const r = await apiRaw("GET", "/api/local/feedback"); if (r.ok && r.data) FB.info = r.data; } catch { /* podgląd bez wersji */ }
+    try { const r = await apiRaw("GET", "/api/local/feedback"); if (r.ok && r.data) FB.info = r.data; } catch { /* preview without a version */ }
   }
   if (d.open) return;
   FB.err = null;
@@ -1142,8 +1142,8 @@ function fbClose() {
   fbDialog().close();
 }
 
-// Po wysłaniu okno się zamyka, a w panelu zostaje krótki komunikat (z odnośnikiem do publicznego zgłoszenia).
-// Komunikat czeka dłużej, gdy jest na nim kursor albo fokus, i ma własne „×”.
+// After sending the window closes, and a short message stays in the panel (with a link to the public issue).
+// The message stays longer when the cursor or focus is on it, and has its own "×".
 let fbToastTimer = null;
 function fbToast(res) {
   const box = document.getElementById("fb-toast");
@@ -1178,10 +1178,10 @@ async function fbSend() {
   let r = null;
   try {
     r = await apiRaw("POST", "/api/local/feedback", { kind: FB.kind, text: FB.text, contact: FB.contact, private: FB.priv, diag: FB.diag, view: FB.diag ? fbViewId() : "" });
-  } catch { /* brak odpowiedzi lokalnego serwera */ }
+  } catch { /* no response from the local server */ }
   FB.busy = false;
   if (r && r.ok && r.data && r.data.ok) {
-    FB.text = ""; FB.contact = ""; FB.kind = "inne"; // prywatność i zgoda na dane zostają, jak je ustawił użytkownik
+    FB.text = ""; FB.contact = ""; FB.kind = "inne"; // privacy and data consent stay as the user set them
     d.close();
     fbToast({ priv: !!r.data.private, url: typeof r.data.url === "string" ? r.data.url : "" });
   } else {
@@ -1194,10 +1194,10 @@ document.getElementById("fb-btn").addEventListener("click", openFeedback);
 document.getElementById("feedback-dialog").addEventListener("click", ev => { if (ev.target === ev.currentTarget && !FB.busy) fbClose(); });
 document.getElementById("feedback-dialog").addEventListener("cancel", ev => { if (FB.busy) ev.preventDefault(); else fbCapture(); });
 
-// Potwierdzenie w oknie panelu zamiast systemowego confirm() (TASK-69). Natywny <dialog> poza #app, więc
-// odświeżanie widoku co 3 s go nie zamyka. text: pierwszy akapit = pytanie (nagłówek), reszta po \n\n = treść;
-// ok: czasownik na przycisku („Usuń”, „Przenieś dane”), danger: akcja nieodwracalna (czerwień). Fokus startuje
-// na „Anuluj”, Esc i klik w tło anulują, po zamknięciu fokus wraca tam, skąd przyszedł. Zwraca Promise<bool>.
+// Confirmation in a panel window instead of the system confirm() (TASK-69). Native <dialog> outside #app, so
+// the 3 s view refresh does not close it. text: first paragraph = the question (heading), the rest after \n\n = body;
+// ok: the verb on the button ("Usuń", "Przenieś dane"), danger: irreversible action (red). Focus starts
+// on "Anuluj" (cancel), Esc and a backdrop click cancel, after closing focus returns to where it came from. Returns Promise<bool>.
 function askConfirm(text, ok, danger = false) {
   const d = document.getElementById("confirm-dialog");
   const back = document.activeElement, backId = back && back.id;
@@ -1205,7 +1205,7 @@ function askConfirm(text, ok, danger = false) {
   return new Promise(resolve => {
     let answer = false;
     const close = v => { answer = v; d.close(); };
-    // odświeżanie mogło w tym czasie zastąpić przycisk nowym węzłem; wtedy szukamy go po id
+    // refreshing may have replaced the button with a new node in the meantime; then we look it up by id
     d.onclose = () => { resolve(answer); (back && back.isConnected ? back : backId && document.getElementById(backId))?.focus(); };
     d.onclick = ev => { if (ev.target === d) close(false); };
     d.replaceChildren(
@@ -1220,14 +1220,14 @@ function askConfirm(text, ok, danger = false) {
   });
 }
 
-// ------------------------------------------------ sekcja „Serwer” (tryb desktop, TASK-15)
+// ------------------------------------------------ "Serwer" section (desktop mode, TASK-15)
 
-// Wartości wpisane w polach tego widoku przeżywają przerysowanie (render() składa DOM od nowa, np. co minutę
-// przez czasy względne); trzymamy je poza S, żeby samo pisanie nie wywoływało przerysowań.
+// Values typed into this view's fields survive re-rendering (render() builds the DOM anew, e.g. every minute
+// because of relative times); we keep them outside S so that typing itself does not trigger re-renders.
 const keptField = { puburl: "", server: null, token: "" };
 
-// Przełącznik segmentowy trybu. Zmiana wymaga potwierdzenia (switchMode), więc strzałki tylko przesuwają fokus,
-// a wybiera Spacja/Enter — inaczej samo strzałkowanie otwierałoby okno pytania.
+// Segmented mode switch. A change needs confirmation (switchMode), so the arrows only move focus,
+// and Space/Enter selects - otherwise arrowing alone would open the question dialog.
 function modeSeg() {
   const L = S.local, opts = [["local", t("Ten komputer")], ["remote", t("Mój serwer")]];
   return h("div", { class: "seg modeseg", role: "radiogroup", "aria-label": t("Gdzie działa serwer") },
@@ -1245,7 +1245,7 @@ async function copyReaderURL(url) {
   let ok = false;
   try { await navigator.clipboard.writeText(url); ok = true; }
   catch {
-    try { // zapasowo, gdy panel stoi na http poza localhostem (Clipboard API wymaga bezpiecznego kontekstu)
+    try { // fallback when the panel is served over http outside localhost (the Clipboard API requires a secure context)
       const ta = h("textarea", { "aria-hidden": "true", style: "position:fixed;left:-9999px;top:0" });
       ta.value = url; document.body.append(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
     } catch { ok = false; }
@@ -1255,7 +1255,7 @@ async function copyReaderURL(url) {
   setTimeout(() => { if (S.srvCopied) { S.srvCopied = null; render(); } }, 3000);
 }
 
-// „Czytniki: 3 · ostatnia synchronizacja 4 min temu (Kobo)” — z danych, które panel już ma w stanie serwera.
+// "Czytniki: 3 · ostatnia synchronizacja 4 min temu (Kobo)" - from data the panel already has in the server state.
 function readersFact() {
   const devs = (S.state && S.state.devices) || [];
   const last = devs.filter(d => d.last_sync).sort((a, b) => new Date(b.last_sync.at) - new Date(a.last_sync.at))[0];
@@ -1304,8 +1304,8 @@ function serverTab() {
     srvNote("serwer"));
 }
 
-// Karta „Dane” (tryb komputera): dwa numerowane kroki. Kopia stoi pierwsza (TASK-69): przed przenosinami najpierw
-// bezpieczna, odwracalna czynność. Przenosiny na własny serwer to okno z adresem i tokenem (openMoveDialog).
+// "Dane" (data) card (desktop mode): two numbered steps. The backup comes first (TASK-69): before a migration, first the
+// safe, reversible action. Migration to your own server is a dialog with an address and a token (openMoveDialog).
 function dataPane() {
   const L = S.local, local = L.mode === "local";
   const step = (n, title, desc, ...acts) => h("li", {},
@@ -1337,9 +1337,9 @@ function dataPane() {
       h("div", { class: "hacts" }, h("button", { type: "submit", disabled: S.busy }, t("Sprawdź i połącz")))));
 }
 
-// Okno przenosin na własny serwer. Natywny <dialog> poza #app (jak askConfirm): odświeżanie widoku co 3 s go nie
-// zamyka ani nie czyści wpisanego tokenu. Backdrop go nie zamyka (nie gubimy wpisanego tokenu przypadkowym klikiem),
-// Esc i „Anuluj” tak; w trakcie przenoszenia nic nie zamyka okna. Błąd zostaje w oknie, pod przyciskiem.
+// Migration dialog to your own server. Native <dialog> outside #app (like askConfirm): the 3 s view refresh does not
+// close it or clear the typed token. The backdrop does not close it (we do not lose the typed token to an accidental click),
+// Esc and "Anuluj" do; while the migration runs nothing closes the dialog. The error stays in the dialog, under the button.
 function openMoveDialog() {
   let d = document.getElementById("move-dialog");
   if (!d) {
@@ -1366,7 +1366,7 @@ function openMoveDialog() {
   d.showModal();
 }
 
-// sec: sekcja karty, pod której przyciskiem stanie wynik (srvNote)
+// sec: card section under whose button the result will appear (srvNote)
 async function srvDo(fn, sec) {
   S.srvBusy = true; S.srvMsg = null; render();
   try { S.srvMsg = { ...(await fn()), sec }; } catch (e) { S.srvMsg = { ok: false, text: e.message, sec }; }
@@ -1398,7 +1398,7 @@ function savePublicURL(ev, value) {
   srvDo(async () => { await api("POST", "/api/local/public-url", { url }); return { ok: true, text: t("Zapisano adres dla czytników.") }; }, "serwer");
 }
 
-// Przenosiny: needs_replace = na celu są już dane; pytamy i ponawiamy z replace.
+// Migration: needs_replace = the target already has data; we ask and retry with replace.
 async function moveCall(path, body) {
   const r = await apiRaw("POST", path, body);
   if (r.ok) return r.data;
@@ -1418,7 +1418,7 @@ async function moveOut(ev) {
   ev.preventDefault();
   const f = ev.target, d = document.getElementById("move-dialog");
   const body = { server: f.server.value, admin_token: f.token.value };
-  // najcięższa akcja panelu: przepina wszystkie czytniki, więc pytamy z adresem i liczbą czytników (TASK-73)
+  // the heaviest panel action: it repoints all readers, so we ask with the address and the number of readers (TASK-73)
   const n = (S.state?.devices || []).length;
   if (!await askConfirm(t("Przenieść dane na %1?\n\nCzytniki (%2) przy najbliższej synchronizacji przejdą na ten serwer. Ten komputer przestanie przyjmować synchronizację i będzie tylko wskazywał czytnikom nowy adres. Wrócić można przyciskiem „Przenieś na ten komputer”.\n\nNajpierw warto zachować kopię: przycisk „Pobierz kopię” w kroku 1 karty „Dane”.",
     body.server.trim() || "?", n), t("Przenieś dane"))) return;
@@ -1430,7 +1430,7 @@ async function moveOut(ev) {
     S.srvMsg = { sec: "przenies", ok: true, text: importedText(await moveCall("/api/local/move", body)) };
     ok = true;
   } catch (e) {
-    err.textContent = e.message; err.hidden = false; // błąd zostaje w oknie, pod przyciskiem
+    err.textContent = e.message; err.hidden = false; // the error stays in the dialog, under the button
     go.disabled = false; go.textContent = t("Przenieś dane");
   }
   S.srvBusy = false;
@@ -1459,10 +1459,10 @@ async function downloadArchive(path, name, headers) {
 
 function downloadExport() { return downloadArchive("/api/local/export", "koligilo-komputer"); }
 
-// tryb serwera: ten sam plik co `GET /api/admin/export`, z tokenem w nagłówku (zwykły link nie mógłby go wysłać)
+// server mode: the same file as `GET /api/admin/export`, with the token in a header (a plain link could not send it)
 function downloadServerExport() { return downloadArchive("/api/admin/export", "koligilo-serwer", { Authorization: "Bearer " + adminToken() }); }
 
-// ------------------------------------------------ logowanie (tryb serwer)
+// ------------------------------------------------ login (server mode)
 
 function login() {
   return h("form", { class: "card", onsubmit: ev => {
@@ -1478,17 +1478,17 @@ function login() {
     S.error && h("p", { class: "err" }, S.error));
 }
 
-// ------------------------------------------------ widok główny
+// ------------------------------------------------ main view
 
 function main() {
   const st = S.state;
-  // nawigację rysuje renderNav() w pasku zakładek; tu tylko nagłówek widoku
+  // navigation is drawn by renderNav() in the tab bar; here only the view header
   const view = VIEWS.find(v => v[0] === navOf(S.tab)) || VIEWS[0];
   const content = CONTENT_IDS.includes(S.tab);
   const sub = VIEW_SUB[S.tab] && VIEW_SUB[S.tab](st);
   return h("div", { class: "view", role: "region", "aria-labelledby": "view-title" },
-    // jeden szablon nagłówka dla wszystkich widoków (TASK-69): tytuł z „?” i główna akcja w jednym rzędzie,
-    // pod nimi jedna linia stanu widoku
+    // one header template for all views (TASK-69): title with "?" and the main action in one row,
+    // below them one line of view state
     h("header", { class: "view-head", "data-drag": true },
       h("div", { class: "vh-t" }, h("h1", { id: "view-title" }, view[1]), HOW_HELP[S.tab] && helpMark(HOW_HELP[S.tab])),
       VIEW_ACT[S.tab] && VIEW_ACT[S.tab](st),
@@ -1503,10 +1503,10 @@ function main() {
 }
 
 function pairBanner(p, hl = "h3") {
-  // TASK-29: zwarty baner — kod, nazwa i przyciski w jednej linii, zdanie ostrzegawcze zostaje
-  // (zatwierdzenie jest zawsze ręczne i wymaga porównania kodu z ekranem czytnika).
-  // TASK-78: baner stoi już tylko w kolumnie A kroku 2 arkusza „Dodaj czytnik” (tam użytkownik czeka na tę prośbę);
-  // w pozostałych miejscach prośba pojawia się w oknie (pairDialog)
+  // TASK-29: compact banner - code, name and buttons in one line, the warning sentence stays
+  // (approval is always manual and requires comparing the code with the reader's screen).
+  // TASK-78: the banner now stands only in column A of step 2 of the "Dodaj czytnik" (add reader) sheet (where the user waits for this request);
+  // elsewhere the request appears in a dialog (pairDialog)
   return h("section", { class: "card pair", "aria-live": "polite" },
     h("div", { class: "code", "aria-label": t("Kod parowania %1", p.code.split("").join(" ")) }, p.code),
     h("div", { class: "what" },
@@ -1518,22 +1518,22 @@ function pairBanner(p, hl = "h3") {
       h("button", { onclick: () => decide(p.id, false) }, t("Odrzuć"))));
 }
 
-// Prośba o połączenie to okno nad każdym widokiem (TASK-78): porównanie kodu wymaga skupienia, a baner na stronie
-// uczył go nie widzieć. Natywny <dialog id="pair-dialog"> stoi poza #app, więc odświeżanie co 3 s go nie zamyka;
-// treść przebudowujemy tylko, gdy zmieni się lista próśb (klucz), żeby nie kraść fokusu. Esc i klik w tło odkładają
-// prośbę (S.pairDismissed): zostaje jedna linia z „Pokaż kod” (pairNotice). Zatwierdza się zawsze ręcznie.
+// A pairing request is a dialog above every view (TASK-78): comparing the code needs concentration, and a banner on the page
+// taught people not to see it. The native <dialog id="pair-dialog"> sits outside #app, so the 3 s refresh does not close it;
+// we rebuild the content only when the request list (key) changes, so as not to steal focus. Esc and a backdrop click set the
+// request aside (S.pairDismissed): one line with "Pokaż kod" (pairNotice) remains. Approval is always manual.
 let pairBusy = false;
 function pairPending() {
   return S.state ? S.state.pending.filter(p => !S.pairDismissed.includes(p.id)) : [];
 }
-// prośba siedzi w arkuszu (kolumna A kroku 2), gdy użytkownik właśnie jej tam czeka; wszędzie indziej to okno
+// the request sits in the sheet (column A of step 2) when the user is waiting for it there; everywhere else it is the dialog
 function pairInSheet() {
   const st = addState();
   return (addSheetOpen() || (addInline() && st.picked)) && st.step === 2;
 }
-// UX „Prośba o połączenie”: kod zostaje duży w jednym pasku; pod nazwą ostrzeżenie, gdy ten sam model już jest na liście
-// (tylko informacja z danych, które panel ma — o zgodzie dalej decyduje porównanie kodu); pod kodem zdanie, gdzie na czytniku
-// jest kod i co się stanie po „połącz”; kilka próśb naraz to lista z kodem każdej (4 wiersze, reszta się przewija).
+// "Prośba o połączenie" UX: the code stays large in one bar; under the name a warning when the same model is already on the list
+// (only information from data the panel has - the decision still rests on comparing the code); under the code a sentence on where on the reader
+// the code is and what happens after "połącz"; several requests at once form a list with each one's code (4 rows, the rest scrolls).
 function pairDate(iso) {
   const d = new Date(iso);
   const o = { day: "numeric", month: "long" };
@@ -1578,7 +1578,7 @@ function pairDialogBody(list) {
       h("button", { type: "button", id: "pd-ok", class: "primary", onclick: () => decide(p.id, true) }, t("Kody się zgadzają, połącz"))),
   ];
 }
-// kilka próśb: każdy wiersz ma swój kod i własne „Połącz”/„Odrzuć”; fokus startuje na „Odrzuć” pierwszego wiersza
+// several requests: each row has its own code and its own "Połącz"/"Odrzuć"; focus starts on "Odrzuć" of the first row
 function pairListBody(list) {
   return [
     h("h2", { id: "pd-title" }, t("Prośby o połączenie: %1", list.length)),
@@ -1602,22 +1602,22 @@ function syncPairDialog() {
   const d = document.getElementById("pair-dialog");
   if (!d) return;
   const ready = S.state && !needsWizard() && !(S.mode === "serve" && !adminToken());
-  if (ready) S.pairDismissed = S.pairDismissed.filter(id => S.state.pending.some(p => p.id === id)); // odłożone, które już zniknęły
+  if (ready) S.pairDismissed = S.pairDismissed.filter(id => S.state.pending.some(p => p.id === id)); // dismissed ones that have since disappeared
   const list = ready ? pairPending() : [];
   if (!list.length || pairInSheet()) {
     if (d.open) { d.dataset.quiet = "1"; d.close(); }
-    if (!list.length) S.pairErr = null; // błąd dotyczył prośby, której już nie ma
+    if (!list.length) S.pairErr = null; // the error concerned a request that no longer exists
     return;
   }
   const key = list.map(p => p.id + ":" + p.code).join("|") + "|" + (S.pairErr || "");
   if (d.open && d.dataset.key === key) return;
   const hadFocus = d.open && d.contains(document.activeElement);
-  // okno wyskakuje, gdy ktoś pisze w polu (TASK-85): przez chwilę Enter i spacja nie klikają przycisków okna
+  // the dialog pops up while someone is typing in a field (TASK-85): for a moment Enter and space do not click the dialog's buttons
   const ae = document.activeElement;
   const typing = !d.open && ae && (ae.tagName === "TEXTAREA" || (ae.tagName === "INPUT" && !["checkbox", "radio", "button", "submit"].includes(ae.type)));
   d.dataset.key = key;
   d.classList.toggle("pd-many", list.length > 1);
-  d.replaceChildren(...pairDialogBody(list).filter(Boolean)); // replaceChildren zamieniłoby false i null na napisy
+  d.replaceChildren(...pairDialogBody(list).filter(Boolean)); // replaceChildren would turn false and null into strings
   if (typing) d.dataset.guardUntil = String(Date.now() + PAIR_KEY_GUARD_MS);
   if (!d.open) { d.showModal(); document.getElementById("pd-reject")?.focus(); }
   else if (hadFocus) document.getElementById("pd-reject")?.focus();
@@ -1625,7 +1625,7 @@ function syncPairDialog() {
 const PAIR_KEY_GUARD_MS = 700;
 {
   const d = document.getElementById("pair-dialog");
-  // Enter klika na keydown, spacja na keyup — wstrzymujemy oba w oknie ochronnym
+  // Enter clicks on keydown, space on keyup - we hold both back in the protection window
   const guard = ev => {
     if ((ev.key === "Enter" || ev.key === " ") && Date.now() < Number(d.dataset.guardUntil || 0)) {
       ev.preventDefault(); ev.stopPropagation();
@@ -1634,7 +1634,7 @@ const PAIR_KEY_GUARD_MS = 700;
   d?.addEventListener("keydown", guard, true);
   d?.addEventListener("keyup", guard, true);
   d?.addEventListener("close", () => {
-    if (d.dataset.quiet) { delete d.dataset.quiet; return; } // zamknięte przez panel (prośba rozstrzygnięta albo jest w arkuszu)
+    if (d.dataset.quiet) { delete d.dataset.quiet; return; } // closed by the panel (request resolved or it is in the sheet)
     if (!S.state) return;
     S.pairErr = null;
     S.pairDismissed = [...new Set([...S.pairDismissed, ...S.state.pending.map(p => p.id)])];
@@ -1643,8 +1643,8 @@ const PAIR_KEY_GUARD_MS = 700;
   d?.addEventListener("click", ev => { if (ev.target === d) d.close(); });
 }
 
-// Odłożona prośba to jedna linia (TASK-69, TASK-78); „Pokaż kod” otwiera okno ponownie, „Odrzuć” odmawia bez otwierania.
-// Odliczanie liczy się z daty prośby i stałego terminu serwera (pairTTL = 10 min), przy kilku — do najstarszej.
+// A dismissed request is one line (TASK-69, TASK-78); "Pokaż kod" reopens the dialog, "Odrzuć" rejects without opening it.
+// The countdown is computed from the request date and the server's fixed deadline (pairTTL = 10 min); with several, from the oldest.
 const PAIR_TTL_MIN = 10;
 function pairLeft(pending) {
   const t0 = Math.min(...pending.map(p => Date.parse(p.created)).filter(n => !isNaN(n)));
@@ -1666,9 +1666,9 @@ function pairNotice(pending) {
     h("button", { type: "button", class: "linkbtn", id: "pair-reject", onclick: () => rejectAll(ids) }, ids.length > 1 ? t("Odrzuć wszystkie") : t("Odrzuć")));
 }
 
-// Prośby o połączenie muszą dojść także wtedy, gdy pełne odświeżanie w tle stoi (TASK-81): fokus w polu
-// tekstowym — a kratka kodu dostaje go sama — albo zakładka „Konta” / „Wtyczki”. Bez tego czytnik
-// pokazywał kod, a panel do końca ważności prośby „czekał na zgłoszenie”.
+// Pairing requests must get through even when the full background refresh is stopped (TASK-81): focus in a text
+// field - and a code cell gets it by itself - or the "Konta" / "Wtyczki" tab. Without this the reader
+// showed a code while the panel "waited for a request" until the request expired.
 let pendBusy = false;
 async function pollPending() {
   if (pendBusy || pairBusy || !S.state || needsWizard() || (S.mode === "serve" && !adminToken())) return;
@@ -1679,16 +1679,16 @@ async function pollPending() {
     if (!S.state || key(st.pending) === key(S.state.pending)) return;
     S.state.pending = st.pending || [];
     if (!pairInSheet()) return syncPairDialog();
-    // prośba stoi w kolumnie A arkusza: przerysowanie z zachowaniem fokusu (stan pól jest w S)
+    // the request is in column A of the sheet: re-render preserving focus (field state is in S)
     const a = document.activeElement, id = a && a.id;
     const sel = a && a.tagName === "INPUT" && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
     render();
     const b = id && document.getElementById(id);
     if (b && b !== document.activeElement) {
       b.focus();
-      if (sel) { try { b.setSelectionRange(sel[0], sel[1]); } catch { /* pole bez zaznaczenia */ } }
+      if (sel) { try { b.setSelectionRange(sel[0], sel[1]); } catch { /* field without a selection */ } }
     }
-  } catch { /* brak sieci: następna próba za 3 s */ } finally { pendBusy = false; }
+  } catch { /* no network: next attempt in 3 s */ } finally { pendBusy = false; }
 }
 
 async function decide(id, approve) {
@@ -1699,32 +1699,32 @@ async function decide(id, approve) {
   try {
     await api("POST", `/api/admin/pair/${id}`, { approve });
     if (approve) {
-      // bez przeskoku do „Co synchronizować” (TASK-78): z innej zakładki wracamy do Urządzeń, gdzie czeka nowa karta
+      // no jump to "Co synchronizować" (TASK-78): from another tab we return to Devices, where the new card waits
       if (S.tab !== "urzadzenia") showTab("urzadzenia");
       closed = addSheetOpen();
       pairedDone({ ok: true, text: t("Połączono „%1”. Na czytniku pojawi się pytanie o pierwszą synchronizację.", (p && (p.name || p.model)) || t("czytnik")) });
     }
   } catch (e) { err = e.message; S.error = e.message; S.pairErr = e.message; }
-  // blokada do końca odświeżenia (TASK-81): okno pokazuje rozstrzygniętą prośbę, dopóki nie
-  // przyjdzie nowy stan, a drugi klik dawał 409 i błąd, który zostawał na następną prośbę
+  // lock until the refresh ends (TASK-81): the dialog shows the resolved request until the
+  // new state arrives, and a second click gave a 409 and an error that lingered on to the next request
   try { await refresh(); } finally { pairBusy = false; }
-  // refresh() kasuje S.error, a wygasła prośba znika z listy razem z oknem — bez tego klik kończył się bez słowa
+  // refresh() clears S.error, and an expired request disappears from the list together with the dialog - without this a click ended without a word
   if (err && !S.error) { S.error = err; render(); }
   if (closed) document.getElementById("b-add-reader")?.focus();
 }
-// po połączeniu arkusz się zamyka, a nad listą zostaje „✓ Połączono …” (addDoneNote) i nowa karta czytnika
+// after pairing the sheet closes, and "✓ Połączono …" (addDoneNote) and the new reader card stay above the list
 function pairedDone(msg) {
   S.rvMsg = msg;
   if (addSheetOpen()) S.addReader = null;
 }
 
-// ------------------------------------------------ zakładka: urządzenia
+// ------------------------------------------------ tab: devices
 
 function devicesTab() {
   const devs = S.state.devices;
-  if (S.devEdit && !devs.some(d => d.id === S.devEdit.id)) S.devEdit = null; // czytnik zniknął (np. zapomniany gdzie indziej)
+  if (S.devEdit && !devs.some(d => d.id === S.devEdit.id)) S.devEdit = null; // the reader disappeared (e.g. forgotten elsewhere)
   if (S.devMenu && !devs.some(d => d.id === S.devMenu)) S.devMenu = null;
-  // bez pasków nad listą: ostrzeżenie stoi na samym czytniku (plakietka „uwaga”), „Dodaj czytnik” na końcu listy
+  // no bars above the list: the warning sits on the reader itself (the "uwaga" badge), "Dodaj czytnik" at the end of the list
   return h("section", { class: "devs-view" },
     addDoneNote(),
     devs.length ? deviceList(devs) : addReaderInline(),
@@ -1733,13 +1733,13 @@ function devicesTab() {
     addSheetOpen() && addReaderSheet());
 }
 
-// TASK-78 → UX „Dodaj czytnik”: dwa kroki o dwóch różnych pytaniach. Krok 1 „Wtyczka na czytnik”: JAK DOSTARCZYĆ paczkę
-// z wtyczką na czytnik (kabel USB robi to sam, adres w przeglądarce czytnika, plik ZIP przeniesiony ręcznie) — sieć nie
-// ma tu znaczenia dla sposobu, tylko dla adresu. Krok 2 „Połącz”: dwie drogi PAROWANIA obok siebie (A: prośba w tej samej
-// sieci, B: kod z 8 znaków przez punkt kontaktowy); kabel kończy sprawę już w kroku 1. Etapy to pasek (nieklikalny):
-// (1) sposób i plugin, (2) połączenie, (3) pierwsza synchronizacja; z 1 do 2 przechodzi się „Dalej”.
-// S.addReader: {step: 1|2, way: "usb"|"url"|"zip", picked, privOpen, copied, open}; open = arkusz (karta pustego stanu
-// nie ma open); picked = użytkownik wybrał sposób na powitaniu pierwszego czytnika (bez tego pusta lista pokazuje powitanie).
+// TASK-78 -> "Dodaj czytnik" UX: two steps with two different questions. Step 1 "Wtyczka na czytnik": HOW TO DELIVER the plugin
+// package to the reader (a USB cable does it itself, an address in the reader's browser, a ZIP file moved by hand) - the network
+// matters here not for the method but for the address. Step 2 "Połącz": two PAIRING paths side by side (A: a request on the same
+// network, B: an 8-character code via the rendezvous point); a cable finishes the job already in step 1. The stages are a bar (not clickable):
+// (1) method and plugin, (2) connection, (3) first sync; from 1 to 2 you go with "Dalej" (next).
+// S.addReader: {step: 1|2, way: "usb"|"url"|"zip", picked, privOpen, copied, open}; open = sheet (the empty-state card
+// has no open); picked = the user chose a method on the first-reader welcome (without it an empty list shows the welcome).
 function addDefaultWay() { return S.mode === "desktop" ? "usb" : "url"; }
 function addState() { return S.addReader || { step: 1, way: addDefaultWay(), picked: false, privOpen: false, copied: null, open: false }; }
 function setAdd(patch) { S.addReader = { ...addState(), ...patch }; return render(); }
@@ -1758,8 +1758,8 @@ function openAddReader() {
 function closeAddReader() { S.addReader = null; render(); document.getElementById("b-add-reader")?.focus(); }
 
 const ADD_STAGES = [[1, t("Sposób i plugin")], [2, t("Połączenie")], [3, t("Pierwsza synchronizacja")]];
-// Etap 3 jest bieżący, gdy czytnik już się połączył, a pierwszej synchronizacji jeszcze nie było (arkusz z listą
-// zamyka się wtedy sam, więc pasek z etapem 3 widać tylko w karcie pustego stanu).
+// Stage 3 is current when the reader has already connected and there has been no first sync yet (the sheet with the list
+// closes itself then, so the stage 3 bar is visible only in the empty-state card).
 function addStages() {
   const done = [S.rvMsg, S.usbMsg].some(m => m && m.ok);
   const cur = done ? 3 : addState().step;
@@ -1777,7 +1777,7 @@ function setWay(way, picked) {
   Promise.resolve(setAdd(picked ? { way, picked: true } : { way })).then(() => usbWanted() ? refresh() : null)
     .then(() => document.getElementById("addr-way-" + way)?.focus());
 }
-// Sposoby DOSTARCZENIA wtyczki na czytnik (krok 1). [id, nazwa, plakietka, zdanie, „Potrzeba: …”, duże słowo na powitaniu]
+// Ways of DELIVERING the plugin to the reader (step 1). [id, name, badge, sentence, "Potrzeba: …" (needs), big word on the welcome]
 function wayDefs() {
   const desk = S.mode === "desktop";
   return [
@@ -1789,8 +1789,8 @@ function wayDefs() {
       t("sposób na przeniesienie pliku na czytnik"), "ZIP"],
   ].filter(Boolean);
 }
-// Krok 1 jako pionowa lista kart (akordeon): wybrana karta rozwija własne kroki, reszta zostaje zwinięta. Kształt znaku
-// ◉/○ i obrys niosą wybór, nie kolor.
+// Step 1 as a vertical list of cards (accordion): the selected card expands its own steps, the rest stay collapsed. The shape of the
+// ◉/○ mark and the outline carry the selection, not colour.
 function wayCards() {
   const cur = addState().way;
   return h("div", { class: "waylist" }, wayDefs().map(([id, name, badge, desc, need]) => {
@@ -1813,7 +1813,7 @@ function wayDetail(way) {
   ] : way === "url" ? manualPlugin() : zipPlugin();
 }
 
-// Krok 1: sposoby dostarczenia wtyczki jeden pod drugim. Kabel robi też krok 2, stąd zdanie i brak „Dalej: połącz”.
+// Step 1: delivery methods one under another. A cable also does step 2, hence the sentence and no "Dalej: połącz".
 function addStep1() {
   const desk = S.mode === "desktop";
   return [
@@ -1823,15 +1823,15 @@ function addStep1() {
   ];
 }
 
-// Adres do przepisania na czytniku: duże pismo stałoszerokie, adres IP i port wyróżnione (łatwiej bez pomyłki na małej klawiaturze e-ink).
+// Address to retype on the reader: large monospaced type, IP address and port emphasised (easier without mistakes on a small e-ink keyboard).
 function bigURL(url) {
   let u = null;
-  try { u = new URL(url); } catch { /* adres nieparsowalny: sam tekst */ }
+  try { u = new URL(url); } catch { /* unparsable address: plain text */ }
   if (!u) return h("code", { class: "plugurl big", id: "addr-url" }, url);
   return h("code", { class: "plugurl big", id: "addr-url" }, u.protocol + "//",
     h("b", { class: "pu-host" }, u.hostname), u.port && [":", h("b", { class: "pu-port" }, u.port)], u.pathname + u.search);
 }
-// Wgranie wtyczki przez przeglądarkę czytnika: adres z przyciskiem „Kopiuj”.
+// Uploading the plugin through the reader's browser: the address with a "Kopiuj" (copy) button.
 function manualPlugin() {
   const url = serverURL() + "/koligilo.koplugin.zip", cp = addState().copied;
   return [
@@ -1848,7 +1848,7 @@ function manualPlugin() {
     h("p", { class: "muted small" }, t("Plugin koligilo instalujesz na czytniku raz. Potem krok 2 łączy go z tym panelem.")),
   ];
 }
-// Wgranie wtyczki plikiem: pobierasz na komputer i przenosisz na czytnik, jak chcesz.
+// Uploading the plugin as a file: you download it to the computer and move it to the reader however you like.
 function zipPlugin() {
   const url = serverURL() + "/koligilo.koplugin.zip";
   return [
@@ -1865,7 +1865,7 @@ async function copyPluginURL(url) {
   let ok = false;
   try { await navigator.clipboard.writeText(url); ok = true; }
   catch {
-    try { // zapasowo, gdy panel stoi na http poza localhostem (Clipboard API wymaga bezpiecznego kontekstu)
+    try { // fallback when the panel is served over http outside localhost (the Clipboard API requires a secure context)
       const ta = h("textarea", { "aria-hidden": "true", style: "position:fixed;left:-9999px;top:0" });
       ta.value = url; document.body.append(ta); ta.select(); ok = document.execCommand("copy"); ta.remove();
     } catch { ok = false; }
@@ -1874,9 +1874,9 @@ async function copyPluginURL(url) {
   setTimeout(() => { if (S.addReader && S.addReader.copied) { S.addReader.copied = null; render(); } }, 3000);
 }
 
-// Krok 2: czytnik ma plugin i się zgłasza. Dwie drogi PAROWANIA obok siebie, niezależnie od tego, jak wtyczka trafiła
-// na czytnik (A: prośba w tej samej sieci, B: kod z 8 znaków przez punkt kontaktowy). Prośba z state.pending w kolumnie A
-// to ta sama prośba co w oknie; zatwierdzenie dalej tylko ręczne, po porównaniu kodu z ekranem czytnika.
+// Step 2: the reader has the plugin and reports in. Two PAIRING paths side by side, regardless of how the plugin reached
+// the reader (A: a request on the same network, B: an 8-character code via the rendezvous point). A request from state.pending in column A
+// is the same request as in the dialog; approval is still manual only, after comparing the code with the reader's screen.
 function addStep2() {
   const pend = S.state.pending;
   const colA = h("section", { class: "branch", "aria-labelledby": "br-a" },
@@ -1898,9 +1898,9 @@ function addStep2() {
       h("li", {}, t("Na czytniku potwierdź pierwszą synchronizację. Gotowe."))),
   ];
 }
-// Punkt kontaktowy parowania kodem, tak jak go faktycznie ustawiono na serwerze (TASK-84; pole
-// `rendezvous` stanu: "" = ten serwer). Wtyczka domyślnie używa koligilo.sypian.ski — każdy inny
-// punkt wymaga ustawienia `rendezvous` na czytniku. Starszy serwer pola nie zna: domyślny.
+// The pairing-by-code rendezvous point as it is actually set on the server (TASK-84; the
+// `rendezvous` field of the state: "" = this server). The plugin uses koligilo.sypian.ski by default - any other
+// point requires setting `rendezvous` on the reader. An older server does not know the field: default.
 const DEFAULT_RV_HOST = "koligilo.sypian.ski";
 function rvInfo() {
   const r = S.state && S.state.rendezvous;
@@ -1911,7 +1911,7 @@ function rvInfo() {
   if (host.toLowerCase() === DEFAULT_RV_HOST) return { kind: "author", host };
   return { kind: r === "" ? "self" : "own", host: host || t("ten serwer"), url };
 }
-// Nota o punkcie kontaktowym: jedno zdanie, pełny tekst po kliknięciu (TASK-78).
+// Rendezvous note: one sentence, full text on click (TASK-78).
 function contactNote() {
   const open = addState().privOpen, rv = rvInfo();
   const short = rv.kind === "author" ? t("Kod idzie przez serwer autora koligilo, najwyżej 10 minut, tylko w pamięci.")
@@ -1926,19 +1926,19 @@ function contactNote() {
         onclick: () => setAdd({ privOpen: !open }) }, open ? t("Co dokładnie? ▾") : t("Co dokładnie? ▸"))),
     h("p", { class: "muted small", id: "addr-priv-more", hidden: !open }, more));
 }
-// Jedna ścieżka do menu wtyczki na czytniku (TASK-73): dalsze kroki doklejamy do niej, zamiast pisać
-// w każdym napisie własny skrót („menu koligilo”, „Narzędzia → koligilo”).
+// One path to the plugin's menu on the reader (TASK-73): further steps are appended to it instead of writing
+// an own shortcut in every string ("menu koligilo", "Narzędzia → koligilo").
 const MENU_PATH = t("Menu → Narzędzia → koligilo — synchronizacja ustawień");
 const MENU_PATH_PAIR = MENU_PATH + " → " + t("Połącz z komputerem…");
 
 function addBody() {
   return h("div", { id: "addr-panel-" + addState().step, class: "addr-panel" }, addState().step === 1 ? addStep1() : addStep2());
 }
-// Stopka: duży główny przycisk z linijką „Potem: …”, „Zamknij” (i w kroku 2 „← Wstecz”) jako ciche linki po lewej.
+// Footer: a large primary button with a "Potem: …" (then) line, "Zamknij" (and in step 2 "← Wstecz") as quiet links on the left.
 function addFoot(sheet) {
   const st = addState();
   const close = sheet && h("button", { type: "button", class: "linkbtn", id: "addr-close2", onclick: closeAddReader }, t("Zamknij"));
-  // z kabla „Dalej” prowadzi do kroku 2 dla czytnika z wtyczką wgraną wcześniej (łączy się właśnie przez krok 2)
+  // from the cable "Dalej" leads to step 2 for a reader with a plugin installed earlier (it connects through step 2)
   const next = h("button", { type: "button", class: "primary big", id: "addr-next",
     onclick: () => Promise.resolve(setAdd({ step: 2 })).then(() => document.getElementById("f-rvc-0")?.focus()) },
     st.way === "usb" ? t("Plugin już jest: połącz bez kabla →") : t("Dalej: połącz →"));
@@ -1961,7 +1961,7 @@ function addReaderSheet() {
       h("footer", { class: "sheet-foot addr-foot" }, h("div", { class: "row" }, addFoot(true)))));
 }
 
-// Pusta lista: ta sama treść w karcie na stronie, bez „Zamknij”.
+// Empty list: the same content in a card on the page, without "Zamknij".
 function addReaderInline() {
   if (!addState().picked) return addWelcome();
   return h("section", { class: "card addr-inline", style: "margin-bottom:var(--card-gap)" },
@@ -1972,7 +1972,7 @@ function addReaderInline() {
     h("div", { class: "row addr-foot" }, addFoot(false)));
 }
 
-// Powitanie pustej listy: tytuł, jedno zdanie i duże wybory (sposoby dostarczenia wtyczki); dopiero po wyborze kolejne kroki.
+// Empty-list welcome: title, one sentence and large choices (plugin delivery methods); further steps only after a choice.
 function addWelcome() {
   const defs = wayDefs();
   return h("section", { class: "welcome", "aria-labelledby": "wel-t" },
@@ -1987,9 +1987,9 @@ function addWelcome() {
     h("p", { class: "muted small wel-steps" }, t("Krok 1 z 3 — potem: połączenie, pierwsza synchronizacja")));
 }
 
-// Po połączeniu pierwszego czytnika karta pustego stanu znika, więc wynik („Połączono …”) pokazujemy
-// jednym zdaniem nad listą, dopóki go nie zamkniesz. Po połączeniu z listą arkusz zamyka się sam (TASK-78),
-// a nowy czytnik stoi na liście jako karta „nowy · czeka na pierwszą synchronizację”.
+// After the first reader connects the empty-state card disappears, so we show the result ("Połączono …")
+// as one sentence above the list until you close it. After connecting with a list the sheet closes itself (TASK-78),
+// and the new reader stands on the list as a "nowy · czeka na pierwszą synchronizację" card.
 function addDoneNote() {
   const m = [S.rvMsg, S.usbMsg].find(x => x && x.ok);
   if (!m || addSheetOpen() || addInline()) return null;
@@ -1997,10 +1997,10 @@ function addDoneNote() {
     h("button", { type: "button", class: "linkbtn", onclick: () => { S.rvMsg = null; S.usbMsg = null; render(); } }, "OK"));
 }
 
-// Kod z czytnika: 8 znaków w kratkach 4+4 (cyfry 2–9 i litery bez I, L, O) albo — ze starszego punktu kontaktowego —
-// 6 cyfr. Panel sam sprawdza kod po ósmym znaku (6 cyfr: po wklejeniu albo Enterem — przy wpisywaniu nie wiadomo, czy
-// to już cały kod). S.rvCode jest zawsze znormalizowany (wielkie litery, bez odstępów, ciągły, do 8 znaków); kratki
-// tylko go pokazują. Wpisywanie nie woła render() (zgubiłby fokus), chyba że znika karta czytnika albo komunikat.
+// Code from the reader: 8 characters in 4+4 cells (digits 2-9 and letters without I, L, O) or - from an older rendezvous point -
+// 6 digits. The panel checks the code itself after the eighth character (6 digits: after a paste or Enter - while typing it is unknown whether
+// it is already the whole code). S.rvCode is always normalised (uppercase, no spaces, contiguous, up to 8 characters); the cells
+// only display it. Typing does not call render() (it would lose focus), unless the reader card or the message disappears.
 const RV_LEN = 8;
 function codeForm() {
   const code = rvNorm();
@@ -2026,21 +2026,21 @@ function codeForm() {
 function rvNorm() { return S.rvCode.toUpperCase().replace(/[^0-9A-Z]/g, ""); }
 function rvValid(c) { return /^\d{6}$/.test(c) || /^[2-9A-HJKMNP-Z]{8}$/.test(c); }
 
-// Zapis kodu i fokus; fromPaste: wklejony sześciocyfrowy kod sprawdzamy od razu (ósmy znak nie nadejdzie).
+// Saving the code and focus; fromPaste: a pasted six-digit code is checked right away (the eighth character will not arrive).
 function rvApply(raw, focusAt, fromPaste) {
   const code = raw.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, RV_LEN);
   const changed = code !== S.rvCode, stale = !!(S.rvFound || S.rvMsg);
   S.rvCode = code;
   if (changed) { S.rvFound = null; S.rvMsg = null; }
-  if (changed && stale) render(); // karta czytnika i komunikat dotyczyły poprzedniego kodu; fokus wraca po id kratki
+  if (changed && stale) render(); // the reader card and message concerned the previous code; focus returns by cell id
   else for (let k = 0; k < RV_LEN; k++) { const el = document.getElementById("f-rvc-" + k); if (el) el.value = code[k] || ""; }
   document.getElementById("f-rvc-" + Math.max(0, Math.min(RV_LEN - 1, focusAt)))?.focus();
   if (code.length === RV_LEN || (fromPaste && /^\d{6}$/.test(code))) rvLookup();
 }
 function rvBoxInput(i, ev) {
   const v = ev.target.value, chars = v.toUpperCase().replace(/[^0-9A-Z]/g, "");
-  const j = Math.min(i, S.rvCode.length); // kratki wypełniamy po kolei, bez dziur
-  if (!chars) return rvApply(v === "" ? S.rvCode.slice(0, j) + S.rvCode.slice(j + 1) : S.rvCode, j, false); // skasowano albo znak spoza kodu
+  const j = Math.min(i, S.rvCode.length); // cells are filled in order, with no gaps
+  if (!chars) return rvApply(v === "" ? S.rvCode.slice(0, j) + S.rvCode.slice(j + 1) : S.rvCode, j, false); // deleted, or a character outside the code
   rvApply(S.rvCode.slice(0, j) + chars + S.rvCode.slice(j + chars.length), j + chars.length, false);
 }
 function rvBoxKey(i, ev) {
@@ -2048,7 +2048,7 @@ function rvBoxKey(i, ev) {
   const go = k => document.getElementById("f-rvc-" + Math.max(0, Math.min(RV_LEN - 1, k)))?.focus();
   if (ev.key === "Backspace") {
     ev.preventDefault();
-    const j = i < S.rvCode.length ? i : S.rvCode.length - 1; // pusta kratka: kasuje poprzedni znak
+    const j = i < S.rvCode.length ? i : S.rvCode.length - 1; // empty cell: deletes the previous character
     if (j >= 0) rvApply(S.rvCode.slice(0, j) + S.rvCode.slice(j + 1), j, false);
   } else if (ev.key === "ArrowLeft") { ev.preventDefault(); go(i - 1); }
   else if (ev.key === "ArrowRight") { ev.preventDefault(); go(i + 1); }
@@ -2058,7 +2058,7 @@ function rvBoxPaste(i, ev) {
   ev.preventDefault();
   const txt = ((ev.clipboardData || window.clipboardData)?.getData("text") || "").toUpperCase().replace(/[^0-9A-Z]/g, "");
   if (!txt) return;
-  // cały kod (6 lub 8 znaków) zawsze od początku; krótszy fragment dopisuje się od bieżącej kratki
+  // the whole code (6 or 8 characters) always from the start; a shorter fragment is appended from the current cell
   const code = txt.length >= 6 || i === 0 ? txt : S.rvCode.slice(0, Math.min(i, S.rvCode.length)) + txt;
   rvApply(code, Math.min(code.length, RV_LEN - 1), true);
 }
@@ -2072,7 +2072,7 @@ async function rvLookup() {
   try { found = await api("GET", `/api/admin/rv/${code}`); }
   catch (e) { msg = { ok: false, text: e.message }; }
   S.rvBusy = false;
-  if (rvNorm() === code) { S.rvFound = found; S.rvMsg = msg; } // kod mógł się zmienić w trakcie pytania
+  if (rvNorm() === code) { S.rvFound = found; S.rvMsg = msg; } // the code may have changed while the question was in flight
   render();
   if (S.rvFound) document.getElementById("f-rvclaim")?.focus();
   const now = rvNorm();
@@ -2081,14 +2081,14 @@ async function rvLookup() {
 
 async function rvClaim() {
   const code = rvNorm();
-  const name = S.rvFound && S.rvFound.name; // zmiana znaku w kratce w trakcie żądania zeruje S.rvFound (TASK-81)
+  const name = S.rvFound && S.rvFound.name; // changing a character in a cell during a request resets S.rvFound (TASK-81)
   S.rvBusy = true; render();
   let closed = false;
   try {
     await api("POST", `/api/admin/rv/${code}/claim`);
     closed = addSheetOpen();
-    // przy kodzie czytnik poznaje adres serwera dopiero teraz i musi go jeszcze potwierdzić (TASK-83);
-    // w sieci lokalnej potwierdza adres przed prośbą, więc tam „Połączono” jest od razu prawdą
+    // with a code the reader learns the server address only now and must still confirm it (TASK-83);
+    // on the local network it confirms the address before the request, so there "Połączono" is true right away
     pairedDone({ ok: true, text: t("Zatwierdzono „%1”. Potwierdź połączenie na czytniku — potem zapyta o pierwszą synchronizację.", name || t("czytnik")) });
     S.rvFound = null; S.rvCode = "";
   } catch (e) { S.rvMsg = { ok: false, text: e.message }; }
@@ -2104,7 +2104,7 @@ function usbBody() {
       t("Podłącz czytnik do tego komputera kablem USB. koligilo wgra plugin i zapisze na czytniku adres serwera — na czytniku zostaje tylko potwierdzić pierwszą synchronizację. Działa w każdej sieci, także uczelnianej.")),
     !S.usb ? h("p", { class: "muted" }, t("Szukam podłączonych czytników…"))
       : readers.length === 0
-        // brak czytnika to stan oczekiwania, nie błąd (TASK-74): to pierwsze, co widzi nowy użytkownik
+        // no reader is a waiting state, not an error (TASK-74): it is the first thing a new user sees
         ? [h("p", { class: "addr-wait", role: "status" }, h("span", { class: "pend pulse", "aria-hidden": "true" }), t("Czekam na czytnik podłączony kablem…")),
             h("ul", { class: "muted small usb-help" },
               h("li", {}, t("Kobo, Kindle i PocketBook: podłącz i wybierz na czytniku tryb dysku USB.")),
@@ -2114,7 +2114,7 @@ function usbBody() {
             h("div", {}, h("b", {}, r.label), h("div", { class: "muted small" },
               r.unauthorized ? t("Android, przez adb · potwierdź debugowanie USB na ekranie urządzenia")
                 : [r.kind === "android" ? t("Android, przez adb") : t("dysk USB"), r.paired ? t(" · już ma konfigurację koligilo") : ""])),
-            // urządzenie bez zgody na debugowanie USB (TASK-85): sama podpowiedź, bez parowania
+            // device without USB debugging consent (TASK-85): a hint only, no pairing
             !r.unauthorized && h("button", { class: r.paired ? "" : "primary", disabled: !!S.usbBusy, onclick: () => pairUSB(r) },
               S.usbBusy === r.id ? t("Łączę…") : r.paired ? t("Połącz ponownie") : t("Połącz ten czytnik")))),
     S.usbMsg && h("p", { class: S.usbMsg.ok ? "" : "err" }, S.usbMsg.text));
@@ -2128,7 +2128,7 @@ async function pairUSB(r) {
     const out = await api("POST", "/api/local/usb/pair", { id: r.id });
     closed = addSheetOpen();
     S.usbMsg = { ok: true, text: out.message };
-    if (closed) S.addReader = null; // jak po kodzie: arkusz się zamyka, nad listą zostaje „✓ …” i nowa karta czytnika (TASK-78)
+    if (closed) S.addReader = null; // as after a code: the sheet closes, "✓ …" and the new reader card stay above the list (TASK-78)
   } catch (e) {
     S.usbMsg = { ok: false, text: e.message };
   }
@@ -2137,19 +2137,19 @@ async function pairUSB(r) {
   if (closed) document.getElementById("b-add-reader")?.focus();
 }
 
-// Stan synchronizacji czytnika (TASK-29): „cicho” = ostatnia synchronizacja starsza niż QUIET_DAYS.
-// Czytnik leżący w szufladzie przez weekend nie ma świecić, stąd tydzień. Korzysta z danych,
-// które serwer już zwraca (last_sync), więc nie dochodzi żadne pole.
+// Reader sync state (TASK-29): "cicho" (quiet) = last sync older than QUIET_DAYS.
+// A reader lying in a drawer over the weekend should not light up, hence a week. It uses data
+// the server already returns (last_sync), so no field is added.
 const QUIET_DAYS = 7;
-const FRESH_DAYS = 7; // tyle dni od połączenia czytnik bez synchronizacji uchodzi za „nowy” (TASK-78)
+const FRESH_DAYS = 7; // this many days after connecting, a reader without a sync counts as "nowy" (new) (TASK-78)
 function syncHealth(d) {
   const ls = d.last_sync;
-  // TASK-50: bezpiecznik wtyczki wstrzymał synchronizację; znika po pierwszej udanej (serwer czyści zgłoszenie)
+  // TASK-50: the plugin's safeguard held the sync; goes away after the first successful one (the server clears the report)
   const sb = d.sync_blocked;
   if (sb && sb.count > 0) {
     const n = sb.count, w = tp(n, "ustawienie", "ustawienia", "ustawień");
-    // TASK-70: „remote” = nagrobki z serwera (usunięto je celowo na innym czytniku albo serwer się myli);
-    // bez rodzaju = ustawienia zniknęły z samego czytnika
+    // TASK-70: "remote" = tombstones from the server (deleted deliberately on another reader or the server is wrong);
+    // no kind = the settings vanished from the reader itself
     if (sb.kind === "remote") {
       return { k: "stop", text: t("wstrzymana: serwer chce usunąć %1 %2", n, w), what: t("serwer chce usunąć %1 %2", n, w),
         title: t("Wtyczka wstrzymała synchronizację %1: serwer chciał usunąć naraz %2 %3 z tego czytnika. Nic nie zostało wysłane ani zmienione. Usunięcie trzeba potwierdzić na czytniku — sprawdź tutaj, czy to celowe.", ago(sb.at), n, w) };
@@ -2162,16 +2162,16 @@ function syncHealth(d) {
   if (days >= QUIET_DAYS) return { k: "warn", text: t("cicho od %1 dni", days), title: t("Ostatnia synchronizacja: %1", ago(ls.at)) };
   return { k: "ok", text: ago(ls.at), title: t("Ostatnio widziany %1", ago(d.last_seen)) };
 }
-// kropka (kształt niesie stan bez koloru) + słowo; kropka jest dla czytników ekranu zbędna, bo słowo mówi to samo
+// dot (the shape carries the state without colour) + word; the dot is redundant for screen readers because the word says the same
 function healthCell(d) {
   const x = syncHealth(d);
   return h("span", { class: "hcell", title: x.title }, h("span", { class: "hdot " + x.k, "aria-hidden": "true" }), h("span", { class: "hword " + x.k }, x.text));
 }
 
-// TASK-49: wersja wtyczki koligilo na czytniku. Porównanie liczbowe po X.Y.Z (0.10.0 > 0.9.9),
-// nie tekstowe; nierozpoznany numer nie jest uznawany za starszy.
+// TASK-49: koligilo plugin version on the reader. Numeric comparison by X.Y.Z (0.10.0 > 0.9.9),
+// not textual; an unrecognised number is not considered older.
 function verParts(v) {
-  // X.Y.Z albo X.Y.Z-beta.N (TASK-98); czwarty element to numer bety, 0 = wydanie stabilne
+  // X.Y.Z or X.Y.Z-beta.N (TASK-98); the fourth element is the beta number, 0 = stable release
   const m = /^(\d{1,4})\.(\d{1,5})\.(\d{1,6})(?:-beta\.(\d{1,3}))?$/.exec(v || "");
   return m ? [+m[1], +m[2], +m[3], m[4] ? +m[4] : 0] : null;
 }
@@ -2180,31 +2180,31 @@ function verOlder(a, b) {
   if (!x || !y) return false;
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
   if (x[3] === y[3]) return false;
-  if (y[3] === 0) return true;  // stabilna jest nowsza od każdej bety
+  if (y[3] === 0) return true;  // stable is newer than any beta
   if (x[3] === 0) return false;
   return x[3] < y[3];
 }
-// TASK-59 → UX „Urządzenia”: czytniki w gęstej tabeli (jedna linia na czytnik: Czytnik, Stan, koligilo, Dostaje, ⋯),
-// bo karty miały 150–180 px i długa nazwa wypychała sąsiednią kartę. Adres, ostrzeżenia i podpowiedzi są w rozwinięciu
-// wiersza (▸); poniżej 760 px wiersz staje się kartą (CSS). Zmiana nazwy i „Zapomnij” są w menu „⋯”;
-// pasek potwierdzenia (S.devEdit) rozwija się pod wierszem, więc stan edycji żyje w S i odświeżanie co 3 s go nie zamyka.
+// TASK-59 -> "Urządzenia" UX: readers in a dense table (one line per reader: Czytnik, Stan, koligilo, Dostaje, ⋯),
+// because cards were 150-180 px and a long name pushed out the neighbouring card. Address, warnings and hints are in the row's
+// expansion (▸); below 760 px the row becomes a card (CSS). Renaming and "Zapomnij" (forget) are in the "⋯" menu;
+// the confirmation bar (S.devEdit) expands under the row, so the edit state lives in S and the 3 s refresh does not close it.
 
-// Zgody czytnika: ciągła ramka i ✓ = pozwolone, „brak” = nie (kształt niesie stan, nie kolor). Zgodę daje się wyłącznie
-// na czytniku (menu koligilo → Zgody; PC-004, PC-018, PC-019, PC-020) — panel jej nie ustawia, tylko opisuje.
-// Trzeci element = krótki nagłówek kolumny (pełna nazwa w dymku).
+// Reader consents: solid frame and ✓ = allowed, "brak" (none) = not (the shape carries the state, not colour). Consent is given only
+// on the reader (koligilo menu -> Zgody; PC-004, PC-018, PC-019, PC-020) - the panel does not set it, only describes it.
+// The third element = short column header (full name in the tooltip).
 const DEV_CONSENTS = [
   ["plugins_allowed", t("Wtyczki"), t("Wtyczki")], ["fonts_allowed", t("Czcionki"), t("Czcionki")], ["dicts_allowed", t("Słowniki"), t("Słowniki")],
   ["self_update_allowed", t("Aktualizacja koligilo"), t("Aktualizacja")], ["merge_after_sync", t("Scalanie statystyk"), t("Statystyki")], ["wallabag_after_sync", "Wallabag", "Wallabag"],
 ];
-// Zgody czytników w jednym miejscu (TASK-73): tabela czytnik × zgoda pod listą w „Urządzeniach”
-// z jedną ścieżką menu. Kolumny sztywne: pierwsza 218 px (nazwa obcięta wielokropkiem, pełna w dymku), sześć równych
-// wąskich; poniżej 760 px tylko udzielone zgody jako żetony i szara linia „N brak: …”.
+// Reader consents in one place (TASK-73): a reader x consent table under the list in "Urządzenia"
+// with one menu path. Fixed columns: the first 218 px (name truncated with an ellipsis, full in the tooltip), six equal
+// narrow ones; below 760 px only granted consents as chips and a grey "N brak: …" line.
 const CONSENT_PATH = () => MENU_PATH + " → " + t("Zgody");
 function consentTable(devs) {
   if (!devs.length) return null;
   const mark = on => on
     ? h("span", { class: "cyes" }, h("span", { "aria-hidden": "true" }, "✓"), h("span", { class: "sr" }, t("tak")))
-    : h("span", { class: "cno" }, t("brak")); // to samo słowo co „brak zgody” w Zawartości (TASK-74)
+    : h("span", { class: "cno" }, t("brak")); // same word as "brak zgody" (no consent) in "Zawartość" (TASK-74)
   return h("section", { class: "card consents", "aria-labelledby": "cons-title" },
     h("h2", { id: "cons-title" }, t("Zgody na czytnikach")),
     h("p", { class: "muted small" }, t("Co koligilo wolno robić na danym czytniku. Zgodę daje się wyłącznie na czytniku (%1), panel jej nie włącza.", CONSENT_PATH())),
@@ -2215,24 +2215,24 @@ function consentTable(devs) {
         return h("tr", {},
           h("th", { scope: "row", title: d.name || d.model }, d.name || d.model),
           DEV_CONSENTS.map(([k, l]) => h("td", { class: d[k] ? "g1" : "g0", "data-l": l }, mark(!!d[k]))),
-          // tylko wąskie okno: zamiast sześciu „brak” jedna cicha linia
+          // narrow window only: one quiet line instead of six "brak"
           h("td", { class: "cmiss" }, miss.length === DEV_CONSENTS.length ? t("żadnej zgody") + " · " : "",
             miss.length ? t("%1 brak: %2", miss.length, miss.map(([, l]) => l).join(", ")) : ""));
       }))));
 }
 
-// ------------------------------------------------ grupy czytników (TASK-90)
+// ------------------------------------------------ reader groups (TASK-90)
 //
-// Czytniki o podobnym ekranie (małe czytniki, tablet) dostają własne wartości wybranych grup z katalogu — domyślnie
-// „wygląd” (czcionka, marginesy, stopka); reszta ustawień zostaje wspólna dla wszystkich. Nie mylić z grupami
-// „Co synchronizować” (to grupy USTAWIEŃ z katalogu). Karta „Grupy czytników” w „Urządzeniach” zakłada i zmienia
-// grupy, a widok „Ustawienia czytników” ma przełącznik, z czyjego punktu widzenia się edytuje (S.rgScope).
-// Serwer podaje w reader_groups[].values gotową listę „jak widzi to czytnik z tej grupy”, więc panel tylko
-// podmienia nią state.values (rgApplyScope), a zapisy dostają `group` (valuesPost).
+// Readers with a similar screen (small readers, tablet) get their own values for selected catalog groups - by default
+// "wygląd" (appearance: font, margins, footer); the rest of the settings stay shared by all. Not to be confused with the
+// "Co synchronizować" groups (those are catalog SETTINGS groups). The "Grupy czytników" card in "Urządzenia" creates and changes
+// groups, and the "Ustawienia czytników" view has a switch for whose point of view is being edited (S.rgScope).
+// The server provides in reader_groups[].values a ready list of "how a reader of this group sees it", so the panel only
+// substitutes it for state.values (rgApplyScope), and saves get `group` (valuesPost).
 
 const rgGroups = () => S.state?.reader_groups || [];
 const rgCur = () => rgGroups().find(g => g.id === S.rgScope) || null;
-// serwer odmawia grup z kontami i danymi logowania (readerGroupScopable w readergroups.go) — tu ta sama reguła
+// the server refuses groups with accounts and credentials (readerGroupScopable in readergroups.go) - the same rule here
 const rgScopable = g => !g.secret && g.category !== "konta";
 const rgCatName = id => S.state.catalog.find(g => g.id === id)?.name || id;
 const devName = id => S.state.devices.find(d => d.id === id)?.name;
@@ -2240,7 +2240,7 @@ const devName = id => S.state.devices.find(d => d.id === id)?.name;
 function rgApplyScope() {
   const st = S.state;
   if (!st) return;
-  if (S.rgScope && !rgCur()) S.rgScope = ""; // grupę usunięto (gdzie indziej albo tu)
+  if (S.rgScope && !rgCur()) S.rgScope = ""; // the group was deleted (elsewhere or here)
   if (S.rgScope) st.values = rgCur().values;
 }
 function valuesPost(body) { return api("POST", "/api/admin/values", S.rgScope ? { ...body, group: S.rgScope } : body); }
@@ -2253,7 +2253,7 @@ function rgPick(id) {
   document.getElementById("f-rgscope")?.focus();
 }
 
-// Zakres „Ustawienia dla” jako duże menu w nagłówku widoku, obok pola szukania (TASK-32). Bez grup go nie ma.
+// The "Ustawienia dla" (settings for) scope as a large menu in the view header, next to the search field (TASK-32). Without groups it is absent.
 function rgScopeMenu() {
   const gs = rgGroups();
   if (!gs.length) return null;
@@ -2265,7 +2265,7 @@ function rgScopeMenu() {
       gs.map(g => h("option", { value: g.id, selected: S.rgScope === g.id || null }, g.name))));
 }
 
-// Jedna linia pod zakresem, tylko gdy wybrano grupę czytników: co ma osobne i kto w niej jest.
+// One line under the scope, only when a reader group is selected: what it has separately and who is in it.
 function rgScopeNote() {
   const cur = rgCur();
   if (!cur) return null;
@@ -2274,7 +2274,7 @@ function rgScopeNote() {
       cur.scoped.map(rgCatName).join(", ") || t("nic"), cur.devices.map(devName).filter(Boolean).join(", ") || t("jeszcze żaden")));
 }
 
-// W widoku grupy: ustawienie z grupy katalogu, której ta grupa nie ma osobno, jest wspólne dla wszystkich czytników.
+// In the group view: a setting from a catalog group that this group does not have separately is shared by all readers.
 function rgSharedBadge(id) {
   const g = rgCur();
   if (!g) return null;
@@ -2379,7 +2379,7 @@ function readerGroupsCard() {
     E ? rgEditForm() : h("div", { class: "row" }, h("button", { type: "button", id: "f-rgnew", onclick: () => rgEditStart(null) }, gs.length ? t("＋ Nowa grupa") : t("＋ Utwórz pierwszą grupę"))));
 }
 
-// Wybór grupy na karcie czytnika (tylko gdy jakieś grupy istnieją).
+// Group choice on the reader card (only when any groups exist).
 function deviceReaderGroup(d) {
   const gs = rgGroups();
   if (!gs.length) return null;
@@ -2388,54 +2388,54 @@ function deviceReaderGroup(d) {
       [h("option", { value: "", selected: !d.reader_group }, t("bez grupy"))].concat(gs.map(g => h("option", { value: g.id, selected: d.reader_group === g.id }, g.name)))));
 }
 
-// TASK-65: KOReader na czytniku nie wczytuje katalogu, do którego koligilo instaluje wtyczki
-// (extra_plugin_paths ustawione bez katalogu danych). Naprawa wyłącznie na czytniku (PC-004).
+// TASK-65: KOReader on the reader does not load the directory koligilo installs plugins into
+// (extra_plugin_paths set without the data directory). The fix is only on the reader (PC-004).
 const ROOT_UNLOADED_SHORT = t("wtyczki koligilo nie są wczytywane");
 function rootUnloadedTitle(d) {
   const extra = (d.plugin_extra_paths || []).join(", ");
-  // Cała fraza („katalogu /ścieżka” / „katalogu wtyczek koligilo”) jako jeden napis: zapasowa nazwa
-  // nie może być dopełnieniem wstawianym po „katalogu”, bo po angielsku szyk jest inny.
+  // The whole phrase ("katalogu /path" / "katalogu wtyczek koligilo") as one string: the fallback name
+  // cannot be a complement inserted after "katalogu", because word order differs in English.
   const dir = d.plugin_root ? t("katalogu %1", d.plugin_root) : t("katalogu wtyczek koligilo");
   return extra
     ? t("KOReader na tym czytniku nie wczytuje %1 (extra_plugin_paths = %2), więc zainstalowane przez koligilo wtyczki nie działają. Na czytniku: %3 → „Uwaga: wtyczki koligilo nie są wczytywane — napraw…”.", dir, extra, MENU_PATH)
     : t("KOReader na tym czytniku nie wczytuje %1, więc zainstalowane przez koligilo wtyczki nie działają. Na czytniku: %2 → „Uwaga: wtyczki koligilo nie są wczytywane — napraw…”.", dir, MENU_PATH);
 }
 function rootUnloadedBadge(d) {
-  // pełne wyjaśnienie także dla czytnika ekranu (dymek title nie jest dostępny z klawiatury)
+  // the full explanation also for the screen reader (the title tooltip is not reachable from the keyboard)
   return d.plugin_root_unloaded && h("span", { class: "badge warn", title: rootUnloadedTitle(d) }, ROOT_UNLOADED_SHORT, h("span", { class: "sr" }, ". " + rootUnloadedTitle(d)));
 }
 
-// Wersja wtyczki koligilo na czytniku (TASK-49); stara wtyczka nie zgłasza numeru.
-// Podpowiedź aktualizacji stoi w rozwinięciu każdego starszego czytnika (nie ma już paska nad listą).
+// koligilo plugin version on the reader (TASK-49); an old plugin does not report a number.
+// The update hint sits in the expansion of each older reader (there is no bar above the list any more).
 const devOlder = d => !!d.plugin_version && verOlder(d.plugin_version, S.state?.server_plugin_version);
 function updateHint(d) {
   return d.self_update_allowed ? t("czytnik zaproponuje aktualizację przy następnej synchronizacji")
     : t("aby zaktualizować, na czytniku: %1 → Pozwól aktualizować koligilo", CONSENT_PATH());
 }
 
-// „Co czytnik dostaje” zamiast liczników z ostatniej synchronizacji (dawniej „Wysłał / pobrał 0 / 3”):
-// ile grup z katalogu jest włączonych i ile wtyczek ma przypisanych. Dane już są w /api/admin/state.
+// "Co czytnik dostaje" (what the reader gets) instead of counters from the last sync (formerly "Wysłał / pobrał 0 / 3"):
+// how many catalog groups are enabled and how many plugins are assigned. The data is already in /api/admin/state.
 const devScopeNums = d => { const cat = S.state.catalog || []; return { n: cat.filter(g => d.groups[g.id]).length, total: cat.length, np: Object.keys(d.plugins || {}).length }; };
 function deviceScope(d) {
   const { n, total, np } = devScopeNums(d);
   return t("dostaje %1 z %2 %3", n, total, tp(total, "grupy", "grup", "grup")) + " · "
     + (np === 0 ? t("bez wtyczek") : `${np} ${tp(np, "wtyczka", "wtyczki", "wtyczek")}`);
 }
-// krótka wersja do kolumny „Dostaje”
+// short version for the "Dostaje" column
 function deviceScopeShort(d) {
   const { n, total, np } = devScopeNums(d);
   return t("%1 z %2", n, total) + " " + tp(total, "grupy", "grup", "grup") + " · "
     + (np === 0 ? t("bez wtyczek") : `${np} ${tp(np, "wtyczka", "wtyczki", "wtyczek")}`);
 }
 
-// surowe id platformy z czytnika („kindle”, „android”) → nazwa dla ludzi (TASK-74)
+// raw platform id from the reader ("kindle", "android") -> a human name (TASK-74)
 const PLATFORM_NAMES = { kindle: "Kindle", kobo: "Kobo", pocketbook: "PocketBook", android: "Android", linux: "Linux",
   macos: "macOS", darwin: "macOS", windows: "Windows", remarkable: "reMarkable", cervantes: "Cervantes", sony: "Sony PRS" };
 function platformName(p) { return p ? PLATFORM_NAMES[String(p).toLowerCase()] || p : null; }
 
-// Lista czytników: jedna gęsta tabela. Gdy istnieją grupy czytników (TASK-90), wiersze stoją pod nagłówkami grup
-// („Małe czytniki · 3 czytniki” + Zmień), na końcu „Bez grupy”; bez grup jest jeden blok bez nagłówka.
-// Przypisanie do grupy: menu „⋯” → „Przenieś do grupy” albo pole „Grupa” w rozwinięciu wiersza.
+// Reader list: one dense table. When reader groups exist (TASK-90), rows stand under group headings
+// ("Małe czytniki · 3 czytniki" + Zmień), "Bez grupy" (no group) at the end; without groups there is one block with no heading.
+// Assignment to a group: "⋯" menu -> "Przenieś do grupy" or the "Grupa" field in the row's expansion.
 function deviceList(devs) {
   const gs = rgGroups(), blocks = [];
   if (gs.length) {
@@ -2486,16 +2486,16 @@ function deviceMenu(d) {
       item("forget", t("Zapomnij"), "danger")));
 }
 
-// Jeden czytnik = jeden <tbody>: wiersz z faktami i (po rozwinięciu) wiersz ze szczegółami.
-// „uwaga” = cokolwiek wymaga wzroku: cisza albo wstrzymana synchronizacja, starsza wersja koligilo, kłopotliwy adres,
-// niewczytywany katalog wtyczek. Nowy czytnik bez synchronizacji (TASK-78) ma przerywane tło i jest domyślnie rozwinięty.
+// One reader = one <tbody>: a row with facts and (when expanded) a row with details.
+// "uwaga" (attention) = anything that needs a look: silence or a held sync, an older koligilo version, a problematic address,
+// an unloaded plugin directory. A new reader without a sync (TASK-78) has a dashed background and is expanded by default.
 function deviceRows(d) {
   const E = S.devEdit && S.devEdit.id === d.id ? S.devEdit : null, did = "dd-" + d.id;
   const hs = syncHealth(d), fresh = hs.k === "na" && Date.now() - new Date(d.paired_at) < FRESH_DAYS * 86400000;
   const old = devOlder(d), aw = addrWarning(d, hs), cur = S.state.server_plugin_version;
   const attn = hs.k === "stop" || hs.k === "warn" || old || !!aw || !!d.plugin_root_unloaded;
   const open = !!E || (S.devOpen[d.id] ?? fresh);
-  // model pomijamy, gdy powtarza nazwę („Steam Deck” obok „Linux · Steam Deck”)
+  // we omit the model when it repeats the name ("Steam Deck" next to "Linux · Steam Deck")
   const model = d.model && d.model !== d.name ? d.model : null, plat = platformName(d.platform);
   const meta = [plat && !(model || d.name || "").toLowerCase().startsWith(plat.toLowerCase()) ? plat : null, model, "KOReader " + (d.ko_version || "?")].filter(Boolean).join(" · ");
   const name = d.name || d.model;
@@ -2535,8 +2535,8 @@ function deviceRows(d) {
           E && deviceEditBar(d)))));
 }
 
-// Adres, pod którym czytnik łączy się z serwerem (seen_host z serwera). Stary adres Tailscale (100.x) zapisany
-// na czytniku bez Tailscale to najczęstsza przyczyna „Sync failed: timeout”, więc pokazujemy go wprost.
+// The address the reader uses to reach the server (seen_host from the server). An old Tailscale address (100.x) saved
+// on a reader without Tailscale is the most common cause of "Sync failed: timeout", so we show it plainly.
 const TS_RE = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
 function addrWarning(d, hs) {
   const host = d.seen_host;
@@ -2562,8 +2562,8 @@ function readerAddrNote(d, hs) {
     warn && h("div", { class: "warn-note", role: "note" }, "⚠ ", warn.long));
 }
 
-// Windows: czytnik odezwał się przez wykrywanie (UDP), ale po parowaniu nigdy się nie zsynchronizował — zwykle zapora
-// blokuje port synchronizacji (TCP 7210). To podpowiedź (nie pewnik), więc pokazujemy komendę, nie wyrok.
+// Windows: the reader responded via discovery (UDP) but never synced after pairing - usually the firewall
+// blocks the sync port (TCP 7210). This is a hint (not certainty), so we show the command, not a verdict.
 function firewallHint(d, hs) {
   const L = S.mode === "desktop" ? S.local : null;
   if (!L || L.os !== "windows" || !L.last_discovery || hs.k !== "na") return null;
@@ -2622,7 +2622,7 @@ document.addEventListener("keydown", ev => {
   }
 });
 
-// Fokus: przy zapomnieniu ląduje na „Anuluj” (nie na przycisku nieodwracalnym), przy zmianie nazwy w polu.
+// Focus: on "forget" it lands on "Anuluj" (not on the irreversible button), on rename in the field.
 function devEditStart(d, mode) {
   S.devMenu = null; S.devOpen[d.id] = true;
   S.devEdit = { id: d.id, mode, name: d.name, busy: false, error: null };
@@ -2636,12 +2636,12 @@ function devEditCancel() {
   const E = S.devEdit;
   S.devEdit = null;
   render();
-  if (E) document.getElementById(`f-dev-${E.id}-menu`)?.focus(); // wróć na „⋯”, z którego otwarto pasek
+  if (E) document.getElementById(`f-dev-${E.id}-menu`)?.focus(); // return to the "⋯" the bar was opened from
 }
 
 function serverURL() {
   if (S.mode !== "desktop") return S.state?.public_url || location.origin;
-  // „Mój serwer”: adres, pod którym serwer widzi się sam (public_url), nie adres panelu (TASK-84)
+  // "Mój serwer": the address the server sees itself under (public_url), not the panel's address (TASK-84)
   return S.local?.mode === "local" ? (S.local.public_url || "") : (S.state?.public_url || S.local?.server || "");
 }
 
@@ -2663,13 +2663,13 @@ async function devForget(d) {
   refresh();
 }
 
-// ------------------------------------------------ zakładka: grupy (TASK-30)
+// ------------------------------------------------ tab: groups (TASK-30)
 //
-// Tabela grup × urządzenia z sekcjami zwijanymi (kategorie z catalog.go; zwinięta sekcja pokazuje „k/n”
-// włączonych), wierszem zwiniętym do nazwy i znaczników (opis i ostrzeżenie po kliknięciu), licznikiem „na 2 z 3”,
-// kolumną „Wszystkie” oraz menu „⋯” w nagłówku kolumny („Ustaw jak…”, „Przywróć domyślne”). Każda zmiana
-// kończy się paskiem z „Cofnij” (S.grp.snack). Poniżej 760 px tabelę zastępują karty grup (tylko CSS).
-// Zmiany kilku komórek to kolejne żądania (nie atomowe), więc „Cofnij” odtwarza poprzednie wartości.
+// Table of groups x devices with collapsible sections (categories from catalog.go; a collapsed section shows "k/n"
+// enabled), a row collapsed to name and markers (description and warning on click), an "na 2 z 3" (on 2 of 3) counter,
+// an "Wszystkie" (all) column and a "⋯" menu in the column header ("Ustaw jak…", "Przywróć domyślne"). Every change
+// ends with a bar with "Cofnij" (S.grp.snack). Below 760 px cards of groups replace the table (CSS only).
+// Changes to several cells are consecutive requests (not atomic), so "Cofnij" restores the previous values.
 
 let grpSnackTimer = null;
 
@@ -2684,8 +2684,8 @@ function grpChip(g, devices) {
   return h("span", { class: "cn" }, t("na %1 z %2", n, tot));
 }
 
-// Plakietki wiersza grupy to małe znaki z podpowiedzią i opisem dla czytnika ekranu (UX „Co synchronizować”):
-// 🔑 = hasła lub tokeny, ⚠ = ostrzeżenie z katalogu (jego treść jest w podpowiedzi i po rozwinięciu wiersza).
+// Group row badges are small marks with a tooltip and a description for the screen reader ("Co synchronizować" UX):
+// 🔑 = passwords or tokens, ⚠ = a warning from the catalog (its text is in the tooltip and in the expanded row).
 function grpMarks(g) {
   return [
     g.secret && h("span", { class: "gm gm-key", role: "img", title: t("Zawiera hasła lub tokeny"), "aria-label": t("Zawiera hasła lub tokeny") }, "🔑"),
@@ -2697,7 +2697,7 @@ function grpDetail(g) {
   return [h("div", { class: "gdesc" }, g.description), g.warning && h("div", { class: "gwarn" }, "⚠ ", g.warning)];
 }
 
-// TASK-51: grupa konta włączona na czytniku, a w „Konta” nic nie wpisano — czytnik nie dostanie niczego.
+// TASK-51: an account group is enabled on a reader, but nothing is entered in "Konta" - the reader will get nothing.
 function grpAccHint(g, devices) {
   const a = ACCOUNTS.find(x => x.group === g.id);
   if (!a || !S.acc || accInfo(a.id).conf) return null;
@@ -2708,8 +2708,8 @@ function grpAccHint(g, devices) {
     h("button", { type: "button", class: "linkbtn", onclick: () => { S.accOpen = a.id; showTab("konta"); } }, t("Przejdź do Kont")));
 }
 
-// Kolumny tabeli: czytniki z grupy czytników (reader_group, TASK-90) zwijają się w JEDNĄ kolumnę grupy, czytniki bez grupy
-// zostają osobnymi kolumnami (UX „Co synchronizować”). Przełącznik kolumny grupy działa na wszystkie jej czytniki.
+// Table columns: readers from a reader group (reader_group, TASK-90) collapse into ONE group column, readers without a group
+// stay as separate columns ("Co synchronizować" UX). The group column's switch acts on all its readers.
 function grpCols(devices) {
   const gs = rgGroups(), known = new Set(gs.map(g => g.id)), cols = [];
   for (const g of gs) {
@@ -2719,7 +2719,7 @@ function grpCols(devices) {
   for (const d of devices) if (!known.has(d.reader_group)) cols.push({ key: "d:" + d.id, group: false, name: d.name, devs: [d] });
   return cols;
 }
-// stan grupy ustawień w kolumnie: włączona na wszystkich czytnikach kolumny / na żadnym / na części
+// state of a settings group in the column: enabled on all readers of the column / on none / on some
 function grpColState(col, gid) {
   const n = col.devs.filter(d => d.groups[gid]).length;
   return n === 0 ? "off" : n === col.devs.length ? "on" : "part";
@@ -2736,7 +2736,7 @@ function grpNameCell(g, devices) {
       }, h("span", { class: "car", "aria-hidden": "true" }, open ? "▾" : "▸"), h("span", { class: "gnm" }, g.name)),
       h("span", { class: "gms" }, grpMarks(g))));
 }
-// wiersz z opisem i ostrzeżeniem pod grupą: pas na całą szerokość widoku (przyklejony do lewej przy przewijaniu)
+// row with description and warning under the group: a band across the full width of the view (stuck to the left while scrolling)
 function grpDetailRow(g, devices, span, alt) {
   const open = !!S.grp.rows[g.id], acc = grpAccHint(g, devices);
   if (!open && !acc) return null;
@@ -2744,7 +2744,7 @@ function grpDetailRow(g, devices, span, alt) {
     h("td", { colspan: String(span) }, h("div", { class: "gdwrap", id: open ? "grp-row-" + g.id + "-more" : null }, acc, open && grpDetail(g))));
 }
 
-// Przełącznik kolumny: dla czytnika zwykły, dla grupy czytników trójstanowy (wszystkie / część / żaden); dotknięcie ustawia wszystkie.
+// Column switch: plain for a reader, three-state for a reader group (all / some / none); a tap sets all.
 function grpSwitch(g, col, ro) {
   const st = grpColState(col, g.id);
   const input = h("input", {
@@ -2756,8 +2756,8 @@ function grpSwitch(g, col, ro) {
   return h("label", { class: "switch" + (st === "part" ? " part" : ""), title: `${g.name} — ${col.name}` }, input, h("span", {}));
 }
 
-// Kolumna „Wszystkie”: trzy stany (wszędzie / częściowo / nigdzie). Kliknięcie ustawia wszędzie albo nigdzie.
-// Pod przełącznikiem licznik „5/5” (ile czytników ma grupę); „1 z N” i „0” mają podpowiedź jak dawny znacznik.
+// "Wszystkie" column: three states (everywhere / partly / nowhere). A click sets everywhere or nowhere.
+// Under the switch a "5/5" counter (how many readers have the group); "1 z N" and "0" have a tooltip like the former marker.
 function grpAllSwitch(g, devices, ro) {
   const { n, t: tot } = grpCount(g, devices);
   const input = h("input", {
@@ -2776,8 +2776,8 @@ function grpAllSwitch(g, devices, ro) {
     h("span", { class: "cn" + (n === 0 ? " zero" : n === 1 && tot > 1 ? " one" : ""), title: note, "aria-label": note }, `${n}/${tot}`));
 }
 
-// Wiersz kategorii: trójstanowy przełącznik całej kategorii (wszędzie / część / nigdzie) — kilka żądań jak „Wszystkie” w grupie,
-// z paskiem „Cofnij”. Włączenie kategorii z grupami z kluczami wymaga potwierdzenia (te same dane logowania trafiają na czytniki).
+// Category row: a three-state switch for the whole category (everywhere / some / nowhere) - several requests like "Wszystkie" in a group,
+// with a "Cofnij" bar. Enabling a category with key-bearing groups needs confirmation (the same credentials reach the readers).
 function grpCatState(c, devices) {
   let on = 0; const all = c.groups.length * devices.length;
   for (const g of c.groups) for (const d of devices) if (d.groups[g.id]) on++;
@@ -2811,7 +2811,7 @@ function grpToggleCol(g, col, on) {
     : t("Wyłączono „%1” na %2. Ustawienia z tej grupy zostają na urządzeniu, ale przestają się synchronizować.", g.name, col.name));
 }
 
-// Wykonuje zmiany po kolei; po sukcesie pokazuje pasek z „Cofnij” (odwrócone zmiany). undo=true: bez paska.
+// Performs the changes one by one; on success it shows a bar with "Cofnij" (the reversed changes). undo=true: no bar.
 async function grpApply(changes, text, undo) {
   clearTimeout(grpSnackTimer);
   if (!changes.length) {
@@ -2845,8 +2845,8 @@ function grpSnack() {
     h("button", { type: "button", class: "snack-x", "aria-label": t("Zamknij"), onclick: () => { S.grp.snack = null; render(); } }, "×"));
 }
 
-// Menu „⋯” w nagłówku kolumny: kopiuje układ z innej kolumny (czytnika albo grupy czytników; wzorem jest jej pierwszy czytnik)
-// albo przywraca domyślne grupy z katalogu. W kolumnie grupy czytników działa na wszystkie jej czytniki.
+// "⋯" menu in the column header: copies the layout from another column (a reader or a reader group; its first reader is the model)
+// or restores the catalog group defaults. In a reader group column it acts on all its readers.
 function grpMenu(col, cols, catalog) {
   const open = S.grp.menu === col.key, id = "grp-more-" + col.key;
   const items = [];
@@ -2888,7 +2888,7 @@ document.addEventListener("click", ev => {
 });
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && S.grp.menu) {
-    const id = "grp-more-" + S.grp.menu; // S.grp.menu to klucz kolumny: „d:<czytnik>” albo „rg:<grupa czytników>”
+    const id = "grp-more-" + S.grp.menu; // S.grp.menu is the column key: "d:<reader>" or "rg:<reader group>"
     S.grp.menu = null; render(); document.getElementById(id)?.focus();
   }
 });
@@ -2902,8 +2902,8 @@ function grpSections(catalog) {
   return cats;
 }
 
-// Objaśnienia stoją pod tabelą (UX „Co synchronizować”): jedna karta w dwóch kolumnach — jak działa synchronizacja
-// i co zostaje na urządzeniu (cała lista, bez zwijania).
+// Explanations stand under the table ("Co synchronizować" UX): one card in two columns - how sync works
+// and what stays on the device (the whole list, no collapsing).
 function grpExplain(never) {
   return h("section", { class: "card grp-expl", "aria-label": t("Jak działa synchronizacja") },
     h("div", {},
@@ -2921,7 +2921,7 @@ function groupsTab() {
   const nGroups = n => `${n} ${tp(n, "grupa", "grupy", "grup")}`;
   const sections = grpSections(catalog);
   if (devices.length === 0) {
-    // stan pusty: szkielet tabeli z jedną kolumną „Nowy czytnik” (domyślne wartości z katalogu, tylko do odczytu)
+    // empty state: a table skeleton with one "Nowy czytnik" (new reader) column (catalog defaults, read-only)
     const proto = { id: "_new", name: t("Nowy czytnik"), groups: Object.fromEntries(catalog.map(g => [g.id, !!g.default])) };
     const cols = [{ key: "new", group: false, name: proto.name, devs: [proto] }];
     return h("section", { class: "grp" },
@@ -2938,9 +2938,9 @@ function groupsTab() {
     grpSnack());
 }
 
-// Tabela (UX „Co synchronizować”): kolumna nazw 280 px przyklejona do lewej, kolumny po 112 px przewijane w poziomie (cień
-// na krawędzi mówi, że jest więcej), gęste wiersze w jednej linii z pasami co drugi wiersz. Przewijanie jest w ramce o ograniczonej
-// wysokości, żeby nagłówek kolumn został na widoku przy przewijaniu w dół.
+// Table ("Co synchronizować" UX): a 280 px name column stuck to the left, 112 px columns scrolling horizontally (a shadow
+// on the edge says there is more), dense one-line rows with stripes on every other row. Scrolling is in a frame of limited
+// height so that the column header stays in view when scrolling down.
 function groupMatrix(catalog, devices, sections, nGroups, cols, ro) {
   const hasRg = rgGroups().length > 0;
   const head = h("thead", {}, h("tr", {},
@@ -2988,7 +2988,7 @@ function groupMatrix(catalog, devices, sections, nGroups, cols, ro) {
       h("div", { class: "grp-scroll", tabindex: "-1" },
         h("table", { class: "matrix grp-matrix", style: `width:${280 + 112 * (cols.length + 1)}px`, "aria-label": t("Co synchronizować") }, colgroup, head, body))));
 }
-// cień na krawędziach ramki przewijania: lewy, gdy przewinięto, prawy, gdy jest jeszcze coś po prawej
+// shadow on the scroll frame edges: left when scrolled, right when there is still something to the right
 function grpShadows(el) {
   const sc = el.parentElement;
   sc.classList.toggle("gs-l", el.scrollLeft > 1);
@@ -2996,9 +2996,9 @@ function grpShadows(el) {
 }
 document.addEventListener("scroll", ev => { if (ev.target.classList && ev.target.classList.contains("grp-scroll")) grpShadows(ev.target); }, true);
 
-// Wąskie okno: każda grupa to karta; pod nazwą rząd żetonów czytników — „✓ Kobo” (włączone), „◐” (część czytników grupy), sam napis
-// (wyłączone); dotknięcie przełącza. Stan niesie znak i wypełnienie, nie sam kolor. Czytniki z grupy czytników to jeden żeton grupy.
-// Opis i ostrzeżenie rozwija się jak w tabeli (ten sam stan S.grp.rows), bo rozwinięte 23 opisy dawały na telefonie kilka tysięcy pikseli (TASK-73).
+// Narrow window: each group is a card; under the name a row of reader chips - "✓ Kobo" (enabled), "◐" (some readers of the group), just the label
+// (disabled); a tap toggles. The state is carried by the mark and fill, not colour alone. Readers from a reader group are one group chip.
+// The description and warning expand as in the table (the same S.grp.rows state), because 23 expanded descriptions took several thousand pixels on a phone (TASK-73).
 function groupCards(cols, sections, nGroups, devices, ro) {
   return h("div", { class: "grp-cards" }, sections.map(c => [
     h("div", { class: "sech" }, c.name, h("span", { class: "muted small" }, " · ", nGroups(c.groups.length))),
@@ -3021,17 +3021,17 @@ function groupCards(cols, sections, nGroups, devices, ro) {
   ]));
 }
 
-// ------------------------------------------------ zakładka: konta (TASK-31)
+// ------------------------------------------------ tab: accounts (TASK-31)
 //
-// Jedna lista wierszy zamiast pięciu otwartych formularzy: ● nazwa, plakietka „kto
-// dostaje”, streszczenie; cały nagłówek rozwija wiersz (TASK-74). Otwarty jest jeden wiersz naraz (S.accOpen);
-// szkice formularzy żyją w S.dr, więc zwinięcie wiersza ani odświeżenie ich nie kasuje.
-// Zakładka nie odświeża się w tle (patrz setInterval na końcu pliku).
+// One list of rows instead of five open forms: ● name, a "kto
+// dostaje" (who gets it) badge, a summary; the whole header expands the row (TASK-74). One row is open at a time (S.accOpen);
+// form drafts live in S.dr, so neither collapsing the row nor a refresh deletes them.
+// This tab does not refresh in the background (see setInterval at the end of the file).
 
-// Etykiety stanu i grupy katalogu, z których wiersze liczą „kto dostaje” (devices[].groups).
+// State labels and catalog groups from which rows compute "who gets it" (devices[].groups).
 const ACCOUNTS = [
-  // why: jedno zdanie „po co” w zwiniętym wierszu, gdy konta jeszcze nie ma (TASK-73; wcześniej każdy pusty
-  // wiersz powtarzał „nie skonfigurowane”, które podpis widoku i tak mówi raz)
+  // why: one "what for" sentence in the collapsed row when there is no account yet (TASK-73; previously every empty
+  // row repeated "nie skonfigurowane" (not configured), which the view caption already says once)
   { id: "kosync", name: t("Postęp czytania (kosync)"), short: "kosync", group: "konto_kosync",
     why: t("Każdy czytnik otworzy książkę w miejscu, w którym przerwano lekturę na innym."),
     desc: t("Dzięki temu każdy czytnik otworzy książkę na stronie, na której przerwano lekturę na innym. Konto zakładasz raz — np. w KOReaderze: Narzędzia → Synchronizacja postępu → Zarejestruj.") },
@@ -3055,7 +3055,7 @@ function hostOf(url) {
   try { const u = new URL(url); return u.host + (u.pathname !== "/" ? u.pathname.replace(/\/$/, "") : ""); } catch { return url || ""; }
 }
 
-// Stan usługi z S.acc: {conf, sum, warn}. „warn” to stan wymagający uwagi (krótkotrwały token Dropboxa).
+// Service state from S.acc: {conf, sum, warn}. "warn" is a state needing attention (Dropbox short-lived token).
 function accInfo(id) {
   const a = S.acc || {}, why = (ACCOUNTS.find(x => x.id === id) || {}).why;
   const cloud = a.cloud || [];
@@ -3097,7 +3097,7 @@ function accInfo(id) {
     : { conf: false, sum: why };
 }
 
-// Ile czytników dostaje grupę: {n, total, on:[nazwy], off:[nazwy]} albo null bez czytników.
+// How many readers get the group: {n, total, on:[names], off:[names]} or null with no readers.
 function accReach(group) {
   const devs = S.state.devices || [];
   if (!devs.length) return null;
@@ -3106,8 +3106,8 @@ function accReach(group) {
   return { n: on.length, total: devs.length, on, off };
 }
 
-// Zasięg usługi tylko jako wyjątek (TASK-31): gdy trafia na wszystkie czytniki, wiersz milczy; przy częściowym
-// zasięgu stoi „⚠ tylko Kobo, Onyx” i link „zmień” do „Co synchronizować” (zdarzenia klika się, nie pokazuje nic na najechanie).
+// Service scope only as an exception (TASK-31): when it covers all readers the row stays silent; with partial
+// scope "⚠ tylko Kobo, Onyx" (only Kobo, Onyx) stands, with a "zmień" (change) link to "Co synchronizować" (events are clicked, nothing shows on hover).
 function reachNote(a, conf) {
   if (!conf) return null;
   const r = accReach(a.group);
@@ -3119,8 +3119,8 @@ function reachNote(a, conf) {
     h("button", { type: "button", class: "linkbtn reachw-ch", onclick: ev => { ev.stopPropagation(); showTab("grupy"); } }, t("zmień")));
 }
 
-// Szkic formularza: przy pierwszym renderze wypełniony z serwera, potem żyje
-// w S.dr aż do zapisu albo anulowania.
+// Form draft: on the first render filled from the server, then it lives
+// in S.dr until saved or cancelled.
 function draft(name, init) {
   if (!S.dr[name]) S.dr[name] = init();
   return S.dr[name];
@@ -3138,8 +3138,8 @@ function field(d, key, label, o = {}) {
     o.hint && h("small", {}, o.hint));
 }
 
-// Pole sekretu. Zapisany sekret to „•••••••• zapisane [Zmień]” (serwer oddaje tylko has_*, nigdy wartość);
-// pole do wpisania pojawia się dopiero po „Zmień”. Puste pole przy zapisie nadal znaczy „bez zmian”.
+// Secret field. A saved secret is "•••••••• zapisane [Zmień]" (the server returns only has_*, never the value);
+// the input field appears only after "Zmień" (change). An empty field on save still means "no change".
 function secretField(d, key, label, o = {}) {
   d._chg = d._chg || {};
   if (!o.saved || d._chg[key]) {
@@ -3167,8 +3167,8 @@ function accMsg(name) {
   return m && h("p", { class: m.ok ? "ok" : "err" }, m.text);
 }
 
-// Usługi z jednym formularzem: po udanym zapisie okno się zamyka, a potwierdzenie stoi nad listą (S.accDone).
-// Konta w chmurze i katalogi OPDS to lista podkont — okno zostaje na liście, komunikat jest pod nią.
+// Services with one form: after a successful save the dialog closes, and the confirmation stands above the list (S.accDone).
+// Cloud accounts and OPDS catalogs are a list of sub-accounts - the dialog stays on the list, the message is under it.
 const ACC_SINGLE = ["kosync", "wallabag", "rosetta", "targets"];
 function accDone(name, text) {
   const a = ACCOUNTS.find(x => x.id === name);
@@ -3192,8 +3192,8 @@ async function accSave(name, method, path, body, after) {
   refresh();
 }
 
-// „Sprawdź połączenie” (TASK-31): serwer loguje się na ZAPISANE konto (nie na to, co jest w formularzu),
-// więc przy niezapisanych zmianach komunikat to mówi. Wynik nigdy nie zawiera haseł.
+// "Sprawdź połączenie" (TASK-31): the server logs in to the SAVED account (not to what is in the form),
+// so with unsaved changes the message says so. The result never contains passwords.
 async function accTest(msgKey, path, label, dirty) {
   S.accTesting = path; S.accMsg[msgKey] = null; render();
   try {
@@ -3214,8 +3214,8 @@ function testBtn(msgKey, path, label, dirty, text = t("Sprawdź połączenie")) 
     onclick: () => accTest(msgKey, path, label, typeof dirty === "function" ? dirty() : dirty) }, busy ? t("Sprawdzam…") : text);
 }
 
-// Zapis na górze, „Usuń konto z czytników” jako link po prawej pod kreską. Usunięcia nie da się cofnąć
-// (wartości lecą jako nagrobki, a sekretów przeglądarka nie ma), więc potwierdzenie zostaje.
+// Save on top, "Usuń konto z czytników" as a link on the right under a rule. Deletion cannot be undone
+// (values go out as tombstones, and the browser does not have the secrets), so the confirmation stays.
 function accActions(name, o) {
   return h("div", { class: "row endrow" },
     h("button", { class: "primary", type: "submit", disabled: S.accBusy === name }, t("Zapisz")),
@@ -3226,15 +3226,15 @@ function accActions(name, o) {
     } }, t("Usuń konto z czytników")));
 }
 
-// Znak stanu usługi (TASK-31): ✓ skonfigurowana, ⚠ wymaga uwagi, pusty znak (miejsce zostaje) dla nieskonfigurowanej.
-// Stan niesie kształt, nie kolor, a czytnik ekranu dostaje opis.
+// Service state mark (TASK-31): ✓ configured, ⚠ needs attention, an empty mark (the space stays) for unconfigured.
+// The state is carried by shape, not colour, and the screen reader gets a description.
 function accMark(info) {
   if (info.warn) return h("span", { class: "amark warn", role: "img", "aria-label": t("wymaga uwagi") }, "⚠");
   if (info.conf) return h("span", { class: "amark ok", role: "img", "aria-label": t("skonfigurowane") }, "✓");
   return h("span", { class: "amark", "aria-hidden": "true" });
 }
 
-// Pierwsze uruchomienie: te same wiersze, ale pogrupowane według celu, nie według nazwy technicznej.
+// First launch: the same rows, but grouped by purpose, not by technical name.
 const ACC_SECTIONS = [
   [t("Książki i postęp czytania"), ["kosync", "cloud", "opds", "wallabag"]],
   [t("Wspólne dane czytników"), ["targets"]],
@@ -3258,7 +3258,7 @@ function accountsTab() {
   const filters = [["all", t("Wszystkie %1", rows.length), rows],
     warn.length && ["warn", t("Wymagają uwagi %1", warn.length), warn],
     part.length && ["partial", t("Nie dochodzą do wszystkich %1", part.length), part]].filter(Boolean);
-  // filtr, który się opróżnił (naprawiona usługa), wraca do „Wszystkich”
+  // a filter that has emptied (a repaired service) returns to "Wszystkie"
   const cur = filters.find(f => f[0] === S.accFilter) || filters[0];
   const done = S.accDone && h("p", { class: "ok accdone", role: "status" },
     h("span", { class: "grow" }, S.accDone.text),
@@ -3281,13 +3281,13 @@ function accountsTab() {
     h("p", { class: "muted small acc-foot" }, t("Hasła i tokeny nigdy nie wracają do przeglądarki.")));
 }
 
-// Wiersz usługi: dwie linie (nazwa + zasięg tylko jako wyjątek, pod spodem streszczenie), znak stanu z lewej,
-// czasownik z prawej. Klik w cały nagłówek otwiera okno z formularzem (accDialog).
+// Service row: two lines (name + scope only as an exception, summary below), state mark on the left,
+// verb on the right. A click on the whole header opens the dialog with the form (accDialog).
 function accRow(a) {
   const info = accInfo(a.id);
   const verb = info.conf ? t("Edytuj") : a.id === "targets" && (S.acc.cloud || []).length ? t("Ustaw") : t("Dodaj");
   return h("div", { class: "accrow", "data-acc": a.id },
-    // klik obsługuje cały nagłówek: Enter/Spacja na przycisku też daje tu zdarzenie click
+    // the whole header handles the click: Enter/Space on the button also gives a click event here
     h("div", { class: "acch", onclick: () => openAcc(a.id) },
       accMark(info),
       h("div", { class: "grow" },
@@ -3297,10 +3297,10 @@ function accRow(a) {
       h("span", { class: "accverb", "aria-hidden": "true" }, verb)));
 }
 
-// Okno formularza usługi: natywny <dialog> poza #app (jak „Przenieś na mój serwer”). Wpisane wartości żyją
-// w szkicach S.dr, więc odbudowa zawartości (render() składa DOM od nowa) niczego nie gubi; fokus, zaznaczenie
-// i przewinięcie przywracamy ręcznie. Tło okna go nie zamyka (nie gubimy wpisanego przypadkowym klikiem),
-// Esc i „Zamknij” tak; w trakcie zapisu nic nie zamyka okna.
+// Service form dialog: a native <dialog> outside #app (like "Przenieś na mój serwer"). Typed values live
+// in the S.dr drafts, so rebuilding the content (render() builds the DOM anew) loses nothing; focus, selection
+// and scroll we restore by hand. The dialog backdrop does not close it (we do not lose typed input to an accidental click),
+// Esc and "Zamknij" do; while saving nothing closes the dialog.
 function accCloseDialog() {
   const d = document.getElementById("acc-dialog");
   if (d && d.open) d.close();
@@ -3325,7 +3325,7 @@ function syncAccDialog() {
     d = h("dialog", { id: "acc-dialog", class: "confirm-dialog acc-dialog", "aria-labelledby": "acd-title" });
     d.oncancel = ev => {
       if (S.accBusy) { ev.preventDefault(); return; }
-      if (S.accMenu) { // Esc najpierw zamyka menu ⋯
+      if (S.accMenu) { // Esc first closes the ⋯ menu
         ev.preventDefault();
         const id = "acc-more-" + S.accMenu.replace(":", "-");
         S.accMenu = null; render(); document.getElementById(id)?.focus();
@@ -3377,11 +3377,11 @@ function selectField(d, key, label, options) {
       options.map(([val, text]) => h("option", { value: String(val), selected: d[key] === val }, text))));
 }
 
-// changedOnly: tylko pola, które użytkownik naprawdę zmienił względem tego,
-// co wczytano z GET (d._orig) — reszta zostaje nieobecna w body PUT, więc
-// serwer (setXxxPtr/setIntPtr — patrz accounts.go) ich nie rusza. Bez tego
-// zapis samego loginu/hasła nadpisałby np. sync_forward wartością domyślną,
-// gubiąc realny enum zsynchronizowany z czytnika (TASK-21 poprawka).
+// changedOnly: only fields the user actually changed relative to
+// what was loaded from GET (d._orig) - the rest stays absent from the PUT body, so
+// the server (setXxxPtr/setIntPtr - see accounts.go) does not touch them. Without this
+// saving just the login/password would overwrite e.g. sync_forward with the default value,
+// losing the real enum synced from the reader (TASK-21 fix).
 function changedOnly(d, keys) {
   const out = {};
   for (const k of keys) {
@@ -3390,17 +3390,17 @@ function changedOnly(d, keys) {
   return out;
 }
 
-// Etykiety jak w kosync.koplugin (SYNC_STRATEGY / CHECKSUM_METHOD) — te pola
-// to enumy liczbowe, NIE bool/string (patrz komentarz w accounts.go).
+// Labels as in kosync.koplugin (SYNC_STRATEGY / CHECKSUM_METHOD) - these fields
+// are numeric enums, NOT bool/string (see the comment in accounts.go).
 const SYNC_STRATEGY_OPTS = [[1, t("Pytaj")], [2, t("Po cichu")], [3, t("Nigdy")]];
 const CHECKSUM_METHOD_OPTS = [[0, t("Zawartość pliku (binarnie)")], [1, t("Nazwa pliku")]];
 
 function kosyncForm() {
   const cur = S.acc.kosync;
   const extraKeys = ["auto_sync", "sync_forward", "sync_backward", "checksum_method"];
-  // Braki (null z GET — nieskonfigurowane albo nieoczekiwany typ w stanie)
-  // pokazujemy jako domyślne wartości KOReadera, ale _orig też je pamięta w
-  // tej postaci, więc dopóki użytkownik nie tknie selecta, nic się nie wyśle.
+  // Gaps (null from GET - unconfigured or an unexpected type in the state)
+  // we show as KOReader defaults, but _orig remembers them in
+  // that form too, so until the user touches the select, nothing is sent.
   const extra = { auto_sync: cur?.auto_sync ?? false, sync_forward: cur?.sync_forward ?? 1,
     sync_backward: cur?.sync_backward ?? 3, checksum_method: cur?.checksum_method ?? 0 };
   const d = draft("kosync", () => ({ server: cur?.server || "", username: cur?.username || "", password: "",
@@ -3464,8 +3464,8 @@ function wallabagForm() {
 
 const CLOUD_TYPES = { dropbox: "Dropbox", webdav: "WebDAV", ftp: "FTP" };
 
-// Tabela podkont (TASK-31): nazwa · typ · adres · folder · stan, stałe szerokości, adres obcięty wielokropkiem
-// (pełny w podpowiedzi); „Edytuj” i menu ⋯ z „Sprawdź połączenie” i „Usuń”. Test dotyczy wyłącznie zapisanego konta.
+// Sub-accounts table (TASK-31): name · type · address · folder · state, fixed widths, address truncated with an ellipsis
+// (full in the tooltip); "Edytuj" and the ⋯ menu with "Sprawdź połączenie" and "Usuń". The test concerns only the saved account.
 function accMoreMenu(key, label, items) {
   const open = S.accMenu === key, id = "acc-more-" + key.replace(":", "-");
   return [
@@ -3526,7 +3526,7 @@ function dropboxAuthURL(key) {
     client_id: key.trim(), response_type: "code", token_access_type: "offline" });
 }
 
-// Stan kroków dodawania konta, liczony ze szkicu: [{done}], a „bieżący” to pierwszy niezrobiony.
+// State of the add-account steps, computed from the draft: [{done}], and "current" is the first one not done.
 function cloudStepState(d, cur) {
   if (d.type !== "dropbox") return [{ done: true }, { done: !!d.address.trim() }];
   const needToken = !cur || !cur.has_password || cur.broken;
@@ -3536,8 +3536,8 @@ function cloudStepState(d, cur) {
   return [{ done: true }, { done: haveKey }, { done: haveKeys }, { done: connected && haveKeys }];
 }
 
-// Ustawia ✓/numer i klasę kroków w już zbudowanym formularzu — wołane przy każdym wpisanym znaku,
-// bo przerysowanie widoku zabrałoby fokus i połknęło kliknięcie w przycisk obok.
+// Sets the ✓/number and the steps' class in an already built form - called on every typed character,
+// because re-rendering the view would take focus and swallow a click on the neighbouring button.
 function applyCloudSteps(root, d, cur) {
   const st = cloudStepState(d, cur), now = st.findIndex(x => !x.done);
   root.querySelectorAll("ol.acsteps > li").forEach((li, i) => {
@@ -3548,7 +3548,7 @@ function applyCloudSteps(root, d, cur) {
   });
 }
 
-// Krok formularza: instrukcja stoi przy kroku, a znacznik (✓ albo numer) ustawia applyCloudSteps.
+// Form step: the instruction stands by the step, and the marker (✓ or number) is set by applyCloudSteps.
 function cloudStep(n, title, ...kids) {
   return h("li", {}, h("b", { "aria-hidden": "true" }, String(n)),
     h("div", {}, h("b", { class: "st" }, title, h("span", { class: "sr" })), ...kids));
@@ -3597,7 +3597,7 @@ function cloudForm(d, cur) {
   }
   const form = h("form", { class: "subform", onsubmit: ev => { ev.preventDefault();
       accSave("cloud", "POST", "/api/admin/accounts/cloud", d); },
-      // przycisk „Otwórz Dropbox” odblokowuje się, gdy jest App key — bez przerysowania
+      // the "Otwórz Dropbox" button unlocks when there is an App key - without re-rendering
       oninput: ev => {
         applyCloudSteps(ev.currentTarget, d, cur);
         const open = ev.currentTarget.querySelector("#f-cl-open"); if (open) open.disabled = !d.app_key.trim();
@@ -3615,8 +3615,8 @@ function cloudForm(d, cur) {
   return form;
 }
 
-// Katalogi OPDS (TASK-48): prosta lista + formularz nazwa/adres/login/hasło. Pola, których tu nie ma
-// (raw_names, sync, sync_dir…), serwer zostawia w zapisanym wpisie bez zmian.
+// OPDS catalogs (TASK-48): a simple list + a name/address/login/password form. Fields not present here
+// (raw_names, sync, sync_dir…) the server leaves unchanged in the saved entry.
 function opdsBody() {
   const list = S.acc.opds || [];
   const d = S.dr.opds;
@@ -3669,8 +3669,8 @@ const TARGETS = [
   ["statystyki", t("Statystyki czytania"), t("Wspólna baza statystyk (czas czytania, strony, kalendarz).")],
   ["slowniczek", t("Słowniczek"), t("Wspólna lista słówek do powtórek (w KOReaderze: Kreator słownictwa).")],
 ];
-// Krótka nazwa w podsumowaniu konta („statystyki → Koofr, /”) — osobny napis, a nie pierwsze słowo
-// przetłumaczonej etykiety (po angielsku wyszłoby „reading”).
+// Short name in the account summary ("statystyki → Koofr, /") - a separate string, not the first word
+// of the translated label (in English it would come out as "reading").
 const TARGET_SHORT = { statystyki: t("statystyki"), slowniczek: t("słowniczek") };
 
 function targetDraft(which) {
@@ -3683,8 +3683,8 @@ function targetDirty(d) {
   return d.on !== d._orig.on || (d.on && (Number(d.account) !== Number(d._orig.account) || d.folder !== d._orig.folder));
 }
 
-// Statystyki i słowniczek zapisują się osobno (dwie trasy, PUT albo DELETE przy wyłączeniu), ale jednym
-// przyciskiem: wysyłamy tylko to, co się zmieniło. Błąd jednego nie blokuje drugiego.
+// Statistics and vocabulary builder save separately (two routes, PUT or DELETE when turning off), but with one
+// button: we send only what changed. An error of one does not block the other.
 async function targetsSave() {
   S.accBusy = "targets"; S.accMsg.targets = null; render();
   const errs = [];
@@ -3703,7 +3703,7 @@ async function targetsSave() {
   refresh();
 }
 
-// Pisanie w polu folderu nie przerysowuje widoku (zgubiłoby kursor) — tylko włącza „Zapisz zmiany”.
+// Typing in the folder field does not re-render the view (it would lose the cursor) - it only enables "Zapisz zmiany".
 function targetsDirtyUI(form, ds) {
   const b = form?.querySelector("button.primary");
   if (b) b.disabled = !ds.some(targetDirty);
@@ -3739,7 +3739,7 @@ function targetsBody() {
           h("label", { class: "tgf" }, h("span", {}, t("Folder na koncie")),
             h("input", { id: `f-t-${which}`, type: "text", value: d.folder, placeholder: t("np. /koreader"), disabled: !d.on,
               autocomplete: "off", spellcheck: "false", oninput: ev => { d.folder = ev.target.value; targetsDirtyUI(ev.target.form, ds); } })),
-          // TASK-51: serwer sprawdza ZAPISANY cel (konto i folder), nie to, co jest w polach
+          // TASK-51: the server checks the SAVED target (account and folder), not what is in the fields
           d.on && cur && h("div", { class: "tgtest" },
             testBtn("targets", `/api/admin/accounts/target/${which}/test`, label, () => targetDirty(d), t("Sprawdź folder")))));
     }),
@@ -3750,8 +3750,8 @@ function targetsBody() {
     accMsg("targets"));
 }
 
-// Gotowe adresy dostawców zgodnych z OpenAI (Rosetta wysyła zapytanie w formacie chat/completions
-// z nagłówkiem Bearer). Przycisk tylko wpisuje adres i przykładowy model do pól — dalej trzeba zapisać.
+// Ready addresses of OpenAI-compatible providers (Rosetta sends a request in the chat/completions format
+// with a Bearer header). The button only fills in the address and a sample model in the fields - you still have to save.
 const ROSETTA_PRESETS = [
   { name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "google/gemini-2.5-flash" },
   { name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
@@ -3790,14 +3790,14 @@ function rosettaForm() {
     accMsg("rosetta"));
 }
 
-// ------------------------------------------------ zakładka: ustawienia czytników (dawne „wspólne”)
+// ------------------------------------------------ tab: reader settings (formerly "shared")
 
-// Literały Lua: luaQuote/luaSerialize/luaParse są w web/lua.js (lustro
-// Sync.serialize, test: tests/luaser_test.js). Edytor surowy („Zaawansowane”)
-// dla tabel przyjmuje literał wpisany wprost — waliduje go serwer.
+// Lua literals: luaQuote/luaSerialize/luaParse are in web/lua.js (a mirror of
+// Sync.serialize, test: tests/luaser_test.js). The raw editor ("Zaawansowane")
+// for tables accepts a literal typed directly - the server validates it.
 
-// Zwraca napis albo null, jeśli literał nie jest prostym cytowanym napisem
-// (np. ma nieznaną sekwencję ucieczki) — wtedy edytor spada na tryb surowy.
+// Returns a string or null if the literal is not a simple quoted string
+// (e.g. it has an unknown escape sequence) - then the editor falls back to raw mode.
 function luaUnquoteString(lit) {
   if (typeof lit !== "string" || lit.length < 2 || lit[0] !== '"' || lit[lit.length - 1] !== '"') return null;
   const inner = lit.slice(1, -1);
@@ -3826,7 +3826,7 @@ function detectType(literal) {
   if (literal === "true" || literal === "false") return "bool";
   if (literal[0] === '"') return "string";
   if (NUM_RE.test(literal)) return "number";
-  return "raw"; // tabela albo coś, czego edytor prostych pól nie rozumie
+  return "raw"; // a table or something the simple-field editor does not understand
 }
 
 function catalogGroup(id) {
@@ -3838,12 +3838,12 @@ function valMsgFor(id) {
   return m && h("p", { class: (m.ok ? "ok" : "err") + " small" }, m.text);
 }
 
-// --- edycja/usunięcie istniejącej wartości ---
+// --- editing/deleting an existing value ---
 
 async function valEdit(v) {
   const g = catalogGroup(v.group);
   if (g && g.secret) {
-    // Hasła nigdy nie wracają do przeglądarki — pole startuje puste.
+    // Passwords never return to the browser - the field starts empty.
     S.valDrafts[v.id] = { type: "string", text: "", error: null, isNew: false, secret: true };
     return render();
   }
@@ -3873,7 +3873,7 @@ function draftLiteral(d) {
   if (d.type === "bool") return d.bool ? "true" : "false";
   if (d.type === "number") return d.text.trim();
   if (d.type === "string") return luaQuote(d.text);
-  return d.text; // raw — literał wpisany wprost, waliduje serwer
+  return d.text; // raw - a literal typed directly, validated by the server
 }
 
 async function valSave(id, d) {
@@ -3885,7 +3885,7 @@ async function valSave(id, d) {
     delete S.valNew[groupOfId(id)];
     S.valMsg[id] = { ok: true, text: t("Zapisane. Czytniki z włączoną grupą dostaną to przy najbliższej synchronizacji.") };
   } catch (e) {
-    d.error = e.message; // zostaw wpisany tekst — użytkownik nie traci pracy
+    d.error = e.message; // keep the typed text - the user does not lose work
   }
   S.valBusy = null; refresh();
 }
@@ -3904,7 +3904,7 @@ function groupOfId(id) {
   return g && g.id;
 }
 
-// Edytor prostego/surowego literału — wspólny dla edycji i dodawania.
+// Editor of a simple/raw literal - shared by editing and adding.
 function valueEditor(id, d, onSave) {
   const typeSelect = !d.secret && h("select", { "aria-label": t("Typ wartości"), value: d.type,
     onchange: ev => { d.type = ev.target.value; render(); } },
@@ -3954,7 +3954,7 @@ function valueRow(v) {
             valMsgFor(v.id))));
 }
 
-// --- dodawanie nowej wartości dla ID z katalogu, którego jeszcze nie ma ---
+// --- adding a new value for a catalog ID that does not exist yet ---
 
 function missingKeys(g, activeIds) {
   return g.entries.filter(e => e.key != null && !activeIds.has(e.file + "|" + e.key));
@@ -3983,7 +3983,7 @@ function newPrefixForm(g) {
     }));
 }
 
-// Surowy widok (dawny edytor literałów) — w „Zaawansowane”, zwinięty domyślnie.
+// Raw view (the former literal editor) - in "Zaawansowane", collapsed by default.
 function advancedValues(catalog, values) {
   const byGroup = new Map(catalog.map(g => [g.id, []]));
   for (const v of values) (byGroup.get(v.group) || byGroup.set(v.group, []).get(v.group)).push(v);
@@ -3999,21 +3999,21 @@ function advancedValues(catalog, values) {
   });
 }
 
-// ------------------------------------------------ ustawienia po ludzku (TASK-22)
+// ------------------------------------------------ settings in plain language (TASK-22)
 //
-// Mapa KO (web/koreader_opts.js, generowana z KOReadera przypiętego do tagu)
-// mówi, jak KOReader nazywa klucz, jakie ma presety i zakresy. Kontrolka
-// buduje wartość JS, a zapis idzie WYŁĄCZNIE przez luaSerialize (web/lua.js),
-// żeby literał był bajt w bajt taki jak Sync.serialize na czytniku.
+// The KO map (web/koreader_opts.js, generated from KOReader pinned to a tag)
+// says how KOReader names a key, what presets and ranges it has. A control
+// builds a JS value, and saving goes ONLY through luaSerialize (web/lua.js),
+// so that the literal is byte for byte the same as Sync.serialize on the reader.
 //
-// Mapa jest w dwóch wersjach językowych z tego samego tagu: KO (web/koreader_opts.js,
-// tłumaczenie polskie) i KO_EN (web/koreader_opts_en.js, oryginalne napisy KOReadera).
-// Kształt obu jest identyczny (tests/ko_opts_parity_test.js); wybór raz, przy wczytaniu.
+// The map comes in two language versions from the same tag: KO (web/koreader_opts.js,
+// Polish translation) and KO_EN (web/koreader_opts_en.js, KOReader's original strings).
+// Both have an identical shape (tests/ko_opts_parity_test.js); chosen once, at load time.
 const KOMAP = (typeof I18n !== "undefined" && I18n.lang() === "en" && typeof KO_EN !== "undefined") ? KO_EN
   : (typeof KO !== "undefined" ? KO : null);
 
-// ID wartości dla (plik, klucz) wg katalogu — null, gdy klucz nie jest synchronizowany
-// albo należy do grupy z danymi logowania (te żyją w „Konta”).
+// value ID for (file, key) per the catalog - null when the key is not synced
+// or belongs to a group with credentials (those live in "Konta").
 function idFor(file, key) {
   for (const g of S.state.catalog) {
     if (g.secret) continue;
@@ -4026,30 +4026,30 @@ function idFor(file, key) {
   return null;
 }
 
-const PREVIEW_MAX = 400; // serwer przycina podgląd do 400 znaków (clip w store.go)
+const PREVIEW_MAX = 400; // the server truncates the preview to 400 characters (clip in store.go)
 const clipped = v => Array.from(v.preview || "").length >= PREVIEW_MAX;
 
-// Pełne literały dla podanych (znanych) kluczy, których podgląd jest przycięty.
+// Full literals for the given (known) keys whose preview is truncated.
 async function valLoadFor(known) {
   for (const v of S.state.values) {
     if (v.deleted || !known.has(v.id) || !clipped(v) || S.valFull[v.id]?.t === v.t) continue;
     try { S.valFull[v.id] = { t: v.t, lit: (await valuesGet(v.id)).value }; }
-    catch { /* zostaje „wczytuję” — spróbujemy przy następnym odświeżeniu */ }
+    catch { /* stays "loading" - we will retry on the next refresh */ }
   }
 }
 
-// Widok „Ustawienia czytników”: klucze znane mapie KOReadera (np. stopka).
+// "Ustawienia czytników" view: keys known to the KOReader map (e.g. footer).
 async function valLoadFull() {
   if (!KOMAP) return;
   await valLoadFor(new Set(KOMAP.opts.map(o => idFor(o.file, o.key)).filter(Boolean)));
 }
 
-// Sekcja KOPad w „Ustawieniach czytników”: padmap KOPada bywa dłuższy niż podgląd (400 znaków).
+// KOPad section in "Ustawienia czytników": the KOPad padmap can be longer than the preview (400 characters).
 async function padLoadFull() {
   if (typeof Padmap !== "undefined") await valLoadFor(new Set([Padmap.ID]));
 }
 
-// Aktualna wartość jako obiekt JS: {state: "absent"|"loading"|"ok"|"bad", value}
+// Current value as a JS object: {state: "absent"|"loading"|"ok"|"bad", value}
 function currentValue(v) {
   if (!v || v.deleted) return { state: "absent" };
   let lit = v.preview;
@@ -4088,8 +4088,8 @@ async function ctlReset(id, label) {
   S.valBusy = null; refresh();
 }
 
-// Zaznaczenie wiersza (klik/fokus) otwiera panel podglądu strony (TASK-23).
-// Klasę zmieniamy w miejscu: pełne render() zabrałoby fokus klawiaturze.
+// Selecting a row (click/focus) opens the page preview panel (TASK-23).
+// We change the class in place: a full render() would take focus from the keyboard.
 function valSelect(id) {
   if (S.valSel !== id) {
     S.valSel = id;
@@ -4098,13 +4098,13 @@ function valSelect(id) {
   pvOpen(id);
 }
 
-// ------------------------------------------------ podgląd strony (TASK-23)
+// ------------------------------------------------ page preview (TASK-23)
 
-// sekcje mapy, które zmieniają wygląd strony (listy plików i statystyki — nie)
+// map sections that change the page's look (file lists and statistics do not)
 const PV_SECTIONS = new Set(["font", "layout", "doc", "tweaks", "footer"]);
 
-// Aktualne wspólne wartości znanych opcji (klucz KOReadera → wartość JS);
-// brak klucza = podgląd weźmie domyślne KOReadera.
+// Current shared values of known options (KOReader key -> JS value);
+// no key = the preview takes KOReader's default.
 function pvSettings() {
   const out = {};
   if (!KOMAP || !S.state) return out;
@@ -4119,7 +4119,7 @@ function pvSettings() {
 
 const PV_WIDE = window.matchMedia("(min-width: 1101px)");
 PV_WIDE.addEventListener("change", () => { if (S.tab === "wspolne") render(); });
-// podgląd stoi obok listy na szerokim oknie, a na węższym tylko po „Podgląd strony” (S.pvNarrow)
+// the preview stands beside the list on a wide window, and on a narrower one only after "Podgląd strony" (page preview, S.pvNarrow)
 function pvAvail() { return PV_WIDE.matches || !!S.pvNarrow; }
 function pvNarrowSet(on, quiet) {
   S.pvNarrow = on;
@@ -4133,7 +4133,7 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && S.pvNarrow && !document.querySelector("dialog[open]")) { ev.preventDefault(); pvNarrowSet(false); }
 });
 
-// Ustawienie, na którym podgląd startuje: ostatnio zaznaczone, a bez niego „Rozmiar czcionki”.
+// The setting the preview starts on: the last selected one, and without it "Rozmiar czcionki" (font size).
 function pvOpenDefault() {
   if (!KOMAP) return;
   const o = KOMAP.opts.find(x => S.valSel && idFor(x.file, x.key) === S.valSel && PV_SECTIONS.has(x.section))
@@ -4150,9 +4150,9 @@ function pvOpen(id) {
   Preview.open({ id, key: o.key, label: o.label, settings: pvSettings(), devices: S.state.devices, fonts: S.state.fonts });
 }
 
-// Kroje z biblioteki czcionek dla podglądu strony (TASK-89): bajty idą przez fetch z nagłówkiem panelu
-// (jak próbki w zakładce „Czcionki”), a przeglądarka dostaje je dwa razy: jako FontFace w oknie panelu
-// (pomiar interlinii) i jako adres blob: dla ramki podglądu (@font-face). Raz na sha.
+// Typefaces from the font library for the page preview (TASK-89): the bytes go through fetch with the panel header
+// (like the samples in the "Czcionki" tab), and the browser gets them twice: as a FontFace in the panel window
+// (line-height measurement) and as a blob: address for the preview frame (@font-face). Once per sha.
 const pvFontCache = new Map();
 function pvFontLoad(f) {
   if (pvFontCache.has(f.sha256)) return pvFontCache.get(f.sha256);
@@ -4172,11 +4172,11 @@ function pvFontLoad(f) {
 }
 if (typeof Preview !== "undefined") Preview.setFontLoader(pvFontLoad);
 
-// wartość „po” przed zapisem: najechanie/fokus na preset, wpisywanie; undefined = brak
+// the "after" value before saving: hovering/focus on a preset, typing; undefined = none
 function pvCand(id, value) {
   if (typeof Preview === "undefined") return;
-  // najechanie na przełącznik poprawki lub stopki w wierszu, którego podgląd jeszcze nie pokazuje (TASK-89):
-  // przełącz podgląd na to ustawienie, inaczej wartość „po” byłaby po cichu pominięta
+  // hovering over a style-tweak or footer switch in a row whose preview does not show it yet (TASK-89):
+  // switch the preview to that setting, otherwise the "after" value would be silently skipped
   if (value !== undefined && Preview.isOpen() && Preview.current() !== id) valSelect(id);
   Preview.candidate(id, value);
 }
@@ -4191,7 +4191,7 @@ function fmtValue(o, x) {
   return typeof x === "number" ? fmtNum(x, o.unit) : String(x);
 }
 
-// Przyciski segmentowe (role=radiogroup): strzałki przesuwają fokus, Spacja/Enter wybiera.
+// Segmented buttons (role=radiogroup): arrows move focus, Space/Enter selects.
 function segmented(o, id, cur, disabled) {
   const idx = o.values.findIndex(p => luaSame(p, cur));
   const focusIdx = idx >= 0 ? idx : 0;
@@ -4231,11 +4231,11 @@ function numValue(text, spec) {
   return { n };
 }
 
-// Własna wartość spoza presetów (more_options w KOReaderze): liczba albo para lewo/prawo.
+// Custom value outside the presets (more_options in KOReader): a number or a left/right pair.
 function customEditor(o, id, cur, disabled) {
   const c = o.custom;
   const pair = c.pair ? (luaList(cur) || luaList(o.default) || []) : null;
-  // na żywo w podglądzie, póki liczba mieści się w zakresie
+  // live in the preview as long as the number is within range
   const live = () => {
     if (c.pair) {
       const a = numValue(S.ctl[id + "~l"] ?? pair[0], c.left), b = numValue(S.ctl[id + "~r"] ?? pair[1], c.right);
@@ -4262,8 +4262,8 @@ function customEditor(o, id, cur, disabled) {
     h("button", { type: "submit", disabled }, t("Ustaw")));
 }
 
-// Wartość tekstowa (kod języka, nazwa czcionki): pole z podpowiedziami (o.suggest = [[wartość, opis]]).
-// Zapis idzie przez ctlSave → luaSerialize, jak każda inna kontrolka.
+// Text value (language code, font name): a field with suggestions (o.suggest = [[value, description]]).
+// Saving goes through ctlSave -> luaSerialize, like any other control.
 function textCtl(o, id, cur, disabled) {
   const k = id + "~t", list = o.suggest ? "dl-" + id.replace(/\W/g, "_") : null;
   const shown = S.ctl[k] ?? (typeof cur === "string" ? cur : (o.default ?? ""));
@@ -4291,7 +4291,7 @@ function fontCtl(o, id, cur, disabled) {
   const known = new Set();
   for (const v of S.state.values) {
     if (v.deleted || !/#(cre_font|fallback_font)$|\|(cre_font|fallback_font)$/.test(v.id)) continue;
-    try { const x = luaParse(v.preview); if (typeof x === "string") known.add(x); } catch { /* pomiń */ }
+    try { const x = luaParse(v.preview); if (typeof x === "string") known.add(x); } catch { /* skip */ }
   }
   const listId = "fonts-" + o.key;
   return h("form", { class: "custom", onsubmit: ev => {
@@ -4307,7 +4307,7 @@ function fontCtl(o, id, cur, disabled) {
     h("button", { type: "submit", disabled }, t("Ustaw")));
 }
 
-// Ulepszenia stylu (style tweaks): zbiór id → true. Odznaczenie usuwa klucz; nieznane id zostają nietknięte.
+// Style tweaks: a set of id -> true. Unchecking removes the key; unknown ids are left untouched.
 function tweaksCtl(o, id, cur, disabled) {
   const on = cur instanceof Map ? cur : new Map();
   const set = (tid, val) => {
@@ -4327,7 +4327,7 @@ function tweaksCtl(o, id, cur, disabled) {
     h("input", { type: "checkbox", checked: on.get(tk) === true, disabled, "data-fk": id + "~" + tk,
       onchange: ev => set(tk, ev.target.checked) }),
     h("span", {}, label, sub && h("span", { class: "muted small" }, " · " + sub)));
-  // TASK-32: włączone poprawki na wierzchu (z „×”), wszystkie 120 w zwiniętej liście kategorii
+  // TASK-32: enabled tweaks on top (with "×"), all 120 in a collapsed category list
   const known = new Map(KOMAP.tweaks.map(tw => [tw.id, tw]));
   const order = new Map(KOMAP.tweaks.map((tw, i) => [tw.id, i]));
   const enabled = [...on.keys()].filter(k => on.get(k) === true)
@@ -4358,7 +4358,7 @@ function tweaksCtl(o, id, cur, disabled) {
       extra.map(tk => item(tk, tk, t("Poprawka użytkownika albo z innej wersji KOReadera")))));
 }
 
-// Stopka: tabela ustawień — przełączniki dla znanych pól, reszta zostaje bez zmian.
+// Footer: a settings table - switches for known fields, the rest stays unchanged.
 function flagsCtl(o, id, cur, disabled) {
   const fm = cur instanceof Map ? cur : new Map();
   const put = (k, val, fk) => { const next = new Map(fm); next.set(k, val); ctlSave(id, next, fk); };
@@ -4382,8 +4382,8 @@ function control(o, id, cv) {
   const cur = cv.value;
   if (cv.state === "loading") return h("p", { class: "muted small" }, t("Wczytuję…"));
   if (cv.state === "bad") return h("p", { class: "muted small" }, t("Tej wartości nie da się tu pokazać — zobacz „Zaawansowane”."));
-  // Tabele (stopka, poprawki) edytujemy tylko, gdy wspólna wartość już istnieje:
-  // częściowa tabela nadpisałaby na czytniku domyślne KOReadera.
+  // We edit tables (footer, tweaks) only when a shared value already exists:
+  // a partial table would overwrite KOReader's defaults on the reader.
   if ((o.kind === "flags" || o.kind === "tweaks") && cv.state === "absent")
     return h("p", { class: "muted small" }, t("Brak wspólnej wartości — pojawi się po pierwszej synchronizacji czytnika z włączoną grupą."));
   switch (o.kind) {
@@ -4408,8 +4408,8 @@ function control(o, id, cv) {
   return null;
 }
 
-// Opis z KOReadera: bloki (napis = akapit, tablica = lista). Pierwszy blok
-// zawsze widoczny, reszta pod „więcej” — bez trójkątów <details>.
+// Description from KOReader: blocks (string = paragraph, array = list). The first block
+// is always visible, the rest under "więcej" (more) - no <details> triangles.
 function helpText(o, id) {
   if (!o.help || !o.help.length) return null;
   const block = b => Array.isArray(b) ? h("ul", {}, b.map(x => h("li", {}, x))) : h("p", {}, b);
@@ -4421,9 +4421,9 @@ function helpText(o, id) {
       onclick: ev => { ev.stopPropagation(); S.valOpen[k] = !open; render(); } }, open ? t("mniej") : t("więcej")));
 }
 
-// TASK-32: wiersz zwinięty to kropka (● wspólne, ○ nieustawione), nazwa i wartość tekstem;
-// opis, kontrolka i źródło rozwijają się pod nim (jeden otwarty naraz: S.valEx).
-// Tabele sekcji (stopka, poprawki) zostają zawsze rozwinięte.
+// TASK-32: a collapsed row is a dot (● shared, ○ unset), the name and value as text;
+// the description, control and source expand under it (one open at a time: S.valEx).
+// Section tables (footer, tweaks) always stay expanded.
 function valueText(o, cv) {
   if (cv.state === "loading") return "…";
   if (cv.state === "bad") return t("nie do pokazania");
@@ -4432,16 +4432,16 @@ function valueText(o, cv) {
   if (o.kind === "switch") return luaSame(x, o.on) ? t("włączone") : t("wyłączone");
   if (o.kind === "bool") return x === true ? t("włączone") : t("wyłączone");
   const fv = fmtValue(o, x);
-  return o.unit && /^[-+−]?\d/.test(fv) && !fv.includes(o.unit) ? fv + " " + o.unit : fv; // jednostka tylko przy liczbach, nie przy „średni”/„brak”
+  return o.unit && /^[-+−]?\d/.test(fv) && !fv.includes(o.unit) ? fv + " " + o.unit : fv; // the unit only for numbers, not for "średni" (medium)/"brak" (none)
 }
 
-// Czytniki, które NIE dostaną ustawienia, bo mają wyłączoną jego grupę (domyślnie wyłączone
-// są m.in. „Rozmiar czcionki”, „Marginesy” i „Wybór czcionek”).
+// Readers that will NOT get the setting because its group is off (off by default
+// are e.g. "Rozmiar czcionki", "Marginesy" and "Wybór czcionek").
 function devLacking(id, devices) {
   const g = groupOfId(id);
   return g ? devices.filter(d => d.groups && d.groups[g] === false) : [];
 }
-// Czytniki wybrane na pasku „Pokaż dla”; przy jednym czytniku zawsze on.
+// Readers selected on the "Pokaż dla" bar; with a single reader always that one.
 function devPicked() {
   const ds = S.state.devices;
   return ds.length === 1 ? ds : ds.filter(d => d.id === S.valDev);
@@ -4468,7 +4468,7 @@ function lackNote(id) {
 function settingRow(o, id, v, secLabel) {
   const cv = currentValue(v);
   const set = cv.state !== "absent";
-  // jedna tabela na sekcję (stopka, poprawki) — bez powtórzonej nazwy, zawsze rozwinięta
+  // one table per section (footer, tweaks) - without a repeated name, always expanded
   const wide = (o.kind === "flags" || o.kind === "tweaks") && o.label === secLabel;
   const def = o.default !== undefined ? fmtValue(o, o.default) : null;
   const dim = devLacking(id, devPicked()).length > 0;
@@ -4501,10 +4501,10 @@ function settingRow(o, id, v, secLabel) {
       pvThumb(o, id)));
 }
 
-// Miniatura „Po” w otwartym wierszu (TASK-32): migawka tej samej strony, którą rysuje panel podglądu (ramka „Po”,
-// już po ułożeniu przypisów i paska stanu), zmniejszona do ok. 150 px. Tylko dla ustawień wyglądu strony i tylko
-// gdy podgląd stoi na tym ustawieniu; nie zastępuje podglądu strony (tryby, ekran, strony zostają w jego panelu).
-// Ramka podglądu przeładowuje się przy każdej zmianie wartości, więc miniaturę odświeża zdarzenie load tej ramki.
+// "Po" thumbnail in the open row (TASK-32): a snapshot of the same page the preview panel draws (the "Po" frame,
+// after footnotes and the status bar are laid out), shrunk to about 150 px. Only for page-look settings and only
+// when the preview is on that setting; it does not replace the page preview (modes, screen, pages stay in its panel).
+// The preview frame reloads on every value change, so the thumbnail is refreshed by that frame's load event.
 const PV_THUMB_W = 150;
 let pvThumbCache = null, pvThumbObs = null;
 function pvThumb(o, id) {
@@ -4525,7 +4525,7 @@ function pvThumbPaint(fig) {
       pvThumbCache = snap;
     }
   } catch { snap = null; }
-  if (!snap && pvThumbCache && pvThumbCache.id === id) snap = pvThumbCache; // ramka jeszcze się ładuje: ostatnia migawka tego ustawienia
+  if (!snap && pvThumbCache && pvThumbCache.id === id) snap = pvThumbCache; // the frame is still loading: the last snapshot of this setting
   if (!snap || !(snap.w > 0) || !(snap.h > 0)) { fig.hidden = true; return; }
   fig.hidden = false;
   const k = Math.min(1, PV_THUMB_W / snap.w);
@@ -4536,7 +4536,7 @@ function pvThumbPaint(fig) {
   if (fr._html !== snap.html) { fr._html = snap.html; fr.srcdoc = snap.html; }
 }
 function pvThumbSync() { for (const fig of app.querySelectorAll(".pvthumb")) pvThumbPaint(fig); }
-// ramki podglądu powstają i giną poza render() (zmiana trybu); obserwujemy scenę i podpinamy się pod load każdej
+// preview frames are created and destroyed outside render() (mode change); we observe the scene and hook into each one's load
 function pvThumbWatch() {
   const stage = document.getElementById("pv-stage");
   if (!stage) return;
@@ -4550,8 +4550,8 @@ function pvThumbWatch() {
   pvThumbSync();
 }
 
-// „Pokaż dla”: rząd żetonów czytników tuż nad listą ustawień (TASK-32) — tam, gdzie filtruje. Wybór czytnika
-// przygasza ustawienia, których ten czytnik nie dostanie. Żetony się zawijają, więc mieszczą dowolną liczbę czytników.
+// "Pokaż dla": a row of reader chips just above the settings list (TASK-32) - where it filters. Choosing a reader
+// dims the settings that reader will not get. The chips wrap, so they hold any number of readers.
 function deviceBar(mapped, byId) {
   const ds = S.state.devices;
   if (ds.length === 0) return null;
@@ -4574,8 +4574,8 @@ function deviceBar(mapped, byId) {
     h("span", { class: "small " + (k > 0 ? "lack" : "muted") }, note));
 }
 
-// ---- szukanie (TASK-32): nazwy i opisy ustawień, poprawki stylu (tytuł, opis, kategoria), flagi paska stanu.
-// Porównanie bez wielkości liter i bez znaków diakrytycznych; każde słowo zapytania musi trafić.
+// ---- search (TASK-32): setting names and descriptions, style tweaks (title, description, category), status-bar flags.
+// Comparison ignores case and diacritics; every word of the query must match.
 const searchNorm = s => String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
 const SEARCH_MAX_TWEAKS = 30;
 
@@ -4584,7 +4584,7 @@ function searchHits(q) {
   if (!words.length || !KOMAP) return null;
   const all = hay => { const h = searchNorm(hay); return words.every(w => h.includes(w)); };
   const hits = [];
-  const byName = x => all(x.kind === "tweak" ? x.t.title : x.kind === "flag" ? x.f.label : x.o.label) ? 0 : 1; // trafienia w nazwie przed trafieniami w opisie
+  const byName = x => all(x.kind === "tweak" ? x.t.title : x.kind === "flag" ? x.f.label : x.o.label) ? 0 : 1; // matches in the name before matches in the description
   for (const sec of KOMAP.sections) {
     for (const o of KOMAP.opts.filter(x => x.section === sec.id)) {
       const id = idFor(o.file, o.key);
@@ -4599,7 +4599,7 @@ function searchHits(q) {
   return hits.map((x, i) => [byName(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(a => a[2]);
 }
 
-// Poprawka stylu jako wynik szukania: przełącznik działa tak jak w tabeli poprawek (ctlSave na całej tabeli).
+// A style tweak as a search result: the switch works as in the tweaks table (ctlSave on the whole table).
 function tweakHit(h_, byId) {
   const { o, id, t: tw } = h_, cv = currentValue(byId.get(id));
   const editable = cv.state === "ok" && cv.value instanceof Map;
@@ -4635,8 +4635,8 @@ function findBar() {
     S.valQ && h("button", { type: "button", onclick: () => { S.valQ = ""; render(); document.getElementById("f-valq")?.focus(); } }, t("Wyczyść")));
 }
 
-// Wyniki zastępują sekcje (te same wiersze nie mogą stać dwa razy z tym samym id rozwinięcia).
-// Pogrupowane według sekcji z licznikiem („Układ strony · 3”); podpis sekcji nie powtarza się przy każdym wyniku (TASK-32).
+// Results replace the sections (the same rows cannot stand twice with the same expansion id).
+// Grouped by section with a counter ("Układ strony · 3"); the section label is not repeated at every result (TASK-32).
 function searchResults(hits, byId) {
   const shown = [], tw = hits.filter(x => x.kind === "tweak");
   let skipped = 0;
@@ -4660,7 +4660,7 @@ function searchResults(hits, byId) {
     skipped > 0 && h("p", { class: "muted small" }, t("… i %1 %2 — zawęź szukanie.", skipped, tp(skipped, "poprawka więcej", "poprawki więcej", "poprawek więcej"))));
 }
 
-// Licznik sekcji w spisie: [ustawione, wszystkie]. Poprawki i flagi liczą włączone pozycje, nie wiersz.
+// Section counter in the index: [set, all]. Tweaks and flags count enabled items, not the row.
 function sectionCount(opts, byId) {
   let n = 0, total = 0;
   for (const o of opts) {
@@ -4673,8 +4673,8 @@ function sectionCount(opts, byId) {
   return [n, total];
 }
 
-// Spis sekcji (TASK-32): jeden poziomo przewijany rząd zakładek nad listą; lista dostaje całą szerokość kolumny.
-// Brzegi, za którymi są jeszcze zakładki, podpowiadają znaki ‹ i › (secShadows); aktywna zakładka jest odsłaniana po wyborze.
+// Section index (TASK-32): one horizontally scrolling row of tabs above the list; the list gets the full column width.
+// Edges beyond which there are more tabs are hinted by the ‹ and › marks (secShadows); the active tab is revealed after selection.
 let secReveal = false;
 function sectionTabs(secs, cur) {
   const pick = id => { S.valSec = id; S.valEx = null; secReveal = true; render(); app.querySelector(`[data-fk="${CSS.escape("sec~" + id)}"]`)?.focus({ preventScroll: true }); };
@@ -4698,9 +4698,9 @@ function secShadows(wrap) {
 document.addEventListener("scroll", ev => { const sc = ev.target; if (sc.classList && sc.classList.contains("sectabs")) secShadows(sc.parentElement); }, true);
 window.addEventListener("resize", () => { for (const w of document.querySelectorAll(".sectabs-wrap")) secShadows(w); });
 
-// Lista ustawień sekcji w dwóch blokach (TASK-32): „Ustawione wspólnie” na wierzchu, „Zostaje domyślne” zwinięte.
-// Dodanie ustawienia z bloku domyślnych to ten sam wiersz (po zapisie sam przechodzi wyżej). Gdy nic nie jest ustawione,
-// blok domyślnych jest rozwinięty, żeby sekcja nie wyglądała na pustą.
+// The section's settings list in two blocks (TASK-32): "Ustawione wspólnie" (set in common) on top, "Zostaje domyślne" (stays default) collapsed.
+// Adding a setting from the defaults block is the same row (after saving it moves up by itself). When nothing is set,
+// the defaults block is expanded so the section does not look empty.
 function valBlocks(secId, items) {
   const set = items.filter(x => x.set), def = items.filter(x => !x.set);
   const key = "def:" + secId, open = S.valOpen[key] ?? set.length === 0;
@@ -4716,14 +4716,14 @@ function valBlocks(secId, items) {
 }
 
 function valuesTab() {
-  // Grupy Secret (konta/poświadczenia) żyją wyłącznie w zakładce „Konta” (TASK-21 AC1).
+  // Secret groups (accounts/credentials) live only in the "Konta" tab (TASK-21 AC1).
   const catalog = S.state.catalog.filter(g => !g.secret);
   const secretGroups = new Set(S.state.catalog.filter(g => g.secret).map(g => g.id));
   const values = S.state.values.filter(v => !secretGroups.has(v.group));
   const byId = new Map(values.map(v => [v.id, v]));
   const hasKO = !!KOMAP;
   const mapped = new Set();
-  // Sekcje: wiersze budujemy dla wszystkich (znaczek i licznik „Zaawansowane” liczą z `mapped`), ale pokazujemy jedną (spis, TASK-32).
+  // Sections: we build rows for all (the badge and the "Zaawansowane" counter count from `mapped`), but show one (index, TASK-32).
   const secs = hasKO ? KOMAP.sections.map(sec => {
     const opts = KOMAP.opts.filter(o => o.section === sec.id);
     const rows = opts.map(o => {
@@ -4741,12 +4741,12 @@ function valuesTab() {
     deviceBar(mapped, byId),
     curSec.plug ? h("div", { class: "valmain plugsec" }, curSec.body())
       : h("section", { class: "card sgroup valmain", "aria-label": curSec.sec.label }, h("h2", {}, curSec.sec.label), valBlocks(curSec.sec.id, curSec.rows)));
-  // padmap KOPada ma własny edytor w sekcji KOPad (TASK-26, TASK-74); tu
-  // zostaje tylko jako surowa wartość w „Zaawansowane”, ale nie liczy się do znaczka
+  // the KOPad padmap has its own editor in the KOPad section (TASK-26, TASK-74); here
+  // it stays only as a raw value in "Zaawansowane" but does not count toward the badge
   if (typeof Padmap !== "undefined") mapped.add(Padmap.ID);
-  // ustawienia Rosetty też mają własną sekcję (TASK-40)
+  // Rosetta settings also have their own section (TASK-40)
   for (const o of ROSETTA_OPTS) { const id = idFor(ROSETTA_FILE, o.key); if (id) mapped.add(id); }
-  // …a Asystent AI (TASK-47)
+  // ...and the AI Assistant (TASK-47)
   for (const o of ASSISTANT_OPTS) { const id = idFor(ASSISTANT_FILE, o.key); if (id) mapped.add(id); }
   const unmapped = values.filter(v => !v.deleted && !mapped.has(v.id)).length;
   const hits = searchHits(S.valQ);
@@ -4762,20 +4762,20 @@ function valuesTab() {
       t("Nazwy i opisy: KOReader %1, tłumaczenie polskie (koreader-translations %2).", KOMAP.version, KOMAP.l10n.slice(0, 7))));
 }
 
-// ------------------------------------------------ gamepad: mapowanie przycisków KOPada (TASK-25)
+// ------------------------------------------------ gamepad: KOPad button mapping (TASK-25)
 //
-// Wspólna wartość settings/kopad.lua|padmap (PC-011, PC-014): nadpisania względem
-// domyślnego mapowania układu (`layouts`: przycisk → rola) i względem domyślnych
-// akcji ról w czytaniu (`actions`: rola → akcja, TASK-27) i koło szybkich akcji pod
-// prawą gałką (`quick`: zestaw → kierunek → akcja, PC-021, kopad TASK-26). Logika (czytanie,
-// mapowanie efektywne, różnice, składanie literału) jest w web/padmap.js i testowana
-// w node; tu tylko DOM.
-// Szkic edycji układu żyje w S.pad.drafts, szkic akcji w S.pad.actDraft, szkic koła w
-// S.pad.qDraft — przeżywają przerysowania z odświeżania stanu. Wszystkie trzy zakładki
-// zapisują TĘ SAMĄ wartość, więc każdy zapis składa literał ze świeżego stanu serwera
-// i zachowuje zapisane pozostałe części (i żaden nie rusza cudzych niezapisanych szkiców).
+// Shared value settings/kopad.lua|padmap (PC-011, PC-014): overrides relative to
+// the default layout mapping (`layouts`: button -> role) and relative to the default
+// in-reading role actions (`actions`: role -> action, TASK-27) and the quick-action wheel under
+// the right stick (`quick`: set -> direction -> action, PC-021, kopad TASK-26). The logic (reading,
+// effective mapping, diffs, literal assembly) is in web/padmap.js and tested
+// in node; here only the DOM.
+// The layout editing draft lives in S.pad.drafts, the action draft in S.pad.actDraft, the wheel draft in
+// S.pad.qDraft - they survive re-renders from state refresh. All three tabs
+// save THE SAME value, so every save assembles the literal from fresh server state
+// and preserves the other saved parts (and none touches others' unsaved drafts).
 
-// Stan zapisanej wartości: {state: "loading"|"absent"|"ok"|"bad", layouts, reason}
+// State of the saved value: {state: "loading"|"absent"|"ok"|"bad", layouts, reason}
 function padSaved() {
   const v = S.state.values.find(x => x.id === Padmap.ID);
   const cv = currentValue(v);
@@ -4785,24 +4785,24 @@ function padSaved() {
   return Padmap.fromValue(cv.value);
 }
 
-// Układy, na których budujemy zapis; null = wartość nieczytelna i nie zaczęto od zera.
+// Layouts we build the save on; null = the value is unreadable and we did not start from scratch.
 function padBase(saved) {
   if (saved.state === "ok" || saved.state === "absent") return saved.layouts;
   return S.pad.fresh ? {} : null;
 }
 
-// Zapisane nadpisania akcji (rola → akcja); przy „zacznij od zera” puste.
+// Saved action overrides (role -> action); with "zacznij od zera" (start from scratch) empty.
 function padSavedActions(saved) {
   return saved.state === "ok" || saved.state === "absent" ? (saved.actions || {}) : {};
 }
 
-// Zapisane nadpisania koła (zestaw → kierunek → akcja); przy „zacznij od zera” puste.
+// Saved wheel overrides (set -> direction -> action); with "zacznij od zera" empty.
 function padSavedQuick(saved) {
   return saved.state === "ok" || saved.state === "absent" ? (saved.quick || {}) : {};
 }
 
-// Akcje efektywne do wyświetlenia: szkic (jeszcze niezapisany) albo zapisane + domyślne.
-// Etykiety ról w obu kartach liczą się z nich, więc nie kłamią po przestawieniu.
+// Effective actions to display: the draft (not yet saved) or saved + defaults.
+// Role labels in both cards are computed from them, so they do not lie after rearranging.
 function padActs(saved) {
   return S.pad.actDraft || Padmap.effectiveActions(padSavedActions(saved));
 }
@@ -4830,17 +4830,17 @@ ${g("west", circ(249, 107, 11), txt(249, 107, lab("west"), "face"))}
 ${g("east", circ(291, 107, 11), txt(291, 107, lab("east"), "face"))}
 </svg>`;
   const holder = h("div", { class: "padsvgbox" });
-  holder.innerHTML = svg; // wyłącznie stałe etykiety z padmap.js, żadnych danych z serwera
+  holder.innerHTML = svg; // only constant labels from padmap.js, no server data
   const el = holder.firstChild;
-  // klik w kontrolkę na sylwetce przenosi fokus na jej listę (klawiatura i czytnik ekranu mają select)
+  // a click on a control in the silhouette moves focus to its list (keyboard and screen reader have the select)
   for (const node of el.querySelectorAll("[data-ctl]")) {
     node.addEventListener("click", () => document.getElementById(`padsel-${layout}-${node.dataset.ctl}`)?.focus());
   }
   return el;
 }
 
-// Wiersz pod kursorem albo z fokusem zapala odpowiedni przycisk na schemacie (TASK-41). Sam znacznik klasy,
-// bez render(), więc nie przerywa edycji; kształt (grubszy obrys) niesie to także bez koloru.
+// A row under the cursor or with focus lights the matching button on the diagram (TASK-41). Just a class marker,
+// no render(), so it does not interrupt editing; the shape (a thicker outline) carries it also without colour.
 function padHl(c, on) { document.querySelector(`.padsvg [data-ctl="${c}"]`)?.classList.toggle("hl", on); }
 
 function padRow(layout, c, map, acts) {
@@ -4894,7 +4894,7 @@ async function padSave(layout) {
   const P = S.pad, saved = padSaved(), base = padBase(saved);
   const map = P.drafts[layout];
   if (!map || base === null) return;
-  // wartość składana z ŚWIEŻEGO stanu serwera: inne układy zostają nietknięte
+  // value assembled from FRESH server state: other layouts stay untouched
   const lit = Padmap.toLiteral(Padmap.withLayout(base, layout, map), padSavedActions(saved), padSavedQuick(saved));
   P.busy = true; P.msg = null; render();
   try {
@@ -4916,8 +4916,8 @@ async function padSave(layout) {
   document.getElementById("padtab-" + layout)?.focus();
 }
 
-// Krótki wstęp karty (TASK-41): jedno zdanie i link do tematu „Jak to działa”. Stan grupy „KOPad” zostaje,
-// bo bez niej mapowanie nie dotrze na czytnik.
+// Short card intro (TASK-41): one sentence and a link to the "Jak to działa" topic. The "KOPad" group state stays,
+// because without it the mapping will not reach the reader.
 function padIntro(k) {
   const on = S.state.devices.filter(d => d.groups && d.groups.kopad).map(d => d.name);
   const text = k === 1 ? t("Wybierz układ pada i ustaw rolę każdej kontrolki. Zapisujemy tylko różnice względem domyślnych.")
@@ -4929,7 +4929,7 @@ function padIntro(k) {
       : t("Grupa „KOPad” nie jest włączona na żadnym urządzeniu — włącz ją w „Co synchronizować”, żeby mapowanie dotarło na czytnik."))];
 }
 
-// Zawartość zakładki „Przyciski” karty KOPada (TASK-41: wcześniej osobna karta).
+// Content of the "Przyciski" (buttons) tab of the KOPad card (TASK-41: formerly a separate card).
 function padmapBody() {
   if (typeof Padmap === "undefined") return null;
   const g = catalogGroup("kopad");
@@ -4967,13 +4967,13 @@ function padmapBody() {
       P.msg && h("p", { class: (P.msg.ok ? "ok" : "err") + " small", role: "status" }, P.msg.text))];
 }
 
-// ------------------------------------------------ gamepad: akcje ról w czytaniu (TASK-27, PC-014)
+// ------------------------------------------------ gamepad: role actions in reading (TASK-27, PC-014)
 //
-// Druga warstwa po układzie: rola → akcja. Dotyczy ROLI, nie kontrolki, więc jest wspólna
-// dla wszystkich układów; KOPad stosuje ją tylko w „czystym czytaniu” (bez zaznaczenia,
-// słownika i menu), w pozostałych sytuacjach rola robi to, co zawsze.
+// The second layer after the layout: role -> action. It concerns the ROLE, not the control, so it is shared
+// by all layouts; KOPad applies it only in "pure reading" (no selection,
+// dictionary or menu), in other situations the role does what it always did.
 
-// Które drukowane przyciski pełnią daną rolę na układzie wybranym w karcie układów.
+// Which printed buttons play the given role on the layout selected in the layouts card.
 function padRoleHint(layout, role) {
   const P = Padmap, base = padBase(padSaved());
   const map = S.pad.drafts[layout] || (base ? P.effective(base, layout) : P.defaultMap(layout));
@@ -4984,7 +4984,7 @@ function padRoleHint(layout, role) {
 function padActRow(role, map) {
   const P = Padmap, id = `padact-${role}`;
   const def = P.DEFAULT_ACTIONS[role], cur = map[role] ?? null, changed = cur !== def;
-  // B nie ma domyślnej akcji KOPada (działa Wstecz KOReadera) — ma osobną pozycję „domyślnie”
+  // B has no default KOPad action (KOReader's Back works) - it has a separate "domyślnie" (default) entry
   const opt = (a, text) => h("option", { value: a === null ? "" : a, selected: cur === a }, text);
   return h("div", { class: "padrow" + (changed ? " chg" : "") },
     h("label", { for: id },
@@ -5001,7 +5001,7 @@ function padActRow(role, map) {
 async function padSaveActions() {
   const P = S.pad, saved = padSaved(), base = padBase(saved);
   if (!P.actDraft || base === null) return;
-  // wartość składana z ŚWIEŻEGO stanu serwera: zapisane układy zostają nietknięte
+  // value assembled from FRESH server state: saved layouts stay untouched
   const lit = Padmap.toLiteral(base, Padmap.actionOverrides(P.actDraft), padSavedQuick(saved));
   P.busy = true; P.actMsg = null; render();
   try {
@@ -5023,7 +5023,7 @@ async function padSaveActions() {
   document.getElementById("padact-save")?.focus();
 }
 
-// Zawartość zakładki „Akcje w czytaniu” karty KOPada.
+// Content of the "Akcje w czytaniu" (actions in reading) tab of the KOPad card.
 function padActionsBody() {
   if (typeof Padmap === "undefined" || typeof Padmap.ACTION_IDS === "undefined") return null;
   const g = catalogGroup("kopad");
@@ -5050,10 +5050,10 @@ function padActionsBody() {
     P.actMsg && h("p", { class: (P.actMsg.ok ? "ok" : "err") + " small", role: "status" }, P.actMsg.text)];
 }
 
-// ------------------------------------------------ gamepad: koło szybkich akcji (kopad TASK-26, PC-021)
+// ------------------------------------------------ gamepad: quick-action wheel (kopad TASK-26, PC-021)
 //
-// Prawa gałka w czytaniu (EPUB i PDF) i w przeglądarce plików otwiera koło; każdy z ośmiu
-// kierunków to jedna akcja albo nic. Zestaw różny od wbudowanego zapisuje się W CAŁOŚCI.
+// The right stick in reading (EPUB and PDF) and in the file browser opens a wheel; each of the eight
+// directions is one action or nothing. A set different from the built-in one is saved IN FULL.
 
 function padQuickRow(set, d, m) {
   const P = Padmap, id = `padq-${set}-${d}`;
@@ -5077,7 +5077,7 @@ function padQuickRow(set, d, m) {
 async function padSaveQuick() {
   const P = S.pad, saved = padSaved(), base = padBase(saved);
   if (!P.qDraft || base === null) return;
-  // wartość składana z ŚWIEŻEGO stanu serwera: zapisane układy i akcje zostają nietknięte
+  // value assembled from FRESH server state: saved layouts and actions stay untouched
   const lit = Padmap.toLiteral(base, padSavedActions(saved), Padmap.quickOverrides(P.qDraft));
   P.busy = true; P.qMsg = null; render();
   try {
@@ -5099,7 +5099,7 @@ async function padSaveQuick() {
   document.getElementById("padq-save")?.focus();
 }
 
-// Zawartość zakładki „Koło szybkich akcji” karty KOPada.
+// Content of the "Koło szybkich akcji" (quick-action wheel) tab of the KOPad card.
 function padQuickBody() {
   if (typeof Padmap === "undefined" || typeof Padmap.QUICK_DIRS === "undefined") return null;
   const g = catalogGroup("kopad");
@@ -5129,8 +5129,8 @@ function padQuickBody() {
     P.qMsg && h("p", { class: (P.qMsg.ok ? "ok" : "err") + " small", role: "status" }, P.qMsg.text)];
 }
 
-// Jedna karta KOPada z zakładkami „Przyciski”, „Akcje w czytaniu” i „Koło szybkich akcji” (TASK-41). Szkice obu żyją w S.pad,
-// więc przełączanie zakładek ich nie gubi; kropka „niezapisane” stoi na zakładce z niezapisaną zmianą.
+// One KOPad card with the "Przyciski", "Akcje w czytaniu" and "Koło szybkich akcji" tabs (TASK-41). The drafts of both live in S.pad,
+// so switching tabs does not lose them; the "unsaved" dot stands on the tab with an unsaved change.
 const PAD_VIEWS = [["btn", t("Przyciski")], ["act", t("Akcje w czytaniu")], ["quick", t("Koło szybkich akcji")]];
 function showPadView(id) { S.pad.view = id; render(); document.getElementById("padview-" + id)?.focus(); }
 function kopadCard() {
@@ -5159,10 +5159,10 @@ function kopadCard() {
       v === "act" ? act : v === "quick" ? quick : btn));
 }
 
-// ------------------------------------------------ zakładka: jak to działa
+// ------------------------------------------------ tab: how it works
 
-// TASK-34: „Jak to działa” — osobne tematy zamiast jednej ściany tekstu. Kolejność i treść zatwierdzone w
-// selektorze (wybor/jak). Przykład i tabela biorą nazwy z prawdziwego stanu panelu.
+// TASK-34: "Jak to działa" (how it works) - separate topics instead of one wall of text. Order and content approved in
+// the selector (wybor/jak). The example and table take names from the panel's real state.
 function howNames() {
   const d = (S.state?.devices || []).map(x => x.name || x.model).filter(Boolean);
   return [d[0] || t("pierwszy czytnik"), d[1] || t("drugi czytnik")];
@@ -5170,8 +5170,8 @@ function howNames() {
 function howServerName() {
   return S.mode === "desktop" && S.local?.mode === "local" ? t("Ten komputer") : t("Twój serwer");
 }
-// Tabela „kto co widzi”: znaki ✓ i – (kształt niesie odpowiedź, nie kolor), pierwsza kolumna 40%, trzy równe wyśrodkowane.
-// Dłuższe zdania z komórek to przypisy 1–3 pod tabelą; opis stoi też w dymku komórki i w tekście dla czytnika ekranu.
+// "Who sees what" table: the ✓ and - marks (shape carries the answer, not colour), first column 40%, three equal centred ones.
+// Longer sentences from cells are footnotes 1-3 under the table; the description is also in the cell tooltip and in the screen-reader text.
 function howTable() {
   const fn = [], mark = (on, note) => {
     const n = note ? fn.push(note) : 0;
@@ -5193,15 +5193,15 @@ function howTable() {
     h("ol", { class: "how-fn small muted" }, fn.map(x => h("li", {}, x))),
   ];
 }
-// Długi temat: pierwszy akapit (sedno i zgoda na czytniku) zawsze widoczny, reszta w „Szczegóły”.
-// Stan otwarcia żyje w S.howOpen, bo render() wymienia cały DOM.
+// A long topic: the first paragraph (the gist and consent on the reader) is always visible, the rest in "Szczegóły" (details).
+// The open state lives in S.howOpen, because render() replaces the whole DOM.
 function howMore(id, summary, ...body) {
   return h("details", { class: "how-more", open: !!S.howOpen[id], ontoggle: ev => { S.howOpen[id] = ev.target.open; } }, h("summary", {}, summary), body);
 }
-// Przykład przebiegu synchronizacji jako trzy kroki obok siebie (numer, aktor pogrubiony na początku; na wąskim w kolumnie).
-// Gdy są grupy czytników (TASK-90), przykład pokazuje dwa czytniki z różnych grup: ustawienie z zakresu grupy zapisuje się
-// w wartościach grupy nadawcy (Store.Apply → spaceLocked), więc czytnik z innej grupy go nie dostaje, a ustawienia poza
-// zakresem grup (np. gesty) są wspólne dla wszystkich.
+// Example sync flow as three steps side by side (number, actor in bold at the start; in a column on a narrow window).
+// When reader groups exist (TASK-90), the example shows two readers from different groups: a setting within a group's scope is saved
+// in the values of the sender's group (Store.Apply -> spaceLocked), so a reader from another group does not get it, and settings outside
+// the groups' scope (e.g. gestures) are shared by all.
 function howFlow() {
   const qn = n => t("„%1”", n);
   const server = S.mode === "desktop" && S.local?.mode === "local" ? t("ten komputer") : t("serwer");
@@ -5281,8 +5281,8 @@ const HOW_TOPICS = [
   ["fail", t("Gdy coś pójdzie nie tak"), t("Awarie"), () => [
     h("p", {}, t("Gdy naraz zniknie ponad połowa synchronizowanych ustawień (np. uszkodzony plik), czytnik wstrzymuje synchronizację i nic nie wysyła. Nieczytelnych plików nie traktuje jak pustych."))]],
 ];
-// Pasek „Twoja konfiguracja”: odpowiedź na „czemu mój czytnik nie widzi zmian” zależy od trybu.
-// Dane już są w stanie panelu (to samo pokazuje stopka okna), nic nie dochodzi.
+// "Twoja konfiguracja" (your configuration) bar: the answer to "why does my reader not see the changes" depends on the mode.
+// The data is already in the panel state (the window footer shows the same), nothing extra comes in.
 function howFacts() {
   const st = S.state, local = S.mode === "desktop" && S.local?.mode === "local";
   const head = local ? t("Ten komputer jest serwerem")
@@ -5300,8 +5300,8 @@ function howFacts() {
         last && h("div", { class: "muted small" }, t("ostatnia synchronizacja %1", ago(last.last_sync.at)))))),
     h("p", { class: "muted small" }, rule));
 }
-// „?” przy nagłówku widoku (TASK-34) otwiera temat „Jak to działa” w oknie nad bieżącym widokiem (TASK-74),
-// więc nie gubi się kontekst zadania; „Cały przewodnik” dalej prowadzi do zakładki. Widoki bez wpisu go nie mają.
+// "?" by the view header (TASK-34) opens the "Jak to działa" topic in a window above the current view (TASK-74),
+// so the task context is not lost; "Cały przewodnik" (whole guide) still leads to the tab. Views without an entry have none.
 const HOW_HELP = { urzadzenia: "pair", grupy: "conf", wspolne: "conf", konta: "books", wtyczki: "plug", czcionki: "fonts", slowniki: "dicts" };
 function helpMark(topic) {
   const tit = HOW_TOPICS.find(x => x[0] === topic)[1];
@@ -5310,7 +5310,7 @@ function helpMark(topic) {
     "aria-label": t("Jak to działa: %1", tit), onclick: () => openHelp(topic),
   }, "?");
 }
-// Okno pomocy żyje poza #app (jak potwierdzenie), więc odświeżanie co 3 s go nie zamyka.
+// The help window lives outside #app (like the confirmation), so the 3 s refresh does not close it.
 function openHelp(topic) {
   const d = document.getElementById("help-dialog"), tp_ = HOW_TOPICS.find(x => x[0] === topic);
   if (!d || !tp_) return showHow(topic);
@@ -5319,7 +5319,7 @@ function openHelp(topic) {
     h("div", { class: "sheet-head" },
       h("h2", { id: "help-title" }, title),
       h("button", { type: "button", "aria-label": t("Zamknij"), onclick: () => d.close() }, "×")),
-    // przyciski w treści prowadzą do innych widoków, więc najpierw zamykają okno
+    // buttons in the content lead to other views, so they close the window first
     h("div", { class: "keys-body prose", onclick: ev => { if (ev.target.closest("button, a")) d.close(); } }, body()),
     h("div", { class: "row help-foot" },
       h("button", { type: "button", onclick: () => { d.close(); showHow(topic); } }, t("Cały przewodnik ›"))));
@@ -5327,18 +5327,18 @@ function openHelp(topic) {
   d.showModal();
 }
 document.getElementById("help-dialog")?.addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });
-// Przejście do tematu: ze spisu, a z „?” przy nagłówkach innych widoków (showHow) także z innej zakładki.
+// Jumping to a topic: from the index, and from "?" by the headers of other views (showHow) also from another tab.
 function howGo(id) { S.howTopic = id; S.howScroll = id; render(); }
 function showHow(id) { S.howTopic = id; S.howScroll = id; showTab("jak"); }
 function howTab() {
   const cur = S.howTopic || HOW_TOPICS[0][0];
   if (S.howScroll) {
     const id = S.howScroll; S.howScroll = null;
-    // temat nie może wjechać pod przyklejony nagłówek widoku (TASK-73); jego wysokość zależy od szerokości okna
+    // a topic must not slide under the sticky view header (TASK-73); its height depends on the window width
     requestAnimationFrame(() => {
       const el = document.getElementById("how-" + id);
       if (!el) return;
-      const pad = parseFloat(getComputedStyle(app).scrollPaddingTop) || 0; // dolicza się do scroll-margin
+      const pad = parseFloat(getComputedStyle(app).scrollPaddingTop) || 0; // is added to scroll-margin
       el.style.scrollMarginTop = Math.max(0, (document.querySelector(".view-head")?.offsetHeight || 0) + 12 - pad) + "px";
       el.scrollIntoView({ block: "start" });
     });
@@ -5355,18 +5355,18 @@ function howTab() {
       howFacts(),
       HOW_TOPICS.map(([id, title, , body], i) => h("div", { class: "how-topic", id: "how-" + id },
         h("h2", i === 0 ? { style: "margin-top:0" } : {}, title), body()))));
-  setTimeout(howTrack, 0); // po wstawieniu do DOM
+  setTimeout(howTrack, 0); // after insertion into the DOM
   return wrap;
 }
-// Spis tematów w trzech grupach (Podstawy, Funkcje, Bezpieczeństwo); wszystkie id z HOW_TOPICS muszą tu być.
+// Topic index in three groups (Podstawy, Funkcje, Bezpieczeństwo); all ids from HOW_TOPICS must be here.
 const HOW_GROUPS = [
   [t("Podstawy"), ["why", "pair", "flow", "conf", "books"]],
   [t("Funkcje"), ["plug", "rosetta", "fonts", "dicts", "kopad"]],
   [t("Bezpieczeństwo"), ["sec", "fail"]],
 ];
-// Podświetlenie w spisie idzie za czytanym tematem (IntersectionObserver na przewijanym #app); bez IntersectionObserver
-// podświetla się tylko wybrany ze spisu. Obserwator jest budowany od nowa po każdym render() (DOM jest wymieniany), a znak
-// ustawiamy bezpośrednio na przyciskach, żeby przewijanie nie wołało render().
+// The highlight in the index follows the topic being read (IntersectionObserver on the scrolling #app); without IntersectionObserver
+// only the one chosen from the index is highlighted. The observer is rebuilt after every render() (the DOM is replaced), and the mark
+// is set directly on the buttons so that scrolling does not call render().
 let howObs = null;
 function howMark(id) {
   S.howTopic = id;
@@ -5379,7 +5379,7 @@ function howTrack() {
   if (S.tab !== "jak" || typeof IntersectionObserver === "undefined") return;
   const tops = [...app.querySelectorAll(".how-topic")];
   if (!tops.length) return;
-  // pasek wejścia: od dolnej krawędzi przyklejonego nagłówka do ok. 45% wysokości okna; czytany temat = pierwszy w pasku
+  // entry band: from the bottom edge of the sticky header to about 45% of the window height; the topic being read = the first in the band
   const top = (document.querySelector(".view-head")?.offsetHeight || 0) + 16, vis = new Set();
   howObs = new IntersectionObserver(es => {
     es.forEach(e => e.isIntersecting ? vis.add(e.target.id) : vis.delete(e.target.id));
@@ -5390,24 +5390,24 @@ function howTrack() {
   tops.forEach(el => howObs.observe(el));
 }
 
-// ------------------------------------------------ zakładka: wtyczki (TASK-11)
+// ------------------------------------------------ tab: plugins (TASK-11)
 //
-// Tabela urządzenie × wtyczka: dla każdego urządzenia zestawiamy stan
-// docelowy (d.plugins: katalog → sha256, ustawia panel) ze zgłoszonym
-// inwentarzem czytnika (d.plugin_inventory) i ostatnimi wynikami operacji
-// (d.plugin_results). "Zarządzana" pochodzi wyłącznie od czytnika (znacznik
-// .koligilo) — panel nigdy go nie zgaduje. Usuwanie z panelu wolno tylko dla
-// wtyczek, które są (albo będą) zarządzane przez koligilo (PC-004, AC TASK-11.2).
+// A device x plugin table: for each device we put together the target
+// state (d.plugins: directory -> sha256, set by the panel) with the reader's reported
+// inventory (d.plugin_inventory) and the latest operation results
+// (d.plugin_results). "Managed" comes solely from the reader (the
+// .koligilo marker) - the panel never guesses it. Removal from the panel is allowed only for
+// plugins that are (or will be) managed by koligilo (PC-004, AC TASK-11.2).
 
 function pluginByHash(sha) {
   return (S.plugins || []).find(v => v.sha256 === sha);
 }
 
-// Nazwy wtyczek „po ludzku”. `fullname` z _meta.lua to to, co KOReader pokazuje
-// w swoim menu („Simple UI”, „KOPad”); nazwa katalogu (SimpleUI.koplugin) jest
-// szczegółem technicznym — idzie drobnym drukiem pod spodem, a nie w nagłówek.
-// Kolejność źródeł: najnowsza wersja w magazynie → inwentarz czytnika (nowsze pluginy
-// zgłaszają fullname także wtyczek wbudowanych i ręcznych) → nazwa katalogu bez „.koplugin”.
+// Plugin names "in human terms". `fullname` from _meta.lua is what KOReader shows
+// in its menu ("Simple UI", "KOPad"); the directory name (SimpleUI.koplugin) is a
+// technical detail - it goes in fine print underneath, not in the heading.
+// Order of sources: the newest version in the store -> the reader's inventory (newer plugins
+// report fullname also for built-in and manual plugins) -> the directory name without ".koplugin".
 const pluginBase = dir => String(dir || "").replace(/\.koplugin$/i, "");
 const pluginVerName = v => (v && v.fullname) || pluginBase(v && v.dir);
 function pluginTitle(dir) {
@@ -5421,14 +5421,14 @@ function pluginTitle(dir) {
   return pluginBase(dir);
 }
 const nameKey = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
-// Nazwa + (tylko jeśli coś dodaje) nazwa katalogu: „KOPad” nie potrzebuje dopisku
-// „kopad.koplugin”, ale „Simple UI” — „SimpleUI.koplugin” — już tak.
+// Name + (only if it adds something) the directory name: "KOPad" does not need the suffix
+// "kopad.koplugin", but "Simple UI" - "SimpleUI.koplugin" - does.
 function pluginLabel(dir, title = pluginTitle(dir)) {
   return [h("span", { class: "pname" }, title),
     nameKey(title) !== nameKey(pluginBase(dir)) && h("small", { class: "pdir", title: t("Nazwa katalogu wtyczki na czytniku") }, dir)];
 }
-// Repozytorium galerii: fullname, jeśli wtyczka jest już w magazynie; inaczej nazwa
-// repozytorium bez „koreader-”/„.koplugin” i bez myślników („koreader-kopad” → „Kopad”).
+// Gallery repository: fullname if the plugin is already in the store; otherwise the name
+// of the repository without "koreader-"/".koplugin" and without hyphens ("koreader-kopad" -> "Kopad").
 function galleryTitle(full) {
   const prefix = String(full).toLowerCase() + "@";
   const v = (S.plugins || []).find(x => x.fullname && x.source === "galeria" && (x.source_ref || "").toLowerCase().startsWith(prefix));
@@ -5438,18 +5438,18 @@ function galleryTitle(full) {
   return words ? words[0].toUpperCase() + words.slice(1) : raw;
 }
 
-// Tabele wtyczek w wąskim oknie (≤ 620 px, patrz style.css) rozpadają się na „karty”:
-// każda komórka dostaje etykietę z nagłówka swojej kolumny (data-label → ::before),
-// a sam nagłówek zostaje w DOM dla czytników ekranu.
+// Plugin tables in a narrow window (≤ 620 px, see style.css) fall apart into "cards":
+// each cell gets a label from its column's header (data-label -> ::before),
+// and the header itself stays in the DOM for screen readers.
 function labelCells(table) {
   const heads = [...table.querySelectorAll("thead th")].map(th => th.textContent);
-  for (const tr of table.querySelectorAll("tbody tr")) [...tr.children].forEach((td, i) => { if (!td.hasAttribute("data-label")) td.setAttribute("data-label", heads[i] || ""); }); // gotowa etykieta (np. sama nazwa czytnika) wygrywa z tekstem nagłówka
+  for (const tr of table.querySelectorAll("tbody tr")) [...tr.children].forEach((td, i) => { if (!td.hasAttribute("data-label")) td.setAttribute("data-label", heads[i] || ""); }); // a ready label (e.g. just the reader's name) wins over the header text
   return table;
 }
-// TASK-33: „Wtyczki” to jedna strona — macierz „Zainstalowane”, kartka „Trzy kroki”
-// i przycisk „Dodaj wtyczkę” (arkusz, patrz addSheet()). „Ustawienia wtyczek”
-// (TASK-26) to osobny ekran z przyciskiem powrotu. Panel tylko przypisuje stan
-// docelowy — instalację i tak zawsze potwierdza czytnik (PC-004).
+// TASK-33: "Wtyczki" is one page - the "Zainstalowane" (installed) matrix, the "Trzy kroki" note
+// and the "Dodaj wtyczkę" button (sheet, see addSheet()). "Ustawienia wtyczek"
+// (TASK-26) is a separate screen with a back button. The panel only assigns the target
+// state - installation is always confirmed by the reader anyway (PC-004).
 
 function setSteps(on) {
   S.plugSteps = on;
@@ -5472,25 +5472,25 @@ function stepsCard() {
 }
 
 function pluginsTab() {
-  // link „Jak to działa? Trzy kroki” i kartka są w pasku pod tabelą (plugBar, installedPanel)
+  // the "Jak to działa? Trzy kroki" link and the note are in the bar under the table (plugBar, installedPanel)
   return h("section", {},
     !S.plugins ? h("p", { class: "loading" }, t("Wczytuję wtyczki…")) : installedPanel(),
     S.addSheet && addSheet(),
     S.plugToast && plugToastBox());
 }
 
-// ------------------------------------------------ zakładka: zainstalowane (TASK-33)
+// ------------------------------------------------ tab: installed (TASK-33)
 //
-// Jedna macierz wtyczka × czytnik zamiast dawnych „Wg urządzeń” i „Wg wtyczek”.
-// Komórka to stan z zestawienia: stan docelowy (d.plugins: katalog → sha256, ustawia
-// panel), inwentarz zgłoszony przez czytnik (d.plugin_inventory) i ostatnie wyniki
-// operacji (d.plugin_results). „Zarządzana” pochodzi wyłącznie od czytnika (znacznik
-// .koligilo) — panel jej nie zgaduje. Usuwać z panelu wolno tylko wtyczki zarządzane
-// (PC-004, AC TASK-11.2); ręczne i wbudowane są tylko pokazane. Instalację i tak
-// zawsze potwierdza czytnik, więc panel wyłącznie przypisuje.
+// One plugin x reader matrix instead of the former "Wg urządzeń" (by device) and "Wg wtyczek" (by plugin).
+// A cell is the state from the summary: target state (d.plugins: directory -> sha256, set by
+// the panel), the inventory reported by the reader (d.plugin_inventory) and the latest
+// operation results (d.plugin_results). "Managed" comes solely from the reader (the
+// .koligilo marker) - the panel does not guess it. From the panel only managed plugins may be removed
+// (PC-004, AC TASK-11.2); manual and built-in ones are only shown. Installation is
+// always confirmed by the reader anyway, so the panel only assigns.
 
 const SYNC_HINT = t("Na czytniku: %1 → Synchronizuj teraz, potem zatwierdź listę wtyczek.", MENU_PATH);
-// stan komórki: zdanie i wskazówka co zrobić (ikona stanu: PLUG_ICON, kształt niesie stan także bez koloru)
+// cell state: a sentence and a hint on what to do (state icon: PLUG_ICON, the shape carries the state also without colour)
 const PLUG_STATE = {
   ok: { text: t("zainstalowana") },
   upd: { text: t("nowsza wersja czeka na potwierdzenie na czytniku"), hint: SYNC_HINT },
@@ -5499,7 +5499,7 @@ const PLUG_STATE = {
   rm: { text: t("usunięcie czeka na potwierdzenie na czytniku"), hint: SYNC_HINT },
   rejected: { text: t("odrzucona na czytniku"), hint: t("Przypisz ją ponownie albo usuń z czytnika.") },
   err: { text: t("błąd na czytniku") },
-  manual: { text: t("ręczna lub wbudowana — koligilo jej nie rusza") }, // gdy czytnik zgłosił pochodzenie: plugStateText/ORIGIN_TEXT
+  manual: { text: t("ręczna lub wbudowana — koligilo jej nie rusza") }, // when the reader reported the origin: plugStateText/ORIGIN_TEXT
   none: { text: t("nie ma na tym czytniku") },
 };
 const CONSENT_SHORT = t("czytnik jeszcze nie pozwolił na wtyczki");
@@ -5507,13 +5507,13 @@ const CONSENT_SHORT = t("czytnik jeszcze nie pozwolił na wtyczki");
 function plugCell(d, dir) {
   const inv = (d.plugin_inventory || []).find(p => p.dir === dir);
   const sha = (d.plugins || {})[dir];
-  // TASK-66: wynik operacji czytnik wysyła dopiero przy następnej synchronizacji, a inwentarz
-  // z tego samego raportu jest od niego świeższy. Gdy inwentarz ma już docelową wersję
-  // (zarządzaną), błąd/odmowa z wcześniejszego przebiegu jest nieaktualny — nie pokazujemy go.
+  // TASK-66: the reader sends the operation result only at the next sync, and the inventory
+  // from the same report is fresher than it. When the inventory already has the target version
+  // (managed), an error/refusal from an earlier run is stale - we do not show it.
   let res = (d.plugin_results || []).find(r => r.dir === dir);
   if (res && res.status !== "ok" && sha && inv && inv.managed && inv.sha256 === sha) res = null;
-  // TASK-97: „pending” = czytnik widzi ręczną kopię i czeka na zgodę na jej przejęcie — to nie błąd,
-  // stan wynika z inwentarza i przypisania (komórka „nowsza”, zdanie w plugStateText)
+  // TASK-97: "pending" = the reader sees a manual copy and waits for consent to adopt it - not an error,
+  // the state follows from the inventory and the assignment (a "newer" cell, sentence in plugStateText)
   if (res && res.status === "pending") res = null;
   const tv = sha ? pluginByHash(sha) : null;
   let k = "none";
@@ -5533,7 +5533,7 @@ function plugVer(c) {
   if (c.k === "wait" || c.k === "consent") return tv ? "→ " + tv : i;
   return i || tv;
 }
-// TASK-43: czytnik zgłasza pochodzenie wtyczki (origin) — "builtin" | "manual" | brak (nieustalone).
+// TASK-43: the reader reports the plugin's origin - "builtin" | "manual" | absent (undetermined).
 const ORIGIN_TEXT = {
   builtin: t("wbudowana w KOReadera — koligilo jej nie rusza"),
   manual: t("ręczna — koligilo jej nie rusza"),
@@ -5541,11 +5541,11 @@ const ORIGIN_TEXT = {
 function plugStateText(c) {
   if (c.k === "err") return t("błąd na czytniku: %1", (c.res && c.res.error) || "?");
   if (c.k === "manual" && c.inv && ORIGIN_TEXT[c.inv.origin]) return ORIGIN_TEXT[c.inv.origin];
-  // TASK-97: wtyczka przypisana, a na czytniku leży ręczna kopia — przejęcie wymaga zgody na czytniku
+  // TASK-97: the plugin is assigned and a manual copy lies on the reader - adoption requires consent on the reader
   if (c.k === "upd" && c.inv && !c.inv.managed) return t("ręczna kopia na czytniku — przejęcie przez koligilo czeka na potwierdzenie na czytniku");
   return PLUG_STATE[c.k].text;
 }
-// Jak ręczną wtyczkę oddać pod zarządzanie koligilo (droga już istnieje, TASK-13; zgoda zawsze na czytniku, PC-004).
+// How to hand a manual plugin over to koligilo management (the way already exists, TASK-13; consent always on the reader, PC-004).
 const TAKEOVER_HINT = t("Żeby zarządzać taką wtyczką razem z koligilo: gdy jest już w panelu (np. z galerii), przypisz ją do tego czytnika — czytnik zapyta, czy przejąć ręczną kopię (kopia zapasowa zostaje). Gdy jej w panelu nie ma: na czytniku %1 → Wyślij wtyczkę na serwer… → wybierz ją; potem zatwierdź ją tutaj w tabeli (przycisk „Zaakceptuj”). Przejęcia nie da się zrobić z panelu bez zgody na czytniku.", MENU_PATH);
 
 function latestApproved(dir) {
@@ -5558,18 +5558,18 @@ function updateFor(dir) {
   return u || null;
 }
 
-// Wiersze macierzy: wtyczki z magazynu, przypisane gdziekolwiek albo zarządzane przez
-// koligilo na jakimś czytniku. Reszta inwentarza (ręczne i WBUDOWANE — kilkadziesiąt
-// na czytnik) idzie do zwiniętej listy pod tabelą.
+// Matrix rows: plugins from the store, assigned anywhere or managed by
+// koligilo on some reader. The rest of the inventory (manual and BUILT-IN - several dozen
+// per reader) goes into a collapsed list under the table.
 function pluginRows() {
   const devs = S.state.devices, managed = new Set((S.plugins || []).map(v => v.dir));
   for (const d of devs) {
     Object.keys(d.plugins || {}).forEach(x => managed.add(x));
     (d.plugin_inventory || []).filter(p => p.managed).forEach(p => managed.add(p.dir));
   }
-  // other: dir → { ids: czytniki, builtin: czy KAŻDY zgłaszający uznał ją za wbudowaną }.
-  // Ręczna na choć jednym czytniku, albo pochodzenie nieustalone (stary plugin, Kindle/Kobo
-  // bez rozpoznania po nazwie) → ląduje wśród ręcznych (TASK-43).
+  // other: dir -> { ids: readers, builtin: whether EVERY reporter considered it built-in }.
+  // Manual on at least one reader, or origin undetermined (old plugin, Kindle/Kobo
+  // without recognition by name) -> lands among the manual ones (TASK-43).
   const other = new Map();
   for (const d of devs) for (const p of d.plugin_inventory || []) {
     if (managed.has(p.dir)) continue;
@@ -5586,9 +5586,9 @@ function pluginRows() {
   return { rows, other };
 }
 
-// Ikony stanów (TASK-77): SVG inline, obrys 2 px w kolorze stanu; stan niesie KSZTAŁT, nie kolor — pełne koło ze
-// znaczkiem = jest, strzałka = nowsza, przerywany obrys = czeka (kropki) / brak zgody (!) / usunięcie czeka (−) / brak (＋),
-// zaokrąglony kwadrat = ręczna, ✕ = błąd lub odrzucona. Stałe napisy, żadnych danych z serwera (innerHTML bezpieczny).
+// State icons (TASK-77): inline SVG, 2 px outline in the state colour; the state is carried by SHAPE, not colour - a full circle with a
+// mark = present, arrow = newer, dashed outline = waiting (dots) / no consent (!) / removal pending (-) / absent (+),
+// rounded square = manual, ✕ = error or rejected. Constant strings, no server data (innerHTML is safe).
 const PLUG_ICON = {
   ok: '<circle class="f" cx="10" cy="10" r="9"/><path class="k" d="M6 10.3l2.9 2.9 5.3-5.8"/>',
   upd: '<circle cx="10" cy="10" r="8.2"/><path d="M10 14.2V6M6.6 9.4 10 6l3.4 3.4"/>',
@@ -5601,22 +5601,22 @@ const PLUG_ICON = {
 };
 PLUG_ICON.err = PLUG_ICON.rejected;
 function plugGlyph(k) {
-  const el = h("span", { class: "pg s-" + k, "aria-hidden": "true" }); // s-: bez kolizji z .upd (baner aktualizacji aplikacji)
+  const el = h("span", { class: "pg s-" + k, "aria-hidden": "true" }); // s-: no collision with .upd (the app update banner)
   el.innerHTML = '<svg viewBox="0 0 20 20" focusable="false">' + PLUG_ICON[k] + '</svg>';
   return el;
 }
 
-// Skrócone nazwy znaków w legendzie; pełne zdania (PLUG_STATE.text) są w dymkach komórek i w szczegółach wtyczki.
+// Shortened symbol names in the legend; the full sentences (PLUG_STATE.text) are in cell tooltips and plugin details.
 const PLUG_SHORT = { ok: t("jest"), upd: t("nowsza"), wait: t("czeka"), consent: t("brak zgody"), manual: t("ręczna") };
 const PLUG_ATTN = new Set(["upd", "wait", "consent", "rm", "rejected", "err"]);
 
-// Wiersz „wymaga uwagi”: coś czeka na czytniku albo błąd, jest aktualizacja z galerii
-// albo wersja z czytnika czeka na akceptację w panelu.
+// "Needs attention" row: something waits on the reader or an error, there is a gallery update
+// or a version from the reader awaits approval in the panel.
 function plugNeedsAttn(dir, devs) {
   return !!updateFor(dir) || pendingVersions(dir).length > 0 || devs.some(d => PLUG_ATTN.has(plugCell(d, dir).k));
 }
 
-// Filtry macierzy (TASK-77): chipy ze stanem zamiast zdania; predykat mówi, czy wiersz (wtyczka) ma w jakiejś komórce ten stan.
+// Matrix filters (TASK-77): state chips instead of a sentence; the predicate says whether a row (plugin) has that state in any cell.
 const PLUG_FILTERS = {
   attn: (dir, devs) => plugNeedsAttn(dir, devs),
   wait: (dir, devs) => devs.some(d => { const k = plugCell(d, dir).k; return k === "wait" || k === "rm"; }),
@@ -5624,14 +5624,14 @@ const PLUG_FILTERS = {
   consent: (dir, devs) => devs.some(d => plugCell(d, dir).k === "consent"),
   bad: (dir, devs) => devs.some(d => { const k = plugCell(d, dir).k; return k === "err" || k === "rejected"; }),
 };
-// filtr, który nadal coś pokazuje (po zmianie stanu licznik może spaść do zera — wtedy wracamy do „Wszystkie”)
+// a filter that still shows something (after a state change the counter may drop to zero - then we return to "Wszystkie")
 function plugFilterEff(rows, devs) {
   const f = PLUG_FILTERS[S.plugFilter];
   return f && rows.some(dir => f(dir, devs)) ? S.plugFilter : "all";
 }
 
-// Filtry macierzy jako zakładki z licznikami (jak w „Czcionkach”; UX „Wtyczki”): liczby z tych samych komórek, z których liczyło
-// się dawne zdanie stanu (nic nowego w danych). Zakładka „Wszystkie” zawsze jest; reszta tylko, gdy ma co pokazać.
+// Matrix filters as tabs with counters (like in "Czcionki"; "Wtyczki" UX): numbers from the same cells the former
+// state sentence counted from (nothing new in the data). The "Wszystkie" (all) tab is always there; the rest only when there is something to show.
 function plugFilterBar(rows, devs, flt) {
   const cnt = {};
   for (const dir of rows) for (const d of devs) { const k = plugCell(d, dir).k; cnt[k] = (cnt[k] || 0) + 1; }
@@ -5654,10 +5654,10 @@ function plugFilterBar(rows, devs, flt) {
     go: id => { S.plugFilter = id; render(); document.getElementById("plugtab-" + id)?.focus(); } }));
 }
 
-// Macierz wtyczka × czytnik (UX „Wtyczki”): kolumna nazw przyklejona z lewej (position: sticky), kolumny czytników
-// przewijane poziomo zamiast ściskania; nagłówek czytnika to krótka nazwa, licznik „4/6” (zainstalowane z przypisanych)
-// i cienki pasek postępu. Wiersze zarządzane z uwagami na górze. Za chipem „Pokaż ręczne i wbudowane” pod wiersze
-// zarządzane dochodzą szare wiersze wtyczek, których koligilo nie rusza (TASK-77, dawne dwa bloki pod tabelą).
+// Plugin x reader matrix ("Wtyczki" UX): the name column stuck on the left (position: sticky), reader columns
+// scrolling horizontally instead of being squeezed; the reader header is a short name, an "4/6" counter (installed of assigned)
+// and a thin progress bar. Managed rows with remarks on top. Behind the "Pokaż ręczne i wbudowane" chip, grey rows of plugins
+// koligilo does not touch join the managed rows (TASK-77, the former two blocks under the table).
 function plugDevHead(d) {
   const targets = Object.keys(d.plugins || {});
   const n = targets.length, ok = targets.filter(dir => plugCell(d, dir).k === "ok").length;
@@ -5672,7 +5672,7 @@ function plugDevHead(d) {
 function pluginTable(rows, devs, other, flt) {
   const pred = PLUG_FILTERS[flt];
   const shown = pred ? rows.filter(dir => pred(dir, devs)) : rows;
-  if (S.plugSel && !shown.includes(S.plugSel.dir)) { S.plugSel = null; S.plugFrom = null; } // wiersz zniknął (filtr, zmiana stanu)
+  if (S.plugSel && !shown.includes(S.plugSel.dir)) { S.plugSel = null; S.plugFrom = null; } // the row disappeared (filter, state change)
   const need = shown.filter(dir => plugNeedsAttn(dir, devs)), rest = shown.filter(dir => !need.includes(dir));
   const both = !pred && need.length > 0 && rest.length > 0;
   const grp = (label, n) => h("tr", { class: "grp" }, h("th", { scope: "colgroup", colspan: String(devs.length + 1) }, h("span", { class: "grpl" }, `${label} (${n})`)));
@@ -5685,8 +5685,8 @@ function pluginTable(rows, devs, other, flt) {
         !pred && S.plugOther && plugOtherRows(other, devs))));
 }
 
-// Wiersze „poza koligilo” (TASK-43/TASK-77): ręczne (i nieustalone) zawsze, wbudowane w KOReadera (kilkadziesiąt na czytnik)
-// zwinięte w jeden wiersz z „rozwiń”. Tylko pokazują, co zgłosiły czytniki; żadnej akcji panel → czytnik (PC-004).
+// "Outside koligilo" rows (TASK-43/TASK-77): manual (and undetermined) always, KOReader built-ins (several dozen per reader)
+// collapsed into one row with "rozwiń" (expand). They only show what readers reported; no panel -> reader action (PC-004).
 function plugOtherRows(other, devs) {
   const q = S.otherQ.trim().toLowerCase(), span = devs.length + 1;
   const items = [...other].map(([dir, o]) => ({ dir, ids: o.ids, builtin: o.builtin, label: pluginTitle(dir) }))
@@ -5713,8 +5713,8 @@ function plugOtherRows(other, devs) {
   ];
 }
 
-// Cichy pasek pod tabelą (TASK-77, UX „Wtyczki”): jedna linia — stan sprawdzania aktualizacji, linki (sprawdź ponownie,
-// ulubione, ręczne i wbudowane, legenda, „Jak to działa?”), szukanie wśród ręcznych. Legenda i kartka „Trzy kroki” rozwijają się pod nim.
+// Quiet bar under the table (TASK-77, "Wtyczki" UX): one line - update-check state, links (check again,
+// favourites, manual and built-in, legend, "Jak to działa?"), search among manual ones. The legend and the "Trzy kroki" note expand under it.
 function plugBar(other, fresh) {
   const g = S.galUpdates;
   const nUpd = (g && (g.updates || []).filter(u => u.update_available).length) || 0;
@@ -5762,12 +5762,12 @@ function installedPanel() {
   const versions = S.plugins || [];
   const extraFav = favoriteReposNotInstalled(versions);
   const msg = S.plugMsg;
-  // pusty magazyn (TASK-73): komunikat na górze, bez filtra ulubionych i sprawdzania aktualizacji,
-  // które przy zerze wtyczek nic nie robią
+  // empty store (TASK-73): a message on top, without the favourites filter and update checking,
+  // which do nothing with zero plugins
   const empty = versions.length === 0 && rows.length === 0 && devs.length > 0;
   const flt = plugFilterEff(rows, devs);
   const showTable = rows.length > 0 || (S.plugOther && other.size > 0 && devs.length > 0);
-  const fresh = freshDevices().length > 0; // nowe czytniki mają pasek kroków, więc ogólna kartka „trzy kroki” byłaby jego powtórzeniem
+  const fresh = freshDevices().length > 0; // new readers have a step bar, so the general "trzy kroki" note would repeat it
   const bar = !empty && plugBar(other, fresh);
   return h("div", { class: "plugmatrix" },
     empty && h("p", { class: "plug-empty" }, t("Panel nie ma jeszcze żadnej wtyczki. Zacznij od „Dodaj wtyczkę”: galeria podpowiada wtyczki do KOReadera, a wtyczkę możesz też wysłać z czytnika.")),
@@ -5793,13 +5793,13 @@ function installedPanel() {
         h("button", { type: "button", onclick: () => openGalleryFor(full) }, t("Znajdź w galerii"))))));
 }
 
-// ------------------------------------------------ nowe czytniki: tabela „3 kroki” (TASK-33, TASK-69)
+// ------------------------------------------------ new readers: the "3 kroki" (3 steps) table (TASK-33, TASK-69)
 //
-// Czytnik, który jeszcze nie ma żadnej wtyczki od koligilo (ani przypisanej, ani zainstalowanej),
-// dostaje nad macierzą wiersz w tabeli kroków: zgoda na czytniku → wybór wtyczek → zatwierdzenie na
-// czytniku. Krok 2 to skróty tego samego POST /api/admin/devices/{id}/plugins co ＋ w macierzy
-// („Jak <inny czytnik>”, „Wszystkie z magazynu”) albo arkusz „Dodaj wtyczkę” dla jednego czytnika.
-// Zgodę (krok 1) i zatwierdzenie (krok 3) robi się wyłącznie na czytniku — panel je tylko pokazuje (PC-004).
+// A reader that has no koligilo plugin yet (neither assigned nor installed)
+// gets a row in the steps table above the matrix: consent on the reader -> plugin choice -> approval on
+// the reader. Step 2 is a shortcut for the same POST /api/admin/devices/{id}/plugins as the + in the matrix
+// ("Jak <inny czytnik>", "Wszystkie z magazynu") or the "Dodaj wtyczkę" sheet for one reader.
+// Consent (step 1) and approval (step 3) are given only on the reader - the panel just shows them (PC-004).
 
 const NOPLUG_KEY = "koligilo.noPlugins.";
 function noPlugGet(id) { try { return localStorage.getItem(NOPLUG_KEY + id) === "1"; } catch { return false; } }
@@ -5809,7 +5809,7 @@ function freshDevices() {
   return S.state.devices.filter(d => !noPlugGet(d.id) && !(d.plugin_inventory || []).some(p => p.managed));
 }
 
-// zestaw do przypisania „jak na innym czytniku”: tylko wersje, które panel ma zaakceptowane
+// set to assign "as on another reader": only versions the panel has approved
 function plugSetFrom(other) {
   const out = {};
   for (const [dir, sha] of Object.entries(other.plugins || {})) if (pluginByHash(sha) && pluginByHash(sha).approved) out[dir] = sha;
@@ -5821,9 +5821,9 @@ function plugSetAll() {
   return out;
 }
 
-// TASK-69 → UX „Wtyczki”: każdy nowy czytnik to jeden pasek — nazwa, a pod nią trzy kroki obok siebie (zgoda, wtyczki,
-// zatwierdzenie). Kroki 1 i 3 robi się wyłącznie na czytniku (PC-004), pasek je tylko opisuje; w kroku 2 przyciski
-// nie zawijają się. Ścieżka menu czytnika jest raz, w zdaniu nad paskami.
+// TASK-69 -> "Wtyczki" UX: every new reader is one bar - the name, and under it three steps side by side (consent, plugins,
+// approval). Steps 1 and 3 are done only on the reader (PC-004), the bar merely describes them; in step 2 the buttons
+// do not wrap. The reader's menu path appears once, in the sentence above the bars.
 function freshTable(devs) {
   if (!devs.length) return null;
   const all = plugSetAll(), nAll = Object.keys(all).length;
@@ -5854,8 +5854,8 @@ function freshTable(devs) {
     })));
 }
 
-// Znaczki w wierszu wtyczki to ikony z dymkiem i opisem dla czytnika ekranu (UX „Wtyczki”); kształt niesie sens, nie kolor.
-// Stałe napisy, żadnych danych z serwera (innerHTML bezpieczny).
+// Marks in a plugin row are icons with a tooltip and a screen-reader description ("Wtyczki" UX); the shape carries meaning, not colour.
+// Constant strings, no server data (innerHTML is safe).
 const PLUG_BADGE = {
   shared: '<path d="M3 7h13M13 4l3 3-3 3M17 13H4M7 10l-3 3 3 3"/>',
   gal: '<path d="M10 16.5V5M5.2 9.6 10 4.8l4.8 4.8"/>',
@@ -5876,16 +5876,16 @@ function pluginMatrixRow(dir, devs) {
   const accBusy = pend.length === 1 && S.approveBusy === pend[0].sha256;
   const row = h("tr", { class: (sel ? "sel" : "") + (S.plugFlash && S.plugFlash.has(dir) ? " flash" : "") },
     h("th", { scope: "row", class: "pn" },
-      // jedna linia: gwiazdka, nazwa, wersja; znaczki na końcu wiersza. Katalog wtyczki tylko w dymku i w szczegółach.
+      // one line: star, name, version; marks at the end of the row. The plugin directory only in the tooltip and in details.
       h("span", { class: "pmname" }, favStar("dir:" + dir),
         h("button", { type: "button", id: "pn-" + dir, class: "linkbtn pmopen", title: title + " — " + dir, "aria-expanded": String(!!(sel && !S.plugSel.dev)),
           "aria-controls": sel ? detId : null, onclick: () => plugSelect(dir, null) }, title),
         ver && h("span", { class: "pver" }, ver),
         h("span", { class: "pbadges" },
-          // „wspólna” tylko jako znak stanu (TASK-77); włącza się i wyłącza w szczegółach wtyczki
+          // "wspólna" (shared) only as a state mark (TASK-77); toggled in the plugin details
           shared && plugBadge("shared", t("Wspólna: trafia do każdego nowego czytnika i do wszystkich obecnych. Przełącznik jest w szczegółach wtyczki.")),
           upd && plugBadge("gal", t("Nowsza wersja w galerii: %1", upd.latest_tag || upd.latest_sha.slice(0, 7)), { class: "pb pb-gal warn" }),
-          // wersja z czytnika czeka na akceptację: jedna ikona w wierszu (akceptacja nadal tylko w panelu, PC-004)
+          // a version from the reader awaits approval: one icon in the row (approval is still only in the panel, PC-004)
           pend.length === 1 && h("button", { type: "button", class: "pb pb-accept pb-act warn", disabled: accBusy,
             title: accBusy ? t("Akceptuję…") : t("Zaakceptuj: wtyczka wysłana z czytnika czeka na Twoją akceptację"),
             "aria-label": accBusy ? t("Akceptuję…") : t("Zaakceptuj %1: wtyczka wysłana z czytnika czeka na Twoją akceptację", title),
@@ -5896,7 +5896,7 @@ function pluginMatrixRow(dir, devs) {
     devs.map(d => {
       const c = plugCell(d, dir), on = S.plugSel && S.plugSel.dir === dir && S.plugSel.dev === d.id;
       const wc = !d.plugins_allowed || d.plugin_root_unloaded ? " warncol" : "";
-      // w komórce tylko znak; wersja jest w opisie (dymek, czytnik ekranu) i w szczegółach
+      // only a mark in the cell; the version is in the description (tooltip, screen reader) and in the details
       const v = plugVer(c);
       let label = `${d.name}: ${title} — ${plugStateText(c)}` + (v ? ` (${v})` : "");
       if (d.plugin_root_unloaded) label += ". " + ROOT_UNLOADED_SHORT;
@@ -5911,13 +5911,13 @@ function pluginMatrixRow(dir, devs) {
       return h("td", { class: "cell" + wc }, h("button", { type: "button", id: `pc-${dir}-${d.id}`, class: "pcell s-" + c.k + (on ? " on" : ""), title: label, "aria-label": label,
         "aria-expanded": String(on), "aria-controls": on ? detId : null, onclick: () => plugSelect(dir, d.id) }, plugGlyph(c.k)));
     }));
-  // szczegóły rozwijają się w miejscu: pas na całą szerokość pod klikniętym wierszem, naraz jeden (UX „Wtyczki”)
+  // details expand in place: a full-width band under the clicked row, one at a time ("Wtyczki" UX)
   return sel ? [row, h("tr", { class: "pdrow" }, h("td", { colspan: String(devs.length + 1) }, plugDetail(detId)))] : row;
 }
 
-// Wtyczki wspólne (PC-017): jedna lista dla wszystkich czytników. Zmiana listy dopisuje pozycję
-// do stanu docelowego każdego sparowanego czytnika i każdego nowego; zdjęcie z listy niczego nie
-// odinstalowuje. Zgodę i potwierdzenie instalacji nadal daje wyłącznie czytnik (PC-004).
+// Shared plugins (PC-017): one list for all readers. Changing the list adds the entry
+// to the target state of every paired reader and every new one; removal from the list uninstalls
+// nothing. Consent and installation confirmation are still given only by the reader (PC-004).
 async function saveShared(next, okText) {
   S.sharedBusy = true; S.plugMsg = null; render();
   try {
@@ -5954,7 +5954,7 @@ function plugSelect(dir, dev) {
   c?.focus({ preventScroll: true });
   c?.closest(".pdrow")?.scrollIntoView({ block: "nearest" });
 }
-// zamknięcie rozwiniętych szczegółów: fokus wraca na komórkę (albo nazwę), z której ją otwarto
+// closing the expanded details: focus returns to the cell (or the name) it was opened from
 function plugClose() {
   const from = S.plugFrom;
   S.plugSel = null; S.plugFrom = null;
@@ -5967,11 +5967,11 @@ document.addEventListener("keydown", ev => {
   }
 });
 
-// Szczegóły wtyczki (TASK-77 → UX „Wtyczki”): pas rozwinięty w miejscu pod klikniętym wierszem (zamiast szuflady z prawej):
-// zaznaczona wtyczka (i czytnik) — pełne zdanie stanu z podpowiedzią, przełącznik „wspólna”, wersje w magazynie,
-// aktualizacja, akceptacja i usuwanie. Niemodalny: tabela obok nadal działa, Esc zamyka, a stan otwarcia (S.plugSel)
-// przeżywa przerysowania co 3 s. Wewnętrzny pas jest przyklejony do lewej krawędzi (sticky), więc przy poziomym
-// przewijaniu macierzy szczegóły zostają na widoku.
+// Plugin details (TASK-77 -> "Wtyczki" UX): a band expanded in place under the clicked row (instead of a drawer on the right):
+// the selected plugin (and reader) - the full state sentence with a hint, the "wspólna" switch, versions in the store,
+// update, approval and removal. Non-modal: the table beside it still works, Esc closes, and the open state (S.plugSel)
+// survives the 3 s re-renders. The inner band is stuck to the left edge (sticky), so when the matrix scrolls
+// horizontally the details stay in view.
 function plugDetail(id) {
   const { dir, dev } = S.plugSel;
   const d = dev ? S.state.devices.find(x => x.id === dev) : null;
@@ -6016,13 +6016,13 @@ function plugDetail(id) {
       })))))));
 }
 
-// Wtyczki → „Ustawienia wtyczek” (TASK-26): ustawienia samych wtyczek, osobno od
-// „Ustawień czytników” (urządzenie/KOReader). Każda wtyczka to sekcja z nagłówkiem —
-// na razie tylko KOPad (mapowanie przycisków gamepada, PC-011/PC-012). Stan edycji
-// (S.pad.drafts) żyje w S, więc przeżywa odświeżanie w tle (interwał na dole pliku
-// odświeża tę zakładkę, choć pozostałych zakładek „Wtyczek” nie).
-// Sekcje wtyczek w spisie „Ustawień czytników” (TASK-74): [{sec, body, count, plug}]. Sekcja pojawia się
-// tylko, gdy serwer zna grupę wtyczki; licznik jak przy sekcjach KOReadera (ustawione / wszystkie).
+// Plugins -> "Ustawienia wtyczek" (plugin settings, TASK-26): the plugins' own settings, separate from
+// "Ustawienia czytników" (device/KOReader). Each plugin is a section with a header -
+// for now only KOPad (gamepad button mapping, PC-011/PC-012). The edit state
+// (S.pad.drafts) lives in S, so it survives background refresh (the interval at the bottom of the file
+// refreshes this tab, though not the other "Wtyczki" tabs).
+// Plugin sections in the "Ustawienia czytników" index (TASK-74): [{sec, body, count, plug}]. A section appears
+// only when the server knows the plugin's group; the counter as with KOReader sections (set / all).
 function pluginSections(byId) {
   const cnt = (file, opts) => { let n = 0; for (const o of opts) { const id = idFor(file, o.key); if (id && currentValue(byId.get(id)).state !== "absent") n++; } return [n, opts.length]; };
   const out = [];
@@ -6036,13 +6036,13 @@ function pluginSections(byId) {
   return out;
 }
 
-// --- Rosetta: ustawienia tłumaczenia (TASK-40) ---
+// --- Rosetta: translation settings (TASK-40) ---
 //
-// Grupa katalogu „rosetta_ustawienia” (settings/rosetta.lua) miała dotąd tylko surowe
-// wartości w „Zaawansowane”. Tu te same klucze dostają zwykłe kontrolki (te same co
-// „Ustawienia czytników”: settingRow/control → ctlSave → luaSerialize). Domyślne wartości
-// to domyślne wtyczki (rosetta_config.lua). Klucze API i adres modelu to osobna grupa
-// (sekret) i żyją w „Konta” → Rosetta; formatting_mode, font_size i book__* zostają poza panelem.
+// The catalog group "rosetta_ustawienia" (settings/rosetta.lua) so far had only raw
+// values in "Zaawansowane". Here the same keys get ordinary controls (the same as in
+// "Ustawienia czytników": settingRow/control -> ctlSave -> luaSerialize). Default values
+// are the plugin's defaults (rosetta_config.lua). API keys and the model address are a separate group
+// (secret) and live in "Konta" -> Rosetta; formatting_mode, font_size and book__* stay outside the panel.
 const ROSETTA_FILE = "settings/rosetta.lua";
 const ROSETTA_LANGS = [["auto", t("wykryj automatycznie")], ["pl", t("polski")], ["en", t("angielski")], ["de", t("niemiecki")], ["fr", t("francuski")],
   ["es", t("hiszpański")], ["it", t("włoski")], ["la", t("łacina")], ["el", t("grecki")], ["ru", t("rosyjski")], ["ar", t("arabski")], ["fa", t("perski")], ["tr", t("turecki")]];
@@ -6086,7 +6086,7 @@ function rosettaSettingsSection() {
     const id = idFor(ROSETTA_FILE, o.key);
     return id && { el: settingRow(o, id, byId.get(id), ""), set: currentValue(byId.get(id)).state !== "absent" };
   }).filter(Boolean);
-  // backend „Model AI” i „Gotowy przekład” (model na brakujące akapity) potrzebują klucza z „Konta”
+  // the "Model AI" and "Gotowy przekład" backends (a model for missing paragraphs) need a key from "Konta"
   const bid = idFor(ROSETTA_FILE, "backend"), bcv = currentValue(bid && byId.get(bid));
   const backend = bcv.state === "ok" ? bcv.value : "google";
   const noKey = S.acc && (backend === "ai" || backend === "aligned") && !S.acc.rosetta?.has_api_key;
@@ -6102,8 +6102,8 @@ function rosettaSettingsSection() {
       valBlocks("pl-rosetta", items)));
 }
 
-// Pasek kontekstu sekcji wtyczki zamiast akapitu wstępu (TASK-32): kto dostaje grupę, skróty do „Co synchronizować”
-// i (Rosetta) do kluczy w „Konta”, licznik ustawionych wspólnie. Opis wtyczki jest w „Jak to działa”.
+// Plugin section context bar instead of an intro paragraph (TASK-32): who gets the group, shortcuts to "Co synchronizować"
+// and (Rosetta) to the keys in "Konta", a counter of shared settings. The plugin description is in "Jak to działa".
 function plugContext(group, items, o = {}) {
   const ds = S.state.devices, on = ds.filter(d => d.groups && d.groups[group]);
   const off = ds.filter(d => !(d.groups && d.groups[group]));
@@ -6121,14 +6121,14 @@ function plugContext(group, items, o = {}) {
     h("span", { class: "muted small plugctx-n" }, t("Ustawione wspólnie: %1 z %2", items.filter(x => x.set).length, items.length)));
 }
 
-// --- Asystent AI: ustawienia wtyczki assistant (TASK-47) ---
+// --- AI Assistant: settings of the assistant plugin (TASK-47) ---
 //
-// Grupa katalogu „asystent” (settings/assistant.lua). Domyślne wartości sprawdzone w źródle wtyczki
-// (assistant_settings.lua / assistant_dialog.lua: readSetting("klucz", domyślna)). Pól bez
-// potwierdzonej wartości domyślnej (provider, języki) nie wypełniamy: panel pokazuje „nie ustawiono”.
-// Klucze API i lista dostawców to configuration.lua w katalogu wtyczki na czytniku — poza katalogiem
-// koligilo, więc nigdy nie wędrują. previous_config_ai_provider to wewnętrzny znacznik wtyczki
-// (zostaje w „Zaawansowane”).
+// The catalog group "asystent" (settings/assistant.lua). Default values checked in the plugin's source
+// (assistant_settings.lua / assistant_dialog.lua: readSetting("key", default)). Fields without a
+// confirmed default (provider, languages) we do not fill in: the panel shows "nie ustawiono" (not set).
+// API keys and the provider list are configuration.lua in the plugin directory on the reader - outside the
+// koligilo catalog, so they never travel. previous_config_ai_provider is the plugin's internal marker
+// (stays in "Zaawansowane").
 const ASSISTANT_FILE = "settings/assistant.lua";
 const ASSISTANT_LANGS = [["Polish", t("polski")], ["English", t("angielski")], ["German", t("niemiecki")], ["French", t("francuski")],
   ["Spanish", t("hiszpański")], ["Italian", t("włoski")], ["Latin", t("łacina")], ["Greek", t("grecki")], ["Russian", t("rosyjski")], ["Arabic", t("arabski")]];
@@ -6170,10 +6170,10 @@ function assistantSettingsSection() {
         t("Klucze API i lista dostawców leżą w pliku configuration.lua w katalogu wtyczki na czytniku (assistant.koplugin) i NIE są synchronizowane — każdy czytnik wpisujesz osobno.")),
       valBlocks("pl-assistant", items)));
 }
-// --- ulubione (TASK-20) ---
+// --- favourites (TASK-20) ---
 //
-// Gwiazdki trzymają się na górze macierzy „Zainstalowane” (filtr „Tylko ulubione”)
-// i w arkuszu „Dodaj wtyczkę”. Ulubione ≠ instalacja: to tylko zakładka.
+// Stars stay on top of the "Zainstalowane" matrix (the "Tylko ulubione" filter)
+// and in the "Dodaj wtyczkę" sheet. Favourite != installation: it is only a bookmark.
 
 function isFav(key) { return !!(S.state && S.state.favorites && S.state.favorites.includes(key)); }
 
@@ -6196,8 +6196,8 @@ function favStar(key) {
   }, on ? "★" : "☆");
 }
 
-// dirGalleryRepos: repozytoria galerii, z których pochodzi którakolwiek
-// wersja tego katalogu (zwykle jedno; monorepo — nieistotne dla ulubionych).
+// dirGalleryRepos: gallery repositories from which any
+// version of this directory comes (usually one; monorepo - irrelevant for favourites).
 function dirGalleryRepos(versions) {
   const set = new Set();
   for (const v of versions) {
@@ -6209,16 +6209,16 @@ function dirGalleryRepos(versions) {
   return [...set];
 }
 
-// dirIsFavorite: katalog liczy się jako ulubiony, gdy oznaczono gwiazdką
-// wprost ("dir:") albo gdy ulubione jest repozytorium galerii, z którego pochodzi.
+// dirIsFavorite: a directory counts as a favourite when starred
+// directly ("dir:") or when the gallery repository it comes from is a favourite.
 function dirIsFavorite(dir, versions) {
   if (isFav("dir:" + dir)) return true;
   return dirGalleryRepos(versions).some(full => isFav("gh:" + full));
 }
 
-// favoriteReposNotInstalled: ulubione repozytoria galerii, których jeszcze
-// nie ma w magazynie — ulubione ≠ instalacja (TASK-20), więc mogą tu wisieć
-// bez żadnej przypisanej wersji.
+// favoriteReposNotInstalled: favourite gallery repositories that are not yet
+// in the store - favourite != installation (TASK-20), so they may hang here
+// with no assigned version.
 function favoriteReposNotInstalled(versions) {
   const installed = new Set(dirGalleryRepos(versions));
   return (S.state.favorites || [])
@@ -6290,8 +6290,8 @@ async function applyGalleryUpdate(u) {
   refresh();
 }
 
-// Plik .zip z wtyczką (strefa upuszczania w arkuszu): wgrywa się od razu po upuszczeniu albo wyborze
-// pliku, a arkusz przechodzi do kroku 2 z tą wtyczką (wgrana wersja jest od razu zaakceptowana).
+// A .zip file with a plugin (drop zone in the sheet): uploaded right after the drop or the file
+// choice, and the sheet moves to step 2 with this plugin (the uploaded version is approved right away).
 async function uploadPlugin(files) {
   files = [...(files || [])];
   const file = files[0];
@@ -6334,14 +6334,14 @@ async function saveDevicePlugins(d, next) {
   refresh();
 }
 
-// ------------------------------------------------ zakładka: galeria wtyczek (TASK-10)
+// ------------------------------------------------ tab: plugin gallery (TASK-10)
 //
-// "Dostępna aktualizacja": od TASK-12 to dane z serwera (GET
-// /api/admin/gallery/updates — porównanie sha release'u/commita z sha
-// przypiętym w source_ref, patrz gallery.go CheckUpdates), a nie heurystyka
-// po numerze wersji z _meta.lua. Dopóki S.galUpdates się nie wczyta (albo dla
-// repo, którego jeszcze nie sprawdzono), zostaje przybliżenie po tagu — proste
-// i tanie, bez dodatkowego zapytania do GitHuba.
+// "Dostępna aktualizacja" (update available): since TASK-12 this is data from the server (GET
+// /api/admin/gallery/updates - comparing the release/commit sha with the sha
+// pinned in source_ref, see gallery.go CheckUpdates), not a heuristic
+// on the _meta.lua version number. Until S.galUpdates loads (or for a
+// repo not yet checked), an approximation by tag remains - simple
+// and cheap, with no extra request to GitHub.
 
 function galleryVersionsFor(repo) {
   const prefix = repo.full_name.toLowerCase() + "@";
@@ -6366,17 +6366,17 @@ async function refreshGallery() {
   refresh();
 }
 
-// ------------------------------------------------ arkusz „Dodaj wtyczkę” (TASK-33, TASK-54)
+// ------------------------------------------------ "Dodaj wtyczkę" sheet (TASK-33, TASK-54)
 //
-// Kreator w dwóch krokach: 1) źródło (kafle: galeria / własny plik .zip / już w panelu) i wybór
-// wtyczek — z galerii można zaznaczyć kilka naraz — 2) czytniki, ostrzeżenie i „Dodaj”. To te same
-// wywołania co wcześniej (gallery/install, plugins, devices/{id}/plugins, shared-plugins), więc PC-004
-// bez zmian: przypisanie to stan docelowy, a instalację potwierdza czytnik. Przed instalacją wtyczek
-// spoza koligilo stoi pełne ostrzeżenie o zewnętrznym kodzie (jedno na cały wybór).
-// Arkusz mieszka w S.addSheet (przeżywa przerysowania; render() odtwarza przewinięcie i fokus).
-// Wybór z galerii (sh.picks) przeżywa szukanie, zmianę strony i zmianę źródła; z magazynu wybiera się jedną
-// wtyczkę (sh.sha). Instalacje z galerii idą po kolei, a przypisanie to jeden zapis na czytnik ze
-// WSZYSTKIMI nowymi wtyczkami naraz — kolejne zapisy z tego samego stanu urządzenia nadpisywałyby poprzednie.
+// A two-step wizard: 1) source (tiles: gallery / own .zip file / already in the panel) and plugin
+// choice - several can be selected at once from the gallery - 2) readers, warning and "Dodaj" (add). These are the same
+// calls as before (gallery/install, plugins, devices/{id}/plugins, shared-plugins), so PC-004
+// is unchanged: assignment is a target state, and the reader confirms installation. Before installing plugins
+// from outside koligilo, a full warning about external code stands (one for the whole selection).
+// The sheet lives in S.addSheet (survives re-renders; render() restores scroll and focus).
+// The gallery selection (sh.picks) survives search, page change and source change; from the store one
+// plugin is chosen (sh.sha). Gallery installs go one after another, and assignment is one write per reader with
+// ALL the new plugins at once - consecutive writes from the same device state would overwrite the previous ones.
 
 function newSheet(src) {
   return { src, picks: [], sha: null, devices: null, shared: false, busy: false, prog: null, msg: null, step: 1 };
@@ -6386,7 +6386,7 @@ function openAddSheet(src, q, devIds) {
   S.addSheet = newSheet(src || "galeria");
   if (devIds) { S.addSheet.devices = new Set(devIds); S.addSheet.forDev = devIds.length === 1 ? devIds[0] : null; }
   if (q != null) { S.galQ = q; S.galPage = 1; }
-  render(); // arkusz od razu; galeria (GitHub) dociąga się w tle
+  render(); // the sheet right away; the gallery (GitHub) loads in the background
   return refresh().then(() => document.getElementById(S.addSheet && S.addSheet.src === "galeria" ? "f-galq" : "sh-close")?.focus());
 }
 
@@ -6403,13 +6403,13 @@ function sheetSrc(id) {
   return refresh().then(() => document.getElementById(id === "galeria" ? "f-galq" : "sh-src-" + id)?.focus());
 }
 
-// czytniki zaznaczone domyślnie: te, które już pozwoliły na wtyczki (reszta i tak czekałaby na zgodę)
+// readers selected by default: those that already allowed plugins (the rest would wait for consent anyway)
 function sheetDevices(sh) {
   if (!sh.devices) sh.devices = new Set(S.state.devices.filter(d => d.plugins_allowed).map(d => d.id));
   return sh.devices;
 }
 
-// wybrane wtyczki: z galerii (sh.picks) albo jedna z magazynu (sh.sha)
+// selected plugins: from the gallery (sh.picks) or one from the store (sh.sha)
 function sheetPicked(sh) {
   if (sh.src === "galeria") return sh.picks.map(pk => ({ name: galleryTitle(pk.repo.full_name), pk }));
   if (sh.src === "magazyn" && sh.sha) {
@@ -6427,8 +6427,8 @@ function sheetGoStep(n) {
   document.getElementById(n === 2 ? "sh-go" : "sh-next")?.focus();
 }
 
-// Źródła (TASK-54): najczęstsza droga to galeria, więc arkusz zaczyna się od jej pola szukania, a pozostałe dwa źródła
-// są linkami pod nim. W widoku „.zip” i „z panelu” jedna linia wraca do galerii i pokazuje drugie źródło.
+// Sources (TASK-54): the most common route is the gallery, so the sheet starts with its search field, and the other two sources
+// are links under it. In the ".zip" and "z panelu" (from the panel) views one line returns to the gallery and shows the other source.
 function sheetSrcLinks(sh) {
   const link = (id, label) => h("button", { type: "button", id: "sh-src-" + id, class: "linkbtn", disabled: sh.busy, onclick: () => sheetSrc(id) }, label);
   const zip = link("zip", t("wgraj plik .zip")), store = link("magazyn", t("wybierz z panelu"));
@@ -6442,7 +6442,7 @@ function addSheet() {
   return h("div", { class: "sheet-back", onmousedown: ev => { if (ev.target === ev.currentTarget && !sh.busy) closeAddSheet(); } },
     h("div", { class: "sheet addsheet" + (sh.src !== "zip" ? " tall" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title" },
       h("header", { class: "sheet-head" },
-        // otwarty z wiersza czytnika („Wybierz…”, TASK-73): nagłówek mówi, dla którego czytnika
+        // opened from a reader row ("Wybierz…", TASK-73): the header says which reader it is for
         h("h2", { id: "sheet-title" }, sheetForName(sh) ? t("Dodaj wtyczkę: %1", sheetForName(sh)) : t("Dodaj wtyczkę")),
         h("button", { type: "button", id: "sh-close", "aria-label": t("Zamknij"), disabled: sh.busy, onclick: closeAddSheet }, "×")),
       h("div", { class: "sheet-body" },
@@ -6452,12 +6452,12 @@ function addSheet() {
 
 function sheetForName(sh) {
   const d = sh.forDev && S.state.devices.find(x => x.id === sh.forDev);
-  // tylko dopóki wybór czytników to nadal ten jeden (krok 2 pozwala go zmienić)
+  // only as long as the reader selection is still that single one (step 2 lets you change it)
   return d && (!sh.devices || (sh.devices.size === 1 && sh.devices.has(d.id))) ? (d.name || d.model) : null;
 }
 
-// Filtry wyników galerii (TASK-54): chipy z licznikami liczonymi z wyników bieżącej strony; zastępują nagłówki
-// sekcji „Od autora koligilo” i „Społeczność”. Wybór przeżywa szukanie.
+// Gallery result filters (TASK-54): chips with counters computed from the current page's results; they replace the
+// "Od autora koligilo" and "Społeczność" section headings. The choice survives search.
 const GAL_FILTERS = [["all", t("Wszystkie")], ["author", t("od autora koligilo")], ["panel", t("w panelu")], ["update", t("nowa wersja")]];
 function galItems(g) {
   const promo = (g.promoted || []).length > 0 && g.page === 1 ? g.promoted.map(r => ({ r, promoted: true })) : [];
@@ -6493,7 +6493,7 @@ function sheetGallery(sh) {
         h("button", { type: "button", class: "linkbtn", disabled: S.galBusy, onclick: refreshGallery }, S.galBusy ? t("Odświeżam…") : t("Odśwież z GitHuba"))),
       h("div", { class: "fchips shfilters", role: "group", "aria-label": t("Filtr wyników") }, GAL_FILTERS.map(([id, label]) => {
         const n = items.filter(it => galMatch(it, id)).length;
-        if (!n && id !== "all" && flt !== id) return null; // pusty filtr nic nie daje
+        if (!n && id !== "all" && flt !== id) return null; // an empty filter gives nothing
         return h("button", { type: "button", "aria-pressed": String(flt === id), onclick: () => { S.galFilter = id; render(); } }, `${label} (${n})`);
       })),
       shown.length === 0
@@ -6505,8 +6505,8 @@ function sheetGallery(sh) {
         g.total > g.page * 30 && h("button", { type: "button", onclick: () => { S.galPage++; refresh(); } }, t("Więcej wyników →")))]);
 }
 
-// Jedna linia na wtyczkę (~34 px): gwiazdka, nazwa, plakietki, opis z elipsą, ★ N, ↗ i „Wybierz”. Repozytorium, aktualizacja
-// i release są w dymku wiersza, pełny opis w dymku opisu.
+// One line per plugin (~34 px): star, name, badges, description with an ellipsis, ★ N, ↗ and "Wybierz" (choose). The repository, update
+// and release are in the row's tooltip, the full description in the description tooltip.
 function sheetRepoRow(repo, promoted) {
   const sh = S.addSheet, on = sh.picks.some(p => p.repo.full_name === repo.full_name);
   const versions = galleryVersionsFor(repo), update = galleryUpdateAvailable(repo, versions);
@@ -6534,8 +6534,8 @@ function sheetTogglePick(repo, promoted) {
   render();
 }
 
-// Własny plik .zip (TASK-54): pasek upuszczania w jednej linii (przycisk, limity) i zdanie, że wtyczka to kod z pełnymi
-// uprawnieniami. Plik nadal wgrywa się od razu po wybraniu i przechodzi do wyboru czytników.
+// Own .zip file (TASK-54): a drop bar in one line (button, limits) and a sentence that a plugin is code with full
+// privileges. The file is still uploaded right after choosing and moves on to the reader choice.
 function sheetZip(sh) {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("div", {},
@@ -6553,10 +6553,10 @@ function sheetZip(sh) {
     S.uploadMsg && h("p", { class: S.uploadMsg.ok ? "ok" : "err", role: "status" }, S.uploadMsg.text));
 }
 
-// wtyczki, które panel już ma i może przypisać (tylko zaakceptowane wersje)
+// plugins the panel already has and can assign (accepted versions only)
 const SRC_LABEL = { upload: t("wgrany plik .zip"), galeria: t("z galerii"), "urządzenie": t("z czytnika") };
-// Kolumna „Źródło” w szczegółach wtyczki: po polsku dalej surowa wartość protokołu (plugins.go: Src*),
-// ale przez t(), żeby nie została po polsku w angielskim panelu. Wartości w danych bez zmian.
+// The "Źródło" (source) column in plugin details: in Polish it is still the raw protocol value (plugins.go: Src*),
+// but through t(), so it does not stay Polish in the English panel. Values in the data unchanged.
 const PLUG_SRC = { upload: t("upload"), galeria: t("galeria"), "urządzenie": t("urządzenie") };
 function sheetStoreDirs() {
   const by = new Map();
@@ -6568,8 +6568,8 @@ function sheetStoreDirs() {
   return [...by].sort((a, b) => pluginTitle(a[0]).localeCompare(pluginTitle(b[0]), "pl"));
 }
 
-// „Już w panelu” jako tabela (TASK-54): wtyczka, wersja (wiele wersji = jedna kolumna z numerami), źródło, na ilu czytnikach
-// jest ustawiona jako cel („3 z 4”) i wybór. Szczegóły wersji są w szufladzie ekranu Wtyczki.
+// "Już w panelu" (already in the panel) as a table (TASK-54): plugin, version (many versions = one column with numbers), source, on how many readers
+// it is set as the target ("3 z 4") and the choice. Version details are in the Plugins screen's drawer.
 function sheetStore(sh) {
   const dirs = sheetStoreDirs(), devs = S.state.devices;
   if (!S.plugins) return h("p", { class: "loading" }, t("Wczytuję wtyczki z panelu…"));
@@ -6597,7 +6597,7 @@ function sheetStore(sh) {
       }))))));
 }
 
-// krok 2, lewa część: karty wybranych wtyczek (z galerii: z „×” i, gdy repozytorium ma kilka katalogów *.koplugin, z wyborem katalogu)
+// step 2, left part: cards of selected plugins (from the gallery: with "×" and, when the repository has several *.koplugin directories, a directory choice)
 function sheetCards(sh) {
   if (sh.src !== "galeria") {
     const x = sheetPicked(sh)[0], v = x.v;
@@ -6635,8 +6635,8 @@ function sheetBtnLabel(sh, nPlug, nDev) {
   return w ? t("Dodaj %1 do panelu", w) : t("Dodaj do panelu");
 }
 
-// Krok 2 (TASK-54): czytniki jako tabela — pole wyboru, zgoda, wtyczki, które czytnik już ma jako cel, i uwaga. Czytnik bez zgody
-// też można zaznaczyć (to stan docelowy), ale instalację zatwierdza wyłącznie czytnik (PC-004). „Wspólna” to ostatni wiersz.
+// Step 2 (TASK-54): readers as a table - checkbox, consent, plugins the reader already has as a target, and a remark. A reader without consent
+// can also be selected (it is a target state), but installation is approved only by the reader (PC-004). "Wspólna" is the last row.
 function sheetDevTable(sh) {
   const devs = S.state.devices, chosen = sheetDevices(sh);
   if (devs.length === 0) return h("p", { class: "muted small", style: "margin:8px 0 0" }, t("Brak połączonych czytników — wtyczka trafi tylko do panelu."));
@@ -6680,7 +6680,7 @@ function sheetWarn(sh) {
       : t("Napisali go ludzie spoza koligilo i KOReadera. Na czytniku mają pełny dostęp do plików, sieci i ustawień. Zajrzyj do repozytoriów, zanim klikniesz „Dodaj”. Czytnik i tak zapyta o zgodę przed instalacją."));
 }
 
-// Zdanie o cudzym kodzie w stopce kroku 1 (TASK-54): ostrzeżenie zostaje widoczne przy wyborze, pełne jest w kroku 2.
+// A sentence about foreign code in the step 1 footer (TASK-54): the warning stays visible at the choice, the full one is in step 2.
 const sheetCodeLine = () => h("p", { class: "small shcodeline" }, h("b", {}, t("⚠ Wtyczki spoza koligilo to cudzy kod.") + " "), t("Pełne ostrzeżenie zobaczysz przed dodaniem."));
 
 function sheetFoot(sh) {
@@ -6692,7 +6692,7 @@ function sheetFoot(sh) {
     h("p", { class: "muted small" }, sh.src === "galeria" ? t("Kliknij „Wybierz” przy jednej lub kilku wtyczkach.") : t("Kliknij „Wybierz” przy wtyczce.")), msg);
   if (!sheetStep2(sh)) return h("footer", { class: "sheet-foot" }, code,
     h("div", { class: "row shpick" },
-      // wybrane wtyczki jako czipy z „×”: cofnięcie wyboru bez wracania do wiersza na liście
+      // selected plugins as chips with "×": undoing the choice without going back to the row in the list
       h("span", { class: "shchips grow", role: "group", "aria-label": t("Wybrane wtyczki") }, picked.map(x => h("span", { class: "fchip" },
         h("span", { class: "fchip-s" }, x.name),
         h("button", { type: "button", class: "fchip-x", "aria-label": t("Usuń „%1” z wyboru", x.name), disabled: sh.busy,
@@ -6711,7 +6711,7 @@ function sheetFoot(sh) {
     msg);
 }
 
-// Komunikat po dodaniu (na dole strony, znika sam) i chwilowe podświetlenie nowych wierszy macierzy.
+// Message after adding (at the bottom of the page, disappears on its own) and a brief highlight of the new matrix rows.
 let plugToastTimer = null, plugFlashTimer = null;
 function plugToast(text) {
   S.plugToast = text;
@@ -6732,7 +6732,7 @@ function plugToastBox() {
 async function sheetSubmit() {
   const sh = S.addSheet;
   sh.busy = true; sh.msg = null; sh.prog = null; render();
-  const added = [], failed = []; // added: {pk?, plugin}; failed: pk z błędem
+  const added = [], failed = []; // added: {pk?, plugin}; failed: pk with an error
   if (sh.src === "galeria") {
     const todo = [...sh.picks];
     for (const [i, pk] of todo.entries()) {
@@ -6750,11 +6750,11 @@ async function sheetSubmit() {
           if (!pk.path) pk.path = pk.candidates[0] === "." ? "" : pk.candidates[0];
         }
         if (res.status === 400 && res.data && res.data.needs_dir) {
-          // serwer pyta o nazwę katalogu: pole na karcie, podpowiedź z nazwy repo wpisana tylko w placeholder
+          // the server asks for the directory name: a field on the card, a hint from the repo name entered only as a placeholder
           const first = !pk.needsDir;
           pk.needsDir = true;
           pk.dirHint = res.data.suggested_dir || "";
-          if (first) pk.dir = pk.dirHint; // pierwszy raz podpowiedź jest wartością do poprawienia, nie zgaduje po cichu
+          if (first) pk.dir = pk.dirHint; // the first time the hint is a value to correct, it does not guess silently
         }
         pk.err = (res.data && res.data.error) || `HTTP ${res.status}`;
       } catch (e) { pk.err = e.message; }
@@ -6764,7 +6764,7 @@ async function sheetSubmit() {
     const v = (S.plugins || []).find(x => x.sha256 === sh.sha);
     if (v) added.push({ plugin: v });
   }
-  // jedno przypisanie na czytnik ze wszystkimi nowymi wtyczkami naraz
+  // one assignment per reader with all the new plugins at once
   const names = [], errs = [];
   const add = Object.fromEntries(added.map(x => [x.plugin.dir, x.plugin.sha256]));
   if (added.length && sh.shared) {
@@ -6803,18 +6803,18 @@ async function sheetSubmit() {
     : added.length > 1 ? t("Dodano %1 do panelu. Przypisz je czytnikom w tabeli (znak ＋).", what)
     : t("Dodano %1 do panelu. Przypisz ją czytnikom w tabeli (znak ＋).", what));
   await refresh();
-  document.querySelector("tr.flash")?.scrollIntoView({ block: "center" }); // środek, żeby komunikat u dołu nie zasłonił wiersza
+  document.querySelector("tr.flash")?.scrollIntoView({ block: "center" }); // the middle, so that the message at the bottom does not cover the row
   document.getElementById("b-add")?.focus();
 }
 
 // ---------------------------------------------------------------- start
 
-// ------------------------------------------------ zakładka: czcionki (TASK-36, PC-018)
+// ------------------------------------------------ tab: fonts (TASK-36, PC-018)
 //
-// Pliki TTF/OTF trafiają na czytniki, które w menu koligilo włączyły „Synchronizuj czcionki”.
-// Czcionka to dane, nie kod, więc nie ma potwierdzenia każdej zmiany na czytniku — zgoda jest
-// jedna i tylko tam (panel nie może jej włączyć). Wybór czcionki w książce to osobna grupa
-// „Wybór czcionek” w „Co synchronizować”; ta zakładka dostarcza same pliki.
+// TTF/OTF files go to readers that enabled "Synchronizuj czcionki" (sync fonts) in the koligilo menu.
+// A font is data, not code, so there is no confirmation of every change on the reader - consent is
+// single and only there (the panel cannot enable it). Font choice in a book is a separate group
+// "Wybór czcionek" in "Co synchronizować"; this tab delivers just the files.
 
 function fmtSize(n) {
   if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1).replace(".", I18n.lang() === "en" ? "." : ",") + " MB";
@@ -6823,13 +6823,13 @@ function fmtSize(n) {
 const FONT_SRC = { upload: t("wgrana z panelu"), "urządzenie": t("z czytnika"), "katalog": t("z katalogu polecanych") };
 const FONT_SCRIPTS = [["all", t("Wszystkie")], ["lat", t("Łacina")], ["cyr", t("Cyrylica")], ["grc", t("Greka")], ["ara", t("Arabski")], ["ipa", "IPA"], ["acc", t("Dostępność")]];
 
-// TASK-38: zakładka „Czcionki” w trzech widokach wewnętrznych (Biblioteka · Katalog · Czytniki), z banerem
-// „czeka na akceptację” nad nimi. Kolejność i warianty zatwierdzone w selektorze (wybor/czcionki-panel).
+// TASK-38: the "Czcionki" tab in three inner views (Biblioteka · Katalog · Czytniki), with a "czeka na akceptację"
+// (awaiting approval) banner above them. Order and variants approved in the selector (wybor/czcionki-panel).
 
-// Rodzina pliku: z serwera (f.family), a bez niej zgadnięta z nazwy („Literata-Bold.ttf” → „Literata”).
+// File family: from the server (f.family), and without it guessed from the name ("Literata-Bold.ttf" -> "Literata").
 function fontFamily(f) {
   if (f.family) return f.family;
-  if (f.source === "katalog" && f.source_ref) return f.source_ref; // katalog zapisuje tu nazwę rodziny
+  if (f.source === "katalog" && f.source_ref) return f.source_ref; // the catalog stores the family name here
   const stem = f.file.replace(/\.[^.]+$/, "");
   return (stem.split("-")[0].replace(/_/g, " ").trim()) || stem;
 }
@@ -6871,7 +6871,7 @@ async function uploadFonts(files) {
   await refresh();
 }
 
-// Katalog polecanych (TASK-37): serwer sam pobiera pliki z przypiętych adresów i sprawdza ich sumy.
+// Recommended catalog (TASK-37): the server itself downloads files from pinned addresses and checks their sums.
 async function addCatalogFamilies(fams) {
   S.fontCatBusy = fams.map(f => f.id); S.fontMsg = null; render();
   let added = 0;
@@ -6924,7 +6924,7 @@ function fontBanner(pending) {
     h("button", { type: "button", class: "ghost", onclick: () => deleteFonts(pending, t("czcionki od czytników")) }, t("Usuń")));
 }
 
-// Jedno zdanie stanu pod tytułem: ile plików, kto czeka, co wymaga uwagi.
+// One state sentence under the title: how many files, who is waiting, what needs attention.
 function fontSentence(fonts) {
   const active = fonts.filter(f => f.active), pending = fonts.filter(f => !f.approved);
   const devs = S.state.devices || [];
@@ -6942,8 +6942,8 @@ function fontSentence(fonts) {
 
 const FONT_VIEWS = [["lib", t("Biblioteka")], ["cat", t("Katalog")], ["dev", t("Czytniki")]];
 function showFontView(id) { S.fontView = id; render(); document.getElementById("fonttab-" + id)?.focus(); }
-// Podnawigacja wewnątrz widoku (TASK-69: jeden komponent zamiast przycisków i spisów w różnych stylach).
-// list: [[id, etykieta, licznik?]], go(id): przełącza; strzałki, Home i End jak w pasku zakładek.
+// Sub-navigation inside a view (TASK-69: one component instead of buttons and indexes in various styles).
+// list: [[id, label, counter?]], go(id): switches; arrows, Home and End as in the tab bar.
 function subTabs(list, cur, { label, idp, panel, go }) {
   return h("div", { class: "tabs", role: "tablist", "aria-label": label },
     list.map(([id, text, n], i) => h("button", {
@@ -6962,8 +6962,8 @@ function fontTablist(cur, counts) {
   return subTabs(FONT_VIEWS.map(([id, label]) => [id, label, counts[id]]), cur, { label: t("Czcionki"), idp: "fonttab-", panel: "fontpanel", go: showFontView });
 }
 
-// Cienki pasek upuszczania w jednej linii (TASK-38): przerywana ramka, napis, „Wybierz pliki…”, limity. Strefa dalej przyjmuje
-// upuszczone pliki. Pole plików ma id f-font-files, bo klika je też przycisk „Dodaj czcionki” w nagłówku widoku.
+// A thin drop bar in one line (TASK-38): dashed frame, label, "Wybierz pliki…" (choose files), limits. The zone still accepts
+// dropped files. The file input has id f-font-files, because the "Dodaj czcionki" button in the view header clicks it too.
 function fontDropzone() {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("div", { class: "fdrop", id: "f-drop", role: "group", "aria-label": t("Wgraj czcionkę"),
@@ -6977,12 +6977,12 @@ function fontDropzone() {
       h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, t("Jak to działa ›"))));
 }
 
-// Próbka kroju (TASK-38): bajty idą z GET /api/admin/fonts/{sha}/file przez
-// fetch z nagłówkiem panelu (token admina nie może trafić do <link>/@font-face),
-// a przeglądarka dostaje je jako FontFace z bufora. Ładujemy tylko jeden plik na
-// rodzinę (styl podstawowy), raz na sha.
+// Typeface sample (TASK-38): the bytes come from GET /api/admin/fonts/{sha}/file through
+// fetch with the panel header (the admin token must not end up in <link>/@font-face),
+// and the browser gets them as a FontFace from a buffer. We load only one file per
+// family (the base style), once per sha.
 const FONT_SAMPLE = "Zażółć gęślą jaźń · Pchnąć w tę łódź jeża · 0123456789";
-const fontFaces = new Map(); // sha → nazwa rodziny | Promise | null (nie wyszło)
+const fontFaces = new Map(); // sha -> family name | Promise | null (did not work out)
 function sampleFile(g) {
   const plain = f => !/bold|italic|oblique|black|light|thin|medium|semibold|heavy/i.test(f.file);
   return g.files.find(f => /regular|roman|book/i.test(f.file) && plain(f)) || g.files.find(plain) || g.files[0];
@@ -7011,8 +7011,8 @@ function fontSample(g) {
   return el;
 }
 
-// Styl pliku z jego nazwy („Atkinson-BoldItalic.ttf” → „Bold Italic”); bez myślnika to Regular. Kolejność: Regular, Italic,
-// Bold, Bold Italic, reszta alfabetycznie. To tylko etykieta czipa — rodzinę liczy fontFamily (zgodnie z fontFamilyName w Go).
+// File style from its name ("Atkinson-BoldItalic.ttf" -> "Bold Italic"); without a hyphen it is Regular. Order: Regular, Italic,
+// Bold, Bold Italic, the rest alphabetically. This is only the chip label - the family is computed by fontFamily (matching fontFamilyName in Go).
 function fontStyleOf(f) {
   const stem = f.file.replace(/\.[^.]+$/, ""), i = stem.lastIndexOf("-");
   const st = (i >= 0 ? stem.slice(i + 1) : "Regular").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").trim();
@@ -7021,8 +7021,8 @@ function fontStyleOf(f) {
 const FONT_STYLE_ORDER = ["regular", "italic", "bold", "bold italic"];
 function fontStyleRank(f) { const i = FONT_STYLE_ORDER.indexOf(fontStyleOf(f).toLowerCase()); return i < 0 ? 99 : i; }
 
-// Rodzina w bibliotece (TASK-38): nazwa, odznaka i meta w nagłówku, pod spodem duża próbka kroju. „Pliki” rozwija czipy
-// (styl i rozmiar) z „×”, które usuwa jeden plik po potwierdzeniu; pełna nazwa pliku jest w dymku.
+// Family in the library (TASK-38): name, badge and meta in the header, a large typeface sample below. "Pliki" (files) expands chips
+// (style and size) with "×" that delete one file after confirmation; the full file name is in the tooltip.
 function fontFamilyItem(g) {
   const open = !!S.fontOpen[g.name], n = g.files.length;
   const badge = g.pending.length ? h("span", { class: "badge warn" }, t("czeka na akceptację"))
@@ -7055,11 +7055,11 @@ function fontLibraryPane(fonts) {
         : h("div", { class: "flist" }, groups.map(fontFamilyItem)))];
 }
 
-// Próbka kroju z katalogu (TASK-73): dopiero na kliknięcie. Plik stylu podstawowego bierzemy
-// z biblioteki, gdy rodzina już jest w panelu, a inaczej z przypiętego adresu z katalogu
-// (to jedyne żądanie panelu poza własny serwer, więc mówi o tym dymek przycisku) i sprawdzamy
-// sumę sha256 z katalogu. Bajty trafiają tylko do FontFace w tej przeglądarce.
-const catSamples = {}; // id rodziny → "busy" | nazwa FontFace | "err"
+// Catalog typeface sample (TASK-73): only on click. The base-style file is taken
+// from the library when the family is already in the panel, otherwise from the pinned catalog
+// address (this is the only panel request outside its own server, so the button tooltip says so) and we check
+// the sha256 sum from the catalog. The bytes go only into a FontFace in this browser.
+const catSamples = {}; // family id -> "busy" | FontFace name | "err"
 async function loadCatalogSample(f) {
   const sm = f.sample;
   if (!sm) return;
@@ -7082,7 +7082,7 @@ async function loadCatalogSample(f) {
   } catch { catSamples[f.id] = "err"; }
   render();
 }
-// W tabeli katalogu próbka zastępuje jednoliniowy opis (po kliknięciu „Próbka”); błąd też mieści się w tej linii.
+// In the catalog table the sample replaces the one-line description (after clicking "Próbka"); the error fits in this line too.
 function catalogLine(f, withDesc) {
   const st = f.sample ? catSamples[f.id] : null;
   if (st === "err") return h("div", { class: "fdesc muted small", title: t("Próbki nie udało się wczytać (brak internetu albo plik się zmienił).") }, t("Próbki nie udało się wczytać (brak internetu albo plik się zmienił)."));
@@ -7098,7 +7098,7 @@ function catalogSampleBtn(f) {
     onclick: () => loadCatalogSample(f) }, st === "busy" ? t("Wczytuję…") : t("Próbka"));
 }
 
-// Katalog polecanych jako tabela (TASK-38): rodzina z opisem w jednej linii, pismo, rozmiar, licencja i akcje w ostatniej kolumnie.
+// Recommended catalog as a table (TASK-38): the family with a one-line description, script, size, license and actions in the last column.
 function fontCatalogTable(list, busy, added) {
   return h("div", { class: "fcat-wrap" }, labelCells(h("table", { class: "fcat" },
     h("thead", {}, h("tr", {}, h("th", {}, t("Rodzina")), h("th", {}, t("Pismo")), h("th", {}, t("Rozmiar")), h("th", {}, t("Licencja")),
@@ -7129,7 +7129,7 @@ function fontCatalogPane() {
       h("button", { type: "button", class: "linkbtn", onclick: () => showHow("fonts") }, t("Jak to działa ›"))),
     h("div", { class: "fchips", role: "group", "aria-label": t("Filtr pisma") }, FONT_SCRIPTS.map(([id, label]) => {
       const n = cat.filter(f => !done(f) && hasTag(f, id)).length;
-      if (!n && sc !== id) return null; // pusty filtr nic nie daje
+      if (!n && sc !== id) return null; // an empty filter gives nothing
       return h("button", { type: "button", "aria-pressed": String(sc === id), onclick: () => { S.fontScript = id; render(); } }, `${label} (${n})`);
     })),
     cat.some(f => f.starter) && h("div", { class: "row", style: "margin-bottom:8px" },
@@ -7144,8 +7144,8 @@ function fontCatalogPane() {
       : fontCatalogTable(todo, busy, false));
 }
 
-// Czytniki jako tabela (TASK-38): zgoda znakiem, pasek „14/18”, uwagi. Instrukcja zgody jest jedna, pod tabelą
-// (zgodę daje wyłącznie czytnik, PC-018), a nie powtórzona w każdym wierszu.
+// Readers as a table (TASK-38): consent as a mark, a "14/18" bar, remarks. There is one consent instruction, under the table
+// (consent is given only by the reader, PC-018), not repeated in every row.
 function fontDeviceInfo(d, active) {
   const inv = new Map((d.font_inventory || []).map(x => [x.file, x.sha256]));
   const have = active.filter(f => inv.get(f.file) === f.sha256).length;
@@ -7181,9 +7181,9 @@ function fontDevicesTable(devs, active) {
     noc && h("p", { class: "muted small fdev-help" }, t("Zgodę włącza się tylko na czytniku: %1 → Synchronizuj czcionki.", CONSENT_PATH()))];
 }
 
-// Przydział rodzin do czytników (TASK-38): przełącznik wyłącza rodzinę tylko
-// jako filtr stanu docelowego — czytnik usunie jej pliki z manifestu koligilo
-// przy następnej synchronizacji. Czytnik bez zgody na czcionki dostaje „brak” (jak w tabeli zgód).
+// Family assignment to readers (TASK-38): the switch turns a family off only
+// as a target-state filter - the reader will remove its files from the koligilo manifest
+// at the next sync. A reader without font consent gets "brak" (none) (as in the consent table).
 async function assignFont(dev, family, on, text) {
   try {
     await api("POST", "/api/admin/fonts/assign", { device: dev, family, on });
@@ -7197,9 +7197,9 @@ function fontSwitch(checked, label, onchange, part) {
   if (part) inp.indeterminate = true;
   return h("label", { class: "switch" + (part ? " part" : ""), title: label }, inp, h("span", {}));
 }
-// Gęsta siatka (TASK-38): kolumny równej szerokości (table-layout: fixed), nazwa czytnika w jednej linii z wielokropkiem,
-// pod nią „zgoda” / „brak zgody”, komórki bez zgody to „—”, „Wszystkie” przed czytnikami. Czytniki jednej grupy nie są
-// tu zwijane (czcionki nie zależą od grup). Wąskie okno dostaje karty rodzin (fontMatrixCards).
+// Dense grid (TASK-38): equal-width columns (table-layout: fixed), the reader name on one line with an ellipsis,
+// under it "zgoda" / "brak zgody" (consent / no consent), cells without consent are "-", "Wszystkie" before the readers. Readers of one group are not
+// collapsed here (fonts do not depend on groups). A narrow window gets family cards (fontMatrixCards).
 function fontMatrix(groups, devs) {
   const on = (d, name) => !(d.fonts_off || []).includes(name);
   const ready = devs.filter(d => d.fonts_allowed);
@@ -7268,25 +7268,25 @@ function fontsTab() {
     h("div", { id: "fontpanel", role: "tabpanel", "aria-labelledby": "fonttab-" + cur }, body));
 }
 
-// ------------------------------------------------ zakładka: słowniki (TASK-55, PC-020)
+// ------------------------------------------------ tab: dictionaries (TASK-55, PC-020)
 //
-// Słowniki StarDict trafiają na czytniki, które w menu koligilo włączyły „Synchronizuj słowniki”.
-// Jak czcionki: dane, nie kod, jedna zgoda i tylko na czytniku. Źródła: wgranie z panelu albo
-// katalog z listy KOReadera — serwer pobiera wtedy plik sam, w tle (to minuty i dziesiątki MB,
-// więc POST tylko startuje zadanie, a panel odpytuje /api/admin/dicts co 2 s, dopóki któreś trwa).
-// Logika bez DOM (filtry, stan czytnika, postęp) jest w web/dicts.js.
+// StarDict dictionaries go to readers that enabled "Synchronizuj słowniki" (sync dictionaries) in the koligilo menu.
+// Like fonts: data, not code, one consent and only on the reader. Sources: upload from the panel or
+// a catalog from the KOReader list - the server then downloads the file itself, in the background (that is minutes and tens of MB,
+// so POST only starts a job, and the panel polls /api/admin/dicts every 2 s while any is running).
+// Logic without the DOM (filters, reader state, progress) is in web/dicts.js.
 
 const DICT_SRC = { upload: t("wgrany z panelu"), "katalog": t("z katalogu KOReadera") };
 const DICT_PAGE = 50;
 const DICT_ARCHIVE = /\.(zip|tar|tgz|tar\.gz|tar\.bz2|tar\.zst)$/i;
 
 let langNames = null;
-try { langNames = new Intl.DisplayNames([I18n.lang() === "en" ? "en" : "pl"], { type: "language" }); } catch { /* stare przeglądarki: zostają kody */ }
-// Języki, których przeglądarka nie nazywa (zwraca sam kod): klasyczne, występujące w katalogu słowników.
+try { langNames = new Intl.DisplayNames([I18n.lang() === "en" ? "en" : "pl"], { type: "language" }); } catch { /* old browsers: the codes stay */ }
+// Languages the browser does not name (it returns just the code): classical ones occurring in the dictionary catalog.
 const LANG_FALLBACK = { grc: t("starogrecki"), ang: t("staroangielski"), ota: t("osmańsko-turecki") };
 function langName(code) {
   if (!code) return "";
-  // Nieznany kod przeglądarka oddaje w postaci kodu (czasem skróconego do 2 liter) — wtedy zostaje nasz.
+  // The browser returns an unknown code as the code itself (sometimes shortened to 2 letters) - then ours stays.
   try { const n = langNames && langNames.of(code); return n && !/^[a-z]{2,3}$/i.test(n) ? n : LANG_FALLBACK[code] || code; } catch { return LANG_FALLBACK[code] || code; }
 }
 const fmtCount = n => Number(n).toLocaleString(I18n.lang() === "en" ? "en" : "pl");
@@ -7301,7 +7301,7 @@ async function dictsLoad() {
     const got = done.map(id => S.dicts.find(d => d.source === "katalog" && d.source_ref === id)).filter(Boolean);
     if (got.length) S.dictMsg = { ok: true, text: t("Pobrano: %1. Trafi na czytniki przy ich następnej synchronizacji.", got.map(d => d.title || d.name).join(", ")) };
   } catch (e) {
-    if (S.tab === "slowniki") S.error = e.message; // starszy serwer bez słowników nie psuje innych zakładek
+    if (S.tab === "slowniki") S.error = e.message; // an older server without dictionaries does not break other tabs
   }
   dictPollSync();
 }
@@ -7311,8 +7311,8 @@ async function dictCatLoad() {
   try { S.dictCat = (await api("GET", "/api/admin/dict-catalog")).dicts; } catch (e) { S.error = e.message; }
 }
 
-// Odpytywanie co 2 s, dopóki któreś pobieranie trwa i jesteśmy w tej zakładce. Nie przerysowuje,
-// gdy ktoś pisze w polu (szukajka) — postęp dogoni po wyjściu z pola.
+// Polling every 2 s while any download is running and we are on this tab. It does not re-render
+// when someone is typing in a field (the search box) - progress will catch up after leaving the field.
 let dictPollTimer = null;
 function dictPollStop() { if (dictPollTimer) { clearInterval(dictPollTimer); dictPollTimer = null; } }
 function dictPollSync() {
@@ -7327,7 +7327,7 @@ function dictPollSync() {
   }, 2000);
 }
 
-// Start kilku pobrań naraz (TASK-58): wszystkie POST-y idą od razu, a serwer pobiera po dwa (reszta czeka w jego puli).
+// Starting several downloads at once (TASK-58): all the POSTs go immediately, and the server downloads two at a time (the rest wait in its pool).
 async function startDictJobs(cs) {
   S.dictMsg = null;
   const bad = [];
@@ -7343,8 +7343,8 @@ async function startDictJobs(cs) {
   render();
 }
 
-// Wgranie: jedno archiwum albo komplet luźnych plików StarDict w jednym żądaniu (tak woła serwer);
-// kilka archiwów naraz idzie osobnymi żądaniami.
+// Upload: one archive or a complete set of loose StarDict files in one request (as the server expects);
+// several archives at once go as separate requests.
 async function uploadDicts(files) {
   files = [...(files || [])];
   if (!files.length) { S.dictMsg = { ok: false, text: t("Wybierz archiwum słownika albo pliki .ifo, .idx i .dict.dz.") }; return render(); }
@@ -7353,7 +7353,7 @@ async function uploadDicts(files) {
     S.dictMsg = { ok: false, text: t("Wybierz albo archiwa (po jednym na słownik), albo luźne pliki jednego słownika — nie oba naraz.") };
     return render();
   }
-  // Luźne pliki muszą tworzyć komplet — inaczej serwer zgłosiłby tylko „nierozpoznany format”.
+  // Loose files must form a complete set - otherwise the server would report only "unrecognised format".
   if (!archives.length) {
     const has = re => files.some(f => re.test(f.name));
     if (!has(/\.ifo$/i) || !has(/\.idx(\.gz)?$/i) || !has(/\.dict(\.dz)?$/i)) {
@@ -7381,8 +7381,8 @@ async function uploadDicts(files) {
   await refresh();
 }
 
-// Usuwanie zbiorcze (TASK-60): jedno potwierdzenie z listą nazw, ale osobne DELETE na każdy słownik — serwer nie ma
-// zbiorczego wywołania, a częściowa porażka ma zostawić resztę usuniętą i nazwać te, które zostały.
+// Bulk deletion (TASK-60): one confirmation with a list of names, but a separate DELETE for each dictionary - the server has no
+// bulk call, and a partial failure should leave the rest deleted and name the ones that remained.
 async function deleteDicts(list) {
   if (!list.length) return;
   const names = list.map(d => d.title || d.name);
@@ -7400,10 +7400,10 @@ async function deleteDicts(list) {
   return refresh();
 }
 
-// Stały pasek zadań (TASK-58): widoczny w każdym widoku (i w arkuszu „Dodaj słownik”). Pokazuje trwające
-// pobierania z postępem, błędy zadań i ostatni komunikat (S.dictMsg — pamiętany tylko w tej karcie przeglądarki).
-// Brak „Anuluj”: serwer nie umie przerwać pobierania. Kolejka serwera (po dwa naraz) nie odróżnia czekających
-// od aktywnych — wszystkie mają stan „pobieranie”.
+// Permanent task bar (TASK-58): visible in every view (and in the "Dodaj słownik" sheet). It shows running
+// downloads with progress, job errors and the last message (S.dictMsg - remembered only in this browser tab).
+// No "Anuluj": the server cannot abort a download. The server queue (two at a time) does not distinguish waiting
+// from active - all have the state "pobieranie" (downloading).
 function dictJobBar(inSheet) {
   const jobs = Object.entries(S.dictJobs || {}), cat = S.dictCat || [];
   const nameOf = id => (cat.find(c => c.id === id) || {}).name || id;
@@ -7421,8 +7421,8 @@ function dictJobBar(inSheet) {
       h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictMsg = null; render(); } }, t("Ukryj"))));
 }
 
-// Jedno zdanie stanu pod tytułem, jak w Czcionkach (TASK-69; dawniej trzy kafle z dużą liczbą, TASK-58):
-// ile słowników i ile zajmują, ilu czytnikom brakuje zgody. Trwające pobieranie ma własny pasek (dictJobBar).
+// One state sentence under the title, as in Fonts (TASK-69; formerly three tiles with a big number, TASK-58):
+// how many dictionaries and how much space they take, how many readers lack consent. A running download has its own bar (dictJobBar).
 function dictSentence(active) {
   const devs = S.state.devices || [];
   const zip = active.reduce((n, d) => n + d.size, 0);
@@ -7432,12 +7432,12 @@ function dictSentence(active) {
   return p.join(" · ");
 }
 
-// Wgrywanie własnego słownika (TASK-58): druga zakładka arkusza „Dodaj słownik” („Z katalogu” · „Własny plik”).
-// Na stronie jest jedno wejście („Dodaj słownik”); wcześniej osobny kafelek na końcu listy dublował przycisk.
+// Uploading your own dictionary (TASK-58): the second tab of the "Dodaj słownik" sheet ("Z katalogu" (from catalog) · "Własny plik" (own file)).
+// There is one entry on the page ("Dodaj słownik"); previously a separate tile at the end of the list duplicated the button.
 function dictOwnTab() {
   const over = (ev, on) => { ev.preventDefault(); ev.currentTarget.classList.toggle("over", on); };
   return h("div", { id: "addpanel-wlasny" },
-    // pasek upuszczania w jednej linii (TASK-58): napis i przycisk; limity i opis niżej
+    // drop bar in one line (TASK-58): label and button; limits and description below
     h("div", { class: "fdrop", id: "f-dict-drop", role: "group", "aria-label": t("Własny plik"),
       ondragover: ev => over(ev, true), ondragleave: ev => over(ev, false),
       ondrop: ev => { over(ev, false); uploadDicts(ev.dataTransfer.files); } },
@@ -7453,10 +7453,10 @@ function dictOwnTab() {
       h("button", { type: "button", class: "linkbtn", onclick: () => showHow("dicts") }, t("Jak to działa ›"))));
 }
 
-// Biblioteka jako tabela (TASK-60, wybory wybor/slowniki3 i slowniki4): ☐ · Słownik · Język (dwa wiersze „z”/„na”) ·
-// Hasła / rozmiar (dwa wiersze + pasek) · Źr. (ikona) · po jednej kolumnie na czytnik. Usuwa się zbiorczo
-// („Usuń zaznaczone”), nie przyciskiem w wierszu. Język serwer zapisuje tylko w katalogu, więc słownik z katalogu
-// bierze go przez source_ref, a wgrany pokazuje „—”.
+// Library as a table (TASK-60, choices wybor/slowniki3 and slowniki4): ☐ · Słownik · Język (two rows "z"/"na" - from/to) ·
+// Hasła / rozmiar (two rows + bar) · Źr. (icon) · one column per reader. Deletion is bulk
+// ("Usuń zaznaczone"), not a button in the row. The server stores the language only in the catalog, so a catalog dictionary
+// takes it via source_ref, and an uploaded one shows "-".
 const DICT_ICON = {
   katalog: ["M5 12.5h6a3 3 0 0 0 .4-5.97A4 4 0 0 0 3.7 7.2 2.7 2.7 0 0 0 5 12.5zM8 6.8v4.2M6.4 9.5 8 11l1.6-1.5", t("z katalogu")],
   upload: ["M4 1.8h5l3 3v9.4H4zM8 12V7.6M6.4 9.2 8 7.6l1.6 1.6", t("wgrany z panelu")],
@@ -7473,15 +7473,15 @@ function dictCatById() {
   if (dictCatMapFor !== S.dictCat) { dictCatMapFor = S.dictCat; dictCatMap = new Map(S.dictCat.map(c => [c.id, c])); }
   return dictCatMap;
 }
-// „Drugi język” (TASK-61): główny język słownika (język haseł „z”) jest nagłówkiem grupy, w wierszu zostaje drugi.
-// Strzałka mówi, że słownik tłumaczy na ten język; jednojęzyczny i wgrany (serwer nie zna jego języka) są opisani słowami.
+// "Drugi język" (second language, TASK-61): the dictionary's main language (the headword language, "z") is the group header, the second stays in the row.
+// The arrow says the dictionary translates into this language; monolingual and uploaded (the server does not know its language) are described in words.
 function dictOtherCell(d) {
   const l = Dicts.dictLangs(d, dictCatById());
   if (!l) return h("span", { class: "upl", title: d.source === "katalog" && !S.dictCat ? t("katalog się wczytuje") : t("język znamy tylko dla słowników z katalogu") }, t("brak danych"));
   if (l.a === l.b) return h("span", { class: "lo" }, t("jednojęzyczny"));
   return h("span", { class: "l1" }, "→ " + langName(l.b));
 }
-// „178 tys. haseł · 8,8 MB” w jednej linii, bez paska (TASK-58); pełne liczby i rozmiar po rozpakowaniu w dymku.
+// "178 tys. haseł · 8,8 MB" in one line, without a bar (TASK-58); full numbers and unpacked size in the tooltip.
 function dictWordsText(d) {
   return [d.words > 0 ? `${Dicts.shortCount(d.words)} ${d.words < 1000 ? tp(d.words, "hasło", "hasła", "haseł") : t("haseł")}` : t("— haseł"), fmtSize(d.size)].join(" · ");
 }
@@ -7489,27 +7489,27 @@ function dictSizeCell(d) {
   const full = [d.words > 0 ? hasWords(d.words) : null, t("%1 (%2 po rozpakowaniu)", fmtSize(d.size), fmtSize(d.unpacked))].filter(Boolean).join(" · ");
   return h("span", { class: "dn1" + (d.words > 0 ? "" : " muted"), title: full }, dictWordsText(d));
 }
-// Ta sama informacja jako linia „→ polski · 178 tys. haseł · 8,8 MB” w karcie wąskiego okna.
+// The same information as a line "-> polski · 178 tys. haseł · 8,8 MB" in a narrow-window card.
 function dictLineText(d) {
   const l = Dicts.dictLangs(d, dictCatById());
   const lang = !l ? null : l.a === l.b ? t("jednojęzyczny") : "→ " + langName(l.b);
   return [lang, dictWordsText(d)].filter(Boolean).join(" · ");
 }
-// Nazwa folderu na czytniku trafia do dymku tylko wtedy, gdy naprawdę różni się od tytułu (nie tylko wielkością liter czy interpunkcją).
+// The folder name on the reader goes into the tooltip only when it truly differs from the title (not only in case or punctuation).
 const dictNorm = x => String(x || "").toLowerCase().replace(/ł/g, "l").normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "");
 const dictSameName = (a, b) => { const x = dictNorm(a), y = dictNorm(b); return !x || !y || x.includes(y) || y.includes(x); };
 
 function dictLibrary(dicts, active) {
   const list = [...dicts].sort((a, b) => (a.title || a.name).localeCompare(b.title || b.name, "pl"));
   const allDevs = S.state.devices || [];
-  // Kolumny mają tylko czytniki ze zgodą (nazwa w jednej linii); reszta jest w zdaniu nad tabelą (TASK-58).
+  // Only readers with consent have columns (name on one line); the rest are in the sentence above the table (TASK-58).
   const devs = allDevs.filter(d => d.dicts_allowed), noc = allDevs.filter(d => !d.dicts_allowed);
   const sel = list.filter(d => S.dictSel.has(d.sha256));
   const allOn = list.length > 0 && sel.length === list.length;
   const rerender = id => { render(); document.getElementById(id)?.focus(); };
   const allBox = h("input", { type: "checkbox", id: "dl-all", checked: allOn, "aria-label": t("Zaznacz wszystkie słowniki"),
     onchange: ev => { if (ev.target.checked) list.forEach(d => S.dictSel.add(d.sha256)); else S.dictSel.clear(); rerender("dl-all"); } });
-  allBox.indeterminate = sel.length > 0 && !allOn; // tylko właściwość, nie atrybut
+  allBox.indeterminate = sel.length > 0 && !allOn; // property only, not an attribute
   const head = h("thead", {}, h("tr", {},
     h("th", { scope: "col", class: "ctr" }, allBox),
     h("th", { scope: "col", class: "dname" }, t("Słownik")),
@@ -7540,8 +7540,8 @@ function dictLibrary(dicts, active) {
         return h("td", { class: "cell ctr", title: text, "data-label": dev.name }, h("span", { "aria-hidden": "true" }, sym), h("span", { class: "sr" }, text));
       }));
   };
-  // Nagłówki grup wg języka haseł (TASK-61). Dopóki katalog się wczytuje, a w bibliotece są słowniki z katalogu,
-  // języków nie znamy — lista idzie płasko, żeby nie mignęła grupa „Bez języka” z całą zawartością.
+  // Group headers by headword language (TASK-61). While the catalog loads and the library holds catalog dictionaries,
+  // we do not know the languages - the list goes flat, so the "Bez języka" (no language) group with all the content does not flash.
   const known = !!dictCatById() || !list.some(d => d.source === "katalog");
   const cols = 4 + devs.length;
   const body = known
@@ -7563,16 +7563,16 @@ function dictLibrary(dicts, active) {
           devs.length > 0 && active.length > 0 && h("span", {}, t("● jest na czytniku · ○ czeka na synchronizację · ↻ starsza wersja · ⊘ brak zgody"))),
         allDevs.length === 0 && h("p", { class: "muted small" }, t("Nie połączono jeszcze żadnego czytnika — po połączeniu dostanie wszystkie słowniki z panelu (do 150 MB na jedną synchronizację).")),
         allDevs.length > 0 && h("p", { class: "muted small", style: "margin-bottom:0" }, t("Każdy czytnik ze zgodą dostaje wszystkie słowniki z panelu (do 150 MB na jedną synchronizację). Niczego tu nie zmieniasz — zgodę daje czytnik.")),
-        // Ciemny pasek na dole okna (nakładka, nic się nie przesuwa) mówi też, co się stanie po usunięciu.
+        // A dark bar at the bottom of the window (an overlay, nothing shifts) also says what will happen after deletion.
         sel.length > 0 && h("div", { class: "dbulk", id: "dict-bulk", role: "region", "aria-label": t("Zaznaczone słowniki") },
           h("span", { class: "dbulk-t" }, h("b", {}, t("Zaznaczono %1", sel.length)), " — " + t("czytniki usuną te pliki (tylko od koligilo) przy najbliższej synchronizacji")),
           h("button", { type: "button", class: "linkbtn", onclick: () => { S.dictSel.clear(); render(); } }, t("Wyczyść")),
           h("button", { type: "button", class: "danger", id: "b-dict-del", onclick: () => deleteDicts(sel) }, t("Usuń zaznaczone")))]);
 }
 
-// Katalog jako tabela (TASK-60, TASK-61, TASK-58): wiersze grupowane wg pary języków (nagłówek „łaciński → angielski” jak w „Słowniki w panelu”),
-// w wierszu ☐ · Słownik · Hasła · Źr. (monogram pochodzenia: K = KOReader, W = WikDict, kd = koreader-dicts; legenda pod tabelą).
-// Stan pobierania zostaje pod nazwą, a „pobrany” jest plakietką (po nazwie).
+// Catalog as a table (TASK-60, TASK-61, TASK-58): rows grouped by language pair (header "łaciński → angielski" as in "Słowniki w panelu"),
+// in the row ☐ · Słownik · Hasła · Źr. (origin monogram: K = KOReader, W = WikDict, kd = koreader-dicts; legend under the table).
+// The download state stays under the name, and "pobrany" (downloaded) is a badge (after the name).
 const ORIGIN_MONO = { koreader: "K", wikdict: "W", "koreader-dicts": "kd" };
 function dictCatalogRow(c, have, job, maxEntries) {
   const busy = job && job.state !== "błąd", failed = job && job.state === "błąd";
@@ -7594,9 +7594,9 @@ function dictCatalogRow(c, have, job, maxEntries) {
     h("td", { class: "ctr" }, h("span", { class: "mg", title: origin, role: "img", "aria-label": origin }, ORIGIN_MONO[c.origin] || "?")));
 }
 
-// Wybór wielu języków (TASK-58): pole z żetonami i podpowiedziami. W obrębie jednego pola języki się sumują
-// (polski LUB angielski), a „z” i „na” łączą się iloczynem. Podpowiedzi jednego pola pokazują tylko języki,
-// które mają parę z wybranymi w drugim; wybrane, które przestają ją mieć, są zdejmowane.
+// Multi-language choice (TASK-58): a field with chips and suggestions. Within one field languages add up
+// (Polish OR English), and "z" and "na" (from and to) combine as a product. Suggestions of one field show only languages
+// that pair with those chosen in the other; chosen ones that stop having a pair are removed.
 const dictLangSet = which => which === "in" ? S.dictIn : S.dictOut;
 function dictLangOptions(cat, which) {
   const other = dictLangSet(which === "in" ? "out" : "in");
@@ -7675,7 +7675,7 @@ function dictFilterBar(cat) {
         t("tylko pobrane"))));
 }
 
-// Grupy wg pary języków (TASK-58): kolejność grup = pierwsze wystąpienie w liście (już posortowanej), w grupie ta sama kolejność.
+// Groups by language pair (TASK-58): group order = first occurrence in the list (already sorted), in a group the same order.
 function dictPairGroups(list) {
   const by = new Map();
   for (const c of list) {
@@ -7685,7 +7685,7 @@ function dictPairGroups(list) {
   }
   return [...by.values()];
 }
-// Zaznaczone w katalogu, bez tych, które właśnie się pobierają.
+// Selected in the catalog, excluding those that are being downloaded right now.
 const dictPicks = () => (S.dictCat || []).filter(c => S.dictPick.has(c.id) && !(S.dictJobs[c.id] && S.dictJobs[c.id].state !== "błąd"));
 
 function dictCatalogPane(inSheet) {
@@ -7693,8 +7693,8 @@ function dictCatalogPane(inSheet) {
   if (!cat) return h("p", { class: "loading" }, t("Wczytuję katalog…"));
   const haveIds = new Set((S.dicts || []).filter(d => d.source === "katalog").map(d => d.source_ref));
   const filtered = !!(S.dictQ || S.dictIn.length || S.dictOut.length || S.dictOrigin || S.dictOnly);
-  // Bez filtra nie rysujemy 1,7 tys. pozycji w kolejności kodów języków (pierwsze byłyby afarski i abchaski):
-  // najpierw wybór języka, potem lista od największego słownika.
+  // Without a filter we do not draw 1.7 thousand entries in language-code order (the first would be Afar and Abkhazian):
+  // first a language choice, then the list from the largest dictionary.
   const hits = filtered ? Dicts.sortCatalog(Dicts.filterCatalog(cat, { q: S.dictQ, inL: S.dictIn, outL: S.dictOut, origin: S.dictOrigin, only: S.dictOnly }, haveIds, langName), S.dictSort) : [];
   const maxEntries = Math.max(0, ...hits.map(c => c.entries || 0));
   const shown = hits.slice(0, S.dictShown);
@@ -7725,17 +7725,17 @@ function dictCatalogPane(inSheet) {
         t("Pokaż więcej (%1 %2)", fmtCount(hits.length - shown.length), tp(hits.length - shown.length, "została", "zostały", "zostało")))));
 }
 
-// Macierz słownik × czytnik (TASK-58): ● jest · ○ czeka na synchronizację · ↻ inna wersja · ⊘ czytnik bez zgody.
-// Niczego tu nie zmieniasz — zgodę na słowniki daje wyłącznie czytnik (menu koligilo → Zgody).
+// Dictionary x reader matrix (TASK-58): ● present · ○ waiting for sync · ↻ different version · ⊘ reader without consent.
+// You change nothing here - consent for dictionaries is given only by the reader (koligilo menu -> Zgody).
 const DICT_CELL = {
   ok: ["●", t("jest na czytniku")], missing: ["○", t("czeka na synchronizację")],
   stale: ["↻", t("czytnik ma starszą wersję")], "no-consent": ["⊘", t("brak zgody na słowniki")],
 };
-// Arkusz „Dodaj słownik” (TASK-58): katalog z filtrami i wyborem wielu słowników; pasek zadań widać też w nim,
-// bo arkusz zasłania stronę, a pobieranie startuje właśnie stąd. Zostaje otwarty po „Pobierz zaznaczone”.
+// "Dodaj słownik" sheet (TASK-58): a catalog with filters and a multi-dictionary choice; the task bar is visible in it too,
+// because the sheet covers the page and downloading starts from here. It stays open after "Pobierz zaznaczone".
 function openDictSheet() { S.dictSheet = true; S.dictTab = "cat"; render(); document.getElementById("f-dictq")?.focus(); }
 function closeDictSheet() { S.dictSheet = false; S.dictLangOpen = null; S.dictTab = "cat"; render(); document.getElementById("b-dict-add")?.focus(); }
-// Wybór źródła (TASK-58): dwa kafelki jak dawniej w arkuszu „Dodaj wtyczkę”.
+// Source choice (TASK-58): two tiles as formerly in the "Dodaj wtyczkę" sheet.
 const DICT_TABS = [["cat", t("Z katalogu"), "dtab-cat", t("Lista słowników z KOReadera.")], ["wlasny", t("Własny plik"), "dtab-wlasny", t("Masz archiwum albo pliki StarDict.")]];
 function dictSrcTiles() {
   const go = id => { if (S.dictTab === id) return; S.dictTab = id; S.dictLangOpen = null; render(); document.getElementById(DICT_TABS.find(tb => tb[0] === id)[2])?.focus(); };
@@ -7743,7 +7743,7 @@ function dictSrcTiles() {
     DICT_TABS.map(([id, label, tid, hint]) => h("button", { type: "button", id: tid, class: "shtile" + (S.dictTab === id ? " on" : ""),
       "aria-pressed": String(S.dictTab === id), onclick: () => go(id) }, h("b", {}, label), h("span", { class: "muted small" }, hint))));
 }
-// Stała stopka arkusza (TASK-58): „Zaznaczono N · Pobierz zaznaczone (N) · Zamknij” zawsze na dole, lista przewija się sama.
+// Fixed sheet footer (TASK-58): "Zaznaczono N · Pobierz zaznaczone (N) · Zamknij" always at the bottom, the list scrolls by itself.
 function dictSheetFoot() {
   const picks = dictPicks(), n = picks.length;
   return h("footer", { class: "sheet-foot dsheet-foot", id: "dict-multi" },
@@ -7776,7 +7776,7 @@ function dictsTab() {
     S.dictSheet && dictSheet());
 }
 
-const TABS = VIEWS.map(v => v[0]); // Alt+1…7 i pozycje nawigacji
+const TABS = VIEWS.map(v => v[0]); // Alt+1…7 and navigation entries
 const HASH_TABS = [...TABS.filter(v => v !== "zawartosc"), ...CONTENT_IDS];
 
 function showTab(id) {
@@ -7790,20 +7790,20 @@ function showTab(id) {
   render();
 }
 
-// Stary hash #galeria (dawna osobna pozycja nawigacji) → „Wtyczki” z otwartym
-// arkuszem „Dodaj wtyczkę” na galerii (TASK-19, TASK-33).
-// „Przejdź do treści”: fokus na treść bez zmiany #widoku w adresie (adres trzyma bieżącą zakładkę)
+// The old #galeria hash (the former separate navigation entry) -> "Wtyczki" with the
+// "Dodaj wtyczkę" sheet open on the gallery (TASK-19, TASK-33).
+// "Przejdź do treści" (skip to content): focus on the content without changing the #view in the address (the address keeps the current tab)
 document.querySelector(".skip")?.addEventListener("click", ev => { ev.preventDefault(); app.focus(); });
 if (location.hash === "#galeria") { S.tab = "wtyczki"; S.addSheet = newSheet("galeria"); }
 else if (HASH_TABS.includes(location.hash.slice(1)) || location.hash === "#ustawienia") S.tab = location.hash.slice(1);
 else if (location.hash === "#zawartosc") S.tab = "wtyczki";
 
-// Klik poza polem języka zamyka podpowiedzi (nie używamy blur: render() podmienia DOM i zrywał by fokus).
+// A click outside the language field closes the suggestions (we do not use blur: render() replaces the DOM and would break focus).
 document.addEventListener("click", ev => {
   if (S.dictLangOpen && !ev.target.closest(".langfield")) { S.dictLangOpen = null; render(); }
 });
 
-// Skróty: Alt+1…9 — widoki; „/” — wyszukiwarka galerii (arkusz „Dodaj wtyczkę”); Esc — zamyka arkusz; Tab krąży w arkuszu.
+// Shortcuts: Alt+1…9 - views; "/" - gallery search (the "Dodaj wtyczkę" sheet); Esc - closes the sheet; Tab cycles within the sheet.
 document.addEventListener("keydown", ev => {
   const inNav = document.getElementById("nav").contains(ev.target);
   const navReady = !document.getElementById("shell").classList.contains("bare");
@@ -7841,8 +7841,8 @@ document.addEventListener("keydown", ev => {
   }
   if (navReady && ev.key === "/" && !editing && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
     ev.preventDefault();
-    // „Wtyczki” → arkusz „Dodaj wtyczkę” na galerii; refresh() zwraca
-    // obietnicę — pole wyszukiwania jest w DOM dopiero po niej.
+    // "Wtyczki" -> the "Dodaj wtyczkę" sheet on the gallery; refresh() returns
+    // a promise - the search field is in the DOM only after it.
     const need = S.tab !== "wtyczki" || !S.addSheet || S.addSheet.src !== "galeria";
     S.tab = "wtyczki";
     history.replaceState(null, "", "#wtyczki");
@@ -7864,18 +7864,18 @@ document.addEventListener("keydown", ev => {
   await detectMode();
   await refresh();
   if (S.addSheet) document.getElementById("f-galq")?.focus();
-  // aktualizacje aplikacji (TASK-76): sprawdzenie w tle, nie blokuje panelu; serwer trzyma wynik 6 godzin
+  // app updates (TASK-76): a background check, does not block the panel; the server keeps the result for 6 hours
   if (S.mode === "desktop") { updLoad(); setInterval(() => { if (!S.upd || S.upd.enabled) updLoad(); }, 30 * 60 * 1000); }
-  // prośby o parowanie pojawiają się same — odpytujemy co 3 s, ale nie
-  // przerysowujemy, gdy użytkownik pisze w formularzu
+  // pairing requests appear by themselves - we poll every 3 s, but do not
+  // re-render when the user is typing in a form
   setInterval(() => {
     const typing = document.activeElement && document.activeElement.tagName === "INPUT"
       && document.activeElement.type !== "checkbox";
-    // na zakładce kont i w zakładkach Wtyczek (poza „Ustawieniami wtyczek”) nie odświeżamy
-    // w tle — formularze i wybory urządzeń/wersji zmieniają się tylko po zapisie.
-    // „Ustawienia wtyczek” (jak „Ustawienia czytników”) odświeżają się: cały stan edycji
-    // jest w S (S.pad.drafts), a wartość może się zmienić z innego czytnika.
-    // W „Ustawieniach czytników” i „Ustawieniach wtyczek” nie zabieramy fokusu kontrolce (klawiatura)
+    // on the accounts tab and on the "Wtyczki" tabs (except "Ustawienia wtyczek") we do not refresh
+    // in the background - forms and device/version choices change only after a save.
+    // "Ustawienia wtyczek" (like "Ustawienia czytników") do refresh: the whole edit state
+    // is in S (S.pad.drafts), and the value can change from another reader.
+    // In "Ustawienia czytników" and "Ustawienia wtyczek" we do not take focus from the control (keyboard)
     const focusedCtl = S.tab === "wspolne" && document.activeElement !== app && app.contains(document.activeElement);
     if (!typing && !focusedCtl && !S.busy && !S.srvBusy && !S.pad.busy
       && S.tab !== "konta" && S.tab !== "wtyczki") refresh({ background: true });
