@@ -1,8 +1,8 @@
 --[[--
-koligilo — synchronizacja ustawień KOReadera między urządzeniami.
+koligilo — synchronization of KOReader settings between devices.
 
-Warstwa KOReadera: menu, parowanie z kodem, HTTP, odczyt/zapis plików
-ustawień. Cała logika scalania jest w sync.lua (testowana poza czytnikiem).
+KOReader layer: menu, code pairing, HTTP, reading/writing settings
+files. All merge logic is in sync.lua (tested outside the reader).
 
 @module koplugin.koligilo
 --]]--
@@ -26,22 +26,22 @@ local socketutil = require("socketutil")
 local ffiutil = require("ffi/util")
 local T = ffiutil.template
 local util = require("util")
--- Napisy: polski tekst jest kluczem, katalog angielski w i18n_en.lua (TASK-67.3).
--- Gdy modułu nie da się wczytać, zostaje polski — wtyczka musi się wczytać zawsze.
+-- Strings: the Polish text is the key, the English catalog is in i18n_en.lua (TASK-67.3).
+-- If the module cannot be loaded, Polish stays -- the plugin must always load.
 local has_i18n, I18n = pcall(require, "i18n")
 local _ = has_i18n and type(I18n) == "table" and I18n.gettext or function(s) return s end
 
 local Sync = require("sync")
 
 local DISCOVERY_PORT = 47470
--- Punkt kontaktowy do parowania kodem (działa z każdej sieci). Można nadpisać
--- kluczem "rendezvous" w settings/koligilo.lua (np. własny serwer).
+-- Rendezvous point for code pairing (works from any network). Can be overridden
+-- with the "rendezvous" key in settings/koligilo.lua (e.g. your own server).
 local DEFAULT_RENDEZVOUS = "https://koligilo.sypian.ski"
-local AUTO_SYNC_MIN_INTERVAL = 15 * 60 -- s, auto-sync po Wi-Fi nie częściej
-local RESUME_SYNC_DELAY = 8 -- s, po wybudzeniu sieć bywa jeszcze niestabilna
-local CLOSE_SYNC_DELAY = 3 -- s, po zamknięciu książki menedżer plików zdąży się pokazać
-local PLUGIN_MAX_ZIP = 25 * 1024 * 1024       -- serwer przyjmuje do 20 MB
-local PLUGIN_MAX_UNPACKED = 100 * 1024 * 1024 -- jak pluginMaxUnpacked w Go
+local AUTO_SYNC_MIN_INTERVAL = 15 * 60 -- s, auto-sync over Wi-Fi no more often than this
+local RESUME_SYNC_DELAY = 8 -- s, after wake-up the network is sometimes still unstable
+local CLOSE_SYNC_DELAY = 3 -- s, after closing a book the file manager has time to show up
+local PLUGIN_MAX_ZIP = 25 * 1024 * 1024       -- the server accepts up to 20 MB
+local PLUGIN_MAX_UNPACKED = 100 * 1024 * 1024 -- same as pluginMaxUnpacked in Go
 local PLUGIN_MAX_FILES = 5000
 local READER = "settings.reader.lua"
 local KOSYNC = "settings/kosync.lua"
@@ -51,9 +51,9 @@ local Koligilo = WidgetContainer:extend{
     is_doc_only = false,
 }
 
--- Gdzie leży ten plugin i w jakiej jest wersji — ustalone RAZ, przy wczytaniu pliku.
--- Po samoaktualizacji pliki na dysku są już nowe, ale ta kopia w pamięci zostaje
--- starą wersją i tak ma o sobie myśleć do restartu KOReadera (TASK-39).
+-- Where this plugin lives and what version it is -- determined ONCE, when the file is loaded.
+-- After self-update the files on disk are already new, but this in-memory copy stays
+-- the old version and should think of itself that way until KOReader restarts (TASK-39).
 Koligilo.selfParent = Sync.selfParentDir(debug.getinfo(1, "S").source)
 do
     local f = Koligilo.selfParent and io.open(Koligilo.selfParent .. "/koligilo.koplugin/_meta.lua", "rb")
@@ -62,34 +62,34 @@ do
         f:close()
     end
 end
--- po udanej podmianie plików nic więcej nie robimy aż do restartu: mieszanie starego
--- main.lua z nowym sync.lua (require ładowany leniwie) byłoby loterią
+-- after a successful file swap we do nothing more until restart: mixing the old
+-- main.lua with a new sync.lua (require is lazy-loaded) would be a lottery
 local restart_pending = false
 
--- pytanie o pierwszą synchronizację zadajemy raz na uruchomienie KOReadera
--- (plugin ma osobne instancje w menedżerze plików i w czytniku)
+-- we ask the first-sync question once per KOReader launch
+-- (the plugin has separate instances in the file manager and in the reader)
 local first_sync_asked = false
--- okno potwierdzenia wtyczek naraz tylko jedno (dwie instancje pluginu)
+-- only one plugin confirmation window at a time (two plugin instances)
 local plugin_dialog_open = false
--- KOReader zatrzymał wtyczkę (stopPlugin: odinstalowanie, wyłączenie) albo usunął jej ustawienia
--- (deletePluginSettings). Wspólne dla wszystkich instancji w tym procesie: żadna synchronizacja
--- ani cicha synchronizacja po wybudzeniu nie wysyła już nic na serwer.
+-- KOReader stopped the plugin (stopPlugin: uninstall, disable) or deleted its settings
+-- (deletePluginSettings). Shared by all instances in this process: no sync
+-- or silent post-wake sync sends anything to the server any more.
 local plugin_stopped = false
--- pobieranie słowników w procesie potomnym, gdy otwarta jest książka (TASK-88): jedno naraz,
--- wspólne dla instancji w menedżerze plików i w czytniku
+-- dictionary download in a child process while a book is open (TASK-88): one at a time,
+-- shared by instances in the file manager and in the reader
 local dict_job = nil
 local DICT_POLL = 3 -- s
--- żywe instancje (menedżer plików i czytnik mają każda własne ustawienia): usunięcie ustawień
--- musi wyzerować je wszystkie, bo inna instancja zapisałaby token z powrotem do pliku
+-- live instances (file manager and reader each have their own settings): deleting settings
+-- must reset all of them, because another instance would write the token back to the file
 local instances = setmetatable({}, { __mode = "k" })
--- ostatnio utworzona instancja: synchronizacja po zamknięciu książki musi iść w żywej
--- (findLiveSettings chodzi po self.ui), nie w tej, która znika razem z czytnikiem
+-- most recently created instance: sync after closing a book must run in a live one
+-- (findLiveSettings walks self.ui), not in the one that disappears together with the reader
 local newest_instance = nil
 local close_sync_pending = false
--- powrót na ten sam ekran po restarcie: raz na proces (dwie instancje), tylko świeży zapis
+-- return to the same screen after restart: once per process (two instances), only a fresh record
 local resume_done = false
-local RESUME_DELAY = 2 -- s: czas, żeby KOReader sam skończył startować
-local RESUME_MAX_AGE = 10 * 60 -- s: starszy zapis to pozostałość po restarcie, który się nie udał
+local RESUME_DELAY = 2 -- s: time for KOReader to finish starting up on its own
+local RESUME_MAX_AGE = 10 * 60 -- s: an older record is a leftover from a restart that failed
 
 function Koligilo:init()
     instances[self] = true
@@ -98,17 +98,17 @@ function Koligilo:init()
     pcall(self.cleanupSelfUpdate, self)
     pcall(self.planResume, self)
     self.ui.menu:registerToMainMenu(self)
-    -- Sparowany kablem z panelu na komputerze, ale jeszcze nigdy nie
-    -- synchronizowany: pierwsza synchronizacja zawsze za zgodą użytkownika.
+    -- Paired by cable from the panel on the computer, but never yet
+    -- synchronized: the first sync is always with the user's consent.
     if self:isPaired() and not self.settings:readSetting("last_sync") and not first_sync_asked then
         first_sync_asked = true
         UIManager:scheduleIn(2, function() self:askFirstSync() end)
     end
 end
 
--- Okno „KOReader musi się uruchomić ponownie” (zamiast UIManager:askForRestart): dwa jasne
--- przyciski i powrót na ten sam ekran po starcie. Czytnik, który nie umie się sam zrestartować
--- (część urządzeń), dostaje informację — askForRestart milczy wtedy zupełnie.
+-- "KOReader musi się uruchomić ponownie" window (instead of UIManager:askForRestart): two clear
+-- buttons and return to the same screen after start. A reader that cannot restart itself
+-- (some devices) gets a notice -- askForRestart is completely silent then.
 function Koligilo:askRestart(text)
     local can = true
     if Device.canRestart then
@@ -129,8 +129,8 @@ function Koligilo:askRestart(text)
     })
 end
 
---- Zapamiętuje, gdzie użytkownik jest (otwarta książka albo folder w menedżerze plików),
--- żeby po restarcie wrócić w to samo miejsce. Zwraca tabelę albo nil.
+--- Remembers where the user is (an open book or a folder in the file manager),
+-- so that after restart we return to the same place. Returns a table or nil.
 function Koligilo:currentScreen()
     local ok, ReaderUI = pcall(require, "apps/reader/readerui")
     local ui = ok and ReaderUI and ReaderUI.instance
@@ -163,7 +163,7 @@ function Koligilo:restartNow()
     UIManager:broadcastEvent(Event:new("Restart"))
 end
 
---- Po starcie: jeśli przed restartem zapisaliśmy ekran, wraca się do niego po krótkiej zwłoce.
+--- After start: if we saved a screen before the restart, return to it after a short delay.
 function Koligilo:planResume()
     local r = self.settings:readSetting("resume_screen")
     if r == nil then return end
@@ -181,8 +181,8 @@ end
 function Koligilo:applyResume(r)
     local okr, ReaderUI = pcall(require, "apps/reader/readerui")
     if not okr or not ReaderUI then return end
-    -- KOReader sam już coś otworzył (np. „zacznij od ostatniej książki”) albo użytkownik
-    -- zdążył wybrać własną książkę: niczego nie przełączamy
+    -- KOReader already opened something itself (e.g. "start with last book") or the user
+    -- already picked their own book: we switch nothing
     if ReaderUI.instance then return end
     if type(r.file) == "string" then
         if lfs.attributes(r.file, "mode") == "file" then
@@ -211,11 +211,11 @@ function Koligilo:askFirstSync()
     })
 end
 
--- Odinstalowanie z menedżera wtyczek KOReadera (długie przytrzymanie → „Delete plugin and settings”).
--- KOReader najpierw kasuje katalog wtyczki, potem woła to (przez pcall). Kasujemy WYŁĄCZNIE
--- własne pliki ustawień: settings/koligilo.lua i .old. Czcionek, słowników ani wtyczek
--- zarządzanych przez koligilo nie ruszamy. Pamięć: data = {} gasi token, a file = nil sprawia,
--- że LuaSettings:flush nic nie zapisuje, więc późniejszy zapis nie odtworzy pliku.
+-- Uninstall from KOReader's plugin manager (long press → "Delete plugin and settings").
+-- KOReader first deletes the plugin directory, then calls this (via pcall). We delete ONLY
+-- our own settings files: settings/koligilo.lua and .old. We do not touch fonts, dictionaries or plugins
+-- managed by koligilo. In memory: data = {} clears the token, and file = nil makes
+-- LuaSettings:flush write nothing, so a later write will not recreate the file.
 function Koligilo:deletePluginSettings()
     plugin_stopped = true
     self:stopDictJob()
@@ -238,8 +238,8 @@ function Koligilo:deletePluginSettings()
     return ok
 end
 
--- KOReader woła to po odinstalowaniu i przy wyłączeniu wtyczki. Nie ładujemy tu niczego
--- z katalogu wtyczki (może już nie istnieć); flaga blokuje każdą kolejną synchronizację.
+-- KOReader calls this after uninstall and when the plugin is disabled. We load nothing here
+-- from the plugin directory (it may no longer exist); the flag blocks every subsequent sync.
 function Koligilo:stopPlugin(force)
     plugin_stopped = true
     self:stopDictJob()
@@ -248,11 +248,11 @@ end
 
 ---------------------------------------------------------------- HTTP
 
--- Zwraca code, data, neterr, redirected. Przekierowania GET (301/302/303/307/308) idą ręcznie,
--- żeby (a) nie wysłać tokenu na inny host ani przez zjazd https→http (Sync.redirectURL)
--- i (b) wiedzieć, że odpowiedź przyszła spod innego adresu (Sync.tokenRevoked).
--- Odpowiedź ma twardy limit rozmiaru (Sync.RESPONSE_MAX).
--- timeouts: opcjonalnie { blok, całość } w sekundach (krótkie żądania w tle); domyślnie duże limity KOReadera.
+-- Returns code, data, neterr, redirected. GET redirects (301/302/303/307/308) are followed manually,
+-- so that (a) the token is not sent to another host or via an https→http downgrade (Sync.redirectURL)
+-- and (b) we know the response came from a different address (Sync.tokenRevoked).
+-- The response has a hard size limit (Sync.RESPONSE_MAX).
+-- timeouts: optional { block, total } in seconds (short background requests); defaults to KOReader's large limits.
 local function request(method, url, token, body, timeouts)
     local b, send_token = nil, token
     if body then b = JSON.encode(body) end
@@ -286,8 +286,8 @@ local function request(method, url, token, body, timeouts)
             if not keep then send_token = nil end
             url, redirected = new, true
         elseif method ~= "GET" and Sync.REDIRECT_CODES[code] and loc then
-            -- POST/DELETE za przekierowaniem nie idą (ciało z danymi, TASK-85): czytelny komunikat
-            -- zamiast „błąd HTTP 301” — zwykle to http→https albo stary adres serwera
+            -- POST/DELETE do not follow redirects (body with data, TASK-85): a readable message
+            -- instead of "błąd HTTP 301" -- usually http→https or an old server address
             return code, { error = T(_("Serwer przekierowuje pod inny adres (%1) — wpisz ten adres w koligilo."),
                 Sync.redirectLabel(url, loc) or "?") }, nil, redirected
         else
@@ -301,16 +301,16 @@ end
 
 local function error_text(code, data, neterr)
     if not code then return T(_("Brak połączenia z serwerem (%1)."), neterr or "?") end
-    if data and type(data.error) == "string" then return data.error end -- nie-tekst od zepsutego serwera wywróciłby T()
+    if data and type(data.error) == "string" then return data.error end -- a non-string from a broken server would make T() throw
     return T(_("Serwer odpowiedział błędem HTTP %1."), code)
 end
 
----------------------------------------------------------------- odkrywanie w LAN
+---------------------------------------------------------------- LAN discovery
 
--- Rozgłasza „koligilo?” — panel koligilo na komputerze w tej samej sieci
--- odpowiada adresem serwera. Dzięki temu przy parowaniu nic nie wpisujemy.
--- Odpowiedzieć może każdy w sieci (TASK-68.1): adres musi przejść Sync.pairServerURL,
--- a zapisujemy go dopiero po potwierdzeniu człowieka (Koligilo:confirmConnection).
+-- Broadcasts "koligilo?" -- the koligilo panel on a computer in the same network
+-- replies with the server address. Thanks to this we type nothing when pairing.
+-- Anyone on the network can reply (TASK-68.1): the address must pass Sync.pairServerURL,
+-- and we save it only after a human confirms (Koligilo:confirmConnection).
 local function discover()
     local udp = socket.udp()
     if not udp then return nil end
@@ -347,14 +347,14 @@ function Koligilo:isPaired()
     return self.settings:readSetting("token") ~= nil
 end
 
--- Kanał aktualizacji koligilo wybrany na tym czytniku (TASK-98): "beta" albo domyślny stabilny.
+-- Update channel of koligilo chosen on this reader (TASK-98): "beta" or the default stable.
 function Koligilo:isBetaChannel()
     return self.settings:readSetting("update_channel") == "beta"
 end
 
--- Pozycja menu „Kanał aktualizacji koligilo” (TASK-98): stabilny / beta. Wybór tylko tutaj, na czytniku.
+-- Menu item "Kanał aktualizacji koligilo" (TASK-98): stable / beta. Chosen only here, on the reader.
 function Koligilo:channelMenuItem()
-    -- beta = wcześniejsze, mniej sprawdzone wersje; serwer pobiera betę z wydań i podaje ją czytnikom, które o nią proszą
+    -- beta = earlier, less tested versions; the server fetches the beta from releases and serves it to readers that ask for it
     return {
         text_func = function()
             return T(_("Kanał aktualizacji koligilo: %1"), self:isBetaChannel() and _("beta") or _("stabilny"))
@@ -393,12 +393,12 @@ function Koligilo:channelMenuItem()
     }
 end
 
--- Zgody (TASK-46): wtyczki, czcionki, samoaktualizacja i scalanie baz. Każda ma dawne
--- okno z opisem ryzyka i wciąż daje się włączyć wyłącznie tutaj, nigdy z panelu (PC-004).
+-- Consents (TASK-46): plugins, fonts, self-update and merging databases. Each has the old
+-- window describing the risk and can still be enabled only here, never from the panel (PC-004).
 function Koligilo:consentItems()
     local items = {}
-    -- Samoaktualizacja koligilo (TASK-39, PC-019): zgoda tylko stąd, a każdą
-    -- aktualizację i tak potwierdza się osobno, z numerami wersji.
+    -- Self-update of koligilo (TASK-39, PC-019): consent only from here, and each
+    -- update is still confirmed separately, with version numbers.
     table.insert(items, {
         text_func = function() return T(_("Pozwól aktualizować koligilo (teraz %1)"), self.selfVersion or "?") end,
         checked_func = function() return self.settings:isTrue("self_update_allowed") end,
@@ -427,17 +427,17 @@ function Koligilo:consentItems()
             })
         end,
     })
-    -- Zgoda na wtyczki tylko tutaj, na czytniku — nigdy z panelu (PC-004).
+    -- Consent for plugins only here, on the reader -- never from the panel (PC-004).
     table.insert(items, {
         text = _("Pozwól instalować wtyczki"),
         checked_func = function() return self.settings:isTrue("plugins_allowed") end,
         keep_menu_open = true,
-        -- Zgoda przychodzi asynchronicznie z ConfirmBox, a menu
-        -- przerysowuje ptaszek zaraz po powrocie z callbacku —
-        -- trzeba je odświeżyć ręcznie po „Pozwól”.
+        -- Consent arrives asynchronously from a ConfirmBox, and the menu
+        -- redraws the checkmark right after returning from the callback --
+        -- it must be refreshed manually after "Pozwól".
         callback = function(touchmenu_instance)
-            -- Serwer poznaje zgodę tylko z GET /api/v1/sync, więc
-            -- bez synchronizacji panel dalej pokazywałby stary stan.
+            -- The server learns of the consent only from GET /api/v1/sync, so
+            -- without a sync the panel would keep showing the old state.
             local function tell_server()
                 if NetworkMgr:isOnline() then
                     UIManager:nextTick(function() self:sync(true) end)
@@ -461,8 +461,8 @@ function Koligilo:consentItems()
             })
         end,
     })
-    -- Czcionki (TASK-36, PC-018): to dane, nie kod, więc zgoda jest jedna,
-    -- a pliki instalują się bez pytania o każdy — ale też tylko stąd.
+    -- Fonts (TASK-36, PC-018): these are data, not code, so there is a single consent,
+    -- and files install without asking about each one -- but also only from here.
     table.insert(items, {
         text = _("Synchronizuj czcionki"),
         checked_func = function() return self.settings:isTrue("fonts_allowed") end,
@@ -491,8 +491,8 @@ function Koligilo:consentItems()
             })
         end,
     })
-    -- Słowniki (TASK-55, PC-020): jak czcionki — dane, jedna zgoda, bez pytania o każdy;
-    -- ale duże (do 300 MB): przy otwartej książce pobierają się w tle (TASK-88), a okno zgody to mówi.
+    -- Dictionaries (TASK-55, PC-020): like fonts -- data, one consent, no asking about each one;
+    -- but large (up to 300 MB): with a book open they download in the background (TASK-88), and the consent window says so.
     table.insert(items, {
         text = _("Synchronizuj słowniki"),
         checked_func = function() return self.settings:isTrue("dicts_allowed") end,
@@ -522,9 +522,9 @@ function Koligilo:consentItems()
             })
         end,
     })
-    -- Scalanie wspólnych baz (TASK-42): koligilo tylko wysyła KOReaderowi zdarzenia
-    -- „synchronizuj statystyki/słowniczek”; konto i folder ustawia się w panelu, a bez
-    -- nich zdarzenia nic nie robią. Zgoda stąd, bo to wysyła dane czytania do chmury.
+    -- Merging shared databases (TASK-42): koligilo only sends KOReader the events
+    -- "sync statistics/vocabulary builder"; the account and folder are set in the panel, and without
+    -- them the events do nothing. Consent from here, because this sends reading data to the cloud.
     table.insert(items, {
         text = _("Scalaj statystyki i słowniczek po synchronizacji"),
         checked_func = function() return self.settings:isTrue("merge_after_sync") end,
@@ -553,8 +553,8 @@ function Koligilo:consentItems()
             })
         end,
     })
-    -- Pobieranie artykułów Wallabag (TASK-45): w odróżnieniu od scalania baz KOReader pokazuje
-    -- przy tym okna postępu i końcowe „Sync finished”, więc to osobna zgoda i tylko poza książką.
+    -- Downloading Wallabag articles (TASK-45): unlike merging databases, KOReader shows
+    -- progress windows and a final "Sync finished" for this, so it is a separate consent and only outside a book.
     table.insert(items, {
         text = _("Pobieraj artykuły Wallabag po synchronizacji"),
         checked_func = function() return self.settings:isTrue("wallabag_after_sync") end,
@@ -605,7 +605,7 @@ function Koligilo:addToMainMenu(menu_items)
                     separator = true,
                 },
             }
-            -- TASK-65: extra_plugin_paths bez katalogu danych → instalowane wtyczki nie działają
+            -- TASK-65: extra_plugin_paths without the data directory → installed plugins do not work
             local okl, loaded = pcall(self.pluginLoadStatus, self)
             if okl and loaded == false then
                 table.insert(items, 1, {
@@ -628,7 +628,7 @@ function Koligilo:addToMainMenu(menu_items)
                         self.settings:flush()
                     end,
                 })
-                -- Wszystkie zgody w jednym miejscu (TASK-46). Zgoda zawsze zostaje na czytniku (PC-004).
+                -- All consents in one place (TASK-46). Consent always stays on the reader (PC-004).
                 table.insert(items, {
                     text = _("Zgody (co wolno koligilo na tym czytniku)"),
                     sub_item_table_func = function() return self:consentItems() end,
@@ -638,13 +638,13 @@ function Koligilo:addToMainMenu(menu_items)
                     text = _("Wyślij czcionkę na serwer…"),
                     sub_item_table_func = function() return self:sendFontMenu() end,
                 })
-                -- TASK-13: przeniesienie wtyczki spoza galerii z czytnika na
-                -- serwer, żeby dało się ją zainstalować na innym bez kabla.
+                -- TASK-13: moving a plugin from outside the gallery from the reader to the
+                -- server, so it can be installed on another reader without a cable.
                 table.insert(items, {
                     text = _("Wyślij wtyczkę na serwer…"),
                     sub_item_table_func = function() return self:sendPluginMenu() end,
                 })
-                -- TASK-84: komputer z panelem dostał nowy adres w sieci — bez rozłączania
+                -- TASK-84: the computer with the panel got a new network address -- without disconnecting
                 table.insert(items, {
                     text = _("Zmień adres serwera…"),
                     sub_item_table = {
@@ -699,7 +699,7 @@ Słowniki: gdy włączysz „Synchronizuj słowniki”, koligilo pobierze słown
     }
 end
 
----------------------------------------------------------------- parowanie
+---------------------------------------------------------------- pairing
 
 function Koligilo:pair()
     local msg = InfoMessage:new{ text = _("Szukam panelu koligilo…") }
@@ -708,23 +708,23 @@ function Koligilo:pair()
     local server = discover()
     UIManager:close(msg)
     if server then
-        -- komputer z panelem w tej samej sieci: prośba z kodem wprost na serwerze.
-        -- Adres pochodzi od kogokolwiek w sieci, więc pytamy człowieka PRZED prośbą
-        -- (TASK-83): po zatwierdzeniu w panelu zapis jest od razu, bez okna, które
-        -- można było zamknąć, gubiąc token zatwierdzonego już urządzenia.
+        -- computer with the panel on the same network: pairing request with the code directly on the server.
+        -- The address comes from anyone on the network, so we ask the human BEFORE the request
+        -- (TASK-83): after approval in the panel the save happens at once, without a window that
+        -- could be closed, losing the token of an already approved device.
         return self:askConnect(server, _("Ten adres podał panel koligilo znaleziony w tej sieci. Połącz tylko, jeśli to Twój komputer i przed chwilą kliknąłeś „Połącz” w jego panelu."),
             function() self:startPairing(server, true) end)
     end
-    -- inna sieć, eduroam, VPN…: kod przez punkt kontaktowy
+    -- another network, eduroam, VPN…: code via the rendezvous point
     self:startRendezvous()
 end
 
--- Stan jednego serwera (TASK-85): zgłoszenie wstrzymania, wyniki i plan operacji na wtyczkach,
--- odrzucone propozycje. Po połączeniu z innym serwerem albo odłączeniu nie mogą tam trafić.
+-- State of a single server (TASK-85): sync-hold report, results and plan of plugin operations,
+-- rejected proposals. After connecting to another server or disconnecting they must not end up there.
 local SERVER_STATE_KEYS = { "sync_blocked", "plugin_results", "plugin_pending_dirs", "plugin_rejected_key", "self_update_rejected" }
 
 function Koligilo:clearServerState()
-    self:stopDictJob() -- pobieranie ze starego serwera nie ma czego kończyć
+    self:stopDictJob() -- downloading from the old server has nothing to finish
     for _i, k in ipairs(SERVER_STATE_KEYS) do self.settings:delSetting(k) end
 end
 
@@ -738,11 +738,11 @@ function Koligilo:saveConnection(server, token, device_id)
     self.settings:flush()
 end
 
--- Potwierdzenie adresu serwera przed zapisaniem połączenia (TASK-68.1): odpowiedź w LAN
--- i adres z punktu kontaktowego mogą pochodzić od obcego serwera, który sam zatwierdza
--- parowanie. Człowiek widzi host:port; bez „Połącz” nic nie zostaje zapisane.
--- Okno z host:port i wyborem „Połącz” / „Anuluj”. on_cancel woła się raz, także przy
--- zamknięciu okna stuknięciem obok (dismiss_callback).
+-- Confirmation of the server address before saving the connection (TASK-68.1): a reply on the LAN
+-- and an address from the rendezvous point can come from a foreign server that approves
+-- pairing itself. The human sees host:port; without "Połącz" nothing is saved.
+-- Window with host:port and a choice of "Połącz" / "Anuluj". on_cancel is called once, also when
+-- the window is closed by tapping outside it (dismiss_callback).
 function Koligilo:askConnect(server, how, on_ok, on_cancel)
     local decided = false
     local function cancel()
@@ -765,8 +765,8 @@ function Koligilo:askConnect(server, how, on_ok, on_cancel)
     })
 end
 
--- Droga przez punkt kontaktowy: adres jest znany dopiero razem z tokenem, więc pytamy
--- po odbiorze. Serwer już założył urządzenie — przy „Anuluj” mówimy, co z nim zrobić.
+-- The rendezvous route: the address is known only together with the token, so we ask
+-- after receiving it. The server has already created the device -- on "Anuluj" we say what to do with it.
 function Koligilo:confirmConnection(server, token, device_id, how)
     self:askConnect(server, how, function()
         self:saveConnection(server, token, device_id)
@@ -776,27 +776,27 @@ function Koligilo:confirmConnection(server, token, device_id, how)
     end)
 end
 
--- Wycofanie prośby na serwerze (TASK-83): zamknięte okno z kodem albo minął termin.
--- Krótkie żądanie po zamknięciu okna, wynik ignorowany — prośba i tak wygaśnie sama.
--- Odpytywanie parowania (TASK-85): krótkie limity, żeby zerwana sieć nie zamrażała czytnika
--- na kilkadziesiąt sekund przy każdym odpytaniu co 2–3 s.
+-- Withdrawing the request on the server (TASK-83): the pairing-code window was closed or the deadline passed.
+-- A short request after the window closes, result ignored -- the request will expire on its own anyway.
+-- Polling pairing (TASK-85): short limits, so that a dropped network does not freeze the reader
+-- for tens of seconds at every poll every 2-3 s.
 local POLL_TIMEOUTS = { 5, 8 }
 
 local function cancelRemote(url)
     UIManager:scheduleIn(0.1, function() pcall(request, "DELETE", url, nil, nil, { 3, 5 }) end)
 end
 
--- Parowanie kodem jak w telewizorze: czytnik pokazuje kod, człowiek wpisuje
--- go w panelu na komputerze, czytnik odbiera adres serwera i klucz.
+-- Pairing with a code like on a TV: the reader shows a code, the human types
+-- it in the panel on the computer, the reader receives the server address and key.
 function Koligilo:startRendezvous()
     local rv = self.settings:readSetting("rendezvous") or DEFAULT_RENDEZVOUS
     local code, data, neterr = request("POST", rv .. "/api/v1/rv", nil, {
         name = Device.model, model = Device.model, platform = platform_name(),
         ko_version = require("version"):getCurrentRevision(),
-        code_len = "8", -- dłuższy kod (TASK-71); starszy punkt kontaktowy zignoruje i da 6 cyfr
+        code_len = "8", -- longer code (TASK-71); an older rendezvous point ignores it and gives 6 digits
     })
-    -- typy sprawdzamy tutaj (TASK-81): brak id albo kod-tabela dawały wyjątek w pętli
-    -- odpytywania wołanej z UIManager:scheduleIn, czyli wywrócenie KOReadera
+    -- we check types here (TASK-81): a missing id or a table-code caused an exception in the polling loop
+    -- called from UIManager:scheduleIn, i.e. crashing KOReader
     if code ~= 200 or not data or not Sync.pairStartOK(data) then
         if code == 200 then code, data = nil, nil; neterr = _("nieczytelna odpowiedź") end
         UIManager:show(InfoMessage:new{ text = T(_("Nie udało się połączyć z punktem kontaktowym koligilo (%1):\n%2\n\nSprawdź internet. Możesz też podłączyć czytnik kablem do komputera z panelem koligilo."),
@@ -812,7 +812,7 @@ function Koligilo:startRendezvous()
         text = T(_("Kod parowania:\n\n%1\n\nNa komputerze otwórz panel koligilo, kliknij „Dodaj czytnik”, wybierz „Dwie różne sieci” i wpisz ten kod.\n\nKod jest ważny 10 minut. Stuknij tutaj, aby anulować.\n\nKod przechodzi przez punkt kontaktowy %2%3: na czas parowania trafia tam model czytnika, a z komputera adres serwera i klucz dla tego czytnika. Ustawień ani książek ten serwer nie widzi."), pretty, rv,
             rv == DEFAULT_RENDEZVOUS and _(" (serwer autora koligilo)") or ""),
         dismiss_callback = function()
-            -- stuknięcie w okno = anulowanie przez człowieka (finish ustawia done przed zamknięciem)
+            -- tapping the window = cancellation by the human (finish sets done before closing)
             if not done and not cancelled then cancelRemote(session_url) end
             cancelled = true
         end,
@@ -835,8 +835,8 @@ function Koligilo:startRendezvous()
         net_fails = c and 0 or net_fails + 1
         if c == 200 and d and d.status == "ready" and type(d.token) == "string" and d.server then
             finish()
-            -- adres serwera przychodzi z zewnątrz: te same reguły co przy przenosinach
-            -- (Sync.movedURL), a zapis dopiero po potwierdzeniu (TASK-68.1)
+            -- the server address comes from outside: the same rules as in migration
+            -- (Sync.movedURL), and saving only after confirmation (TASK-68.1)
             local srv = Sync.pairServerURL(d.server)
             if not srv then
                 logger.warn("koligilo: punkt kontaktowy podał niedopuszczalny adres", d.server)
@@ -854,7 +854,7 @@ function Koligilo:startRendezvous()
     UIManager:scheduleIn(3, poll)
 end
 
--- Czy pod adresem odpowiada serwer koligilo (GET /api/v1/ping → 200 z polem koligilo).
+-- Whether a koligilo server answers at the address (GET /api/v1/ping → 200 with the koligilo field).
 local function pingKoligilo(url)
     local code, data, neterr = request("GET", url .. "/api/v1/ping", nil, nil, { 5, 10 })
     if code == 200 and data and type(data.koligilo) == "string" then return true end
@@ -862,8 +862,8 @@ local function pingKoligilo(url)
     return false, error_text(code, data, neterr)
 end
 
--- Adres wpisany ręcznie (TASK-84): kandydaci z Sync.manualCandidates (http tylko dla hosta
--- prywatnego), pierwszy, pod którym odpowiada koligilo. Zwraca adres albo nil i komunikat.
+-- Address typed by hand (TASK-84): candidates from Sync.manualCandidates (http only for a private
+-- host), the first one at which koligilo answers. Returns the address or nil and a message.
 function Koligilo:resolveManualServer(input)
     local cands = Sync.manualCandidates(input)
     if #cands == 0 then
@@ -876,14 +876,14 @@ function Koligilo:resolveManualServer(input)
         last = u .. ": " .. tostring(why)
     end
     if #cands == 1 and cands[1]:match("^https://") and not input:match("://") then
-        -- host publiczny bez protokołu: http nie wchodzi w grę
+        -- public host without a protocol: http is out of the question
         last = last .. "\n\n" .. _("Serwer w internecie musi odpowiadać przez https:// — http:// jest dozwolone tylko w sieci domowej albo w Tailscale.")
     end
     return nil, T(_("Nie znalazłem serwera koligilo.\n\n%1"), last)
 end
 
--- Zmiana adresu sparowanego czytnika (TASK-84): token, urządzenie i baza zostają, zmienia się
--- tylko „server”. Adres musi odpowiadać jak koligilo, a zapis jest po potwierdzeniu host:port.
+-- Changing the address of a paired reader (TASK-84): token, device and base stay, only
+-- "server" changes. The address must answer like koligilo, and saving happens after confirming host:port.
 function Koligilo:changeServerTo(server, how)
     if server == self.settings:readSetting("server") then
         return UIManager:show(InfoMessage:new{ text = T(_("Ten czytnik już łączy się z %1."), Sync.serverLabel(server)) })
@@ -957,10 +957,10 @@ function Koligilo:askServerAddress()
     dialog:onShowKeyboard()
 end
 
--- Adres jest już potwierdzony: wpisał go człowiek albo zgodził się na adres z wykrywania
--- w LAN (askConnect w pair, TASK-83). Po zatwierdzeniu w panelu zapis od razu.
--- from_discovery: adres podał panel znaleziony w tej sieci (UDP dotarło) — gdy prośba (TCP)
--- nie przechodzi, winna jest zwykle zapora komputera; proponujemy kod (TASK-84).
+-- The address is already confirmed: a human typed it or agreed to the address from LAN
+-- discovery (askConnect in pair, TASK-83). After approval in the panel, save immediately.
+-- from_discovery: the address was given by a panel found on this network (UDP got through) -- when the request (TCP)
+-- does not go through, the computer's firewall is usually to blame; we suggest a code (TASK-84).
 function Koligilo:startPairing(server, from_discovery)
     local code, data, neterr = request("POST", server .. "/api/v1/pair", nil, {
         name = Device.model, model = Device.model, platform = platform_name(),
@@ -987,7 +987,7 @@ function Koligilo:startPairing(server, from_discovery)
     waiting = InfoMessage:new{
         text = T(_("Kod parowania:\n\n%1\n\nW panelu koligilo na komputerze pojawiła się prośba o połączenie z tym samym kodem. Sprawdź, czy kody się zgadzają, i kliknij tam „Kody się zgadzają, połącz”.\n\nStuknij tutaj, aby anulować."), data.code),
         dismiss_callback = function()
-            if not done and not cancelled then cancelRemote(req_url) end -- prośba nie wisi w panelu (TASK-83)
+            if not done and not cancelled then cancelRemote(req_url) end -- the request does not hang in the panel (TASK-83)
             cancelled = true
         end,
     }
@@ -1036,11 +1036,11 @@ function Koligilo:unpair()
     })
 end
 
----------------------------------------------------------------- pliki
+---------------------------------------------------------------- files
 
--- Szuka ŻYWEGO obiektu LuaSettings danego pliku w załadowanych pluginach
--- (np. Gestures.settings). Modyfikacja jego tabeli w miejscu sprawia, że
--- plugin nie nadpisze naszych zmian swoją starą kopią przy flush/wyjściu.
+-- Looks for a LIVE LuaSettings object of the given file in loaded plugins
+-- (e.g. Gestures.settings). Modifying its table in place means the
+-- plugin will not overwrite our changes with its old copy on flush/exit.
 function Koligilo:findLiveSettings(path)
     local function probe(t)
         if type(t) ~= "table" then return nil end
@@ -1062,11 +1062,11 @@ function Koligilo:findLiveSettings(path)
     end
 end
 
--- Otwiera (i sprawdza dofile) WYŁĄCZNIE pliki z wpisów grup, które przechodzą białą listę
--- Sync.fileAllowed (TASK-68.1). Plików z samych remote.values nie zbieramy: Sync.plan
--- rozważa tylko ID przechodzące Sync.allowed, czyli pasujące do wpisu — jego plik już tu jest.
--- Inaczej serwer kazałby czytać dowolny istniejący .lua (na Kobo/Kindle katalog danych to
--- katalog instalacji KOReadera).
+-- Opens (and checks with dofile) ONLY files from catalog group entries that pass the whitelist
+-- Sync.fileAllowed (TASK-68.1). We do not collect files from remote.values alone: Sync.plan
+-- considers only IDs passing Sync.allowed, i.e. matching an entry -- its file is already here.
+-- Otherwise the server could make us read any existing .lua (on Kobo/Kindle the data directory is
+-- the KOReader installation directory).
 function Koligilo:loadFiles(entries)
     local names = { [READER] = true }
     for _i, e in ipairs(entries) do
@@ -1080,10 +1080,10 @@ function Koligilo:loadFiles(entries)
             local path = DataStorage:getDataDir() .. "/" .. f
             local exists = lfs.attributes(path, "mode") == "file"
             local obj = self:findLiveSettings(path)
-            -- KOReader < 2026.06 trzyma kosync w settings.reader.lua pod
-            -- „kosync”, a nie w settings/kosync.lua pod „settings”. Podajemy
-            -- tę samą tabelę pod nową nazwą — ID na drucie zostają jednolite,
-            -- a zmiany trafiają w miejscu do tabeli, której używa KOSync.
+            -- KOReader < 2026.06 keeps kosync in settings.reader.lua under
+            -- "kosync", not in settings/kosync.lua under "settings". We pass
+            -- the same table under the new name -- IDs on the wire stay uniform,
+            -- and changes land in place in the table KOSync uses.
             if f == KOSYNC and not obj and not exists and type(G_reader_settings.data.kosync) == "table" then
                 files[f] = { data = { settings = G_reader_settings.data.kosync }, exists = true, obj = G_reader_settings }
             else
@@ -1102,14 +1102,14 @@ function Koligilo:loadFiles(entries)
     return files
 end
 
----------------------------------------------------------------- wtyczki (PC-004)
+---------------------------------------------------------------- plugins (PC-004)
 --
--- Plan liczy Sync.pluginPlan; tutaj tylko I/O. Kolejność dla każdej wtyczki:
--- pobranie → własne sha256 → sprawdzenie nazw w ZIP-ie → rozpakowanie do
--- plugins/.koligilo-new-<nazwa> → znacznik .koligilo → stara wersja do
--- plugins/.koligilo-old-<nazwa> → rename nowej na miejsce → usunięcie starej.
--- Katalogi robocze NIE kończą się na „.koplugin”: PluginLoader ładuje każdy
--- katalog *.koplugin, także zaczynający się od kropki.
+-- The plan is computed by Sync.pluginPlan; here only I/O. Order for each plugin:
+-- download → own sha256 → check names in the ZIP → unpack to
+-- plugins/.koligilo-new-<name> → .koligilo marker → old version to
+-- plugins/.koligilo-old-<name> → rename the new one into place → remove the old one.
+-- Working directories do NOT end in ".koplugin": PluginLoader loads every
+-- *.koplugin directory, even one starting with a dot.
 
 local function is_dir(p) return lfs.attributes(p, "mode") == "directory" end
 local function is_file(p) return lfs.attributes(p, "mode") == "file" end
@@ -1131,8 +1131,8 @@ local function write_file(p, s)
     return true
 end
 
--- manifest czyta też proces główny, gdy potomny go zapisuje (TASK-88): podmiana przez rename,
--- a gdzie system plików na to nie pozwala — zwykły zapis
+-- the manifest is also read by the main process while the child writes it (TASK-88): swap via rename,
+-- and where the filesystem does not allow it -- a plain write
 local function write_file_swap(p, s)
     local tmp = p .. ".new"
     if write_file(tmp, s) and os.rename(tmp, p) then return true end
@@ -1146,66 +1146,66 @@ end
 
 local function plugin_base(dir) return (dir:gsub("%.koplugin$", "")) end
 
--- Katalog, do którego instalujemy (i jedyny, w którym cokolwiek usuwamy):
--- <dane KOReadera>/plugins (na Kindle/Kobo dane = katalog KOReadera, na Androidzie
--- /sdcard/koreader). UWAGA (TASK-65): PluginLoader przegląda go tylko wtedy, gdy
--- extra_plugin_paths nie jest ustawione albo go zawiera — zob. pluginLoadStatus().
+-- The directory we install into (and the only one in which we delete anything):
+-- <KOReader data>/plugins (on Kindle/Kobo data = the KOReader directory, on Android
+-- /sdcard/koreader). NOTE (TASK-65): PluginLoader scans it only when
+-- extra_plugin_paths is unset or contains it -- see pluginLoadStatus().
 function Koligilo:pluginRoot()
     return DataStorage:getDataDir() .. "/plugins"
 end
 
---- Katalog wtyczek wbudowanych, BEZWZGLĘDNIE (TASK-66). PluginLoader szuka ich pod
--- napisem "plugins" względem cwd procesu, a ten plik jest wczytywany w tym samym
--- przebiegu PluginLoader:loadPlugins (to samo cwd, np. /app/lib/koreader we Flatpaku),
--- więc rozwiązujemy go tu, RAZ. Nie DataStorage:getDataDir(): to katalog danych
--- użytkownika, nie instalacji (Flatpak, Android, Linux mają je osobno).
+--- Directory of built-in plugins, ABSOLUTE (TASK-66). PluginLoader looks for them under
+-- the string "plugins" relative to the process cwd, and this file is loaded in the same
+-- PluginLoader:loadPlugins pass (same cwd, e.g. /app/lib/koreader in Flatpak),
+-- so we resolve it here, ONCE. Not DataStorage:getDataDir(): that is the user's data
+-- directory, not the installation (Flatpak, Android, Linux keep them separate).
 local function builtin_plugins_dir()
     local r = ffiutil.realpath and ffiutil.realpath("plugins")
     if type(r) == "string" and r ~= "" then return r end
     local cwd = lfs.currentdir and lfs.currentdir()
     return cwd and (cwd .. "/plugins") or "plugins"
 end
-Koligilo.BUILTIN_PLUGINS_DIR = builtin_plugins_dir() -- w testach podmieniany
+Koligilo.BUILTIN_PLUGINS_DIR = builtin_plugins_dir() -- replaced in tests
 
---- Wartość extra_plugin_paths z settings.reader.lua (nil, string albo tabela).
+--- Value of extra_plugin_paths from settings.reader.lua (nil, string or table).
 function Koligilo:extraPluginPaths()
     local grs = rawget(_G, "G_reader_settings")
     if not grs then return nil end
     return grs:readSetting("extra_plugin_paths")
 end
 
---- Czy PluginLoader wczyta katalog instalacji koligilo (TASK-65) i jakie katalogi
--- z extra_plugin_paths przegląda poza nim. Zwraca loaded, extras (bezwzględne).
+--- Whether PluginLoader will load the koligilo installation directory (TASK-65) and which directories
+-- from extra_plugin_paths it scans besides it. Returns loaded, extras (absolute).
 function Koligilo:pluginLoadStatus()
     return Sync.pluginRootStatus(self:pluginRoot(), self.BUILTIN_PLUGINS_DIR, self:extraPluginPaths(),
         DataStorage:getDataDir(), is_dir, ffiutil.realpath)
 end
 
---- Inwentarz: dir → { managed, sha256, name, version, origin } ze wszystkich katalogów,
--- które przegląda PluginLoader: wbudowane („plugins” obok KOReadera), katalogi z
--- extra_plugin_paths (TASK-65: zawsze ręczne — koligilo tam nie instaluje) i katalog
--- danych (pluginRoot, jedyny ze znacznikami). Ta sama nazwa w dwóch katalogach =
--- konflikt: koligilo nie zainstaluje drugiej kopii.
+--- Inventory: dir → { managed, sha256, name, version, origin } from all directories
+-- that PluginLoader scans: built-in ("plugins" next to KOReader), directories from
+-- extra_plugin_paths (TASK-65: always manual -- koligilo does not install there) and the data
+-- directory (pluginRoot, the only one with markers). The same name in two directories =
+-- conflict: koligilo will not install a second copy.
 function Koligilo:pluginInventory()
     local root = self:pluginRoot()
     local realpath = ffiutil.realpath
     local root_real = Sync.pathNorm(root, realpath)
     local inv = {}
-    local from_install, from_data, from_extra = {}, {}, {} -- gdzie znaleziono wpis (TASK-43: pochodzenie)
+    local from_install, from_data, from_extra = {}, {}, {} -- where the entry was found (TASK-43: origin)
     local function scan(path, kind)
         if not is_dir(path) then return end
         local own = kind == "data"
         for entry in lfs.dir(path) do
             local p = path .. "/" .. entry
-            -- wpis z extra_plugin_paths, który jest tym samym katalogiem co w pluginRoot
-            -- (np. symlink /opt/…/vortpaf.koplugin → <dane>/plugins/vortpaf.koplugin), to nie kopia
+            -- an extra_plugin_paths entry that is the same directory as in pluginRoot
+            -- (e.g. symlink /opt/…/vortpaf.koplugin → <data>/plugins/vortpaf.koplugin) is not a copy
             local alias = kind == "extra" and Sync.pathNorm(p, realpath) == Sync.pathNorm(root .. "/" .. entry, realpath)
             if entry:sub(1, 1) ~= "." and entry:match("%.koplugin$") and is_dir(p) and not alias then
                 local meta = read_file(p .. "/_meta.lua", 65536)
                 local item = {
                     dir = entry, managed = false,
                     name = Sync.metaField(meta, "name") or plugin_base(entry),
-                    fullname = Sync.metaField(meta, "fullname", 100), -- nazwa „po ludzku” dla panelu
+                    fullname = Sync.metaField(meta, "fullname", 100), -- human-readable name for the panel
                     version = Sync.metaField(meta, "version"),
                 }
                 if own and entry ~= Sync.SELF_PLUGIN and is_file(p .. "/" .. Sync.PLUGIN_MARKER) then
@@ -1218,8 +1218,8 @@ function Koligilo:pluginInventory()
                 elseif kind == "extra" then from_extra[entry] = true
                 else from_install[entry] = true end
                 local prev = inv[entry]
-                -- ta sama nazwa w dwóch katalogach: jeśli choć jedna kopia nie
-                -- jest nasza, całość traktujemy jak ręczną (konflikt, nie ruszamy)
+                -- the same name in two directories: if at least one copy is not
+                -- ours, we treat the whole thing as manual (conflict, we leave it alone)
                 if prev and not prev.managed then item.managed, item.sha256 = false, nil end
                 inv[entry] = item
             end
@@ -1233,10 +1233,10 @@ function Koligilo:pluginInventory()
     scan(root, "data")
     for entry, item in pairs(inv) do
         item.origin = Sync.pluginOrigin(from_install[entry], from_data[entry], item.managed, same_dir, from_extra[entry])
-        -- TASK-97: ręczną wtyczkę wolno przejąć (po potwierdzeniu), tylko gdy leży WYŁĄCZNIE w naszym
-        -- katalogu danych jako zwykły katalog: nie wbudowana (też gdy instalacja = dane: Kindle/Kobo
-        -- nie odróżniają wbudowanych od ręcznych), nie z extra_plugin_paths, nie dowiązanie
-        -- (po podmianie dowiązania stara kopia dalej by się wczytywała), nie sama koligilo.
+        -- TASK-97: a manual plugin may be adopted (after confirmation) only when it lives EXCLUSIVELY in our
+        -- data directory as a regular directory: not built-in (also when installation = data: Kindle/Kobo
+        -- do not distinguish built-in from manual), not from extra_plugin_paths, not a symlink
+        -- (after swapping a symlink the old copy would still load), not koligilo itself.
         local link = lfs.symlinkattributes and lfs.symlinkattributes(root .. "/" .. entry, "mode") == "link"
         item.adoptable = (not item.managed) and from_data[entry] == true and not from_install[entry]
             and not from_extra[entry] and not same_dir and not link and entry ~= Sync.SELF_PLUGIN
@@ -1244,11 +1244,11 @@ function Koligilo:pluginInventory()
     return inv
 end
 
---- Inne niż pluginRoot katalogi PluginLoadera, w których leży wtyczka o nazwie dir
--- (wbudowane + extra_plugin_paths). Sprawdzane tuż przed instalacją (TASK-66).
--- with_alias: zgłoś też dowiązanie do NASZEGO katalogu (np. symlink w /opt → pluginRoot);
--- zwraca wtedy katalog i true. PluginLoader liczy wpisy po ścieżce, nie po realpath,
--- więc po dopisaniu pluginRoot taka wtyczka wczytałaby się dwa razy.
+--- PluginLoader directories other than pluginRoot in which a plugin named dir lives
+-- (built-in + extra_plugin_paths). Checked right before installation (TASK-66).
+-- with_alias: also report a symlink to OUR directory (e.g. a symlink in /opt → pluginRoot);
+-- it then returns the directory and true. PluginLoader counts entries by path, not by realpath,
+-- so after pluginRoot is added such a plugin would load twice.
 function Koligilo:pluginElsewhere(dir, with_alias)
     local realpath = ffiutil.realpath
     local root_real = Sync.pathNorm(self:pluginRoot(), realpath)
@@ -1267,10 +1267,10 @@ function Koligilo:pluginElsewhere(dir, with_alias)
     return nil
 end
 
---- Co zacznie się wczytywać po dopisaniu pluginRoot do extra_plugin_paths (TASK-65).
--- Zwraca { load = {…}, dup_managed = {…}, dup_manual = {…} }; wpis: { dir, version, managed, other }.
--- dup_* = ta sama nazwa leży też w innym katalogu PluginLoadera (other) — KOReader
--- wczytałby wtedy OBIE kopie (dwie instancje, wspólne moduły z require).
+--- What will start loading after pluginRoot is added to extra_plugin_paths (TASK-65).
+-- Returns { load = {…}, dup_managed = {…}, dup_manual = {…} }; entry: { dir, version, managed, other }.
+-- dup_* = the same name also lives in another PluginLoader directory (other) -- KOReader
+-- would then load BOTH copies (two instances, shared modules from require).
 function Koligilo:pluginRootPreview()
     local root = self:pluginRoot()
     local out = { load = {}, dup_managed = {}, dup_manual = {} }
@@ -1289,7 +1289,7 @@ function Koligilo:pluginRootPreview()
         if not version and managed then version = Sync.markerDecode(read_file(p .. "/" .. Sync.PLUGIN_MARKER, 4096)).version end
         local other, alias = self:pluginElsewhere(entry, true)
         local rec = { dir = entry, version = version, managed = managed, other = other, alias = alias }
-        -- dowiązanie nie jest naszą kopią: nie usuwamy go ani katalogu, na który wskazuje
+        -- a symlink is not our copy: we remove neither it nor the directory it points to
         local list = not other and out.load or ((managed and not alias) and out.dup_managed or out.dup_manual)
         list[#list + 1] = rec
     end
@@ -1302,11 +1302,11 @@ local function preview_line(r)
         .. (r.other and (" — " .. T(r.alias and _("dowiązanie do niej w %1") or _("druga kopia w %1"), r.other)) or "")
 end
 
---- Naprawa za zgodą na czytniku (TASK-65): dopisuje pluginRoot do extra_plugin_paths
--- (istniejących ścieżek nie usuwa), wcześniej pokazuje, które wtyczki zaczną się
--- wczytywać i w jakich wersjach. Zarządzane duplikaty (nazwa jest też w innym
--- katalogu, z którego KOReader czyta dziś) usuwa z pluginRoot — zostaje kopia, której
--- czytnik używa teraz. Ręcznych duplikatów nie rusza: wtedy odmawia i mówi, co zrobić.
+--- Repair with consent on the reader (TASK-65): adds pluginRoot to extra_plugin_paths
+-- (does not remove existing paths), first showing which plugins will start
+-- loading and in which versions. Managed duplicates (the name is also in another
+-- directory KOReader reads from today) are removed from pluginRoot -- the copy the
+-- reader uses now stays. Manual duplicates are left alone: it then refuses and says what to do.
 function Koligilo:fixPluginPath()
     local okl, loaded = pcall(self.pluginLoadStatus, self)
     if not okl then
@@ -1386,7 +1386,7 @@ local function inventory_list(inv)
     return out
 end
 
--- Pobiera ZIP do pamięci (limit rozmiaru); zwraca treść albo nil, błąd.
+-- Downloads a ZIP into memory (size limit); returns the content or nil, error.
 local function download(url, token, limit, accept)
     limit = limit or PLUGIN_MAX_ZIP
     local chunks, size = {}, 0
@@ -1411,10 +1411,10 @@ local function download(url, token, limit, accept)
     return table.concat(chunks)
 end
 
--- Rozpakowuje ZIP do dest; każda nazwa wpisu sprawdzona (Sync.pluginEntryOK),
--- tylko pliki i katalogi (bez linków), limity jak na serwerze.
--- opts (opcjonalne, słowniki): max_unpacked, max_files, entry_ok(dir, path), skip(path) —
--- wpis, dla którego skip zwraca true, jest pomijany (nie liczy się do limitów i nie jest rozpakowywany).
+-- Unpacks a ZIP into dest; every entry name checked (Sync.pluginEntryOK),
+-- only files and directories (no links), limits as on the server.
+-- opts (optional, dictionaries): max_unpacked, max_files, entry_ok(dir, path), skip(path) --
+-- an entry for which skip returns true is skipped (not counted toward limits and not unpacked).
 local function extract(Archiver, zip_path, dir, dest, opts)
     opts = opts or {}
     local max_unpacked, max_files = opts.max_unpacked or PLUGIN_MAX_UNPACKED, opts.max_files or PLUGIN_MAX_FILES
@@ -1445,7 +1445,7 @@ local function extract(Archiver, zip_path, dir, dest, opts)
         return nil, T(_("uszkodzony ZIP (%1)"), tostring(arc.err))
     end
     util.makePath(dest)
-    local written = 0 -- TASK-70: limit liczymy też z bajtów faktycznie zapisanych (rozmiar w nagłówku ZIP-a bywa zaniżony)
+    local written = 0 -- TASK-70: we count the limit also from bytes actually written (the size in the ZIP header can be understated)
     for _i, e in ipairs(entries) do
         local rel = e.path:gsub("/$", ""):sub(#dir + 2)
         if rel ~= "" then
@@ -1471,8 +1471,8 @@ local function extract(Archiver, zip_path, dir, dest, opts)
     return true
 end
 
--- Jedna operacja planu. Zwraca true albo nil, komunikat. Nic nie rusza
--- katalogu bez znacznika .koligilo ani koligilo.koplugin.
+-- A single plan operation. Returns true or nil, message. Touches nothing
+-- of a directory without the .koligilo marker nor koligilo.koplugin.
 function Koligilo:applyPluginOp(action, p, Archiver)
     local root = self:pluginRoot()
     local dir = p.dir
@@ -1484,14 +1484,14 @@ function Koligilo:applyPluginOp(action, p, Archiver)
     local old = root .. "/.koligilo-old-" .. base
     local zip = root .. "/.koligilo-dl-" .. base .. ".zip"
 
-    -- stan na dysku sprawdzamy jeszcze raz tuż przed zmianą
+    -- we check the on-disk state once more right before the change
     if action == "remove" or action == "update" then
         if not is_dir(target) or not is_file(marker) then
             return nil, _("katalog nie ma znacznika .koligilo — nie ruszam wtyczki zainstalowanej ręcznie")
         end
     elseif action == "adopt" then
-        -- TASK-97: tylko zwykły katalog w naszym katalogu danych, którego nie widzi nikt inny
-        -- (to samo sprawdzenie co przy planie, bo od inwentarza mógł minąć czas)
+        -- TASK-97: only a regular directory in our data directory that no one else sees
+        -- (the same check as in the plan, because time may have passed since the inventory)
         local lmode = lfs.symlinkattributes and lfs.symlinkattributes(target, "mode")
         if not is_dir(target) or lmode == "link" or dir == Sync.SELF_PLUGIN then
             return nil, _("tej wtyczki nie da się przejąć (to nie zwykły katalog w katalogu danych) — koligilo jej nie nadpisze")
@@ -1502,17 +1502,17 @@ function Koligilo:applyPluginOp(action, p, Archiver)
             return nil, T(_("na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie (w %1) — koligilo jej nie nadpisze"), other)
         end
     elseif lfs.attributes(target, "mode") ~= nil then
-        -- TASK-66: „ręcznie zainstalowana” tylko dla katalogu BEZ znacznika. Katalog ze
-        -- znacznikiem jest nasz (np. zainstalowany w poprzednim przebiegu, a plan liczono
-        -- ze starszego inwentarza): ta sama wersja = nic do roboty, inna = podmiana jak update.
+        -- TASK-66: "ręcznie zainstalowana" only for a directory WITHOUT a marker. A directory with
+        -- a marker is ours (e.g. installed in a previous pass while the plan was computed
+        -- from an older inventory): same version = nothing to do, different = swap as in an update.
         if not is_dir(target) or not is_file(marker) or dir == Sync.SELF_PLUGIN then
             return nil, _("na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie — koligilo jej nie nadpisze")
         end
         if Sync.markerDecode(read_file(marker, 4096)).sha256 == p.sha256 then return true end
     end
     if action == "install" then
-        -- TASK-65/66: druga kopia tej samej nazwy w innym katalogu PluginLoadera (wbudowane,
-        -- extra_plugin_paths) wczytałaby się RAZEM z pierwszą — nie instalujemy, nic nie zapisujemy
+        -- TASK-65/66: a second copy of the same name in another PluginLoader directory (built-in,
+        -- extra_plugin_paths) would load TOGETHER with the first -- we do not install, we write nothing
         local other = self:pluginElsewhere(dir)
         if other then
             return nil, T(_("na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie (w %1) — koligilo jej nie nadpisze"), other)
@@ -1532,7 +1532,7 @@ function Koligilo:applyPluginOp(action, p, Archiver)
     if not body then return nil, derr end
     local got = require("ffi/sha2").sha256(body):lower()
     if got ~= p.sha256 then
-        -- nic nie zostało zapisane: stara wersja nietknięta
+        -- nothing was written: the old version untouched
         return nil, T(_("zła suma sha256 pobranego pliku (%1…) — instalacja przerwana"), got:sub(1, 12))
     end
 
@@ -1557,7 +1557,7 @@ function Koligilo:applyPluginOp(action, p, Archiver)
     if not ok then cleanup(); return nil, T(_("nie udało się zapisać znacznika (%1)"), tostring(err)) end
     purge(zip)
 
-    -- atomowa podmiana z kopią poprzedniej wersji
+    -- atomic swap keeping a copy of the previous version
     purge(old)
     local had_old = is_dir(target)
     if had_old then
@@ -1572,8 +1572,8 @@ function Koligilo:applyPluginOp(action, p, Archiver)
     end
     if had_old then
         if action == "adopt" and not is_file(old .. "/" .. Sync.PLUGIN_MARKER) then
-            -- poprzednia, ręczna kopia zostaje jako jedyna kopia zapasowa (nazwa bez .koplugin, więc
-            -- KOReader jej nie wczytuje); starsza kopia zapasowa tej wtyczki jest zastępowana
+            -- the previous, manual copy stays as the only backup (name without .koplugin, so
+            -- KOReader does not load it); an older backup of this plugin is replaced
             local keep = root .. "/.koligilo-manual-" .. base
             purge(keep)
             if not os.rename(old, keep) then purge(old) end
@@ -1584,8 +1584,8 @@ function Koligilo:applyPluginOp(action, p, Archiver)
     return true
 end
 
---- Sprzątanie katalogów roboczych jednej wtyczki (po wyjątku w applyPluginOp).
--- Nigdy nie dotyka samego katalogu *.koplugin.
+--- Cleanup of one plugin's working directories (after an exception in applyPluginOp).
+-- Never touches the *.koplugin directory itself.
 function Koligilo:cleanupPluginWork(dir)
     if type(dir) ~= "string" or not Sync.pluginDirOK(dir) then return end
     local root, base = self:pluginRoot(), plugin_base(dir)
@@ -1593,16 +1593,16 @@ function Koligilo:cleanupPluginWork(dir)
     purge(root .. "/.koligilo-dl-" .. base .. ".zip")
 end
 
----------------------------------------------------------------- wysyłka wtyczki na serwer (TASK-13)
--- Wtyczki spoza galerii (kopad, keyreader…) trzeba skądś wziąć, gdy kod
--- zniknął z kopii w dotfiles. Czytnik pakuje katalog do ZIP-a i wysyła go
--- na serwer; tam trafia ze źródłem „urządzenie” i wymaga akceptacji admina
--- w panelu, zanim da się ją przypisać innym czytnikom (PC-004).
+---------------------------------------------------------------- sending a plugin to the server (TASK-13)
+-- Plugins from outside the gallery (kopad, keyreader…) have to be taken from somewhere when the code
+-- disappeared from the copy in dotfiles. The reader packs the directory into a ZIP and sends it
+-- to the server; there it lands with the source "device" and requires admin acceptance
+-- in the panel before it can be assigned to other readers (PC-004).
 
---- Nazwy katalogów w katalogu danych użytkownika, które wolno wysłać:
--- bez wbudowanych (nie są w tym katalogu) i bez koligilo.koplugin
--- (Sync.pluginDirOK odrzuca je obie — jedno przez brak sufiksu, drugie
--- wprost po nazwie).
+--- Directory names in the user's data directory that may be sent:
+-- without built-ins (they are not in this directory) and without koligilo.koplugin
+-- (Sync.pluginDirOK rejects both -- one for lacking the suffix, the other
+-- directly by name).
 function Koligilo:sendableInventory()
     local root = self:pluginRoot()
     local out = {}
@@ -1617,9 +1617,9 @@ function Koligilo:sendableInventory()
     return out
 end
 
---- Lista względnych ścieżek plików do spakowania z katalogu wtyczki `dir`
--- (rekurencyjnie), z pominięciem symlinków i znacznika .koligilo
--- (Sync.pluginPackEntryOK — czysta logika, testowana w tests/sync_test.lua).
+--- List of relative file paths to pack from plugin directory `dir`
+-- (recursively), skipping symlinks and the .koligilo marker
+-- (Sync.pluginPackEntryOK -- pure logic, tested in tests/sync_test.lua).
 function Koligilo:pluginPackList(dir)
     local base = self:pluginRoot() .. "/" .. dir
     local files = {}
@@ -1640,8 +1640,8 @@ function Koligilo:pluginPackList(dir)
     return files
 end
 
---- Pakuje katalog wtyczki `dir` do ZIP-a w pamięci (Archiver.Writer).
--- Zwraca treść ZIP-a albo nil, komunikat.
+--- Packs plugin directory `dir` into an in-memory ZIP (Archiver.Writer).
+-- Returns the ZIP content or nil, message.
 function Koligilo:packPlugin(Archiver, dir)
     local files = self:pluginPackList(dir)
     if #files == 0 then return nil, _("pusty katalog wtyczki") end
@@ -1669,7 +1669,7 @@ function Koligilo:packPlugin(Archiver, dir)
     return body
 end
 
--- Wysyła surowy ZIP w ciele żądania (nie multipart) — POST /api/v1/plugins.
+-- Sends a raw ZIP in the request body (not multipart) -- POST /api/v1/plugins.
 local function upload_zip(url, token, body, ctype)
     local sink = {}
     socketutil:set_timeout(socketutil.FILE_BLOCK_TIMEOUT, socketutil.FILE_TOTAL_TIMEOUT)
@@ -1687,7 +1687,7 @@ local function upload_zip(url, token, body, ctype)
     return code, data
 end
 
---- Pakuje i wysyła wtyczkę `dir` na serwer, po potwierdzeniu użytkownika.
+--- Packs and sends plugin `dir` to the server, after user confirmation.
 function Koligilo:sendPluginToServer(dir)
     local has_archiver, Archiver = pcall(require, "ffi/archiver")
     if not has_archiver then
@@ -1722,7 +1722,7 @@ function Koligilo:confirmSendPlugin(dir)
     })
 end
 
---- Pozycje podmenu „Wyślij wtyczkę na serwer”.
+--- Items of the "Wyślij wtyczkę na serwer" submenu.
 function Koligilo:sendPluginMenu()
     local dirs = self:sendableInventory()
     if #dirs == 0 then
@@ -1782,8 +1782,8 @@ function Koligilo:addPluginResults(list)
     self.settings:flush()
 end
 
---- Etap wtyczek po synchronizacji ustawień. Zwraca true, jeśli pokazał okno
--- (wtedy sam poprosi o restart, także za zmienione ustawienia).
+--- Plugin stage after settings sync. Returns true if it showed a window
+-- (it then asks for a restart itself, also for changed settings).
 function Koligilo:handlePlugins(target, inventory, silent, changed)
     local plan = Sync.pluginPlan(target, inventory)
     local errs = {}
@@ -1793,15 +1793,15 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
     for _i, p in ipairs(plan.invalid) do
         errs[#errs + 1] = { dir = p.dir, sha256 = p.sha256, action = "install", status = "error", error = p.error }
     end
-    -- TASK-97: przejęcie ręcznej wtyczki czeka na zgodę na czytniku; „pending” zastępuje w panelu
-    -- stary błąd „ręcznie zainstalowana” (nowszy wynik wygrywa per katalog). Serwer sprzed 0.13.2
-    -- nie zna statusu i pokaże to jako błąd z tym samym tekstem.
+    -- TASK-97: adoption of a manual plugin waits for consent on the reader; "pending" replaces in the panel
+    -- the old error "ręcznie zainstalowana" (the newer result wins per directory). A server older than 0.13.2
+    -- does not know the status and will show it as an error with the same text.
     for _i, p in ipairs(plan.adopt) do
         errs[#errs + 1] = { dir = p.dir, sha256 = p.sha256, action = "adopt", status = "pending",
             error = "ręczna wtyczka czeka na zgodę na przejęcie przez koligilo (na czytniku)" }
     end
     self:addPluginResults(errs)
-    -- co czeka na zmianę (do okna naprawy ścieżek, TASK-65: najpierw stan docelowy)
+    -- what is waiting for change (for the path-repair window, TASK-65: target state first)
     local pending = {}
     for _i, k in ipairs({ "install", "update", "adopt" }) do
         for _j, p in ipairs(plan[k]) do pending[#pending + 1] = p.dir end
@@ -1811,7 +1811,7 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
     if Sync.pluginPlanEmpty(plan) or plugin_dialog_open then return false end
 
     local key = Sync.pluginPlanKey(plan)
-    -- odrzucony plan nie wraca w tle przy każdym Wi-Fi; ręczna synchronizacja pyta znowu
+    -- a rejected plan does not return in the background on every Wi-Fi; manual sync asks again
     if silent and key == self.settings:readSetting("plugin_rejected_key") then return false end
 
     local has_archiver, Archiver = pcall(require, "ffi/archiver")
@@ -1852,7 +1852,7 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
                         local okc, ok, err = pcall(self.applyPluginOp, self, action, p, Archiver)
                         if not okc then
                             ok, err = nil, tostring(ok)
-                            self:cleanupPluginWork(p.dir) -- wyjątek w połowie: bez katalogów roboczych (TASK-66)
+                            self:cleanupPluginWork(p.dir) -- an exception midway: no working directories left (TASK-66)
                         end
                         local r = { dir = p.dir, sha256 = p.sha256, action = action, status = ok and "ok" or "error" }
                         if ok then
@@ -1890,23 +1890,23 @@ function Koligilo:handlePlugins(target, inventory, silent, changed)
     return true
 end
 
----------------------------------------------------------------- samoaktualizacja (TASK-39, PC-019)
--- koligilo.koplugin zastępuje samo siebie, ale tylko: (1) za zgodą z menu czytnika,
--- (2) po potwierdzeniu w oknie z numerami wersji, (3) do wersji WYŻSZEJ, (4) z zipa
--- o sumie sha256 podanej przez uwierzytelniony serwer. Instalator zwykłych wtyczek
--- (applyPluginOp) dalej NIGDY nie rusza koligilo.koplugin — to osobna, węższa ścieżka.
+---------------------------------------------------------------- self-update (TASK-39, PC-019)
+-- koligilo.koplugin replaces itself, but only: (1) with consent from the reader menu,
+-- (2) after confirmation in a window with version numbers, (3) to a HIGHER version, (4) from a zip
+-- with the sha256 given by an authenticated server. The ordinary plugin installer
+-- (applyPluginOp) STILL NEVER touches koligilo.koplugin -- this is a separate, narrower path.
 
---- Sprzątanie po poprzedniej aktualizacji: stara wersja leżała w .koligilo-old-koligilo
--- (nazwa bez końcówki .koplugin, więc KOReader jej nie ładuje), na wypadek gdyby
--- nowa nie wystartowała. Skoro init właśnie działa, nowa wersja się wczytała.
+--- Cleanup after the previous update: the old version lay in .koligilo-old-koligilo
+-- (name without the .koplugin ending, so KOReader does not load it), in case
+-- the new one did not start. Since init is running right now, the new version loaded.
 function Koligilo:cleanupSelfUpdate()
     if restart_pending or not self.selfParent then return end
     local old = self.selfParent .. "/.koligilo-old-koligilo"
     if is_dir(old) then purge(old) end
 end
 
---- Pobiera, sprawdza i podmienia katalog pluginu. Zwraca true albo nil, komunikat.
--- Stara wersja zostaje nietknięta, jeśli cokolwiek po drodze się nie zgadza.
+--- Downloads, checks and swaps the plugin directory. Returns true or nil, message.
+-- The old version stays untouched if anything along the way does not match.
 function Koligilo:applySelfUpdate(info, Archiver)
     local parent, current = self.selfParent, self.selfVersion
     if not parent or not current then
@@ -1937,8 +1937,8 @@ function Koligilo:applySelfUpdate(info, Archiver)
     if not ok then cleanup(); return nil, err end
     for _i, f in ipairs({ "main.lua", "_meta.lua", "sync.lua" }) do
         if not is_file(new .. "/" .. f) then cleanup(); return nil, T(_("w ZIP-ie brakuje %1"), f) end
-        -- loadfile tylko kompiluje plik (niczego nie uruchamia); zepsuty plugin
-        -- zostawiłby czytnik bez koligilo, więc wolimy odmówić przed podmianą
+        -- loadfile only compiles the file (runs nothing); a broken plugin
+        -- would leave the reader without koligilo, so we prefer to refuse before the swap
         local chunk, cerr = loadfile(new .. "/" .. f)
         if not chunk then cleanup(); return nil, T(_("błąd składni w %1: %2"), f, tostring(cerr)) end
     end
@@ -1960,8 +1960,8 @@ function Koligilo:applySelfUpdate(info, Archiver)
     return true
 end
 
---- Etap samoaktualizacji po synchronizacji. Zwraca true, jeśli pokazał okno
--- (wtedy sam zadba o restart, także za zmienione ustawienia).
+--- Self-update stage after sync. Returns true if it showed a window
+-- (it then takes care of the restart itself, also for changed settings).
 function Koligilo:handleSelfUpdate(raw, silent, changed)
     local info, why = Sync.selfUpdateInfo(raw, self.selfVersion, self:isBetaChannel())
     if not info then
@@ -1969,7 +1969,7 @@ function Koligilo:handleSelfUpdate(raw, silent, changed)
         return false
     end
     if plugin_dialog_open or restart_pending then return false end
-    -- odrzuconą wersję w tle nie pytamy drugi raz; ręczna synchronizacja pyta znowu
+    -- we do not ask a second time about a rejected version in the background; manual sync asks again
     if silent and info.version == self.settings:readSetting("self_update_rejected") then return false end
 
     local has_archiver, Archiver = pcall(require, "ffi/archiver")
@@ -2021,14 +2021,14 @@ function Koligilo:handleSelfUpdate(raw, silent, changed)
     return true
 end
 
----------------------------------------------------------------- czcionki (TASK-36, PC-018)
--- Katalog fonts/koligilo w danych KOReadera (KOReader skanuje fonts/ rekurencyjnie).
--- Ruszamy wyłącznie pliki z manifestu .koligilo-fonts.
+---------------------------------------------------------------- fonts (TASK-36, PC-018)
+-- The fonts/koligilo directory in KOReader's data (KOReader scans fonts/ recursively).
+-- We touch only files from the .koligilo-fonts manifest.
 
 function Koligilo:fontRoot() return DataStorage:getDataDir() .. "/fonts" end
 function Koligilo:fontDir() return DataStorage:getDataDir() .. "/" .. Sync.FONT_DIR end
 
---- Manifest (plik → sha256) i to, co faktycznie leży w katalogu (plik → rozmiar).
+--- Manifest (file → sha256) and what actually lies in the directory (file → size).
 function Koligilo:fontState()
     local dir = self:fontDir()
     local managed = Sync.fontManifestDecode(read_file(dir .. "/" .. Sync.FONT_MANIFEST, 1048576))
@@ -2043,7 +2043,7 @@ function Koligilo:fontState()
     return managed, present
 end
 
---- Inwentarz dla serwera: zarządzane pliki, które naprawdę leżą na dysku.
+--- Inventory for the server: managed files that really lie on disk.
 function Koligilo:fontInventory()
     local managed, present = self:fontState()
     local list = {}
@@ -2060,7 +2060,7 @@ function Koligilo:saveFontManifest(managed)
     return write_file_swap(dir .. "/" .. Sync.FONT_MANIFEST, Sync.fontManifestEncode(managed))
 end
 
--- Jedna operacja planu. Zwraca true albo nil, komunikat; manifest zapisuje wołający.
+-- A single plan operation. Returns true or nil, message; the caller saves the manifest.
 function Koligilo:applyFontOp(action, f, managed)
     local dir = self:fontDir()
     if not Sync.fontNameOK(f.file) then return nil, _("niedozwolona nazwa pliku") end
@@ -2087,15 +2087,15 @@ function Koligilo:applyFontOp(action, f, managed)
     local ok, err = write_file(tmp, body)
     body = nil -- luacheck: ignore
     if not ok then purge(tmp); return nil, T(_("nie udało się zapisać pliku (%1)"), tostring(err)) end
-    if action == "update" then os.remove(target) end -- rename na istniejący plik nie zawsze działa (FAT/Android)
+    if action == "update" then os.remove(target) end -- rename onto an existing file does not always work (FAT/Android)
     ok, err = os.rename(tmp, target)
     if not ok then purge(tmp); return nil, T(_("nie udało się zapisać czcionki (%1)"), tostring(err)) end
     managed[f.file] = f.sha256
     return true
 end
 
---- Etap czcionek po synchronizacji ustawień. Bez pytania (zgoda jest w menu).
--- Zwraca { n = ile zmieniono, failures = { … }, deferred = ile czeka na następny raz }.
+--- Font stage after settings sync. No asking (consent is in the menu).
+-- Returns { n = how many changed, failures = { … }, deferred = how many wait for next time }.
 function Koligilo:handleFonts(target)
     local managed, present = self:fontState()
     local plan = Sync.fontPlan(target, managed, present)
@@ -2109,7 +2109,7 @@ function Koligilo:handleFonts(target)
             if not okc then ok, err = nil, tostring(ok) end
             if ok then
                 res.n = res.n + 1
-                self:saveFontManifest(managed) -- od razu: przerwanie nie może osierocić pliku (TASK-88)
+                self:saveFontManifest(managed) -- right away: an interruption must not orphan a file (TASK-88)
             else
                 res.failures[#res.failures + 1] = f.file .. ": " .. tostring(err)
                 logger.warn("koligilo: czcionka", action, f.file, err)
@@ -2124,9 +2124,9 @@ function Koligilo:handleFonts(target)
     return res
 end
 
----------------------------------------------------------------- wysyłka czcionki na serwer
+---------------------------------------------------------------- sending a font to the server
 
---- Czcionki leżące bezpośrednio w fonts/ (nie nasze, nie z podkatalogów), które wolno wysłać.
+--- Fonts lying directly in fonts/ (not ours, not from subdirectories) that may be sent.
 function Koligilo:sendableFonts()
     local root = self:fontRoot()
     local out = {}
@@ -2186,15 +2186,15 @@ function Koligilo:sendFontMenu()
     return items
 end
 
----------------------------------------------------------------- słowniki (TASK-55, PC-020)
--- Katalog data/dict/koligilo w danych KOReadera (KOReader skanuje data/dict rekurencyjnie po .ifo).
--- Ruszamy wyłącznie katalogi z manifestu .koligilo-dicts. Pobranie i rozpakowanie idą przez
--- staging POZA data/dict, bo niedokończony katalog ze słownikiem byłby tam widoczny dla KOReadera.
+---------------------------------------------------------------- dictionaries (TASK-55, PC-020)
+-- The data/dict/koligilo directory in KOReader's data (KOReader scans data/dict recursively for .ifo).
+-- We touch only directories from the .koligilo-dicts manifest. Download and unpacking go through
+-- staging OUTSIDE data/dict, because an unfinished dictionary directory would be visible there to KOReader.
 
 function Koligilo:dictDir() return DataStorage:getDataDir() .. "/" .. Sync.DICT_DIR end
 function Koligilo:dictStaging() return DataStorage:getDataDir() .. "/data/.koligilo-dict-staging" end
 
---- Manifest (nazwa → sha256) i to, co faktycznie leży w katalogu (nazwa → true).
+--- Manifest (name → sha256) and what actually lies in the directory (name → true).
 function Koligilo:dictState()
     local dir = self:dictDir()
     local managed = Sync.dictManifestDecode(read_file(dir .. "/" .. Sync.DICT_MANIFEST, 1048576))
@@ -2209,7 +2209,7 @@ function Koligilo:dictState()
     return managed, present
 end
 
---- Inwentarz dla serwera: zarządzane słowniki, które naprawdę leżą na dysku.
+--- Inventory for the server: managed dictionaries that really lie on disk.
 function Koligilo:dictInventory()
     local managed, present = self:dictState()
     local list = {}
@@ -2226,8 +2226,8 @@ function Koligilo:saveDictManifest(managed)
     return write_file_swap(dir .. "/" .. Sync.DICT_MANIFEST, Sync.dictManifestEncode(managed))
 end
 
--- Pobiera do pliku (bez buforowania w pamięci — słownik ma do 300 MB) i liczy sha256
--- przyrostowo. Zwraca sha256 (małe litery) i rozmiar albo nil, błąd, brak_sieci.
+-- Downloads to a file (no buffering in memory -- a dictionary can be up to 300 MB) and computes sha256
+-- incrementally. Returns sha256 (lowercase) and size, or nil, error, no_network.
 local function download_to_file(url, token, dest, limit)
     local fh, oerr = io.open(dest, "wb")
     if not fh then return nil, T(_("nie udało się zapisać pliku (%1)"), tostring(oerr)) end
@@ -2262,7 +2262,7 @@ local function download_to_file(url, token, dest, limit)
     return (feed() or ""):lower(), size
 end
 
--- Czy w drzewie jest choć jeden plik .ifo (słownik StarDict) — prosta kontrola po rozpakowaniu.
+-- Whether the tree contains at least one .ifo file (a StarDict dictionary) -- a simple check after unpacking.
 local function has_ifo(dir, depth)
     if depth > 6 or not is_dir(dir) then return false end
     for entry in lfs.dir(dir) do
@@ -2275,7 +2275,7 @@ local function has_ifo(dir, depth)
     return false
 end
 
--- Jedna operacja planu. Zwraca true albo nil, komunikat, brak_sieci; manifest zapisuje wołający.
+-- A single plan operation. Returns true or nil, message, no_network; the caller saves the manifest.
 function Koligilo:applyDictOp(action, f, managed)
     local name = f.name
     if not Sync.dictNameOK(name) then return nil, _("niedozwolona nazwa słownika") end
@@ -2291,7 +2291,7 @@ function Koligilo:applyDictOp(action, f, managed)
         return true
     end
     local server, token = self.settings:readSetting("server"), self.settings:readSetting("token")
-    -- miejsce: ZIP + rozpakowane (+ zapas); brak API w tym KOReaderze = nie sprawdzamy
+    -- space: ZIP + unpacked (+ margin); no API in this KOReader = we do not check
     if type(util.diskUsage) == "function" then
         local okd, du = pcall(util.diskUsage, DataStorage:getDataDir())
         local avail = okd and type(du) == "table" and tonumber(du.available) or nil
@@ -2301,7 +2301,7 @@ function Koligilo:applyDictOp(action, f, managed)
         end
     end
     local staging = self:dictStaging()
-    purge(staging) -- pozostałość po przerwanej operacji
+    purge(staging) -- leftover from an interrupted operation
     util.makePath(staging)
     local function bail(msg, netfail) purge(staging); return nil, msg, netfail end
     local zip = staging .. "/dl.zip"
@@ -2319,7 +2319,7 @@ function Koligilo:applyDictOp(action, f, managed)
         entry_ok = Sync.dictEntryOK, skip = Sync.dictEntrySkip,
     })
     if not ok then return bail(err) end
-    os.remove(zip) -- zwalniamy miejsce przed podmianą
+    os.remove(zip) -- we free the space before the swap
     if not has_ifo(newdir, 0) then return bail(_("to nie jest słownik StarDict (brak pliku .ifo)")) end
     util.makePath(dir)
     local old = staging .. "/old"
@@ -2331,7 +2331,7 @@ function Koligilo:applyDictOp(action, f, managed)
     ok, err = os.rename(newdir, target)
     if not ok then
         if is_dir(old) then
-            -- rollback: stary słownik wraca na miejsce; gdyby i to się nie udało, zostawiamy go w stagingu
+            -- rollback: the old dictionary returns into place; if that fails too, we leave it in staging
             local back, berr = os.rename(old, target)
             if not back then
                 return nil, T(_("nie udało się zainstalować słownika (%1); stary leży w %2 (%3)"), tostring(err), old, tostring(berr))
@@ -2344,9 +2344,9 @@ function Koligilo:applyDictOp(action, f, managed)
     return true
 end
 
---- Etap słowników po synchronizacji ustawień. Bez pytania (zgoda jest w menu).
--- Zwraca { n = ile zmieniono, failures = { … }, deferred = ile czeka na następny raz,
--- conflicts = ile blokuje obcy katalog o tej samej nazwie }.
+--- Dictionary stage after settings sync. No asking (consent is in the menu).
+-- Returns { n = how many changed, failures = { … }, deferred = how many wait for next time,
+-- conflicts = how many are blocked by a foreign directory with the same name }.
 function Koligilo:handleDicts(target, silent)
     local managed, present = self:dictState()
     local plan = Sync.dictPlan(target, managed, present)
@@ -2374,13 +2374,13 @@ function Koligilo:handleDicts(target, silent)
                 if msg then UIManager:close(msg) end
                 if ok then
                     res.n = res.n + 1
-                    -- od razu, nie po całej paczce: przerwanie w połowie zostawiłoby
-                    -- zainstalowane katalogi poza manifestem, czyli na zawsze „obce” (TASK-88)
+                    -- right away, not after the whole batch: an interruption midway would leave
+                    -- installed directories outside the manifest, i.e. "foreign" forever (TASK-88)
                     self:saveDictManifest(managed)
                 else
                     res.failures[#res.failures + 1] = f.name .. ": " .. tostring(err)
                     logger.warn("koligilo: słownik", action, f.name, err)
-                    if netfail then offline = true end -- kolejne próby tylko by czekały na timeouty
+                    if netfail then offline = true end -- subsequent attempts would only wait for timeouts
                 end
             end
         end
@@ -2393,13 +2393,13 @@ function Koligilo:handleDicts(target, silent)
     return res
 end
 
----------------------------------------------------------------- słowniki przy otwartej książce (TASK-88)
--- KOReader ma jeden wątek: pobranie na pierwszym planie zamroziłoby czytanie. Przy otwartej
--- książce idzie więc w procesie potomnym; wynik wraca krótkim tekstem przez potok.
+---------------------------------------------------------------- dictionaries with a book open (TASK-88)
+-- KOReader has one thread: a foreground download would freeze reading. With a book
+-- open it therefore runs in a child process; the result returns as short text through a pipe.
 
 local function encode_dict_result(res)
     local lines = { string.format("%d %d", res.n, res.deferred) }
-    for i = 1, math.min(#res.failures, 5) do -- całość musi zmieścić się w buforze potoku
+    for i = 1, math.min(#res.failures, 5) do -- the whole thing must fit in the pipe buffer
         lines[#lines + 1] = (tostring(res.failures[i]):gsub("[\r\n]", " ")):sub(1, 200)
     end
     return table.concat(lines, "\n")
@@ -2413,7 +2413,7 @@ local function decode_dict_result(data)
     return res
 end
 
---- Tekst o słownikach do okna po synchronizacji; nil = nie ma o czym mówić.
+--- Text about dictionaries for the post-sync window; nil = nothing to say.
 function Koligilo:dictStatusText(res)
     local parts = {}
     local function later()
@@ -2436,7 +2436,7 @@ function Koligilo:dictStatusText(res)
     return #parts > 0 and table.concat(parts, "\n\n") or nil
 end
 
---- Zwraca true, gdy proces potomny ruszył; nil, gdy się nie da (słowniki poczekają).
+--- Returns true when the child process started; nil when it cannot (dictionaries will wait).
 function Koligilo:startDictJob(target, silent)
     if type(ffiutil.runInSubProcess) ~= "function" then return nil end
     local pid, fd = ffiutil.runInSubProcess(function(_pid, write_fd)
@@ -2472,21 +2472,21 @@ function Koligilo:pollDictJob()
     if not job.silent then
         UIManager:show(InfoMessage:new{ text = text })
     elseif res.n > 0 then
-        -- po cichej synchronizacji tylko dymek, który nie przerywa czytania
+        -- after a silent sync only a toast, which does not interrupt reading
         local ok, Notification = pcall(require, "ui/widget/notification")
         if ok then UIManager:show(Notification:new{ text = T(_("Słowniki pobrane: %1"), res.n) }) end
     end
 end
 
--- Przerwanie (cofnięta zgoda, odłączenie, wyłączenie wtyczki). Sprząta dopiero pollDictJob;
--- niedokończony staging skasuje następna operacja.
+-- Abort (consent withdrawn, disconnect, plugin disabled). Only pollDictJob cleans up;
+-- an unfinished staging is deleted by the next operation.
 function Koligilo:stopDictJob()
     if not dict_job then return end
     dict_job.cancelled = true
     pcall(ffiutil.terminateSubProcess, dict_job.pid)
 end
 
---- Słowniki w synchronizacji: poza książką od razu (z postępem), przy otwartej książce w tle.
+--- Dictionaries in sync: outside a book at once (with progress), with a book open in the background.
 function Koligilo:syncDicts(target, silent)
     local res = { n = 0, failures = {}, deferred = 0, conflicts = 0 }
     if dict_job then
@@ -2504,13 +2504,13 @@ function Koligilo:syncDicts(target, silent)
     return res
 end
 
----------------------------------------------------------------- synchronizacja
+---------------------------------------------------------------- synchronization
 
--- allow_remote_deletes: człowiek potwierdził na czytniku, że nagrobki z serwera mają
--- usunąć wiele ustawień naraz (bezpiecznik, TASK-68.1); tylko z okna bezpiecznika.
+-- allow_remote_deletes: the human confirmed on the reader that tombstones from the server may
+-- delete many settings at once (safeguard, TASK-68.1); only from the safeguard window.
 function Koligilo:sync(silent, after_move, allow_remote_deletes)
-    -- TASK-70: wyjątek (np. nieoczekiwany kształt danych) nie może zabić zdarzenia KOReadera w połowie
-    -- pracy ani zostawić człowieka bez słowa — logujemy i pokazujemy w trybie nie-cichym
+    -- TASK-70: an exception (e.g. an unexpected data shape) must not kill a KOReader event midway
+    -- through its work nor leave the human without a word -- we log it and show it in non-silent mode
     local ok, err = pcall(self.syncRun, self, silent, after_move, allow_remote_deletes)
     if not ok then
         logger.warn("koligilo: błąd synchronizacji:", err)
@@ -2521,13 +2521,13 @@ function Koligilo:sync(silent, after_move, allow_remote_deletes)
 end
 
 function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
-    -- wtyczka zatrzymana albo usunięta (stopPlugin / deletePluginSettings): nic nie wysyłamy;
-    -- ręczna synchronizacja mówi to wprost (TASK-85), cicha milczy
+    -- plugin stopped or removed (stopPlugin / deletePluginSettings): we send nothing;
+    -- manual sync says so plainly (TASK-85), silent sync says nothing
     if plugin_stopped then
         if not silent then UIManager:show(InfoMessage:new{ text = _("koligilo jest zatrzymane — uruchom KOReadera ponownie.") }) end
         return
     end
-    -- po samoaktualizacji pliki na dysku są nowe, a w pamięci stare: nic nie robimy do restartu
+    -- after self-update the files on disk are new and those in memory old: we do nothing until restart
     if restart_pending then
         if not silent then self:askRestart(_("koligilo zostało zaktualizowane. KOReader musi się uruchomić ponownie.")) end
         return
@@ -2539,31 +2539,31 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         if not silent then UIManager:show(InfoMessage:new{ text = text }) end
     end
 
-    -- zgoda na wtyczki idzie wyłącznie z czytnika; bez parametru = zgoda cofnięta
+    -- consent for plugins comes only from the reader; no parameter = consent withdrawn
     local plugins_allowed = self.settings:isTrue("plugins_allowed")
-    local fonts_allowed = self.settings:isTrue("fonts_allowed") -- jak wyżej: zgoda tylko z czytnika
+    local fonts_allowed = self.settings:isTrue("fonts_allowed") -- as above: consent only from the reader
     local query = {}
     if plugins_allowed then query[#query + 1] = "plugins_allowed=1" end
     if fonts_allowed then query[#query + 1] = "fonts_allowed=1" end
-    local dicts_allowed = self.settings:isTrue("dicts_allowed") -- jak wyżej: zgoda tylko z czytnika
+    local dicts_allowed = self.settings:isTrue("dicts_allowed") -- as above: consent only from the reader
     if dicts_allowed then query[#query + 1] = "dicts_allowed=1" end
     local self_update_allowed = self.settings:isTrue("self_update_allowed")
     if self_update_allowed then query[#query + 1] = "self_update=1" end
-    -- kanał beta wtyczki (TASK-98): serwer podaje betę tylko temu, kto o nią prosi; stabilny = brak parametru
+    -- beta channel of the plugin (TASK-98): the server serves the beta only to whoever asks for it; stable = no parameter
     if self:isBetaChannel() then query[#query + 1] = "update_channel=beta" end
-    -- zgoda na scalanie statystyk i słowniczka: panel tylko ją pokazuje (TASK-46)
+    -- consent to merging statistics and vocabulary builder: the panel only displays it (TASK-46)
     if self.settings:isTrue("merge_after_sync") then query[#query + 1] = "merge_after_sync=1" end
     if self.settings:isTrue("wallabag_after_sync") then query[#query + 1] = "wallabag_after_sync=1" end
-    -- wersja wtyczki: panel pokaże czytnik ze starą wtyczką (TASK-49); tylko poprawny X.Y.Z
+    -- plugin version: the panel will show a reader with an old plugin (TASK-49); only a valid X.Y.Z
     if Sync.versionParse(self.selfVersion) then query[#query + 1] = "plugin_version=" .. self.selfVersion end
-    -- ekran: żeby panel mógł pokazać podgląd strony także dla modelu, którego nie zna
+    -- screen: so that the panel can show a page preview even for a model it does not know
     local ok_screen, screen = pcall(function()
         local scr = Device.screen
         return Sync.screenParam(scr:getWidth(), scr:getHeight(), scr:getDPI(),
             scr.isColorScreen and scr:isColorScreen())
     end)
     if ok_screen and screen then query[#query + 1] = "screen=" .. screen end
-    -- wcześniejsze wstrzymanie, którego nie udało się zgłosić osobnym żądaniem (TASK-50)
+    -- an earlier sync hold that could not be reported in a separate request (TASK-50)
     local blocked_rec = self.settings:readSetting("sync_blocked")
     local blocked = Sync.blockedCount(blocked_rec)
     if blocked then
@@ -2572,9 +2572,9 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     end
     local code, remote, neterr, redirected = request("GET", server .. "/api/v1/sync"
         .. (#query > 0 and ("?" .. table.concat(query, "&")) or ""), token)
-    -- TASK-15: dane przeniesiono na inny serwer — ten sam token, nowy adres.
-    -- Stary serwer jest zaufany (zna nasz token), więc przyjmujemy jego
-    -- wskazanie, ale tylko w bezpiecznej postaci (Sync.movedURL) i raz na sync.
+    -- TASK-15: data was moved to another server -- same token, new address.
+    -- The old server is trusted (it knows our token), so we accept its
+    -- pointer, but only in a safe form (Sync.movedURL) and once per sync.
     if code == 410 and remote and remote.moved_to then
         local new = not after_move and Sync.movedURL(server, remote.moved_to)
         if not new then
@@ -2587,20 +2587,20 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         return self:sync(silent, true, allow_remote_deletes)
     end
     if Sync.tokenRevoked(code, remote, redirected) then
-        -- TASK-84: przy cichej synchronizacji nikt nie zobaczy komunikatu — ślad w crash.log,
-        -- bo to bywa też obcy koligilo pod starym adresem komputera, który zmienił adres w sieci
+        -- TASK-84: during silent sync nobody will see the message -- a trace in crash.log,
+        -- because it can also be a foreign koligilo at the old address of a computer that changed its network address
         logger.warn("koligilo: UWAGA — serwer", server, "odpowiedział 401 (urządzenie nieznane); token skasowany. Jeśli komputer z panelem zmienił adres w sieci, połącz czytnik ponownie.")
         self.settings:delSetting("token")
         self.settings:flush()
         return fail(_("To urządzenie zostało odłączone w panelu koligilo. Połącz je ponownie z menu koligilo."))
     end
     if code == 401 then
-        -- TASK-70: 401 bez JSON-a koligilo albo po przekierowaniu (portal Wi-Fi, proxy) to nie dowód odłączenia
+        -- TASK-70: a 401 without koligilo JSON or after a redirect (Wi-Fi portal, proxy) is not proof of disconnection
         return fail(_("Odpowiedź 401 nie pochodzi z serwera koligilo (portal Wi-Fi? przekierowanie?). Token zostaje — spróbuj ponownie w innej sieci."))
     end
     if code ~= 200 then
         local text = T(_("Synchronizacja nie powiodła się: %1"), error_text(code, remote, neterr))
-        if not code then -- brak połączenia (nie odpowiedź serwera): może komputer zmienił adres (TASK-84)
+        if not code then -- no connection (not a server response): maybe the computer changed address (TASK-84)
             text = text .. "\n\n" .. _("Jeśli komputer z panelem zmienił adres w sieci: menu koligilo → Zmień adres serwera…")
         end
         return fail(text)
@@ -2616,12 +2616,12 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
 
     local susp, n_del, kind = Sync.suspicious(plan, base, allow_remote_deletes)
     if susp then
-        -- panel ma wiedzieć, dlaczego ten czytnik milczy (TASK-50)
+        -- the panel should know why this reader is silent (TASK-50)
         self:reportBlocked(server, token, n_del, kind)
-        -- pokazujemy zawsze, także w trybie cichym: to coś podejrzanego
+        -- we show it always, also in silent mode: it is something suspicious
         if kind == "remote" then
-            -- nagrobki z serwera (TASK-68.1): usunięcie zrobione celowo na innym czytniku
-            -- da się przyjąć, ale tylko decyzją człowieka tutaj
+            -- tombstones from the server (TASK-68.1): a deletion done deliberately on another reader
+            -- can be accepted, but only by a human decision here
             UIManager:show(ConfirmBox:new{
                 text = T(_("koligilo wstrzymał synchronizację: serwer chce usunąć naraz %1 ustawień z tego urządzenia. Nic nie zostało wysłane ani zmienione.\n\nJeśli te ustawienia usunięto celowo na innym czytniku, możesz je usunąć także tutaj. Jeśli nie wiesz, skąd to się wzięło, wybierz „Nie usuwaj” i sprawdź panel koligilo."), n_del),
                 ok_text = _("Usuń mimo to"),
@@ -2641,12 +2641,12 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     local n_up = #plan.delete
     for _k in pairs(plan.upload) do n_up = n_up + 1 end
 
-    -- Najpierw wysyłka: jeśli się nie uda, niczego lokalnie nie zmieniamy
-    -- i baza zostaje stara — następna próba policzy to samo.
+    -- Sending first: if it fails, we change nothing locally
+    -- and the base stays old -- the next attempt will compute the same thing.
     local body = { received = n_apply, note = platform_name() }
     if next(plan.upload) then body.set = plan.upload end
     if #plan.delete > 0 then body.delete = plan.delete end
-    -- Raport wtyczek: błąd tutaj nie może zepsuć synchronizacji ustawień.
+    -- Plugin report: an error here must not break the settings sync.
     local inv_ok, inventory = pcall(self.pluginInventory, self)
     if not inv_ok then
         logger.warn("koligilo: inwentarz wtyczek", inventory)
@@ -2655,11 +2655,11 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     local sent_results = self.settings:readSetting("plugin_results") or {}
     if inventory then
         local installed = inventory_list(inventory)
-        -- puste tabele Lua JSON zakoduje jako {}, a Go czeka listy — nie wysyłamy pustych
+        -- empty Lua tables are encoded by JSON as {}, and Go expects a list -- we do not send empty ones
         if #installed > 0 then
             body.plugins = { installed = installed }
             if #sent_results > 0 then body.plugins.results = sent_results end
-            -- TASK-65: czy KOReader w ogóle wczytuje katalog, do którego instalujemy
+            -- TASK-65: whether KOReader loads the directory we install into at all
             local okl, loaded, extras = pcall(self.pluginLoadStatus, self)
             if okl then
                 body.plugins.root = self:pluginRoot()
@@ -2669,8 +2669,8 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         end
     end
     if fonts_allowed then
-        -- `reported` zawsze: pusta lista Lua zakodowałaby się jako {} (serwer czeka listy),
-        -- a bez raportu panel nie dowiedziałby się, że ostatnia czcionka zniknęła
+        -- `reported` always: an empty Lua list would be encoded as {} (the server expects a list),
+        -- and without a report the panel would not learn that the last font disappeared
         local fok, installed = pcall(self.fontInventory, self)
         if fok then
             body.fonts = { reported = true }
@@ -2680,7 +2680,7 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         end
     end
     if dicts_allowed then
-        -- jak przy czcionkach: `reported` zawsze, bo pusta lista Lua zakodowałaby się jako {}
+        -- as with fonts: `reported` always, because an empty Lua list would be encoded as {}
         local dok, installed = pcall(self.dictInventory, self)
         if dok then
             body.dicts = { reported = true }
@@ -2696,9 +2696,9 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     if body.plugins and body.plugins.results then
         self.settings:delSetting("plugin_results")
     end
-    self.settings:delSetting("sync_blocked") -- udana synchronizacja (serwer sam czyści zgłoszenie przy zapisie)
+    self.settings:delSetting("sync_blocked") -- successful sync (the server clears the report itself on write)
     for _i, id in ipairs(resp and resp.rejected or {}) do
-        plan.base[id] = base[id] -- serwer nie przyjął — spróbujemy znowu
+        plan.base[id] = base[id] -- the server did not accept it -- we will try again
     end
 
     local dirty, changed = Sync.applyPlan(plan, files)
@@ -2715,7 +2715,7 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     if next(plan.skipped) then logger.warn("koligilo: pominięte", plan.skipped) end
     if next(plan.masked) then logger.warn("koligilo: nie wysłano kont z krótkotrwałym tokenem Dropbox", plan.masked) end
 
-    -- Czcionki: po ustawieniach, przed wtyczkami (te mogą pokazać okno i zakończyć sync).
+    -- Fonts: after settings, before plugins (those may show a window and end the sync).
     local font_res
     if fonts_allowed and type(remote.fonts) == "table" then
         local okf, res = pcall(self.handleFonts, self, remote.fonts)
@@ -2727,7 +2727,7 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         end
     end
 
-    -- Słowniki: przy otwartej książce w tle (TASK-88).
+    -- Dictionaries: with a book open in the background (TASK-88).
     local dict_res
     if dicts_allowed and type(remote.dicts) == "table" then
         local okd, res = pcall(self.syncDicts, self, remote.dicts, silent)
@@ -2739,8 +2739,8 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         end
     end
 
-    -- Etap wtyczek dopiero po ustawieniach i tylko ze stanem od serwera,
-    -- o który czytnik sam poprosił. Wyjątek nie psuje synchronizacji.
+    -- Plugin stage only after settings and only with state from the server
+    -- that the reader itself asked for. An exception does not break the sync.
     if plugins_allowed and inventory and type(remote.plugins) == "table" then
         local okp, shown = pcall(self.handlePlugins, self, remote.plugins, inventory, silent, changed)
         if not okp then
@@ -2751,7 +2751,7 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
         end
     end
 
-    -- Na końcu, żeby nie pokazać dwóch okien naraz (wtyczki mają pierwszeństwo).
+    -- At the end, so as not to show two windows at once (plugins take precedence).
     if self_update_allowed and remote.self_update ~= nil then
         local oks, shown = pcall(self.handleSelfUpdate, self, remote.self_update, silent, changed)
         if not oks then logger.warn("koligilo: samoaktualizacja", shown) elseif shown then return end
@@ -2767,13 +2767,13 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     if dict_text then
         font_text = font_text and (font_text .. "\n\n" .. dict_text) or dict_text
     end
-    -- Wspólne bazy (statystyki, słowniczek): zdarzenia bez argumentu = ciche scalanie KOReadera.
+    -- Shared databases (statistics, vocabulary builder): argument-less events = KOReader's silent merge.
     self:mergeSharedData(changed)
     self:wallabagAfterSync(changed)
 
-    -- Zmienione czcionki też wymagają restartu (KOReader skanuje fonts/ przy starcie), więc
-    -- dostają to samo okno z przyciskiem „Uruchom ponownie teraz” co ustawienia i wtyczki
-    -- (TASK-99); powrót na bieżący ekran robi restartNow.
+    -- Changed fonts also require a restart (KOReader scans fonts/ at start), so
+    -- they get the same window with the "Uruchom ponownie teraz" button as settings and plugins
+    -- (TASK-99); returning to the current screen is done by restartNow.
     local fonts_changed = font_res and font_res.n > 0
     if changed > 0 or fonts_changed then
         if dict_job then
@@ -2794,8 +2794,8 @@ function Koligilo:syncRun(silent, after_move, allow_remote_deletes)
     self:showConsentsHint(silent)
 end
 
--- Jednorazowa informacja po pierwszej niecichej synchronizacji, gdzie są zgody (TASK-46).
--- Niczego nie włącza — tylko mówi, że wszystko jest domyślnie wyłączone i gdzie to zmienić.
+-- A one-time notice after the first non-silent sync about where the consents are (TASK-46).
+-- It enables nothing -- it only says that everything is off by default and where to change that.
 function Koligilo:showConsentsHint(silent)
     if not Sync.consentsHintDue(self.settings:isTrue("consents_hint_shown"), silent) then return false end
     self.settings:makeTrue("consents_hint_shown")
@@ -2804,10 +2804,10 @@ function Koligilo:showConsentsHint(silent)
     return true
 end
 
--- Wstrzymanie przez bezpiecznik (TASK-50): najpierw zapamiętujemy je w ustawieniach (gdyby
--- zgłoszenie się nie udało, pójdzie z najbliższą synchronizacją, która dojdzie do serwera),
--- potem zgłaszamy lekkim żądaniem `report_only` — bez wartości i bez ruszania reszty stanu.
--- Zwraca true, gdy serwer przyjął zgłoszenie. Błąd sieci nie może zepsuć niczego innego.
+-- Sync hold by the safeguard (TASK-50): first we remember it in the settings (in case
+-- the report fails, it goes with the nearest sync that reaches the server),
+-- then we report it with a light `report_only` request -- without values and without touching the rest of the state.
+-- Returns true when the server accepted the report. A network error must not break anything else.
 function Koligilo:reportBlocked(server, token, count, kind)
     local rec = Sync.blockedRecord(count, os.time(), kind)
     if not rec then return false end
@@ -2822,7 +2822,7 @@ function Koligilo:reportBlocked(server, token, count, kind)
     return true
 end
 
--- Wyjątek w cudzej wtyczce (statystyki, słowniczek) nie może zepsuć synchronizacji.
+-- An exception in someone else's plugin (statistics, vocabulary builder) must not break the sync.
 function Koligilo:mergeSharedData(changed)
     local events = Sync.mergeEvents(self.settings:isTrue("merge_after_sync"), changed)
     if #events == 0 then return end
@@ -2833,13 +2833,13 @@ function Koligilo:mergeSharedData(changed)
     end
 end
 
--- Czy czytnik jest teraz w książce (ReaderUI.instance istnieje tylko podczas czytania).
+-- Whether the reader is in a book right now (ReaderUI.instance exists only while reading).
 function Koligilo:isReading()
     local ok, ReaderUI = pcall(require, "apps/reader/readerui")
     return ok and ReaderUI ~= nil and ReaderUI.instance ~= nil
 end
 
--- Pobranie artykułów Wallabag (TASK-45): nie jest ciche, więc wyłącznie w menedżerze plików.
+-- Downloading Wallabag articles (TASK-45): not silent, so only in the file manager.
 function Koligilo:wallabagAfterSync(changed)
     local name = Sync.wallabagEvent(self.settings:isTrue("wallabag_after_sync"), changed, self:isReading())
     if not name then return false end
@@ -2851,18 +2851,18 @@ end
 
 function Koligilo:onNetworkConnected()
     if plugin_stopped or not self:isPaired() or not self.settings:nilOrTrue("auto_sync") then return end
-    -- pierwsza synchronizacja tylko ręcznie (askFirstSync / menu), nie po cichu
+    -- first sync only manually (askFirstSync / menu), not silently
     if not self.settings:readSetting("last_sync") then return end
     local last = self.settings:readSetting("last_sync") or 0
-    -- zegar cofnięty względem ostatniej synchronizacji (rozładowana bateria, korekta daty)
-    -- nie może wyłączać automatu aż do „dogonienia” starej daty (TASK-81)
+    -- a clock set back relative to the last sync (flat battery, date correction)
+    -- must not disable the automatic sync until the old date is "caught up" (TASK-81)
     if not Sync.intervalPassed(last, os.time(), AUTO_SYNC_MIN_INTERVAL) then return end
-    -- chwila oddechu: sieć dopiero wstała, inne pluginy też się synchronizują
+    -- a moment to breathe: the network has only just come up, other plugins are syncing too
     UIManager:scheduleIn(5, function() self:sync(true) end)
 end
 
--- Cicha synchronizacja po wybudzeniu (TASK-44): tylko gdy sieć JUŻ jest — nigdy nie
--- włączamy Wi-Fi ani nie otwieramy okien (poza oknem podejrzanej synchronizacji).
+-- Silent sync after wake-up (TASK-44): only when the network is ALREADY up -- we never
+-- turn on Wi-Fi nor open windows (except the suspicious-sync window).
 function Koligilo:shouldResumeSync()
     if plugin_stopped then return false end
     return Sync.shouldSyncOnResume(self:isPaired(), self.settings:nilOrTrue("auto_sync"), NetworkMgr:isOnline(),
@@ -2874,15 +2874,15 @@ function Koligilo:onResume()
     self._resume_pending = true
     UIManager:scheduleIn(RESUME_SYNC_DELAY, function()
         self._resume_pending = false
-        -- po zwłoce decyzja od nowa: sieć mogła zniknąć, a onNetworkConnected zdążyć z synchronizacją
+        -- after the delay decide anew: the network may have gone, and onNetworkConnected may have synced in time
         if self:shouldResumeSync() then self:sync(true) end
     end)
 end
 
--- Cicha synchronizacja po zamknięciu książki (TASK-94), te same warunki co po wybudzeniu.
--- CloseDocument leci też przy przeładowaniu i przejściu do innej książki, dlatego po zwłoce
--- rusza tylko w menedżerze plików (okno restartu nie przerywa czytania). Wyjście z KOReadera
--- z otwartej książki niczego nie blokuje: zaplanowane zadanie po prostu nie rusza.
+-- Silent sync after closing a book (TASK-94), the same conditions as after wake-up.
+-- CloseDocument also fires on reload and on switching to another book, therefore after the delay
+-- it starts only in the file manager (the restart window does not interrupt reading).
+-- Exit from KOReader from an open book blocks nothing: the scheduled task simply does not run.
 function Koligilo:onCloseDocument()
     if close_sync_pending or not self:shouldResumeSync() then return end
     close_sync_pending = true

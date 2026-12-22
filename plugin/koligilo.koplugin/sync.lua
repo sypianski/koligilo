@@ -1,19 +1,19 @@
 --[[--
-Czysta logika synchronizacji koligilo — bez zależności od KOReadera
-(testowana poza czytnikiem: tests/sync_test.lua, Lua 5.1–5.4 / LuaJIT).
+Pure koligilo sync logic -- no dependency on KOReader
+(tested outside the reader: tests/sync_test.lua, Lua 5.1–5.4 / LuaJIT).
 
-Model: każda synchronizowana wartość ma ID
-    "<plik>|<ścieżka.z.kropkami>"   (wpis Key)
-    "<plik>#<klucz top-level>"      (wpis Prefix — bez dzielenia po kropkach)
-a jej treść to deterministyczny literał Lua (serialize). Scalanie trójstronne:
-L (lokalnie) / B (baza z ostatniej synchronizacji) / R (serwer).
+Model: every synchronized value has an ID
+    "<file>|<path.with.dots>"   (Key entry)
+    "<file>#<top-level key>"      (Prefix entry -- not split on dots)
+and its content is a deterministic Lua literal (serialize). Three-way merge:
+L (local) / B (base from the last sync) / R (server).
 --]]--
 
 local Sync = {}
 
--- Twarda czarna lista: tych kluczy NIGDY nie czytamy ani nie zapisujemy,
--- nawet gdyby serwer (albo błędny katalog) ich zażądał. Klucz = plik,
--- wartość = zbiór ścieżek (dopasowanie po pierwszym segmencie LUB całej ścieżce).
+-- Hard blacklist: we NEVER read or write these keys,
+-- even if the server (or a faulty catalog) asked for them. Key = file,
+-- value = set of paths (matched by the first segment OR the whole path).
 Sync.DEVICE_KEYS = {
     ["settings.reader.lua"] = {
         device_id = true, last_migration_date = true,
@@ -30,34 +30,34 @@ Sync.DEVICE_KEYS = {
         auto_restore_wifi = true, auto_disable_wifi = true,
         kindle_hall_effect_sensor_enabled = true, system_fonts = true,
         screensaver_cycle_index = true, httpinspector = true, SSH_port = true,
-        -- TASK-68.1: klucze, którymi wrogi serwer otworzyłby czytnik na sieć albo podmienił
-        -- źródło kodu (nazwy z KOReadera v2026.07.2):
-        -- SSH.koplugin: autostart serwera SSH, logowanie bez hasła, wyłączenie „tylko klucze”
+        -- TASK-68.1: keys with which a hostile server would open the reader to the network or swap
+        -- the code source (names from KOReader v2026.07.2):
+        -- SSH.koplugin: SSH server autostart, passwordless login, disabling "keys only"
         SSH_autostart = true, SSH_allow_no_password = true, SSH_key_only_auth = true,
         SSH_force_kill_clients = true,
-        -- otamanager.lua: skąd pobierać aktualizacje KOReadera (paczka OTA to kod)
+        -- otamanager.lua: where to download KOReader updates from (an OTA package is code)
         ota_server = true, ota_channel = true,
-        -- network/manager.lua: pośrednik HTTP dla całego ruchu (podsłuch, podmiana pobrań)
+        -- network/manager.lua: HTTP proxy for all traffic (eavesdropping, swapping downloads)
         http_proxy = true, http_proxy_enabled = true,
-        -- terminal.koplugin: program uruchamiany jako powłoka terminala
+        -- terminal.koplugin: program launched as the terminal shell
         terminal_shell = true,
-        -- calibre.koplugin: połączenie bezprzewodowe (serwer, który wgrywa pliki na czytnik)
+        -- calibre.koplugin: wireless connection (a server that uploads files to the reader)
         calibre_wireless = true, calibre_wireless_url = true,
-        -- pluginloader.lua: które wtyczki się wczytują (włączenie wyłączonej = ładowanie kodu)
+        -- pluginloader.lua: which plugins load (enabling a disabled one = loading code)
         plugins_disabled = true, plugins_disable_external = true,
     },
     ["settings/wallabag.lua"] = { ["wallabag.directory"] = true, ["wallabag.access_token"] = true,
         ["wallabag.token_expiry"] = true },
     ["settings/koligilo.lua"] = { ["*"] = true },
-    -- network/manager.lua: zapisane sieci Wi-Fi z hasłami (dopisana sieć = automatyczne
-    -- łączenie z cudzym punktem dostępu)
+    -- network/manager.lua: saved Wi-Fi networks with passwords (an added network = automatic
+    -- connection to a foreign access point)
     ["settings/network.lua"] = { ["*"] = true },
 }
--- prefiksy kluczy top-level zależnych od platformy (i, od TASK-68.1, przyszłych kluczy
--- SSH i OTA — te same powody co wyżej)
+-- prefixes of platform-dependent top-level keys (and, since TASK-68.1, future
+-- SSH and OTA keys -- the same reasons as above)
 Sync.DEVICE_PREFIXES = { "android_", "autowarmth_", "external_keyboard_", "SSH_", "ota_" }
 
----------------------------------------------------------------- serializacja
+---------------------------------------------------------------- serialization
 
 local function sorted_keys(t)
     local nums, strs = {}, {}
@@ -90,7 +90,7 @@ local function num(n)
     return string.format("%.17g", n)
 end
 
---- Deterministyczny literał Lua (posortowane klucze). nil, err dla typów nieprzenośnych.
+--- Deterministic Lua literal (sorted keys). nil, err for non-portable types.
 function Sync.serialize(v, depth)
     depth = depth or 0
     if depth > 32 then return nil, "za głęboko zagnieżdżone" end
@@ -115,7 +115,7 @@ function Sync.serialize(v, depth)
     return nil, "typ " .. t
 end
 
---- Parser DOKŁADNIE formatu serialize — bez load(): dane z serwera nigdy nie są kodem.
+--- Parser of EXACTLY the serialize format -- no load(): data from the server is never code.
 function Sync.deserialize(s)
     if type(s) ~= "string" then return nil, "nie napis" end
     local pos = 1
@@ -181,8 +181,8 @@ function Sync.deserialize(s)
             pos = pos + #n
             local v = tonumber(n)
             if not v then error("zła liczba " .. n) end
-            -- 1e999 → inf, a dump KOReadera zapisałby „inf”/„-inf”, czyli nieczytelny plik
-            -- ustawień (TASK-68.1). serialize i tak takich liczb nie produkuje.
+            -- 1e999 → inf, and KOReader's dump would write "inf"/"-inf", i.e. an unreadable settings
+            -- file (TASK-68.1). serialize never produces such numbers anyway.
             if v ~= v or v == math.huge or v == -math.huge then error("liczba nieskończona " .. n) end
             return v
         end
@@ -197,7 +197,7 @@ function Sync.deserialize(s)
     return res
 end
 
----------------------------------------------------------------- ścieżki
+---------------------------------------------------------------- paths
 
 local function split(path)
     local out = {}
@@ -205,39 +205,39 @@ local function split(path)
     return out
 end
 
---- Rozbija ID na (plik, ścieżka-segmenty, surowy klucz, true dla wpisu Prefix) — nil dla śmieci.
+--- Splits an ID into (file, path segments, raw key, true for a Prefix entry) -- nil for garbage.
 function Sync.parseID(id)
     if type(id) ~= "string" then return nil end
-    -- rozstrzyga PIERWSZY separator po nazwie pliku (TASK-81): wpis Prefix o nazwie
-    -- z kreską („plik#a|b”) był brany za wpis Key pliku „plik#a” i po cichu pomijany
+    -- the FIRST separator after the file name decides (TASK-81): a Prefix entry with a name
+    -- containing a dash ("file#a|b") was taken for a Key entry of file "file#a" and silently skipped
     local f, sep, k = id:match("^([^|#]*)([|#])(.+)$")
     if not f then return nil end
     if sep == "|" then return f, split(k), k, false end
     return f, { k }, k, true
 end
 
---- Biała lista plików ustawień (TASK-68.1). Nazwa pliku ląduje w KOReaderze w nagłówku
--- „-- <ścieżka>\n” (util.writeToFile przy LuaSettings:flush), a plik jest potem czytany
--- przez dofile — znak nowej linii w nazwie zrobiłby z reszty nazwy kod. Dlatego tylko
--- settings.reader.lua i settings/<małe litery, cyfry, _ ->.lua: bez kropek (żadnych ./ i ../),
--- bez podkatalogów i bez wielkich liter (na FAT „settings/Koligilo.lua” to settings/koligilo.lua,
--- co ominęłoby DEVICE_KEYS). Mieszczą się w tym wszystkie pliki z catalog.go, stary kosync
--- (settings.reader.lua) i settings/kopad_device.lua.
+--- Whitelist of settings files (TASK-68.1). The file name lands in KOReader in the header
+-- "-- <path>\n" (util.writeToFile in LuaSettings:flush), and the file is later read
+-- via dofile -- a newline character in the name would turn the rest of the name into code. Hence only
+-- settings.reader.lua and settings/<lowercase letters, digits, _ ->.lua: no dots (no ./ or ../),
+-- no subdirectories and no uppercase (on FAT "settings/Koligilo.lua" is settings/koligilo.lua,
+-- which would bypass DEVICE_KEYS). All files from catalog.go fit in this, the old kosync
+-- (settings.reader.lua) and settings/kopad_device.lua.
 function Sync.fileOK(f)
     if type(f) ~= "string" then return false end
     return f == "settings.reader.lua" or f:match("^settings/[a-z0-9_%-]+%.lua$") ~= nil
 end
 
---- Czy plik wolno w ogóle otworzyć: biała lista i brak blokady całego pliku ("*").
+--- Whether a file may be opened at all: whitelist and no block on the whole file ("*").
 function Sync.fileAllowed(f)
     if not Sync.fileOK(f) then return false end
     local deny = Sync.DEVICE_KEYS[f]
     return not (deny and deny["*"])
 end
 
--- Czy klucz trafia w zablokowaną ścieżkę: ta sama, jej potomek (a.b.c pod a.b) albo
--- PRZODEK (cała tabela „wallabag” zawiera wallabag.access_token). Wpis Prefix to cała
--- wartość klucza top-level, więc blokuje go każda zablokowana ścieżka pod tym kluczem.
+-- Whether a key hits a blocked path: the same one, its descendant (a.b.c under a.b) or
+-- an ANCESTOR (the whole "wallabag" table contains wallabag.access_token). A Prefix entry is the whole
+-- value of a top-level key, so any blocked path under that key blocks it.
 local function denied(deny, raw, prefix)
     if deny["*"] then return true end
     for p in pairs(deny) do
@@ -252,12 +252,12 @@ local function denied(deny, raw, prefix)
 end
 
 function Sync.isBlocked(id)
-    -- znaki sterujące nigdzie w ID (nowa linia w nazwie pliku = kod, patrz Sync.fileOK)
+    -- control characters nowhere in the ID (a newline in a file name = code, see Sync.fileOK)
     if type(id) ~= "string" or id:find("%c") then return true end
     local f, segs, raw, prefix = Sync.parseID(id)
     if not f or not Sync.fileOK(f) then return true end
-    -- wpis Key: bez pustych segmentów („a..b”, „a.”, „.”) — split by je zgubił i inna
-    -- pisownia ominęłaby czarną listę (wallabag..access_token = wallabag.access_token)
+    -- Key entry: no empty segments ("a..b", "a.", ".") -- split would lose them and a different
+    -- spelling would bypass the blacklist (wallabag..access_token = wallabag.access_token)
     if not prefix and (raw:find("..", 1, true) or raw:sub(1, 1) == "." or raw:sub(-1) == ".") then
         return true
     end
@@ -281,8 +281,8 @@ function Sync.get(data, segs)
     return cur
 end
 
--- Podmiana zawartości tabeli w miejscu: moduły KOReadera trzymają referencje
--- do swoich tabel ustawień (np. stopka) — nowa tabela byłaby dla nich niewidoczna.
+-- Replacing the contents of a table in place: KOReader modules hold references
+-- to their settings tables (e.g. the footer) -- a new table would be invisible to them.
 local function replace_in_place(old, new)
     for k in pairs(old) do if new[k] == nil then old[k] = nil end end
     for k, v in pairs(new) do old[k] = v end
@@ -306,12 +306,12 @@ function Sync.set(data, segs, v)
     end
 end
 
----------------------------------------------------------------- tokeny sesji
+---------------------------------------------------------------- session tokens
 
---- KOReader w trakcie sesji nadpisuje W MIEJSCU zapisane konto Dropbox
--- (np. statistics.sync_server) krótkotrwałym tokenem w `password` i flagą
--- `username = true`. Taka wartość jest ważna parę godzin i tylko na tym
--- urządzeniu — nie wolno jej wysłać innym ani uznać za zmianę użytkownika.
+--- During a session KOReader overwrites IN PLACE a saved Dropbox account
+-- (e.g. statistics.sync_server) with a short-lived token in `password` and the flag
+-- `username = true`. Such a value is valid for a few hours and only on this
+-- device -- it must not be sent to others nor treated as a user change.
 function Sync.hasSessionToken(v, depth)
     depth = depth or 0
     if type(v) ~= "table" or depth > 8 then return false end
@@ -324,24 +324,24 @@ end
 
 ---------------------------------------------------------------- plan
 
---- Akcje Dispatchera KOReadera, które otwierają czytnik na sieć (TASK-70). Gesty i profile
--- przypisują akcje po nazwie, więc wrogi serwer mógłby podać gest „dotknij rogu → włącz
--- serwer SSH” — kluczy DEVICE_KEYS to nie obejmuje, bo to WARTOŚĆ w tabeli gestów, a nie
--- osobny klucz. Wartości z takimi akcjami od serwera NIE są przyjmowane (lokalne gesty
--- użytkownika zostają, a on sam może je ustawić ręcznie na czytniku). Sprawdzamy
--- dosłowny napis w cudzysłowie w literale (klucz `["x"]` i wartość `"x"` — też w
--- settings.order profili i w mapowaniu kopad), bez deserializacji. Lista jest wąska,
--- bo to dopasowanie dokładne (nazwa profilu użytkownika nie może wywołać fałszywego alarmu);
--- „toggle_ssh_server” to nazwa z SSH.koplugin (KOReader v2026.07), pozostałe są
--- ostrożnościowe — do przeglądu przy każdej aktualizacji mapy ustawień KOReadera.
+--- KOReader Dispatcher actions that open the reader to the network (TASK-70). Gestures and profiles
+-- assign actions by name, so a hostile server could supply a gesture "tap the corner → turn on the
+-- SSH server" -- DEVICE_KEYS does not cover that, because it is a VALUE in the gestures table and not a
+-- separate key. Values with such actions from the server are NOT accepted (the user's local
+-- gestures stay, and the user can set them by hand on the reader). We check
+-- a literal quoted string in the literal (key `["x"]` and value `"x"` -- also in
+-- profiles' settings.order and in the kopad mapping), without deserialization. The list is narrow,
+-- because this is an exact match (a user's profile name cannot cause a false alarm);
+-- "toggle_ssh_server" is the name from SSH.koplugin (KOReader v2026.07), the others are
+-- precautionary -- to be reviewed at every update of the KOReader settings map.
 Sync.DANGEROUS_ACTIONS = {
     "toggle_ssh_server", "start_ssh_server",
     "toggle_http_inspector", "start_http_inspector", "toggle_httpinspector",
 }
 
---- Nazwa niebezpiecznej akcji, którą literał `remote` zawiera, a lokalny `localv` jeszcze
--- nie (nil = brak takiej). Akcja, którą człowiek sam ustawił na tym czytniku, nie blokuje
--- synchronizacji gestów; blokuje ją dopiero akcja, której tu nie było.
+--- Name of a dangerous action that the `remote` literal contains and the local `localv` does not yet
+-- (nil = none). An action the human set themselves on this reader does not block
+-- gesture sync; only an action that was not here before blocks it.
 function Sync.newDangerous(remote, localv)
     if type(remote) ~= "string" then return nil end
     for _, name in ipairs(Sync.DANGEROUS_ACTIONS) do
@@ -352,9 +352,9 @@ function Sync.newDangerous(remote, localv)
     end
 end
 
---- Czy odpowiedź GET /api/v1/sync ma typy, na których działa Sync.plan (TASK-70).
--- JSON od serwera (także wrogiego albo zepsutego proxy) może przynieść cokolwiek;
--- błąd typu w środku planu przerwałby synchronizację wyjątkiem w połowie pracy.
+--- Whether the GET /api/v1/sync response has the types Sync.plan works on (TASK-70).
+-- JSON from the server (also a hostile one or a broken proxy) can bring anything;
+-- a type error in the middle of the plan would abort the sync with an exception midway.
 function Sync.remoteOK(remote)
     if type(remote) ~= "table" then return false, "odpowiedź nie jest obiektem" end
     if type(remote.entries) ~= "table" then return false, "brak listy wpisów" end
@@ -373,7 +373,7 @@ function Sync.remoteOK(remote)
     return true
 end
 
--- Wpis od serwera o poprawnych typach (JSON może przynieść cokolwiek).
+-- An entry from the server with correct types (JSON can bring anything).
 local function entry_ok(e)
     if type(e) ~= "table" or type(e.file) ~= "string" then return false end
     if e.prefix ~= nil then
@@ -402,16 +402,16 @@ function Sync.allowed(entries, id)
 end
 
 --[[--
-Wylicza plan synchronizacji.
+Computes the sync plan.
 
-@param entries  wpisy włączonych grup (z serwera)
-@param files    { [plik] = { data = tabela, exists = bool, broken = bool } } — lokalne pliki
-@param base     { [id] = literał } — stan z ostatniej udanej synchronizacji
-@param remote   { values = {[id]=literał}, deleted = {id,...} }
-@return plan = { upload = {[id]=literał}, delete = {id...}, apply = {[id]=literał|false},
-                 base = nowa baza, conflicts = n, skipped = {id=powód},
-                 masked = {id=true} — wartości z tokenem sesji Dropbox, nie wysyłane,
-                 remote_deletes = n — ile lokalnych wartości usuną nagrobki z serwera }
+@param entries  entries of enabled groups (from the server)
+@param files    { [file] = { data = table, exists = bool, broken = bool } } -- local files
+@param base     { [id] = literal } -- state from the last successful sync
+@param remote   { values = {[id]=literal}, deleted = {id,...} }
+@return plan = { upload = {[id]=literal}, delete = {id...}, apply = {[id]=literal|false},
+                 base = new base, conflicts = n, skipped = {id=reason},
+                 masked = {id=true} -- values with a Dropbox session token, not sent,
+                 remote_deletes = n -- how many local values the server's tombstones will delete }
 --]]--
 function Sync.plan(entries, files, base, remote)
     local R = {}
@@ -419,10 +419,10 @@ function Sync.plan(entries, files, base, remote)
     local tomb = {}
     for _, id in ipairs(remote.deleted or {}) do tomb[id] = true end
 
-    -- zbiór ID do rozważenia: klucze z katalogu + dopasowania prefiksów lokalnie/zdalnie/w bazie
+    -- set of IDs to consider: keys from the catalog + prefix matches local/remote/in base
     local ids = {}
     for _, e in ipairs(entries) do
-        if not entry_ok(e) then -- śmieć od serwera: pomijamy
+        if not entry_ok(e) then -- garbage from the server: we skip it
         elseif e.key then ids[e.file .. "|" .. e.key] = true
         elseif e.prefix and files[e.file] then
             for k in pairs(files[e.file].data) do
@@ -438,15 +438,15 @@ function Sync.plan(entries, files, base, remote)
         remote_deletes = 0 }
     for id in pairs(ids) do
         if not Sync.allowed(entries, id) then
-            -- grupa wyłączona albo klucz urządzenia: zapominamy bazę,
-            -- po ponownym włączeniu grupy urządzenie przyjmie wersję wspólną
+            -- group disabled or a device key: we forget the base,
+            -- after the group is re-enabled the device will take the shared version
             goto continue
         end
         local f, segs = Sync.parseID(id)
         local file = files[f]
         if file and file.broken then
-            -- plik istnieje, ale się nie parsuje: NIE traktujemy tego jak
-            -- usunięcia wszystkich kluczy — nic nie ruszamy, baza zostaje
+            -- the file exists but does not parse: we do NOT treat that as
+            -- deleting all keys -- we touch nothing, the base stays
             plan.base[id] = base[id]
             plan.skipped[id] = "plik nieczytelny"
             goto continue
@@ -456,9 +456,9 @@ function Sync.plan(entries, files, base, remote)
         if file then
             local lv = Sync.get(file.data, segs)
             if Sync.hasSessionToken(lv) then
-                -- wartość zepsuta przez sesję KOReadera: udajemy, że lokalnie
-                -- nic się nie zmieniło — nie wysyłamy jej, a prawdziwa zmiana
-                -- z serwera (np. konto wpisane w panelu) i tak zostanie przyjęta
+                -- value corrupted by a KOReader session: we pretend that locally
+                -- nothing changed -- we do not send it, and a real change
+                -- from the server (e.g. an account entered in the panel) will be accepted anyway
                 plan.masked[id] = true
                 L = B
             elseif lv ~= nil then
@@ -471,16 +471,16 @@ function Sync.plan(entries, files, base, remote)
         local Rv = R[id]
         local bad = Sync.newDangerous(Rv, L)
         if bad then
-            -- wartość od serwera przypisuje akcję otwierającą sieć, której tu nie było
-            -- (Sync.DANGEROUS_ACTIONS): nie przyjmujemy jej, nie nadpisujemy nią serwera
-            -- i nie ruszamy bazy — człowiek może ustawić taką akcję sam, na czytniku
+            -- a value from the server assigns an action that opens the network, which was not here before
+            -- (Sync.DANGEROUS_ACTIONS): we do not accept it, do not overwrite the server with it
+            -- and do not touch the base -- the human can set such an action themselves, on the reader
             plan.base[id] = base[id]
             plan.skipped[id] = "akcja otwierająca sieć (" .. bad .. ")"
             goto continue
         end
 
         if not has_remote then
-            -- serwer nie zna tego klucza: dosyłamy, jeśli mamy
+            -- the server does not know this key: we send it if we have it
             if L ~= nil then plan.upload[id] = L end
             plan.base[id] = L
         elseif Rv == L then
@@ -492,16 +492,16 @@ function Sync.plan(entries, files, base, remote)
                 if L ~= nil then
                     plan.upload[id] = L
                 elseif file and file.exists then
-                    -- usunięcie propagujemy tylko, gdy plik istnieje: brak pliku
-                    -- (np. plugin nieużywany) to nie decyzja użytkownika
+                    -- we propagate a deletion only when the file exists: a missing file
+                    -- (e.g. an unused plugin) is not a user decision
                     plan.delete[#plan.delete + 1] = id
                 end
                 plan.base[id] = L
             else
-                -- zmiana zdalna (albo obustronna — wygrywa wspólna wersja)
+                -- remote change (or two-sided -- the shared version wins)
                 if localChanged then plan.conflicts = plan.conflicts + 1 end
-                -- nagrobek z serwera usuwa wartość, która tu JEST (L ~= nil, bo Rv ~= L):
-                -- liczymy do bezpiecznika (Sync.suspicious); brak pliku nigdy tu nie trafia
+                -- a tombstone from the server deletes a value that IS here (L ~= nil, because Rv ~= L):
+                -- we count it toward the safeguard (Sync.suspicious); a missing file never gets here
                 if Rv == nil then plan.remote_deletes = plan.remote_deletes + 1 end
                 plan.apply[id] = Rv or false
                 plan.base[id] = Rv
@@ -513,12 +513,12 @@ function Sync.plan(entries, files, base, remote)
     return plan
 end
 
---- Bezpiecznik: zbyt wiele usunięć naraz = coś się zepsuło (np. nieczytelny plik).
--- Ten sam próg dla obu kierunków (TASK-68.1): lokalne usunięcia (plan.delete) i nagrobki
--- z serwera, które skasowałyby wartości obecne na czytniku (plan.remote_deletes) — wrogi
--- albo zepsuty serwer nie może wyczyścić ustawień jednym ruchem. allow_remote = człowiek
--- na czytniku potwierdził usunięcie (dotyczy tylko nagrobków z serwera).
--- Zwraca true, liczba usunięć, "local" | "remote" — albo false.
+--- Safeguard: too many deletions at once = something broke (e.g. an unreadable file).
+-- The same threshold in both directions (TASK-68.1): local deletions (plan.delete) and tombstones
+-- from the server that would delete values present on the reader (plan.remote_deletes) -- a hostile
+-- or broken server must not wipe settings in one move. allow_remote = the human
+-- on the reader confirmed the deletion (applies only to tombstones from the server).
+-- Returns true, deletion count, "local" | "remote" -- or false.
 function Sync.suspicious(plan, base, allow_remote)
     local nbase = 0
     for _ in pairs(base) do nbase = nbase + 1 end
@@ -529,7 +529,7 @@ function Sync.suspicious(plan, base, allow_remote)
     return false
 end
 
---- Nanosi plan.apply na lokalne pliki; zwraca zbiór zmienionych plików i liczbę zmian.
+--- Applies plan.apply to local files; returns the set of changed files and the number of changes.
 function Sync.applyPlan(plan, files)
     local dirty, n = {}, 0
     for id, v in pairs(plan.apply) do
@@ -553,18 +553,18 @@ function Sync.applyPlan(plan, files)
     return dirty, n
 end
 
----------------------------------------------------------------- wtyczki (PC-004)
+---------------------------------------------------------------- plugins (PC-004)
 --
--- Instalator wtyczek: czysta logika. Wtyczka to kod z pełnymi uprawnieniami,
--- więc tu tylko liczymy, CO trzeba zrobić; main.lua pyta człowieka o zgodę
--- i dopiero wtedy pobiera, sprawdza sha256 i podmienia katalogi.
--- Znacznik ".koligilo" w katalogu wtyczki = wtyczka zarządzana przez koligilo.
--- Katalogów bez znacznika (ręczne, wbudowane) i koligilo.koplugin nie ruszamy.
+-- Plugin installer: pure logic. A plugin is code with full privileges,
+-- so here we only compute WHAT needs to be done; main.lua asks the human for consent
+-- and only then downloads, checks sha256 and swaps directories.
+-- The ".koligilo" marker in a plugin directory = a plugin managed by koligilo.
+-- Directories without a marker (manual, built-in) and koligilo.koplugin we do not touch.
 
 Sync.PLUGIN_MARKER = ".koligilo"
 Sync.SELF_PLUGIN = "koligilo.koplugin"
 
---- Czy nazwa katalogu wtyczki jest dopuszczalna (tak jak pluginDirRe w Go).
+--- Whether a plugin directory name is acceptable (same as pluginDirRe in Go).
 function Sync.pluginDirOK(dir)
     return type(dir) == "string" and #dir <= 72
         and dir:match("^[%w][%w%._%-]*%.koplugin$") ~= nil
@@ -573,22 +573,22 @@ end
 
 local function sha_ok(s) return type(s) == "string" and #s == 64 and s:match("^[0-9a-f]+$") ~= nil end
 
--- URL względny wobec serwera, bez sztuczek (//host, .., \, znaki sterujące).
+-- URL relative to the server, without tricks (//host, .., \, control characters).
 local function rel_url_ok(u)
     return type(u) == "string" and u:match("^/[%w%._%-/]+$") ~= nil
         and not u:find("//", 1, true) and not u:find("..", 1, true)
 end
 
---- Plan instalatora.
--- target: lista z GET /api/v1/sync (pole "plugins") — PEŁNY stan docelowy;
---   nil = serwer nie podał stanu (brak zgody / stary serwer) → nic nie robimy.
--- inventory: dir → { managed = bool, sha256 = "..."? } — stan na czytniku.
--- Zwraca { install, update, adopt, remove, conflict, invalid }; elementy install/update/adopt
--- to wpisy z target (+ old_sha256 przy update, old_version przy update/adopt), remove/conflict/invalid
--- mają co najmniej dir. adopt (TASK-97) = ręczna wtyczka z NASZEGO katalogu (inv.adoptable), którą
--- serwer ma w stanie docelowym: po potwierdzeniu na czytniku staje się zarządzana (stara kopia
--- zostaje w kopii zapasowej); ręczna, której nie wolno przejąć (wbudowana, z extra_plugin_paths,
--- dowiązanie), dalej daje conflict.
+--- Installer plan.
+-- target: list from GET /api/v1/sync (field "plugins") -- the FULL target state;
+--   nil = the server gave no state (no consent / old server) → we do nothing.
+-- inventory: dir → { managed = bool, sha256 = "..."? } -- state on the reader.
+-- Returns { install, update, adopt, remove, conflict, invalid }; install/update/adopt elements
+-- are entries from target (+ old_sha256 for update, old_version for update/adopt), remove/conflict/invalid
+-- have at least dir. adopt (TASK-97) = a manual plugin from OUR directory (inv.adoptable) that the
+-- server has in the target state: after confirmation on the reader it becomes managed (the old copy
+-- stays as a backup); a manual one that may not be adopted (built-in, from extra_plugin_paths,
+-- symlink) still yields conflict.
 function Sync.pluginPlan(target, inventory)
     local plan = { install = {}, update = {}, adopt = {}, remove = {}, conflict = {}, invalid = {} }
     if type(target) ~= "table" then return plan end
@@ -612,7 +612,7 @@ function Sync.pluginPlan(target, inventory)
                 u.old_version = inv.version
                 plan.adopt[#plan.adopt + 1] = u
             elseif not inv.managed then
-                -- katalog o tej nazwie istnieje, ale nie jest nasz (ręczny/wbudowany)
+                -- a directory with this name exists but is not ours (manual/built-in)
                 plan.conflict[#plan.conflict + 1] = { dir = dir, sha256 = t.sha256, name = t.name, version = t.version,
                     error = "na czytniku jest już ręcznie zainstalowana wtyczka o tej nazwie — koligilo jej nie nadpisze" }
             elseif inv.sha256 ~= t.sha256 then
@@ -635,12 +635,12 @@ function Sync.pluginPlan(target, inventory)
     return plan
 end
 
---- Czy plan wymaga jakiejkolwiek zmiany na czytniku.
+--- Whether the plan requires any change on the reader.
 function Sync.pluginPlanEmpty(plan)
     return #plan.install == 0 and #plan.update == 0 and #plan.remove == 0 and #(plan.adopt or {}) == 0
 end
 
---- Podpis planu (do zapamiętania odmowy: tego samego nie pytamy w tle drugi raz).
+--- Plan signature (to remember a refusal: we do not ask about the same thing in the background a second time).
 function Sync.pluginPlanKey(plan)
     local parts = {}
     for _, k in ipairs({ "install", "update", "adopt", "remove" }) do
@@ -649,7 +649,7 @@ function Sync.pluginPlanKey(plan)
     return table.concat(parts, ",")
 end
 
---- Wyniki dla serwera: status dla każdej operacji planu (np. "rejected").
+--- Results for the server: status for each plan operation (e.g. "rejected").
 function Sync.pluginResults(plan, status, err)
     local out = {}
     for _, k in ipairs({ "install", "update", "adopt", "remove" }) do
@@ -660,8 +660,8 @@ function Sync.pluginResults(plan, status, err)
     return out
 end
 
---- Czy wpis ZIP-a jest bezpieczny: wyłącznie <dir> lub <dir>/…, bez ..,
--- bez ścieżek absolutnych, backslashy, pustych segmentów i znaków sterujących.
+--- Whether a ZIP entry is safe: only <dir> or <dir>/…, without ..,
+-- without absolute paths, backslashes, empty segments and control characters.
 function Sync.pluginEntryOK(dir, path)
     if type(path) ~= "string" or path == "" or #path > 512 then return false end
     if path:find("[%c\\:]") then return false end
@@ -674,12 +674,12 @@ function Sync.pluginEntryOK(dir, path)
     return true
 end
 
---- Czy wpis katalogu wtyczki wolno spakować do ZIP-a wysyłanego na serwer
--- (TASK-13, „Wyślij wtyczkę na serwer”): bez symlinków i bez plików
--- roboczych koligilo (znacznik .koligilo — gdyby ktoś wysyłał zarządzaną
--- kopię, nie ma sensu przenosić cudzego znacznika razem z nią).
--- rel: ścieżka wewnątrz katalogu wtyczki (bez nazwy katalogu, np. "lib/x.lua").
--- mode: "file" | "directory" | "link" | inne (z lfs.attributes).
+--- Whether a plugin directory entry may be packed into the ZIP sent to the server
+-- (TASK-13, "Wyślij wtyczkę na serwer"): without symlinks and without koligilo
+-- working files (the .koligilo marker -- if someone sent a managed
+-- copy, it makes no sense to carry someone else's marker along with it).
+-- rel: path inside the plugin directory (without the directory name, e.g. "lib/x.lua").
+-- mode: "file" | "directory" | "link" | other (from lfs.attributes).
 function Sync.pluginPackEntryOK(rel, mode)
     if type(rel) ~= "string" or rel == "" then return false end
     if mode ~= "file" and mode ~= "directory" then return false end
@@ -688,27 +688,27 @@ function Sync.pluginPackEntryOK(rel, mode)
     return true
 end
 
--- Obcina do n bajtów, nie rozcinając znaku UTF-8 (fullname bywa po polsku/chińsku).
+-- Truncates to n bytes without splitting a UTF-8 character (fullname can be in Polish/Chinese).
 local function clip_utf8(s, n)
     if #s <= n then return s end
     local cut = n
     while cut > 0 do
         local b = s:byte(cut + 1)
-        if not b or b < 128 or b >= 192 then break end -- cut+1 zaczyna znak, nie jego ciąg dalszy
+        if not b or b < 128 or b >= 192 then break end -- cut+1 starts a character, not its continuation
         cut = cut - 1
     end
     return s:sub(1, cut)
 end
 
---- Pochodzenie wtyczki w inwentarzu (TASK-43): "builtin" (wbudowana w KOReadera),
--- "manual" (wgrana ręcznie do katalogu danych) albo nil, gdy nie da się ustalić.
--- Pochodzenie wynika wyłącznie z TEGO, W KTÓRYM KATALOGU wpis leży, więc:
---   * ten sam katalog instalacji i danych (Kindle/Kobo) → nil (serwer zgadnie po nazwie),
---   * wtyczka zarządzana przez koligilo → nil (jej źródłem jest serwer),
---   * jest w katalogu danych (także gdy ma kopię w instalacji) → "manual",
---   * jest tylko w katalogu instalacji → "builtin".
---   * leży w katalogu z extra_plugin_paths (TASK-65, np. /opt/…/plugins na Decku) → "manual"
---     (to zawsze ręczna kopia: koligilo instaluje wyłącznie do pluginRoot()).
+--- Origin of a plugin in the inventory (TASK-43): "builtin" (built into KOReader),
+-- "manual" (uploaded by hand into the data directory) or nil when it cannot be determined.
+-- The origin follows solely from WHICH DIRECTORY the entry lies in, so:
+--   * the same installation and data directory (Kindle/Kobo) → nil (the server guesses by name),
+--   * a plugin managed by koligilo → nil (its source is the server),
+--   * lies in the data directory (also when it has a copy in the installation) → "manual",
+--   * lies only in the installation directory → "builtin".
+--   * lies in an extra_plugin_paths directory (TASK-65, e.g. /opt/…/plugins on the Deck) → "manual"
+--     (always a manual copy: koligilo installs only into pluginRoot()).
 function Sync.pluginOrigin(in_install, in_data, managed, same_dir, in_extra)
     if managed then return nil end
     if in_extra then return "manual" end
@@ -718,17 +718,17 @@ function Sync.pluginOrigin(in_install, in_data, managed, same_dir, in_extra)
     return nil
 end
 
----------------------------------------------------------------- ścieżki PluginLoadera (TASK-65)
--- KOReader (frontend/pluginloader.lua, PluginLoader:_discover) przegląda:
---   1. "plugins" względem cwd (wtyczki wbudowane, DEFAULT_PLUGIN_PATH),
---   2. extra_plugin_paths z settings.reader.lua: string albo tabela, tylko ISTNIEJĄCE
---      katalogi i różne od napisu "plugins",
---   3. <dane>/plugins/ — WYŁĄCZNIE gdy extra_plugin_paths == nil (i dane ≠ "."); wtedy
---      KOReader od razu zapisuje { "<dane>/plugins/" } jako extra_plugin_paths.
--- Kto ręcznie wpisał tam własną ścieżkę (Steam Deck: /opt/koreader-shared/plugins/),
--- ten wyłączył katalog danych — a koligilo instaluje właśnie tam (pluginRoot()).
+---------------------------------------------------------------- PluginLoader paths (TASK-65)
+-- KOReader (frontend/pluginloader.lua, PluginLoader:_discover) scans:
+--   1. "plugins" relative to cwd (built-in plugins, DEFAULT_PLUGIN_PATH),
+--   2. extra_plugin_paths from settings.reader.lua: string or table, only EXISTING
+--      directories and different from the string "plugins",
+--   3. <data>/plugins/ -- ONLY when extra_plugin_paths == nil (and data ≠ "."); then
+--      KOReader immediately writes { "<data>/plugins/" } as extra_plugin_paths.
+-- Whoever manually entered their own path there (Steam Deck: /opt/koreader-shared/plugins/)
+-- has disabled the data directory -- and koligilo installs exactly there (pluginRoot()).
 
---- Ścieżka do porównań: realpath (gdy istnieje), bez końcowych "/" (oprócz samego "/").
+--- Path for comparisons: realpath (when it exists), without trailing "/" (except "/" itself).
 function Sync.pathNorm(p, realpath)
     if type(p) ~= "string" or p == "" then return nil end
     local r = realpath and realpath(p) or nil
@@ -738,10 +738,10 @@ function Sync.pathNorm(p, realpath)
     return r
 end
 
---- Lista katalogów, które przejrzy PluginLoader, w jego kolejności. Zwraca listę
--- { path = <jak w ustawieniach>, extra = true|nil, data = true|nil }.
--- extra = wartość extra_plugin_paths (nil | string | tabela | śmieć), data_dir =
--- DataStorage:getDataDir(), is_dir(p) → bool (wstrzykiwane, żeby testować bez lfs).
+--- List of directories PluginLoader will scan, in its order. Returns a list
+-- { path = <as in settings>, extra = true|nil, data = true|nil }.
+-- extra = value of extra_plugin_paths (nil | string | table | garbage), data_dir =
+-- DataStorage:getDataDir(), is_dir(p) → bool (injected, to test without lfs).
 function Sync.pluginLookupDirs(extra, data_dir, is_dir)
     local out = { { path = "plugins", builtin = true } }
     if extra == nil then
@@ -749,7 +749,7 @@ function Sync.pluginLookupDirs(extra, data_dir, is_dir)
         return out
     end
     if type(extra) == "string" then extra = { extra } end
-    if type(extra) ~= "table" then return out end -- KOReader: logger.err i nic więcej
+    if type(extra) ~= "table" then return out end -- KOReader: logger.err and nothing more
     for _, p in ipairs(extra) do
         if type(p) == "string" and p ~= "plugins" and is_dir(p) then
             out[#out + 1] = { path = p, extra = true }
@@ -758,14 +758,14 @@ function Sync.pluginLookupDirs(extra, data_dir, is_dir)
     return out
 end
 
---- Czy katalog instalacji koligilo (root) jest wśród katalogów PluginLoadera.
--- Zwraca loaded (bool) i listę katalogów z extra_plugin_paths (do inwentarza), już
--- znormalizowanych, bez root i bez katalogu wbudowanych. builtin = bezwzględny katalog
--- wtyczek wbudowanych (napis "plugins" PluginLoadera rozwiązany względem jego cwd).
+--- Whether the koligilo installation directory (root) is among the PluginLoader directories.
+-- Returns loaded (bool) and the list of directories from extra_plugin_paths (for the inventory), already
+-- normalized, without root and without the built-in directory. builtin = absolute directory
+-- of built-in plugins (PluginLoader's string "plugins" resolved against its cwd).
 function Sync.pluginRootStatus(root, builtin, extra, data_dir, is_dir, realpath)
     local root_n = Sync.pathNorm(root, realpath)
     local builtin_n = Sync.pathNorm(builtin, realpath)
-    local loaded = root_n ~= nil and root_n == builtin_n -- Kindle/Kobo: dane = katalog KOReadera
+    local loaded = root_n ~= nil and root_n == builtin_n -- Kindle/Kobo: data = KOReader directory
     local extras, seen = {}, {}
     for _, d in ipairs(Sync.pluginLookupDirs(extra, data_dir, is_dir)) do
         local n = d.builtin and builtin_n or Sync.pathNorm(d.path, realpath)
@@ -779,9 +779,9 @@ function Sync.pluginRootStatus(root, builtin, extra, data_dir, is_dir, realpath)
     return loaded, extras
 end
 
---- Nowa wartość extra_plugin_paths z dopisanym root (naprawa za zgodą, TASK-65).
--- Nigdy nie usuwa istniejących ścieżek; string → tabela; nic nie dopisuje, gdy root
--- już jest (po normalizacji). Zwraca nową tabelę i true, gdy coś dopisano.
+--- New value of extra_plugin_paths with root appended (repair with consent, TASK-65).
+-- Never removes existing paths; string → table; appends nothing when root
+-- is already there (after normalization). Returns the new table and true when something was appended.
 function Sync.addPluginPath(extra, root, realpath)
     local out = {}
     if type(extra) == "string" then
@@ -797,10 +797,10 @@ function Sync.addPluginPath(extra, root, realpath)
     return out, true
 end
 
---- Pole z _meta.lua wtyczki czytane WYŁĄCZNIE wyrażeniem regularnym
--- (to kod obcej wtyczki — nigdy dofile/load). Tylko prosty literał "…"/'…',
--- także w opakowaniu gettextu: fullname = _("X") / _ "X" (tak pisze _meta.lua
--- KOReader i jego wtyczki). Co innego (konkatenacja, wywołanie) → nil.
+--- A field from a plugin's _meta.lua read EXCLUSIVELY by a regular expression
+-- (it is a foreign plugin's code -- never dofile/load). Only a simple literal "…"/'…',
+-- also wrapped in gettext: fullname = _("X") / _ "X" (this is how KOReader's _meta.lua
+-- and its plugins are written). Anything else (concatenation, a call) → nil.
 function Sync.metaField(src, key, max)
     if type(src) ~= "string" then return nil end
     for _, q in ipairs({ '"', "'" }) do
@@ -814,7 +814,7 @@ function Sync.metaField(src, key, max)
     return nil
 end
 
---- Znacznik .koligilo: proste linie klucz=wartość (bez load).
+--- The .koligilo marker: simple key=value lines (no load).
 function Sync.markerEncode(t)
     local lines = { "# koligilo: ten katalog jest zarządzany przez koligilo (PC-004)" }
     for _, k in ipairs({ "sha256", "name", "version" }) do
@@ -836,15 +836,15 @@ function Sync.markerDecode(s)
     return t
 end
 
----------------------------------------------------------------- czcionki (PC-018, TASK-36)
+---------------------------------------------------------------- fonts (PC-018, TASK-36)
 --
--- Czcionki to dane, nie kod: po jednorazowej zgodzie w menu instalujemy je bez
--- pytania o każdą, ale wyłącznie do <dane>/fonts/koligilo/ i tylko tak, że
--- ruszamy pliki wpisane do manifestu ".koligilo-fonts" (ręcznie dodanych
--- czcionek, także w tym katalogu, nigdy nie nadpisujemy ani nie kasujemy).
+-- Fonts are data, not code: after a one-time consent in the menu we install them without
+-- asking about each one, but only into <data>/fonts/koligilo/ and only so that
+-- we touch files entered in the ".koligilo-fonts" manifest (manually added
+-- fonts, also in this directory, we never overwrite or delete).
 
--- mała litera → nazwa taka, jaka leży na dysku / w manifeście (przy dwóch pisowniach wygrywa
--- pierwsza w porządku alfabetycznym, żeby wynik nie zależał od kolejności pairs)
+-- lowercase → the name as it lies on disk / in the manifest (with two spellings the
+-- first in alphabetical order wins, so the result does not depend on pairs order)
 local function lower_index(t)
     local idx = {}
     local names = {}
@@ -857,12 +857,12 @@ local function lower_index(t)
     return idx
 end
 
-Sync.FONT_DIR = "fonts/koligilo"           -- względem katalogu danych KOReadera
+Sync.FONT_DIR = "fonts/koligilo"           -- relative to KOReader's data directory
 Sync.FONT_MANIFEST = ".koligilo-fonts"
-Sync.FONT_MAX_SIZE = 40 * 1024 * 1024      -- jak fontMaxSize w Go
-Sync.FONT_MAX_BATCH = 150 * 1024 * 1024    -- ile bajtów pobieramy w jednej synchronizacji
+Sync.FONT_MAX_SIZE = 40 * 1024 * 1024      -- same as fontMaxSize in Go
+Sync.FONT_MAX_BATCH = 150 * 1024 * 1024    -- how many bytes we download in one sync
 
---- Nazwa pliku czcionki (tak jak fontNameRe w Go): bez ścieżki, bez „..”, rozszerzenie sfnt.
+--- Font file name (like fontNameRe in Go): no path, no "..", sfnt extension.
 function Sync.fontNameOK(name)
     if type(name) ~= "string" or #name > 100 or name:find("..", 1, true) then return false end
     if not name:match("^[%w][%w ._+()%-]*$") then return false end
@@ -871,7 +871,7 @@ function Sync.fontNameOK(name)
     return ext == "ttf" or ext == "otf" or ext == "ttc" or ext == "otc"
 end
 
---- Nagłówek pliku: TrueType, OpenType/CFF, „true” albo kolekcja; kolekcje tylko jako .ttc/.otc.
+--- File header: TrueType, OpenType/CFF, "true" or a collection; collections only as .ttc/.otc.
 function Sync.fontMagicOK(name, head)
     if type(head) ~= "string" or #head < 4 then return false end
     local m = head:sub(1, 4)
@@ -881,7 +881,7 @@ function Sync.fontMagicOK(name, head)
     return coll == (ext == "ttc" or ext == "otc")
 end
 
---- Manifest: linie plik=sha256 (bez load).
+--- Manifest: file=sha256 lines (no load).
 function Sync.fontManifestEncode(m)
     local files = {}
     for f in pairs(m) do files[#files + 1] = f end
@@ -900,20 +900,20 @@ function Sync.fontManifestDecode(s)
     return m
 end
 
---- Plan synchronizacji czcionek.
--- target: lista z GET /api/v1/sync (pole "fonts") — PEŁNY stan docelowy;
---   nil = serwer nie podał stanu (brak zgody / stary serwer) → nic nie robimy.
--- managed: plik → sha256 z manifestu; present: plik → rozmiar (co faktycznie leży w katalogu).
--- Zwraca { install, update, remove, conflict, invalid, deferred }:
---   install/update to wpisy z target (+ old_sha256), remove ma plik i sha256,
---   conflict: plik o tej nazwie leży w naszym katalogu poza manifestem (nie nadpisujemy),
---   deferred: przekroczono budżet pobierania na jedną synchronizację (reszta przy następnej).
+--- Font sync plan.
+-- target: list from GET /api/v1/sync (field "fonts") -- the FULL target state;
+--   nil = the server gave no state (no consent / old server) → we do nothing.
+-- managed: file → sha256 from the manifest; present: file → size (what actually lies in the directory).
+-- Returns { install, update, remove, conflict, invalid, deferred }:
+--   install/update are entries from target (+ old_sha256), remove has file and sha256,
+--   conflict: a file with this name lies in our directory outside the manifest (we do not overwrite),
+--   deferred: the per-sync download budget was exceeded (the rest at the next one).
 function Sync.fontPlan(target, managed, present)
     local plan = { install = {}, update = {}, remove = {}, conflict = {}, invalid = {}, deferred = {} }
     if type(target) ~= "table" then return plan end
     managed, present = managed or {}, present or {}
-    -- TASK-70: na FAT/exFAT (Kindle, Kobo, karty SD) i w macOS „Foo.ttf” i „foo.ttf” to jeden plik,
-    -- więc nazwy porównujemy bez wielkości liter (managedL/presentL: mała litera → nazwa z dysku).
+    -- TASK-70: on FAT/exFAT (Kindle, Kobo, SD cards) and in macOS "Foo.ttf" and "foo.ttf" are one file,
+    -- so we compare names case-insensitively (managedL/presentL: lowercase → name from disk).
     local managedL, presentL = lower_index(managed), lower_index(present)
     local wanted, budget = {}, Sync.FONT_MAX_BATCH
     local function take(list, t)
@@ -946,11 +946,11 @@ function Sync.fontPlan(target, managed, present)
                     take(plan.install, t)
                 end
             elseif mname ~= file then
-                -- ten sam plik z punktu widzenia FAT/macOS, inna pisownia: nie przemianowujemy po cichu
+                -- the same file from FAT/macOS's point of view, a different spelling: we do not rename silently
                 plan.invalid[#plan.invalid + 1] = { file = file, sha256 = t.sha256,
                     error = "czcionka o tej nazwie jest już zainstalowana (" .. mname .. ") — różni się tylko wielkością liter" }
             elseif present[file] == nil then
-                take(plan.install, t) -- plik zniknął z dysku, manifest został
+                take(plan.install, t) -- the file vanished from disk, the manifest remained
             elseif managed[file] ~= t.sha256 or present[file] ~= size then
                 local u = {}
                 for k, v in pairs(t) do u[k] = v end
@@ -972,30 +972,30 @@ function Sync.fontPlanEmpty(plan)
     return #plan.install == 0 and #plan.update == 0 and #plan.remove == 0
 end
 
----------------------------------------------------------------- słowniki (PC-020, TASK-55)
+---------------------------------------------------------------- dictionaries (PC-020, TASK-55)
 --
--- Słownik StarDict to dane, nie kod — pod warunkiem, że nie zawiera pliku
--- <słownik>.lua (KOReader wykonuje go jako kod). Zgoda jest jedna, w menu czytnika;
--- instalujemy wyłącznie do <dane>/data/dict/koligilo/<nazwa>/ i ruszamy tylko
--- katalogi wpisane do manifestu ".koligilo-dicts". Ręcznie dodanego słownika
--- (także o tej samej nazwie) nie nadpisujemy i nie kasujemy.
+-- A StarDict dictionary is data, not code -- provided it contains no
+-- <dictionary>.lua file (KOReader executes it as code). There is one consent, in the reader menu;
+-- we install only into <data>/data/dict/koligilo/<name>/ and touch only
+-- directories entered in the ".koligilo-dicts" manifest. A manually added dictionary
+-- (even with the same name) we neither overwrite nor delete.
 
-Sync.DICT_DIR = "data/dict/koligilo"           -- względem katalogu danych KOReadera
+Sync.DICT_DIR = "data/dict/koligilo"           -- relative to KOReader's data directory
 Sync.DICT_MANIFEST = ".koligilo-dicts"
-Sync.DICT_MAX_ZIP = 300 * 1024 * 1024          -- jak dictMaxZip w Go
-Sync.DICT_MAX_UNPACKED = 1500 * 1024 * 1024    -- jak dictMaxUnpacked
-Sync.DICT_MAX_FILES = 5000                     -- jak dictMaxFiles
-Sync.DICT_SYNC_BUDGET = 150 * 1024 * 1024      -- ile bajtów ZIP-ów pobieramy w jednej synchronizacji
+Sync.DICT_MAX_ZIP = 300 * 1024 * 1024          -- same as dictMaxZip in Go
+Sync.DICT_MAX_UNPACKED = 1500 * 1024 * 1024    -- same as dictMaxUnpacked
+Sync.DICT_MAX_FILES = 5000                     -- same as dictMaxFiles
+Sync.DICT_SYNC_BUDGET = 150 * 1024 * 1024      -- how many bytes of ZIPs we download in one sync
 
---- Nazwa katalogu słownika (lustro checkDictName z dicts.go na poziomie bajtów):
--- UTF-8 do 96 znaków, bez znaków sterujących, / \ : * ? " < > |, bez „..”, bez kropki
--- na początku i kropki/spacji na końcu, bez podwójnej spacji. Litery spoza ASCII
--- przepuszczamy (rozstrzyga serwer) — ważne, że żaden bajt nie zrobi z nazwy ścieżki.
+--- Dictionary directory name (a byte-level mirror of checkDictName from dicts.go):
+-- UTF-8 up to 96 characters, no control characters, / \ : * ? " < > |, no "..", no leading dot
+-- and no trailing dot/space, no double space. Non-ASCII letters
+-- are let through (the server decides) -- what matters is that no byte turns the name into a path.
 function Sync.dictNameOK(name)
     if type(name) ~= "string" or name == "" or #name > 96 * 4 then return false end
     if name:find("..", 1, true) or name:find("  ", 1, true) then return false end
     if name:find('[%c/\\:*?"<>|]') then return false end
-    if name:find("\194[\128-\159]") then return false end -- sterujące C1
+    if name:find("\194[\128-\159]") then return false end -- C1 control characters
     local first, last = name:sub(1, 1), name:sub(-1)
     if first == "." or first == " " or last == "." or last == " " then return false end
     local i, n, len = 1, 0, #name
@@ -1019,11 +1019,11 @@ function Sync.dictNameOK(name)
     return true
 end
 
---- Wpis ZIP-a słownika: wyłącznie <name>/… (zasady jak dla wtyczek: bez .., backslashy, sterujących)
--- oraz składowe bezpieczne na FAT/NTFS/Androidzie: bez : * ? " < > |, bez kropki albo spacji na
--- końcu (na FAT „x.lua.” i „x.lua ” lądują jako x.lua, czyli kod wykonywany przez KOReadera).
--- false = cała instalacja tego słownika przerwana, nic nie ląduje na dysku. Serwer robi to samo,
--- ale nie jest granicą zaufania.
+--- A dictionary ZIP entry: only <name>/… (rules as for plugins: no .., backslashes, control characters)
+-- and path components safe on FAT/NTFS/Android: no : * ? " < > |, no trailing dot or space
+-- (on FAT "x.lua." and "x.lua " end up as x.lua, i.e. code executed by KOReader).
+-- false = the whole installation of this dictionary aborted, nothing lands on disk. The server does the same,
+-- but is not a trust boundary.
 function Sync.dictEntryOK(name, path)
     if not Sync.dictNameOK(name) or not Sync.pluginEntryOK(name, path) then return false end
     for seg in (path:gsub("/$", "") .. "/"):gmatch("([^/]*)/") do
@@ -1039,16 +1039,16 @@ local DICT_KEEP_EXT = {
     woff = true, woff2 = true, ttf = true, otf = true,
     txt = true, md = true,
 }
--- pliki bez rozszerzenia z licencją (atrybucja CC BY-SA); KOReader ich nie czyta
+-- extensionless files with a license (CC BY-SA attribution); KOReader does not read them
 local DICT_KEEP_NAME = {
     license = true, licence = true, copying = true, notice = true,
     attribution = true, readme = true, authors = true,
 }
 local DICT_KEEP_SUFFIX = { ".idx.gz", ".dict.dz", ".syn.dz", ".syn.gz" }
 
---- Czy plik słownika wolno rozpakować: biała lista rozszerzeń (jak dictKeepExt w dicts.go).
--- Reszta (kod, nieznane formaty) jest pomijana. Lista musi zgadzać się z dictFileKept w dicts.go. KOReader wykonuje <słownik>.lua jako
--- kod, więc żaden wariant „.lua” (wielkość liter, .lua.gz, kropka/spacja na końcu) nie przejdzie.
+--- Whether a dictionary file may be unpacked: a whitelist of extensions (like dictKeepExt in dicts.go).
+-- The rest (code, unknown formats) is skipped. The list must match dictFileKept in dicts.go. KOReader executes <dictionary>.lua as
+-- code, so no ".lua" variant (letter case, .lua.gz, trailing dot/space) passes.
 function Sync.dictEntryKeep(path)
     if type(path) ~= "string" then return false end
     local base = (path:match("([^/]*)$") or ""):lower()
@@ -1061,10 +1061,10 @@ function Sync.dictEntryKeep(path)
     return ext ~= nil and DICT_KEEP_EXT[ext] == true
 end
 
---- Wpis do pominięcia przy rozpakowaniu (odwrotność białej listy).
+--- An entry to skip when unpacking (the inverse of the whitelist).
 function Sync.dictEntrySkip(path) return not Sync.dictEntryKeep(path) end
 
---- Manifest: linie nazwa=sha256 (bez load).
+--- Manifest: name=sha256 lines (no load).
 function Sync.dictManifestEncode(m)
     local names = {}
     for n in pairs(m) do names[#names + 1] = n end
@@ -1083,22 +1083,22 @@ function Sync.dictManifestDecode(s)
     return m
 end
 
---- Plan synchronizacji słowników.
--- target: lista z GET /api/v1/sync (pole "dicts") — PEŁNY stan docelowy;
---   nil = serwer nie podał stanu (brak zgody / stary serwer) → nic nie robimy.
--- managed: nazwa → sha256 z manifestu; present: nazwa → true (katalog faktycznie istnieje).
--- Zwraca { install, update, remove, forget, conflict, invalid, deferred }:
---   install/update to wpisy z target (update + old_sha256), remove = zarządzane katalogi do
---   usunięcia, forget = wpisy manifestu bez katalogu (tylko sprzątanie manifestu),
---   conflict: katalog o tej nazwie leży poza manifestem (nie nadpisujemy),
---   deferred: przekroczony budżet pobierania na jedną synchronizację (reszta następnym razem).
--- Budżet liczy rozmiary ZIP-ów; pierwszy słownik w synchronizacji wolno pobrać nawet większy
--- niż budżet (inaczej duży słownik nigdy by nie przeszedł).
+--- Dictionary sync plan.
+-- target: list from GET /api/v1/sync (field "dicts") -- the FULL target state;
+--   nil = the server gave no state (no consent / old server) → we do nothing.
+-- managed: name → sha256 from the manifest; present: name → true (the directory actually exists).
+-- Returns { install, update, remove, forget, conflict, invalid, deferred }:
+--   install/update are entries from target (update + old_sha256), remove = managed directories to
+--   delete, forget = manifest entries without a directory (manifest cleanup only),
+--   conflict: a directory with this name lies outside the manifest (we do not overwrite),
+--   deferred: the per-sync download budget exceeded (the rest next time).
+-- The budget counts ZIP sizes; the first dictionary in a sync may be downloaded even if larger
+-- than the budget (otherwise a large dictionary would never get through).
 function Sync.dictPlan(target, managed, present)
     local plan = { install = {}, update = {}, remove = {}, forget = {}, conflict = {}, invalid = {}, deferred = {} }
     if type(target) ~= "table" then return plan end
     managed, present = managed or {}, present or {}
-    -- TASK-70: nazwy bez wielkości liter (FAT/exFAT, macOS) — jak w Sync.fontPlan
+    -- TASK-70: names are case-insensitive (FAT/exFAT, macOS) -- as in Sync.fontPlan
     local managedL, presentL = lower_index(managed), lower_index(present)
     local wanted, used = {}, 0
     local function take(list, t)
@@ -1117,7 +1117,7 @@ function Sync.dictPlan(target, managed, present)
         local nameOK = Sync.dictNameOK(name)
         local lc = nameOK and name:lower() or nil
         local dup = nameOK and wanted[lc]
-        -- zły wpis o poprawnej nazwie też „jest chciany”: błąd serwera nie może skasować zainstalowanego
+        -- a bad entry with a valid name is also "wanted": a server error must not delete an installed one
         if nameOK then wanted[lc] = true end
         if dup then
             plan.invalid[#plan.invalid + 1] = { name = name, sha256 = t.sha256, error = "słownik podany dwa razy" }
@@ -1137,7 +1137,7 @@ function Sync.dictPlan(target, managed, present)
             plan.invalid[#plan.invalid + 1] = { name = name, sha256 = t.sha256,
                 error = "słownik o tej nazwie jest już zainstalowany (" .. managedL[lc] .. ") — różni się tylko wielkością liter" }
         elseif not present[name] then
-            take(plan.install, t) -- katalog zniknął z dysku, manifest został
+            take(plan.install, t) -- the directory vanished from disk, the manifest remained
         elseif managed[name] ~= t.sha256 then
             local u = {}
             for k, v in pairs(t) do u[k] = v end
@@ -1161,12 +1161,12 @@ function Sync.dictPlanEmpty(plan)
     return #plan.install == 0 and #plan.update == 0 and #plan.remove == 0 and #plan.forget == 0
 end
 
----------------------------------------------------------------- odpowiedzi HTTP (TASK-70)
+---------------------------------------------------------------- HTTP responses (TASK-70)
 
-Sync.RESPONSE_MAX = 16 * 1024 * 1024 -- górny limit odpowiedzi JSON od serwera (request w main.lua)
+Sync.RESPONSE_MAX = 16 * 1024 * 1024 -- upper limit of a JSON response from the server (request in main.lua)
 
---- Sink w stylu ltn12 zbierający kawałki do `chunks` z twardym limitem rozmiaru; po przekroczeniu
--- zwraca nil, błąd (LuaSocket przerywa wtedy żądanie). Wrogi serwer nie zapchnie pamięci czytnika.
+--- An ltn12-style sink collecting chunks into `chunks` with a hard size limit; when exceeded it
+-- returns nil, error (LuaSocket then aborts the request). A hostile server will not clog the reader's memory.
 function Sync.limitedSink(chunks, limit)
     local size = 0
     return function(chunk)
@@ -1178,14 +1178,14 @@ function Sync.limitedSink(chunks, limit)
     end
 end
 
---- Dokąd prowadzi przekierowanie `location` z adresu `url` i czy wolno tam wysłać token.
--- Token idzie dalej tylko na ten sam host (i port) bez zjazdu z https na http. Zwraca
--- nowy adres, może_token — albo nil dla śmieci (znaki sterujące, inny schemat).
--- Kody przekierowań, za którymi idzie GET (TASK-85: także 308).
+--- Where the redirect `location` from address `url` leads and whether the token may be sent there.
+-- The token goes on only to the same host (and port) without a downgrade from https to http. Returns
+-- the new address, token_ok -- or nil for garbage (control characters, a different scheme).
+-- Redirect codes that GET follows (TASK-85: also 308).
 Sync.REDIRECT_CODES = { [301] = true, [302] = true, [303] = true, [307] = true, [308] = true }
 
---- Adres docelowy przekierowania do pokazania człowiekowi (TASK-85): schemat i host[:port]
--- bez ścieżki, bez znaków sterujących, najwyżej 80 znaków; nil, gdy nie da się go ustalić.
+--- The redirect target address to show a human (TASK-85): scheme and host[:port]
+-- without a path, without control characters, at most 80 characters; nil when it cannot be determined.
 function Sync.redirectLabel(url, location)
     local new = Sync.redirectURL(url, location)
     if not new then return nil end
@@ -1214,17 +1214,17 @@ function Sync.redirectURL(url, location)
     return new, keep
 end
 
---- Czy odpowiedź 401 wolno uznać za „to urządzenie odłączono w panelu” (i skasować token).
--- Tylko bez przekierowania po drodze i z JSON-em w kształcie błędu koligilo ({"error": "…"}):
--- portal Wi-Fi, proxy albo cudza strona po przekierowaniu też potrafią odpowiedzieć 401.
+--- Whether a 401 response may be taken as "this device was disconnected in the panel" (and delete the token).
+-- Only without a redirect on the way and with JSON in the shape of a koligilo error ({"error": "…"}):
+-- a Wi-Fi portal, a proxy or a foreign page after a redirect can also answer 401.
 function Sync.tokenRevoked(code, data, redirected)
     return code == 401 and not redirected and type(data) == "table" and type(data.error) == "string"
 end
 
----------------------------------------------------------------- przenosiny serwera
+---------------------------------------------------------------- server migration
 
--- Host w sieci prywatnej / Tailscale / mDNS — tam http jest dopuszczalne
--- (komputer w domu), bo token nie wychodzi otwartym tekstem do internetu.
+-- A host on a private network / Tailscale / mDNS -- there http is acceptable
+-- (a computer at home), because the token does not leave in clear text to the internet.
 local function private_host(host)
     if host == "localhost" or host:match("%.local$") or host:match("%.ts%.net$") then return true end
     local a, b = host:match("^(%d+)%.(%d+)%.%d+%.%d+$")
@@ -1234,16 +1234,16 @@ local function private_host(host)
         or (a == 100 and b >= 64 and b <= 127)
 end
 
---- Host prywatny / Tailscale / mDNS (bez względu na wielkość liter), gdzie http jest dopuszczalne.
--- Lustro w Go: readerPrivateHost (readerurl.go, TASK-84).
+--- A private / Tailscale / mDNS host (regardless of letter case) where http is acceptable.
+-- Mirror in Go: readerPrivateHost (readerurl.go, TASK-84).
 function Sync.privateHost(host)
     return type(host) == "string" and private_host(host:lower()) or false
 end
 
---- Adresy do wypróbowania dla adresu wpisanego ręcznie (TASK-84), w kolejności:
--- z protokołem — tylko on, jeśli przechodzi Sync.pairServerURL; bez protokołu — najpierw
--- https, a http wyłącznie dla hosta prywatnego (inaczej awaria https przerzucałaby token
--- i całą synchronizację na otwarty tekst do internetu). Pusta lista = adres niedopuszczalny.
+--- Addresses to try for an address typed by hand (TASK-84), in order:
+-- with a protocol -- only that one, if it passes Sync.pairServerURL; without a protocol -- first
+-- https, and http only for a private host (otherwise an https failure would shift the token
+-- and the whole sync to clear text on the internet). An empty list = an unacceptable address.
 function Sync.manualCandidates(input)
     if type(input) ~= "string" then return {} end
     local s = input:gsub("%s", ""):gsub("/+$", "")
@@ -1260,28 +1260,28 @@ function Sync.manualCandidates(input)
     return out
 end
 
---- Adres serwera do zapisania przy parowaniu (TASK-68.1): z odpowiedzi w LAN
--- („koligilo;<adres>”) albo z punktu kontaktowego. Reguły jak w Sync.movedURL bez
--- starego adresu: http(s)://host[:port][/ścieżka], bez loginu, zapytań i fragmentów,
--- http tylko na adres prywatny / Tailscale / .local. Zwraca adres albo nil.
+--- Server address to save when pairing (TASK-68.1): from a LAN reply
+-- ("koligilo;<address>") or from the rendezvous point. Rules like Sync.movedURL without the
+-- old address: http(s)://host[:port][/path], no login, queries or fragments,
+-- http only to a private / Tailscale / .local address. Returns the address or nil.
 function Sync.pairServerURL(u)
     return Sync.movedURL(nil, u)
 end
 
---- Host[:port] adresu serwera — to pokazujemy człowiekowi do potwierdzenia.
+--- Host[:port] of the server address -- this is what we show the human for confirmation.
 function Sync.serverLabel(u)
     if type(u) ~= "string" then return "?" end
     local scheme, hostport = u:match("^(https?)://([^/]+)")
     if not hostport then return u end
-    -- http to otwarty tekst: niech będzie to widać przy potwierdzaniu
+    -- http is clear text: let that be visible when confirming
     return scheme == "http" and ("http://" .. hostport) or hostport
 end
 
--- Stary serwer odpowiada 410 {moved_to} po przenosinach danych (TASK-15).
--- Zwraca nowy adres albo nil, gdy jest niedopuszczalny: tylko
--- http(s)://host[:port][/ścieżka], bez loginu, zapytań i fragmentów; http
--- wyłącznie gdy stary adres też był http albo nowy host jest prywatny
--- (serwer https nie może przerzucić tokenu otwartym tekstem do internetu).
+-- The old server answers 410 {moved_to} after the data migration (TASK-15).
+-- Returns the new address or nil when it is unacceptable: only
+-- http(s)://host[:port][/path], no login, queries or fragments; http
+-- only when the old address was also http or the new host is private
+-- (an https server cannot shift the token to clear text on the internet).
 function Sync.movedURL(old, new)
     if type(new) ~= "string" or #new > 300 then return nil end
     new = new:gsub("/+$", "")
@@ -1303,17 +1303,17 @@ function Sync.movedURL(old, new)
     return new
 end
 
--- Samoaktualizacja pluginu (TASK-39, PC-019) -----------------------------------
--- Serwer podaje tylko wersję, sha256 i rozmiar; zip leży zawsze pod jednym,
--- stałym adresem. Aktualizujemy wyłącznie do WYŻSZEJ wersji (bez downgrade'u).
+-- Plugin self-update (TASK-39, PC-019) -----------------------------------
+-- The server gives only the version, sha256 and size; the zip always lies at a single,
+-- fixed address. We update only to a HIGHER version (no downgrade).
 Sync.SELF_UPDATE_URL = "/koligilo.koplugin.zip"
--- kanał beta (TASK-98): serwer podaje betę wtyczki pod osobnym, równie stałym adresem
+-- beta channel (TASK-98): the server serves the plugin beta at a separate, equally fixed address
 Sync.SELF_UPDATE_BETA_URL = "/koligilo.koplugin.beta.zip"
-Sync.SELF_MAX_ZIP = 2 * 1024 * 1024 -- plugin waży ok. 0,2 MB; więcej to nie nasz plik
+Sync.SELF_MAX_ZIP = 2 * 1024 * 1024 -- the plugin weighs about 0.2 MB; more is not our file
 
---- "0.8.1" → {0, 8, 1, 0}; "0.14.0-beta.2" → {0, 14, 0, 2} (czwarty element = numer bety,
--- 0 = wydanie stabilne; TASK-98); wszystko inne (inne przyrostki, "v", puste, beta.0) → nil.
--- Lustro updParseVersion w selfupdate.go.
+--- "0.8.1" → {0, 8, 1, 0}; "0.14.0-beta.2" → {0, 14, 0, 2} (fourth element = beta number,
+-- 0 = stable release; TASK-98); anything else (other suffixes, "v", empty, beta.0) → nil.
+-- Mirror of updParseVersion in selfupdate.go.
 function Sync.versionParse(v)
     if type(v) ~= "string" or #v > 30 then return nil end
     local a, b, c, rest = v:match("^(%d%d?%d?%d?)%.(%d%d?%d?%d?)%.(%d%d?%d?%d?)(.*)$")
@@ -1327,8 +1327,8 @@ function Sync.versionParse(v)
     return { tonumber(a), tonumber(b), tonumber(c), beta }
 end
 
---- Czy `new` jest ściśle nowsze od `cur`. Nierozpoznany numer = nie. Przy tym samym X.Y.Z
--- stabilna jest nowsza od każdej bety, a beta.N od beta.M dla N > M.
+--- Whether `new` is strictly newer than `cur`. An unrecognized number = no. For the same X.Y.Z
+-- stable is newer than any beta, and beta.N than beta.M for N > M.
 function Sync.versionNewer(new, cur)
     local n, c = Sync.versionParse(new), Sync.versionParse(cur)
     if not n or not c then return false end
@@ -1341,49 +1341,49 @@ function Sync.versionNewer(new, cur)
     return n[4] > c[4]
 end
 
---- Czy po wybudzeniu urządzenia warto po cichu zsynchronizować (TASK-44). Wszystkie
--- warunki naraz: sparowany, auto_sync włączone, sieć JUŻ jest (nigdy nie włączamy Wi-Fi),
--- była już jakaś synchronizacja (pierwsza tylko ręcznie) i minął próg od ostatniej.
+--- Whether it is worth silently syncing after the device wakes up (TASK-44). All
+-- conditions at once: paired, auto_sync on, the network is ALREADY up (we never turn on Wi-Fi),
+-- there has already been a sync (the first only manually) and the threshold since the last one has passed.
 function Sync.shouldSyncOnResume(paired, auto_sync, online, last_sync, now, min_interval)
     if not paired or not auto_sync or not online then return false end
     if type(last_sync) ~= "number" or type(now) ~= "number" then return false end
     return Sync.intervalPassed(last_sync, now, min_interval)
 end
 
---- Odpytywanie parowania: czy tyle błędów sieci z rzędu znaczy „czytnik nie ma sieci” (TASK-85).
+--- Pairing polling: whether this many network errors in a row mean "the reader has no network" (TASK-85).
 function Sync.netDown(fails)
     return type(fails) == "number" and fails >= 3
 end
 
---- Czy od ostatniej synchronizacji minął próg. Zegar cofnięty w przeszłość (now <
--- last_sync: rozładowana bateria, poprawiona data) liczy się jako „minął” — inaczej
--- automat milczałby, aż zegar dogoni starą datę (TASK-81).
+--- Whether the threshold since the last sync has passed. A clock set back into the past (now <
+-- last_sync: flat battery, corrected date) counts as "passed" -- otherwise the
+-- automation would stay silent until the clock catches up with the old date (TASK-81).
 function Sync.intervalPassed(last_sync, now, min_interval)
     if type(last_sync) ~= "number" or type(now) ~= "number" then return false end
     local d = now - last_sync
     return d < 0 or d >= (min_interval or 0)
 end
 
---- Odpowiedź na start parowania (POST /api/v1/pair albo /api/v1/rv): id i kod muszą
--- być niepustymi napisami — idą potem do adresu odpytywania i do okna z kodem.
+--- Response to pairing start (POST /api/v1/pair or /api/v1/rv): id and code must be
+-- non-empty strings -- they then go into the polling address and the code window.
 function Sync.pairStartOK(data)
     return type(data) == "table" and type(data.id) == "string" and data.id:match("^[%w%-_]+$") ~= nil
         and #data.id <= 128 and type(data.code) == "string" and data.code ~= "" and #data.code <= 32
         and not data.code:find("%c")
 end
 
---- Czas ważności kodu z odpowiedzi serwera w sekundach; śmieci → 600, zakres 30 s – 1 h.
+--- Validity time of a code from the server response in seconds; garbage → 600, range 30 s – 1 h.
 function Sync.pairTTL(v)
     v = tonumber(v)
     if not v or v ~= v then return 600 end
     return math.max(30, math.min(3600, math.floor(v)))
 end
 
---- Wskazanie aktualizacji od serwera (remote.self_update) → {version, sha256, url,
--- size} albo nil. Drugi wynik: powód, gdy wskazanie jest wadliwe (nil bez powodu =
--- wszystko w porządku, tylko nie ma nic nowszego). `allow_beta`: czytnik sam wybrał kanał beta;
--- bez tego wersja z -beta.N jest odrzucana (wybór kanału stabilnego ma być uszanowany także wtedy,
--- gdy serwer wskaże betę po swojemu).
+--- Update pointer from the server (remote.self_update) → {version, sha256, url,
+-- size} or nil. Second result: the reason when the pointer is faulty (nil without a reason =
+-- everything is fine, there is just nothing newer). `allow_beta`: the reader itself chose the beta channel;
+-- without it a version with -beta.N is rejected (the choice of the stable channel must be respected also when
+-- the server points to a beta on its own).
 function Sync.selfUpdateInfo(info, current, allow_beta)
     if type(info) ~= "table" then return nil end
     local parsed = Sync.versionParse(info.version)
@@ -1399,18 +1399,18 @@ function Sync.selfUpdateInfo(info, current, allow_beta)
     return { version = info.version, sha256 = info.sha256, url = info.url, size = size }
 end
 
---- Katalog nadrzędny, w którym leży koligilo.koplugin, z `debug.getinfo(1,"S").source`
--- pliku main.lua ("@/…/plugins/koligilo.koplugin/main.lua"). Inna nazwa katalogu
--- (ręczna kopia pod inną nazwą) = nil: wtedy nie aktualizujemy.
+--- The parent directory in which koligilo.koplugin lies, from `debug.getinfo(1,"S").source`
+-- of the main.lua file ("@/…/plugins/koligilo.koplugin/main.lua"). A different directory name
+-- (a manual copy under another name) = nil: then we do not update.
 function Sync.selfParentDir(source)
     if type(source) ~= "string" then return nil end
     return source:match("^@(.+)/koligilo%.koplugin/main%.lua$")
 end
 
--- Parametr `screen` synchronizacji: rozdzielczość, ppi i czy ekran jest kolorowy,
--- np. "1404x1872@227,c". Po tym panel buduje podgląd strony dla nowego czytnika
--- bez znajomości jego modelu. Zakresy jak w parseScreen w Go (nieprawdopodobne
--- liczby pomijamy zamiast wysyłać: serwer i tak by je odrzucił).
+-- The `screen` sync parameter: resolution, ppi and whether the screen is color,
+-- e.g. "1404x1872@227,c". From this the panel builds a page preview for a new reader
+-- without knowing its model. Ranges as in parseScreen in Go (improbable
+-- numbers are skipped instead of sent: the server would reject them anyway).
 function Sync.screenParam(w, h, dpi, color)
     w, h, dpi = tonumber(w), tonumber(h), tonumber(dpi)
     if not (w and h and dpi) then return nil end
@@ -1419,30 +1419,30 @@ function Sync.screenParam(w, h, dpi, color)
     return string.format("%dx%d@%d%s", w, h, dpi, color and ",c" or "")
 end
 
---- Zdarzenia KOReadera, którymi po synchronizacji koligilo scala się wspólne bazy
---- (statystyki czytania i słowniczek). Wysłane BEZ argumentu uruchamiają ciche scalanie
---- (statistics.koplugin / vocabbuilder.koplugin: `interactive` = nil), więc nie zasłaniają
---- strony. Bez ustawionego konta w chmurze oba zdarzenia nic nie robią.
---- Tylko za zgodą z czytnika (`allowed`) i tylko gdy synchronizacja nie zmieniła ustawień:
---- po zmianach KOReader i tak prosi o restart, a scalanie ruszy przy następnej synchronizacji.
+--- KOReader events with which, after sync, koligilo merges the shared databases
+--- (reading statistics and vocabulary builder). Sent WITHOUT an argument they trigger a silent merge
+--- (statistics.koplugin / vocabbuilder.koplugin: `interactive` = nil), so they do not cover
+--- the page. Without a cloud account set up both events do nothing.
+--- Only with consent from the reader (`allowed`) and only when the sync did not change settings:
+--- after changes KOReader asks for a restart anyway, and the merge will start at the next sync.
 function Sync.mergeEvents(allowed, changed)
     if not allowed or (changed or 0) > 0 then return {} end
     return { "SyncBookStats", "SyncVocabBuilder" }
 end
 
---- Zdarzenie pobrania artykułów Wallabag po synchronizacji (TASK-45). W odróżnieniu od
---- `mergeEvents` NIE jest ciche: Wallabag:onSynchronizeWallabag pokazuje okna postępu i
---- końcowe „Sync finished” bez limitu czasu, blokując ekran. Dlatego tylko za zgodą z czytnika
---- (`allowed`), gdy synchronizacja nie zmieniła ustawień i tylko poza książką (`reading`):
---- w trakcie czytania nic się nie dzieje i nic nie jest kolejkowane na później.
+--- Event for downloading Wallabag articles after sync (TASK-45). Unlike
+--- `mergeEvents` it is NOT silent: Wallabag:onSynchronizeWallabag shows progress windows and
+--- a final "Sync finished" with no time limit, blocking the screen. Hence only with consent from the reader
+--- (`allowed`), when the sync did not change settings and only outside a book (`reading`):
+--- while reading nothing happens and nothing is queued for later.
 function Sync.wallabagEvent(allowed, changed, reading)
     if not allowed or reading or (changed or 0) > 0 then return nil end
     return "SynchronizeWallabag"
 end
 
---- Zapamiętane wstrzymanie synchronizacji (TASK-50): `{at, deleted}` w ustawieniach wtyczki.
---- Zwraca liczbę ustawień do zgłoszenia serwerowi (całkowitą 1..1000000) albo nil — zepsuty
---- albo ręcznie zmieniony wpis nie może wyprodukować śmieci w zapytaniu.
+--- Remembered sync hold (TASK-50): `{at, deleted}` in the plugin settings.
+--- Returns the number of settings to report to the server (an integer 1..1000000) or nil -- a broken
+--- or hand-modified entry must not produce garbage in the request.
 function Sync.blockedCount(rec)
     if type(rec) ~= "table" then return nil end
     local n = rec.deleted
@@ -1450,30 +1450,30 @@ function Sync.blockedCount(rec)
     return n
 end
 
---- Wpis do zapamiętania, gdy bezpiecznik wstrzyma synchronizację (`deleted` = ile ustawień zniknęło).
+--- Entry to remember when the safeguard holds the sync (`deleted` = how many settings vanished).
 function Sync.blockedRecord(deleted, now, kind)
     local rec = { at = now, deleted = deleted }
     if not Sync.blockedCount(rec) then return nil end
-    -- TASK-70: skąd wzięły się usunięcia — „remote” = nagrobki z serwera (inaczej: zniknęły z czytnika)
+    -- TASK-70: where the deletions came from -- "remote" = tombstones from the server (otherwise: vanished from the reader)
     if kind == "remote" then rec.kind = "remote" end
     return rec
 end
 
---- Rodzaj wstrzymania zapisany w rekordzie: "remote" albo nil (zniknęło lokalnie).
+--- Kind of hold stored in the record: "remote" or nil (vanished locally).
 function Sync.blockedKind(rec)
     if type(rec) == "table" and rec.kind == "remote" then return "remote" end
     return nil
 end
 
---- Kod parowania do wyświetlenia: 8 znaków → „ABCD EFGH”, 6 cyfr → „123 456” (TASK-71).
+--- Pairing code to display: 8 characters → "ABCD EFGH", 6 digits → "123 456" (TASK-71).
 function Sync.prettyCode(code)
     code = tostring(code or "")
     local half = (#code == 8) and 4 or 3
     return code:sub(1, half) .. " " .. code:sub(half + 1)
 end
 
---- Czy pokazać jednorazową informację o zgodach (TASK-46): raz, i nigdy w cichej synchronizacji
---- (nie zasłaniamy czytania oknem, którego nikt nie zamawiał).
+--- Whether to show the one-time notice about consents (TASK-46): once, and never in a silent sync
+--- (we do not cover reading with a window nobody ordered).
 function Sync.consentsHintDue(already_shown, silent)
     return not already_shown and not silent
 end

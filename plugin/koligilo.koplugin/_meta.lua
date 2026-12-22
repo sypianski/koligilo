@@ -1,6 +1,6 @@
--- Tłumaczenie napisów: PluginLoader czyta _meta.lua osobno i bez ścieżki wtyczki w
--- package.path, więc i18n.lua ładujemy z katalogu tego pliku; gdy się nie uda,
--- napisy zostają po polsku (wtyczka nie może przez to przestać się wczytywać).
+-- String translation: PluginLoader reads _meta.lua separately and without the plugin path in
+-- package.path, so we load i18n.lua from this file's directory; if that fails,
+-- the strings stay in Polish (the plugin must not stop loading because of it).
 local _ = (function()
     local ok, gettext = pcall(function()
         local src = debug.getinfo(1, "S").source

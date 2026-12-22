@@ -1,9 +1,9 @@
--- Katalog angielski wtyczki (TASK-67.3 / TASK-67.5): polski napis z `_("…")` → angielski.
--- Klucz musi być DOKŁADNIE literałem z main.lua / _meta.lua (pilnuje tego
--- tests/i18n_test.lua, także kompletności: każdy literał ma tu wpis); brak wpisu =
--- zwracany jest polski oryginał. Kolejność wpisów = kolejność występowania w main.lua.
--- Nazewnictwo wg docs/glosariusz-en.md. Wyjątki identyczne z kluczem (nazwa własna,
--- format bez tekstu) są wypisane w tests/i18n_test.lua.
+-- English catalog of the plugin (TASK-67.3 / TASK-67.5): Polish string from `_("…")` → English.
+-- The key must be EXACTLY the literal from main.lua / _meta.lua (enforced by
+-- tests/i18n_test.lua, including completeness: every literal has an entry here); no entry =
+-- the Polish original is returned. Entry order = order of appearance in main.lua.
+-- Naming per docs/glosariusz-en.md. Exceptions identical to the key (proper name,
+-- format without text) are listed in tests/i18n_test.lua.
 return {
     ["koligilo — synchronizacja ustawień"] = "koligilo — settings sync",
     ["Synchronizuje wybrane ustawienia KOReadera (gesty, stopkę, słowniki, konta Wallabag i kosync…) między Twoimi urządzeniami. Parowanie jednym kodem z panelu koligilo na komputerze."] = "Syncs selected KOReader settings (gestures, footer, dictionaries, Wallabag and kosync accounts…) between your readers. Pair with a single code from the koligilo panel on your computer.",
@@ -193,7 +193,7 @@ return {
     ["Wszystko aktualne — nic do wysłania ani pobrania."] = "Everything is up to date — nothing to send or download.",
     ["Pominięto %1 ustawień, których nie da się przenieść (szczegóły w crash.log)."] = "Skipped %1 settings that cannot be transferred (details in crash.log).",
     ["Zgody koligilo: instalowanie wtyczek, czcionki, słowniki, aktualizacja koligilo, scalanie statystyk i pobieranie artykułów Wallabag są na tym czytniku domyślnie wyłączone. Nic nie zostało włączone.\n\nGdybyś chciał z nich skorzystać, włączysz je tu: Menu → Narzędzia → koligilo → Zgody. Panel koligilo ich nie włącza — zgodę zawsze daje się na czytniku."] = "koligilo permissions: installing plugins, fonts, dictionaries, updating koligilo, merging reading statistics and downloading Wallabag articles are turned off on this reader by default. Nothing has been turned on.\n\nIf you want to use them, you can turn them on here: Menu → Tools → koligilo → Permissions. The koligilo panel cannot turn them on — permission can only be granted on the reader.",
-    -- TASK-84: zmiana adresu serwera, adres ręczny
+    -- TASK-84: changing the server address, manual address
     ["Zmień adres serwera…"] = "Change server address…",
     ["Znajdź panel w tej sieci"] = "Find the panel on this network",
     ["Wpisz adres"] = "Enter the address",
