@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Go nie zna .woff2 bez systemowego mime.types — czcionka panelu (web/fonts).
+// Go does not know .woff2 without a system mime.types - the panel font (web/fonts).
 func init() { mime.AddExtensionType(".woff2", "font/woff2") }
 
 //go:embed web
@@ -25,18 +25,18 @@ type Server struct {
 	rv        *Rendezvous
 	rvc       rvClient
 	gal       *Gallery
-	// pubFn (tryb komputera): adres dla czytników liczony na bieżąco
-	// (interfejs LAN/Tailscale albo nadpisany w panelu); nil = publicURL.
+	// pubFn (desktop mode): the address for readers, computed on the fly
+	// (LAN/Tailscale interface or overridden in the panel); nil = publicURL.
 	pubFn func() string
-	// pubErr (tryb komputera, TASK-84): błąd, gdy nasłuch czytników nie działa —
-	// wtedy adres z pubFn wskazuje port, pod którym słucha ktoś inny.
+	// pubErr (desktop mode, TASK-84): an error when the reader listener is not running -
+	// then the address from pubFn points at a port where someone else is listening.
 	pubErr func() error
-	// trustAdmin: tylko instancja za panelem lokalnym (127.0.0.1 + guard) —
-	// tam dostęp do panelu = bycie na tej maszynie, token nie istnieje.
-	// Nasłuch urządzeń używa ZAWSZE osobnej instancji bez tego pola.
+	// trustAdmin: only the instance behind the local panel (127.0.0.1 + guard) -
+	// there, access to the panel = being on this machine, no token exists.
+	// The device listener ALWAYS uses a separate instance without this field.
 	trustAdmin bool
-	// beta: wtyczka beta pobierana z wydań dla czytników na kanale beta (TASK-98); wspólna dla instancji
-	// panelu i nasłuchu czytników; nil = serwer nie obsługuje bety (testy bez GitHuba).
+	// beta: the beta plugin fetched from releases for readers on the beta channel (TASK-98); shared by the panel
+	// and reader-listener instances; nil = the server does not serve beta (tests without GitHub).
 	beta *betaPlugin
 }
 
@@ -49,7 +49,7 @@ func (s *Server) public() string {
 
 func (s *Server) Routes() *http.ServeMux {
 	m := http.NewServeMux()
-	// API urządzeń (plugin KOReadera)
+	// Device API (KOReader plugin)
 	m.HandleFunc("GET "+betaZipPath, s.serveBetaZip)
 	m.HandleFunc("GET /api/v1/ping", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"koligilo": Version})
@@ -59,7 +59,7 @@ func (s *Server) Routes() *http.ServeMux {
 	m.HandleFunc("DELETE /api/v1/pair/{id}", s.pairCancel)
 	m.HandleFunc("GET /api/v1/sync", s.device(s.syncGet))
 	m.HandleFunc("POST /api/v1/sync", s.device(s.syncPost))
-	// API panelu
+	// Panel API
 	m.HandleFunc("GET /api/admin/state", s.admin(s.adminState))
 	m.HandleFunc("POST /api/admin/values", s.admin(s.adminSetValues))
 	m.HandleFunc("GET /api/admin/values/{id...}", s.admin(s.adminGetValue))
@@ -114,30 +114,30 @@ func (s *Server) device(h devHandler) http.HandlerFunc {
 			writeJSON(w, 401, map[string]string{"error": "urządzenie niesparowane albo usunięte z panelu"})
 			return
 		}
-		// Trwa pobieranie eksportu przez komputer (TASK-70): zapis zginąłby.
+		// The desktop is downloading the export (TASK-70): a write would be lost.
 		if s.st.Moving() {
 			writeJSON(w, 503, map[string]string{"error": "koligilo przenosi dane — spróbuj za chwilę"})
 			return
 		}
-		// Dane przeniesiono (TASK-15): sparowany czytnik dostaje nowy adres
-		// i sam się przepina; token urządzenia na nowym serwerze jest ten sam.
+		// Data was migrated (TASK-15): a paired reader gets the new address
+		// and re-points itself; the device token on the new server is the same.
 		if moved := s.st.MovedTo(); moved != "" {
 			writeJSON(w, 410, map[string]string{"moved_to": moved,
 				"error": "koligilo przeniesiono na " + moved})
 			return
 		}
 		s.st.SetSeenHost(d.ID, r.Host)
-		s.st.DropDelivered(d.ID) // token odebrany i użyty: prośba z nim nie musi czekać do terminu
+		s.st.DropDelivered(d.ID) // token collected and used: the request with it need not wait until its deadline
 		h(w, r, d)
 	}
 }
 
-// --- parowanie ---
+// --- pairing ---
 
-// pairRefused: w trakcie i po przenosinach nie zakładamy nowych urządzeń (TASK-81, TASK-83)
-// — świeżo sparowany czytnik dostałby przy pierwszej synchronizacji 410 i poszedł na
-// serwer, który jego tokenu nie zna (401 kasuje token na czytniku). Dotyczy startu
-// prośby, zatwierdzenia, przejęcia kodu i parowania kablem.
+// pairRefused: during and after migration we do not create new devices (TASK-81, TASK-83)
+// - a freshly paired reader would get 410 on its first sync and go to a
+// server that does not know its token (401 deletes the token on the reader). Applies to the start of a
+// request, approval, code claim and USB pairing.
 func (s *Server) pairRefused(w http.ResponseWriter) bool {
 	if s.st.Moving() {
 		writeJSON(w, 503, map[string]string{"error": "koligilo przenosi dane — spróbuj za chwilę"})
@@ -172,9 +172,9 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"id": p.ID, "code": p.Code, "expires_in": int(pairTTL.Seconds())})
 }
 
-// pairCancel (TASK-83): czytnik wycofuje prośbę, gdy zamknięto okno z kodem albo minął
-// jego termin. Bez tokenu — `id` jest sekretem czytnika. Zawsze 200: wynik nic nie mówi
-// o cudzych prośbach, a czytnik i tak go ignoruje.
+// pairCancel (TASK-83): the reader withdraws a request when the code window was closed or its
+// deadline passed. No token - `id` is the reader's secret. Always 200: the result says nothing
+// about other people's requests, and the reader ignores it anyway.
 func (s *Server) pairCancel(w http.ResponseWriter, r *http.Request) {
 	s.st.CancelPair(r.PathValue("id"))
 	writeJSON(w, 200, map[string]bool{"ok": true})
@@ -194,11 +194,11 @@ func (s *Server) pairPoll(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
-// --- synchronizacja ---
+// --- synchronization ---
 
 func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
-	// Lekkie zgłoszenie wstrzymanej synchronizacji (TASK-50): tylko zapis liczby, bez wartości,
-	// i bez dotykania reszty stanu (brak plugin_version itd. nie może zerować danych o wtyczce).
+	// Lightweight report of a held sync (TASK-50): only stores the count, no values,
+	// and without touching the rest of the state (missing plugin_version etc. must not zero the plugin data).
 	if r.URL.Query().Get("report_only") == "1" {
 		if err := s.st.SetSyncBlocked(d, ParseSyncBlocked(r.URL.Query().Get("sync_blocked")), ParseSyncBlockedKind(r.URL.Query().Get("sync_blocked_kind"))); err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
@@ -218,17 +218,17 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	// Bez `sync_blocked` zgłoszenie jest czyszczone: ta synchronizacja idzie dalej (a jeśli bezpiecznik
-	// znów ją wstrzyma, wtyczka od razu zgłosi to osobnym żądaniem report_only).
+	// Without `sync_blocked` the report is cleared: this sync proceeds (and if the safeguard
+	// holds it again, the plugin immediately reports it in a separate report_only request).
 	if err := s.st.SetSyncBlocked(d, ParseSyncBlocked(q.Get("sync_blocked")), ParseSyncBlockedKind(q.Get("sync_blocked_kind"))); err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	// Pod zamkiem (TASK-81): SetGroup pisze do d.Groups z panelu; odczyt mapy
-	// bez zamka w tej samej chwili kończy proces („concurrent map read and map write”).
+	// Under the lock (TASK-81): SetGroup writes to d.Groups from the panel; reading the map
+	// without the lock at the same moment kills the process ("concurrent map read and map write").
 	entries, groups := s.st.DeviceEntries(d)
-	// Usunięcia osobną listą, bez JSON null — dekodery Lua bywają różne
-	// (rapidjson.null vs nil), a zgubiony nagrobek wskrzesiłby ustawienie.
+	// Deletions as a separate list, without JSON null - Lua decoders differ
+	// (rapidjson.null vs nil), and a lost tombstone would resurrect the setting.
 	vals, deleted := map[string]string{}, []string{}
 	for id, v := range s.st.Snapshot(d) {
 		if v == nil {
@@ -238,7 +238,7 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 		}
 	}
 	s.st.mu.Lock()
-	name := d.Name // Rename zmienia nazwę pod zamkiem
+	name := d.Name // Rename changes the name under the lock
 	s.st.mu.Unlock()
 	out := map[string]any{
 		"device":  map[string]string{"id": d.ID, "name": name},
@@ -247,26 +247,26 @@ func (s *Server) syncGet(w http.ResponseWriter, r *http.Request, d *Device) {
 		"values":  vals,
 		"deleted": deleted,
 	}
-	// Wtyczki tylko dla czytnika, który sam zgłosił zgodę (PC-004).
+	// Plugins only for a reader that reported consent itself (PC-004).
 	allowed := r.URL.Query().Get("plugins_allowed") == "1"
 	if vs := s.st.DevicePluginTarget(d, allowed); allowed {
 		out["plugins"] = pluginsWire(vs)
 	}
-	// Czcionki — tak samo: tylko dla czytnika, który sam zgłosił zgodę (PC-018).
+	// Fonts - the same: only for a reader that reported consent itself (PC-018).
 	fontsAllowed := r.URL.Query().Get("fonts_allowed") == "1"
 	if fs := s.st.FontTarget(d, fontsAllowed); fontsAllowed {
 		out["fonts"] = fontsWire(fs)
 	}
-	// Słowniki — tak samo (PC-020).
+	// Dictionaries - the same (PC-020).
 	dictsAllowed := r.URL.Query().Get("dicts_allowed") == "1"
 	if ds := s.st.DictTarget(d, dictsAllowed); dictsAllowed {
 		out["dicts"] = dictsWire(ds)
 	}
-	// Aktualizacja samego koligilo — tak samo tylko dla czytnika, który sam zgłosił zgodę
-	// (TASK-39, PC-019). Serwer tylko wskazuje wersję; instaluje wyłącznie czytnik, po potwierdzeniu.
+	// Updating koligilo itself - likewise only for a reader that reported consent itself
+	// (TASK-39, PC-019). The server only points at the version; only the reader installs, after confirmation.
 	if r.URL.Query().Get("self_update") == "1" {
-		// Kanał beta (TASK-98): czytnik sam o niego prosi (`update_channel=beta`); serwer w razie potrzeby
-		// pobiera betę wtyczki z wydań (pierwsza prośba czeka na nią chwilę), a podaje tylko nowszą od swojej.
+		// Beta channel (TASK-98): the reader asks for it itself (`update_channel=beta`); the server fetches
+		// the beta plugin from releases if needed (the first request waits for it a moment) and serves only one newer than its own.
 		wantBeta := r.URL.Query().Get("update_channel") == ChannelBeta && s.beta != nil
 		if wantBeta {
 			s.beta.WaitFirst(s.beta.Poke())
@@ -329,7 +329,7 @@ type valueView struct {
 
 func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 	devs, vals, rgs := s.adminSnapshot()
-	// rendezvous: punkt kontaktowy parowania kodem, "" = ten serwer (TASK-84; panel mówi, dokąd idzie kod)
+	// rendezvous: the rendezvous point for code pairing, "" = this server (TASK-84; the panel says where the code goes)
 	writeJSON(w, 200, map[string]any{
 		"version":               Version,
 		"server_plugin_version": embeddedPluginVersion(),
@@ -350,8 +350,8 @@ func (s *Server) adminState(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// adminSnapshot: kopie urządzeń i wartości zrobione pod zamkiem (defer — panika
-// w środku nie zostawi zamka zajętego); serializujemy je już po jego zwolnieniu.
+// adminSnapshot: copies of devices and values taken under the lock (defer - a panic
+// in the middle will not leave the lock held); we serialize them after it is released.
 func (s *Server) adminSnapshot() ([]Device, []valueView, []readerGroupView) {
 	s.st.mu.Lock()
 	defer s.st.mu.Unlock()
@@ -359,7 +359,7 @@ func (s *Server) adminSnapshot() ([]Device, []valueView, []readerGroupView) {
 	for _, d := range s.st.S.Devices {
 		c := *d
 		c.Groups = map[string]bool{}
-		for _, g := range Catalog { // efektywny stan (z domyślnymi), nie surowa mapa
+		for _, g := range Catalog { // effective state (with defaults), not the raw map
 			c.Groups[g.ID] = d.GroupOn(&g)
 		}
 		devs = append(devs, c)
@@ -369,14 +369,14 @@ func (s *Server) adminSnapshot() ([]Device, []valueView, []readerGroupView) {
 	return devs, vals, s.readerGroupViewsLocked()
 }
 
-// adminSetValues: panel zapisuje/usuwa wartości wspólne wprost (edytor w
-// zakładce „Wspólne ustawienia”). ID musi należeć do katalogu, a literał
-// przejść ten sam parser co Sync.deserialize po stronie pluginu — inaczej
-// panel mógłby zapisać śmieci, których żaden czytnik nie odczyta.
-// Usunięcia to osobna lista (`delete`), zgodnie z niezmiennikiem — nie JSON null.
+// adminSetValues: the panel writes/deletes shared values directly (the editor in the
+// "Wspólne ustawienia" tab). The ID must belong to the catalog, and the literal must
+// pass the same parser as Sync.deserialize on the plugin side - otherwise the
+// panel could store garbage that no reader can read.
+// Deletions are a separate list (`delete`), per the invariant - not JSON null.
 func (s *Server) adminSetValues(w http.ResponseWriter, r *http.Request) {
-	// Wymagamy jawnego Content-Type: proste żądanie z formularza w obcej
-	// karcie (CSRF) nie potrafi go ustawić na application/json.
+	// We require an explicit Content-Type: a simple form request from a foreign
+	// tab (CSRF) cannot set it to application/json.
 	if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		writeJSON(w, 415, map[string]string{"error": "oczekuję Content-Type: application/json"})
 		return
@@ -384,8 +384,8 @@ func (s *Server) adminSetValues(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Set    map[string]string `json:"set"`
 		Delete []string          `json:"delete"`
-		// Group (TASK-90): grupa czytników, z której punktu widzenia panel edytuje ("" = wspólne).
-		// Ustawienia spoza jej osobnego zestawu i tak idą do wspólnych.
+		// Group (TASK-90): the reader group whose point of view the panel edits ("" = shared).
+		// Settings outside its separate set go to shared values anyway.
 		Group string `json:"group"`
 	}
 	if !readJSON(w, r, &in) {
@@ -426,8 +426,8 @@ func (s *Server) adminSetValues(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
-// adminGetValue: pełny literał jednej wartości (podgląd w adminState jest
-// przycięty do 400 znaków). Grupy Secret nigdy nie oddają swojej treści.
+// adminGetValue: the full literal of one value (the preview in adminState is
+// truncated to 400 characters). Secret groups never return their content.
 func (s *Server) adminGetValue(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	g := GroupOf(id)
@@ -459,7 +459,7 @@ func (s *Server) adminDecide(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.Approve && s.pairRefused(w) { // odrzucić wolno zawsze
+	if in.Approve && s.pairRefused(w) { // rejecting is always allowed
 		return
 	}
 	d, err := s.st.Decide(r.PathValue("id"), in.Approve)
@@ -467,7 +467,7 @@ func (s *Server) adminDecide(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": err.Error()})
 		return
 	}
-	if err != nil { // błąd zapisu stanu (TASK-83): zmiana cofnięta, prośba dalej czeka
+	if err != nil { // state write error (TASK-83): the change is rolled back, the request keeps waiting
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
@@ -479,14 +479,14 @@ func (s *Server) adminRVLookup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, info)
 }
 
-// adminRVClaim: czytnik z kodem → nowe urządzenie na tym serwerze → adres
-// i klucz do punktu kontaktowego, skąd odbierze je czytnik.
+// adminRVClaim: a reader with a code -> a new device on this server -> the address
+// and key to the rendezvous point, from where the reader will collect them.
 func (s *Server) adminRVClaim(w http.ResponseWriter, r *http.Request) {
 	if s.pairRefused(w) {
 		return
 	}
-	// Ta sama reguła adresu co we wtyczce (TASK-84), sprawdzona PRZED założeniem
-	// urządzenia: adres, którego czytnik nie przyjmie, zostawiłby sierotę.
+	// The same address rule as in the plugin (TASK-84), checked BEFORE creating
+	// the device: an address the reader would not accept would leave an orphan.
 	pub, err := s.readerURL()
 	if err != nil {
 		writeJSON(w, 409, map[string]string{"error": err.Error()})
@@ -505,7 +505,7 @@ func (s *Server) adminRVClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	s.st.SetSeenHost(d.ID, hostOfURL(pub))
 	if st, msg := s.rvc.claim(clientIP(r), code, pub, tok, d.ID); st != 200 {
-		s.st.Forget(d.ID) // nie zostawiamy urządzenia, którego czytnik nigdy nie odbierze
+		s.st.Forget(d.ID) // we do not leave behind a device the reader will never collect
 		writeJSON(w, st, map[string]string{"error": msg})
 		return
 	}
@@ -573,8 +573,8 @@ func (s *Server) adminForget(w http.ResponseWriter, r *http.Request) {
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	// Język innego niż polski (nakładka z withLang): tłumaczymy pola error/message.
-	// Po polsku (i w testach bez nakładki) odpowiedź idzie bez żadnych zmian.
+	// A language other than Polish (overlay from withLang): we translate the error/message fields.
+	// In Polish (and in tests without the overlay) the response goes out unchanged.
 	if lw, ok := w.(*langWriter); ok && lw.lang == "en" {
 		if b, err := translateJSON(v, lw.lang); err == nil {
 			w.WriteHeader(code)

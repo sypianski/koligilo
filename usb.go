@@ -19,23 +19,23 @@ import (
 	"time"
 )
 
-// Parowanie kablem: panel na komputerze sam znajduje podłączony czytnik,
-// zakłada go na serwerze, wgrywa plugin i zapisuje na czytniku adres serwera
-// z kluczem. Działa tam, gdzie wykrywanie w Wi-Fi nie ma szans (sieci
-// uczelniane z izolacją klientów, komputer na kablu, czytnik w innej sieci).
+// USB pairing: the panel on the computer finds the connected reader itself,
+// creates it on the server, uploads the plugin and writes the server address
+// with the key on the reader. Works where Wi-Fi discovery has no chance (campus
+// networks with client isolation, a computer on a cable, a reader on another network).
 //
-// Dwie drogi do czytnika:
-//   - Android (Bigme, Boox, telefon): adb — wymaga włączonego debugowania USB,
-//   - Kobo / Kindle / PocketBook: czytnik montuje się jako dysk z katalogiem KOReadera.
+// Two ways to reach the reader:
+//   - Android (Bigme, Boox, phone): adb - requires USB debugging enabled,
+//   - Kobo / Kindle / PocketBook: the reader mounts as a disk with the KOReader directory.
 
 type Reader struct {
-	ID       string `json:"id"`       // serial adb albo ścieżka katalogu KOReadera na dysku
-	Kind     string `json:"kind"`     // "android" | "dysk"
-	Label    string `json:"label"`    // np. "Bigme HiBreak", "Kobo (KOBOeReader)"
+	ID       string `json:"id"`       // adb serial or the path of the KOReader directory on the disk
+	Kind     string `json:"kind"`     // "android" | "dysk" (disk)
+	Label    string `json:"label"`    // e.g. "Bigme HiBreak", "Kobo (KOBOeReader)"
 	Platform string `json:"platform"` // Android / Kobo / Kindle / PocketBook
-	Paired   bool   `json:"paired"`   // na czytniku jest już konfiguracja koligilo
-	// Unauthorized: urządzenie adb czeka na zgodę na debugowanie USB na swoim ekranie
-	// (TASK-85) — pokazujemy je z podpowiedzią, ale nie da się go sparować.
+	Paired   bool   `json:"paired"`   // the reader already has a koligilo configuration
+	// Unauthorized: the adb device is waiting for USB debugging consent on its own screen
+	// (TASK-85) - we show it with a hint, but it cannot be paired.
 	Unauthorized bool `json:"unauthorized,omitempty"`
 }
 
@@ -72,22 +72,22 @@ func adb(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// Wyniki findReaders (TASK-85): panel pyta co 3 s, a jedno przejście to `adb devices`
-// i kilka `adb shell` z limitem 60 s — bez zamka zawieszone adb mnożyło procesy.
-// Jedno skanowanie naraz; czekający dostają świeży wynik z pamięci podręcznej.
+// findReaders results (TASK-85): the panel asks every 3 s, and one pass is `adb devices`
+// plus several `adb shell` calls with a 60 s limit - without a lock, a hung adb multiplied processes.
+// One scan at a time; waiters get a fresh result from the cache.
 var (
 	readersMu  sync.Mutex
 	readersAt  time.Time
 	readersVal []Reader
 )
 
-// readersTTL: jak długo wynik skanowania jest świeży. Zmienna na potrzeby testów.
+// readersTTL: how long a scan result stays fresh. A variable for tests.
 var readersTTL = 2500 * time.Millisecond
 
-// scanReaders: właściwe skanowanie; zmienna, żeby test mógł je podmienić.
+// scanReaders: the actual scan; a variable so a test can replace it.
 var scanReaders = scanReadersNow
 
-// findReaders zwraca czytniki z KOReaderem podłączone kablem.
+// findReaders returns readers with KOReader connected by cable.
 func findReaders() []Reader {
 	readersMu.Lock()
 	defer readersMu.Unlock()
@@ -99,7 +99,7 @@ func findReaders() []Reader {
 	return readersVal
 }
 
-// forgetReaders: po parowaniu stan „już ma konfigurację” się zmienił.
+// forgetReaders: after pairing, the "already has a configuration" state changed.
 func forgetReaders() {
 	readersMu.Lock()
 	readersAt = time.Time{}
@@ -168,8 +168,8 @@ func volumeRoots() []string {
 	return dedupRoots(out)
 }
 
-// dedupRoots: ten sam dysk pod kilkoma ścieżkami (dowiązania, /media/<user>/X i /media/X
-// przy pustym $USER) pokazujemy raz (TASK-85). Porównanie po ścieżce kanonicznej.
+// dedupRoots: the same disk under several paths (symlinks, /media/<user>/X and /media/X
+// with an empty $USER) is shown once (TASK-85). Compared by canonical path.
 func dedupRoots(in []string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -196,10 +196,10 @@ func capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// Lokalne wybory czytnika, które ponowne parowanie kablem zachowuje (TASK-85). Zgody
-// i baza NIE — to połączenie z (być może) innym serwerem. Czytamy je z istniejącego pliku
-// LuaSettings wyłącznie wzorcem dla wartości prostych (bool / bezpieczny napis), na
-// poziomie głównej tabeli (4 spacje wcięcia, jak pisze KOReader i koligiloSettings).
+// Local reader choices that re-pairing by cable preserves (TASK-85). Consents
+// and the base do NOT - that is a connection to a (possibly) different server. We read them from the existing
+// LuaSettings file solely with a pattern for simple values (bool / safe string), at the
+// top-level table (4 spaces of indentation, as KOReader and koligiloSettings write it).
 var keepBoolRe = regexp.MustCompile(`(?m)^    \["(auto_sync|consents_hint_shown)"\] = (true|false),?\r?$`)
 var keepRVRe = regexp.MustCompile(`(?m)^    \["rendezvous"\] = "(https?://[A-Za-z0-9.:/_~-]{1,200})",?\r?$`)
 
@@ -219,9 +219,9 @@ func readKeptSettings(cfg []byte) keptSettings {
 	return k
 }
 
-// koligiloSettings: plik settings/koligilo.lua w formacie LuaSettings (dofile).
+// koligiloSettings: the settings/koligilo.lua file in LuaSettings format (dofile).
 func koligiloSettings(server, token, deviceID string, keep keptSettings) []byte {
-	// literał Lua — nie JSON: LuaJIT nie rozumie ucieczek \uXXXX
+	// Lua literal - not JSON: LuaJIT does not understand \uXXXX escapes
 	q := func(s string) string {
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`).Replace(s) + `"`
 	}
@@ -244,15 +244,15 @@ return {
 `, q(deviceID), q(server), q(token), extra.String()))
 }
 
-// writeFileAtomic: plik tymczasowy w tym samym katalogu, fsync, rename (TASK-85).
-// Odłączenie kabla w trakcie zostawia stary plik albo nowy, nigdy ucięty.
+// writeFileAtomic: a temp file in the same directory, fsync, rename (TASK-85).
+// Unplugging the cable midway leaves the old file or the new one, never a truncated one.
 func writeFileAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	tmp := path + ".koligilo-tmp"
-	// Plik tymczasowy zawsze świeży: os.Remove usuwa dowiązanie, nie jego cel, a O_EXCL
-	// nie idzie za dowiązaniem podłożonym na dysku czytnika (zapis poza dysk).
+	// The temp file is always fresh: os.Remove removes the symlink, not its target, and O_EXCL
+	// does not follow a symlink planted on the reader's disk (a write outside the disk).
 	os.Remove(tmp)
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
@@ -273,24 +273,24 @@ func writeFileAtomic(path string, data []byte) error {
 	return err
 }
 
-// Katalogi robocze wymiany wtyczki — NIE mogą kończyć się na .koplugin (PluginLoader
-// wczytałby je jako drugą kopię; ten sam wzorzec co instalator w pluginie).
+// Working directories of the plugin swap - they must NOT end in .koplugin (PluginLoader
+// would load them as a second copy; the same pattern as the installer in the plugin).
 const (
 	usbPluginNew = ".koligilo-new-koligilo"
 	usbPluginOld = ".koligilo-old-koligilo"
 	usbPluginDir = "koligilo.koplugin"
 )
 
-// installPluginDir wymienia plugin w katalogu …/plugins (TASK-85): nowa wersja trafia
-// najpierw do .koligilo-new-koligilo, potem zamiana katalogów. Nowy katalog ma tylko
-// pliki z nowej wersji (pliki usunięte w nowszej wersji znikają). Błąd zamiany przywraca
-// starą wersję.
+// installPluginDir swaps the plugin in the .../plugins directory (TASK-85): the new version goes
+// first to .koligilo-new-koligilo, then the directories are swapped. The new directory has only
+// the files of the new version (files removed in the newer version disappear). A swap error restores
+// the old version.
 func installPluginDir(pluginsDir string) error {
 	newDir := filepath.Join(pluginsDir, usbPluginNew)
 	oldDir := filepath.Join(pluginsDir, usbPluginOld)
 	dst := filepath.Join(pluginsDir, usbPluginDir)
 	os.RemoveAll(newDir)
-	os.RemoveAll(oldDir) // pozostałość po przerwanej wymianie
+	os.RemoveAll(oldDir) // leftover from an interrupted swap
 	if err := writePluginTo(newDir); err != nil {
 		os.RemoveAll(newDir)
 		return err
@@ -314,11 +314,11 @@ func installPluginDir(pluginsDir string) error {
 	return nil
 }
 
-// pluginRename: zmienna, żeby test mógł zasymulować błąd zamiany katalogów.
+// pluginRename: a variable so a test can simulate a directory-swap error.
 var pluginRename = os.Rename
 
-// writePluginTo zapisuje pliki wbudowanego pluginu wprost do katalogu dir
-// (zawartość koligilo.koplugin, bez samego katalogu).
+// writePluginTo writes the files of the embedded plugin straight into directory dir
+// (the contents of koligilo.koplugin, without the directory itself).
 func writePluginTo(dir string) error {
 	return fs.WalkDir(pluginFS, "plugin/"+usbPluginDir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -333,13 +333,13 @@ func writePluginTo(dir string) error {
 	})
 }
 
-// provision zakłada urządzenie na serwerze (API administratora).
+// provision creates the device on the server (administrator API).
 func provision(c LocalConfig, r Reader) (id, token string, err error) {
 	body, _ := json.Marshal(map[string]string{"name": r.Label, "model": r.Label, "platform": r.Platform})
 	req, _ := http.NewRequest("POST", c.Server+"/api/admin/devices", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+c.AdminToken)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := adminHTTPClient(10 * time.Second).Do(req) // bez przekierowań: niesie token admina
+	resp, err := adminHTTPClient(10 * time.Second).Do(req) // no redirects: it carries the admin token
 	if err != nil {
 		return "", "", fmt.Errorf("serwer nie odpowiada: %w", err)
 	}
@@ -367,12 +367,12 @@ func forget(c LocalConfig, id string) {
 	}
 }
 
-// usbTarget: gdzie założyć urządzenie. Tryb komputera — wprost w lokalnym
-// Store (bez HTTP do samego siebie: panel lokalny nie ma tokenu admina, a
-// Provision i tak jest tą samą funkcją, którą woła API). Tryb „Mój serwer” —
-// przez API administratora zewnętrznego serwera.
+// usbTarget: where to create the device. Desktop mode - directly in the local
+// Store (no HTTP to itself: the local panel has no admin token, and
+// Provision is the same function the API calls anyway). "Mój serwer" (remote server) mode -
+// through the external server's administrator API.
 type usbTarget struct {
-	server string // adres zapisywany na czytniku
+	server string // the address written on the reader
 	add    func(r Reader) (id, token string, err error)
 	undo   func(id string)
 }
@@ -383,7 +383,7 @@ func (dk *Desktop) usbTarget() (usbTarget, error) {
 		if c.Server == "" {
 			return usbTarget{}, errors.New("najpierw połącz panel z serwerem")
 		}
-		// adres, pod którym serwer widzi się sam (public_url), nie adres panelu (TASK-84)
+		// the address under which the server sees itself (public_url), not the panel address (TASK-84)
 		srv, err := dk.remoteReaderURL(c, true)
 		if err != nil {
 			return usbTarget{}, err
@@ -415,8 +415,8 @@ func (dk *Desktop) usbTarget() (usbTarget, error) {
 		undo: func(id string) { dk.st.Forget(id) }}, nil
 }
 
-// pairUSB: serwer → plugin → konfiguracja na czytniku. Przy błędzie kopiowania
-// wycofuje urządzenie z serwera, żeby nie zostawić „martwego” wpisu.
+// pairUSB: server -> plugin -> configuration on the reader. On a copy error it
+// rolls the device back from the server so as not to leave a "dead" entry.
 func pairUSB(t usbTarget, r Reader) (string, error) {
 	if r.Unauthorized {
 		return "", errors.New("potwierdź debugowanie USB na ekranie urządzenia, potem spróbuj ponownie")
@@ -428,7 +428,7 @@ func pairUSB(t usbTarget, r Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer forgetReaders() // stan „już ma konfigurację” się zmienił
+	defer forgetReaders() // the "already has a configuration" state changed
 	switch r.Kind {
 	case "android":
 		err = pairAndroid(r.ID, t.server, token, id)
@@ -445,12 +445,12 @@ func pairUSB(t usbTarget, r Reader) (string, error) {
 	return "Gotowe. Wysuń czytnik i uruchom KOReadera ponownie (jeśli był włączony), żeby wczytał nowe połączenie — zapyta wtedy o pierwszą synchronizację.", nil
 }
 
-// pairDisk: czytnik jako dysk USB. Plugin przez wymianę katalogów, konfiguracja przez
-// plik tymczasowy i rename; lokalne wybory z poprzedniej konfiguracji zostają.
-// diskNoSymlinks: na dysku czytnika (który mógł przygotować ktoś inny) żaden z katalogów,
-// do których piszemy, ani sam plik konfiguracji nie może być dowiązaniem — inaczej zapis
-// i odczyt poszłyby poza dysk, np. do katalogu domowego na komputerze. Sprawdzamy też
-// katalog nadrzędny w układach Kobo (.adds/koreader) i PocketBook (applications/koreader).
+// pairDisk: the reader as a USB disk. The plugin via directory swap, the configuration via a
+// temp file and rename; local choices from the previous configuration are kept.
+// diskNoSymlinks: on the reader's disk (which someone else may have prepared) none of the directories
+// we write to, nor the configuration file itself, may be a symlink - otherwise writes
+// and reads would go outside the disk, e.g. to the home directory on the computer. We also check
+// the parent directory in the Kobo (.adds/koreader) and PocketBook (applications/koreader) layouts.
 func diskNoSymlinks(dir string) error {
 	paths := []string{dir, filepath.Join(dir, "settings"), filepath.Join(dir, "plugins"),
 		filepath.Join(dir, "settings", "koligilo.lua")}
@@ -487,23 +487,23 @@ func pairAndroid(serial, server, token, id string) error {
 	if err := writePluginTo(localPlugin); err != nil {
 		return err
 	}
-	// KOReader trzyma koligilo.lua w pamięci — zatrzymujemy go, żeby przy
-	// wyjściu nie nadpisał nowej konfiguracji starą.
-	installed := "" // pakiet KOReadera zainstalowany na urządzeniu (nie: uruchomiony)
+	// KOReader keeps koligilo.lua in memory - we stop it so that on
+	// exit it does not overwrite the new configuration with the old one.
+	installed := "" // a KOReader package installed on the device (not: running)
 	for _, pkg := range androidKOReaderPackages {
 		if out, _ := adb("-s", serial, "shell", "pm", "path", pkg); strings.HasPrefix(out, "package:") {
 			installed = pkg
 			adb("-s", serial, "shell", "am", "force-stop", pkg)
 		}
 	}
-	// stara konfiguracja czytana dopiero po zatrzymaniu KOReadera (mógł ją właśnie zapisać)
+	// the old configuration is read only after KOReader is stopped (it may have just written it)
 	oldCfg, _ := adb("-s", serial, "shell", "cat", androidKOReaderDir+"/settings/koligilo.lua")
 	cfgPath := filepath.Join(tmp, "koligilo.lua")
 	if err := os.WriteFile(cfgPath, koligiloSettings(server, token, id, readKeptSettings([]byte(oldCfg))), 0o644); err != nil {
 		return err
 	}
-	// Wymiana jak na dysku (TASK-85): wgranie do katalogu roboczego (nazwa bez .koplugin),
-	// potem zamiana katalogów jednym poleceniem powłoki; przy błędzie stara wersja wraca.
+	// Swap as on the disk (TASK-85): upload to a working directory (name without .koplugin),
+	// then swap directories with one shell command; on error the old version comes back.
 	plugins := androidKOReaderDir + "/plugins"
 	adb("-s", serial, "shell", "mkdir", "-p", plugins)
 	adb("-s", serial, "shell", "rm", "-rf", plugins+"/"+usbPluginNew, plugins+"/"+usbPluginOld)
@@ -531,7 +531,7 @@ func pairAndroid(serial, server, token, id string) error {
 	return nil
 }
 
-// --- HTTP (tylko tryb desktopowy) ---
+// --- HTTP (desktop mode only) ---
 
 var usbPairMu sync.Mutex
 
@@ -546,7 +546,7 @@ func (dk *Desktop) usbRoutes(m *http.ServeMux) {
 		if !readJSON(w, r, &in) {
 			return
 		}
-		// jedno parowanie kablem naraz (TASK-85): dwie karty panelu = dwa urządzenia, jedno sierota
+		// one cable pairing at a time (TASK-85): two panel tabs = two devices, one of them an orphan
 		if !usbPairMu.TryLock() {
 			writeJSON(w, 409, map[string]string{"error": "parowanie kablem już trwa — poczekaj na jego koniec"})
 			return

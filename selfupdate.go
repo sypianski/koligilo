@@ -21,36 +21,36 @@ import (
 	"time"
 )
 
-// Aktualizacje aplikacji na komputerze (TASK-76, etap 1: sprawdzanie + pobranie po akceptacji).
+// Desktop app updates (TASK-76, stage 1: checking + download after acceptance).
 //
-// Model zagrożeń: odpowiedź GitHuba i plik wydania to dane z sieci. Dlatego:
-//   - pytamy WYŁĄCZNIE stały adres API wydań repozytorium (https, host api.github.com);
-//     przekierowania wolno tylko na te same hosty, bez tokenów, ciasteczek i danych użytkownika
-//     (poza nagłówkiem User-Agent z numerem wersji, którego GitHub wymaga);
-//   - adres pliku budujemy SAMI z tagu i nazwy pliku dla tego systemu (adresu z odpowiedzi
-//     API nie używamy), a przekierowania pobierania wolno tylko na hosty GitHuba (CDN wydań);
-//   - połączenia przechodzą kontrolę adresu po rozwiązaniu DNS jak katalog słowników
-//     (dictDialPolicy: tylko publiczny internet);
-//   - suma sha256 z pola `digest` wydania (albo z pliku SHA256SUMS); niezgodność = plik wyrzucony;
-//     bez sumy pobranie wymaga jawnego potwierdzenia w panelu;
-//   - nic się nie instaluje ani nie uruchamia: plik ląduje w katalogu Pobrane i tyle.
-// Sprawdzanie działa tylko w trybie komputera (trasy /api/local/update*); `koligilo serve` ich nie ma.
+// Threat model: the GitHub response and the release file are network data. Therefore:
+//   - we query ONLY the fixed release-API address of the repository (https, host api.github.com);
+//     redirects are allowed only to the same hosts, with no tokens, cookies or user data
+//     (apart from the User-Agent header with the version number, which GitHub requires);
+//   - we build the file address OURSELVES from the tag and the file name for this system (the address from the API
+//     response is not used), and download redirects are allowed only to GitHub hosts (the release CDN);
+//   - connections go through the address check after DNS resolution, like the dictionary catalog
+//     (dictDialPolicy: public internet only);
+//   - the sha256 sum from the release's `digest` field (or from the SHA256SUMS file); a mismatch = the file is thrown away;
+//     without a sum the download requires explicit confirmation in the panel;
+//   - nothing is installed or run: the file lands in the Downloads directory and that is all.
+// Checking works only in desktop mode (routes /api/local/update*); `koligilo serve` has none.
 //
-// Etap 2 (macOS): aplikacja koligilo.app ma własnego updatera (Sparkle) i ustawia dla tego procesu
-// KOLIGILO_UPDATES=sparkle, ale tylko gdy Sparkle faktycznie wystartował. Wtedy Updater jest „managed”:
-// nie pyta GitHuba, nie pobiera, ustawienie NoUpdateCheck jest ignorowane, a panel nie pokazuje banera
-// (inaczej użytkownik dostawałby dwie różne propozycje tej samej aktualizacji).
+// Stage 2 (macOS): the koligilo.app application has its own updater (Sparkle) and sets for this process
+// KOLIGILO_UPDATES=sparkle, but only when Sparkle actually started. Then the Updater is "managed":
+// it does not query GitHub, does not download, the NoUpdateCheck setting is ignored, and the panel shows no banner
+// (otherwise the user would get two different offers of the same update).
 
 const (
 	updRepo     = "sypianski/koligilo"
 	updAPIURL   = "https://api.github.com/repos/" + updRepo + "/releases/latest"
-	updListURL  = "https://api.github.com/repos/" + updRepo + "/releases?per_page=20" // kanał beta: także prerelease
+	updListURL  = "https://api.github.com/repos/" + updRepo + "/releases?per_page=20" // beta channel: prereleases too
 	updDLBase   = "https://github.com/" + updRepo + "/releases/download"
 	updPageBase = "https://github.com/" + updRepo + "/releases/tag"
 
 	updCacheTTL    = 6 * time.Hour
-	updErrTTL      = 30 * time.Minute // po błędzie nie męczymy GitHuba częściej
-	updForceGap    = 30 * time.Second // „Sprawdź teraz” nie częściej niż co tyle
+	updErrTTL      = 30 * time.Minute // after an error we do not pester GitHub more often
+	updForceGap    = 30 * time.Second // "Sprawdź teraz" (check now) no more often than this
 	updAPITimeout  = 15 * time.Second
 	updMaxAPIBody  = 2 << 20
 	updMaxNotes    = 4000
@@ -59,7 +59,7 @@ const (
 	updDLTimeout   = 20 * time.Minute
 )
 
-// Hosty, z którymi wolno rozmawiać: API wydań i pobieranie (github.com + CDN wydań).
+// Hosts we may talk to: the release API and downloads (github.com + the release CDN).
 var (
 	updAPIHosts = map[string]bool{"api.github.com": true}
 	updDLHosts  = map[string]bool{
@@ -70,7 +70,7 @@ var (
 	}
 )
 
-// Komunikaty (tłumaczone w i18n_en.go).
+// Messages (translated in i18n_en.go).
 var (
 	errUpdNetwork   = errors.New("nie mogę sprawdzić nowych wersji — brak połączenia z GitHubem")
 	errUpdFormat    = errors.New("odpowiedź GitHuba ma nieoczekiwany format")
@@ -90,25 +90,25 @@ var (
 	errUpdManaged   = errors.New("aktualizacjami zarządza aplikacja (Sparkle) — użyj menu „Sprawdź aktualizacje…”")
 )
 
-// updManagedSparkle: wartość KOLIGILO_UPDATES, którą ustawia koligilo.app ze Sparkle.
+// updManagedSparkle: the value of KOLIGILO_UPDATES set by koligilo.app with Sparkle.
 const updManagedSparkle = "sparkle"
 
-// System i architektura tej binarki (zmienne, żeby testy mogły udawać inne).
+// OS and architecture of this binary (variables so tests can pretend to be others).
 var (
 	goosNow   = runtime.GOOS
 	goarchNow = runtime.GOARCH
 )
 
-// ---------- wersje ----------
+// ---------- versions ----------
 
-// Kanały aktualizacji (TASK-98). „stable” to wydania zwykłe (GitHub /releases/latest);
-// „beta” to najnowsze z wszystkich wydań, także oznaczonych jako prerelease (tag vX.Y.Z-beta.N).
+// Update channels (TASK-98). "stable" is regular releases (GitHub /releases/latest);
+// "beta" is the newest of all releases, including those marked as prerelease (tag vX.Y.Z-beta.N).
 const (
 	ChannelStable = "stable"
 	ChannelBeta   = "beta"
 )
 
-// normChannel: nieznana wartość = stabilny (bezpieczniejszy).
+// normChannel: an unknown value = stable (safer).
 func normChannel(c string) string {
 	if c == ChannelBeta {
 		return ChannelBeta
@@ -116,15 +116,15 @@ func normChannel(c string) string {
 	return ChannelStable
 }
 
-// Wersja to X.Y.Z albo X.Y.Z-beta.N (jedyny przyrostek, jaki wydajemy). Kolejność jak w semver:
-// 0.14.0-beta.1 < 0.14.0-beta.2 < 0.14.0 < 0.14.1-beta.1. Lustro: Sync.versionParse (sync.lua).
+// A version is X.Y.Z or X.Y.Z-beta.N (the only suffix we issue). Ordering as in semver:
+// 0.14.0-beta.1 < 0.14.0-beta.2 < 0.14.0 < 0.14.1-beta.1. Mirror: Sync.versionParse (sync.lua).
 var updVerRe = regexp.MustCompile(`^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-beta\.(\d{1,3}))?$`)
 
-// updVer: [major minor patch beta]; beta == 0 oznacza wydanie stabilne, a numeracja bet zaczyna się od 1.
+// updVer: [major minor patch beta]; beta == 0 means a stable release, and beta numbering starts at 1.
 type updVer [4]int
 
-// updParseVersion: "0.11.1" → [0 11 1 0], "0.14.0-beta.2" → [0 14 0 2]; wszystko inne
-// (inne przyrostki, „v”, puste, beta.0) → false.
+// updParseVersion: "0.11.1" -> [0 11 1 0], "0.14.0-beta.2" -> [0 14 0 2]; anything else
+// (other suffixes, "v", empty, beta.0) -> false.
 func updParseVersion(v string) (updVer, bool) {
 	var out updVer
 	m := updVerRe.FindStringSubmatch(v)
@@ -143,8 +143,8 @@ func updParseVersion(v string) (updVer, bool) {
 	return out, true
 }
 
-// versionNewer: czy `nw` jest ściśle nowsze od `cur` (jak Sync.versionNewer we wtyczce:
-// nierozpoznany numer = nie, więc nigdy nie proponujemy „aktualizacji” w dół).
+// versionNewer: whether `nw` is strictly newer than `cur` (like Sync.versionNewer in the plugin:
+// an unrecognized number = no, so we never offer a "downgrade").
 func versionNewer(nw, cur string) bool {
 	n, ok1 := updParseVersion(nw)
 	c, ok2 := updParseVersion(cur)
@@ -156,7 +156,7 @@ func versionNewer(nw, cur string) bool {
 			return n[i] > c[i]
 		}
 	}
-	// ten sam numer główny: stabilna (0) jest nowsza od każdej bety, a beta.N od beta.M dla N>M
+	// same major number: stable (0) is newer than any beta, and beta.N than beta.M for N>M
 	if n[3] == c[3] {
 		return false
 	}
@@ -169,10 +169,10 @@ func versionNewer(nw, cur string) bool {
 	return n[3] > c[3]
 }
 
-// ---------- plik dla platformy ----------
+// ---------- file for the platform ----------
 
-// updAssetFor: nazwa pliku wydania dla systemu ("" = brak gotowego pliku) i nazwa zapisywana
-// w Pobranych (z numerem wersji, żeby kolejne wydania się nie nadpisywały).
+// updAssetFor: the release file name for the system ("" = no ready file) and the name saved
+// in Downloads (with the version number, so subsequent releases do not overwrite each other).
 func updAssetFor(goos, goarch, ver string) (asset, saveAs string) {
 	switch {
 	case goos == "darwin":
@@ -185,17 +185,17 @@ func updAssetFor(goos, goarch, ver string) (asset, saveAs string) {
 	return "", ""
 }
 
-// ---------- odpowiedź API ----------
+// ---------- API response ----------
 
 type updAsset struct {
 	Name   string
 	Size   int64
-	SHA256 string // z pola digest ("sha256:<hex>"), puste gdy GitHub go nie podał
+	SHA256 string // from the digest field ("sha256:<hex>"), empty when GitHub did not provide it
 }
 
 type updRelease struct {
-	Version    string // bez „v”
-	Prerelease bool   // wydanie beta (kanał beta)
+	Version    string // without "v"
+	Prerelease bool   // beta release (beta channel)
 	Notes      string
 	Assets     map[string]updAsset
 }
@@ -205,8 +205,8 @@ var (
 	updTagRe = regexp.MustCompile(`^v?(\d{1,4}\.\d{1,4}\.\d{1,4}(?:-beta\.\d{1,3})?)$`)
 )
 
-// parseRelease czyta odpowiedź /releases/latest (kanał stabilny): prerelease i wersje robocze
-// odrzuca. Bierze tylko to, czego potrzebujemy; adresów z odpowiedzi nie używamy (patrz updDownloadURL).
+// parseRelease reads the /releases/latest response (stable channel): it rejects prereleases and drafts.
+// It takes only what we need; addresses from the response are not used (see updDownloadURL).
 func parseRelease(b []byte) (updRelease, error) {
 	rel, err := parseReleaseAny(b)
 	if err != nil {
@@ -218,13 +218,13 @@ func parseRelease(b []byte) (updRelease, error) {
 	return rel, nil
 }
 
-// updIsBetaVersion: czy numer ma przyrostek -beta.N (na wypadek wydania bez flagi prerelease).
+// updIsBetaVersion: whether the number has a -beta.N suffix (in case of a release without the prerelease flag).
 func updIsBetaVersion(v string) bool {
 	n, ok := updParseVersion(v)
 	return ok && n[3] != 0
 }
 
-// parseReleaseAny czyta jedno wydanie bez oceny kanału; robocze (draft) odrzuca zawsze.
+// parseReleaseAny reads one release without judging the channel; drafts are always rejected.
 func parseReleaseAny(b []byte) (updRelease, error) {
 	var raw struct {
 		Tag        string `json:"tag_name"`
@@ -262,9 +262,9 @@ func parseReleaseAny(b []byte) (updRelease, error) {
 	return rel, nil
 }
 
-// parseReleaseList czyta odpowiedź /releases (kanał beta): z wszystkich czytelnych, nie roboczych
-// wydań wybiera to o najwyższym numerze (stabilna 0.14.0 wygrywa z beta 0.14.0-beta.3).
-// Wpisy o nieznanym tagu pomija — pojedyncza dziwna etykieta nie psuje sprawdzania.
+// parseReleaseList reads the /releases response (beta channel): of all readable, non-draft
+// releases it picks the one with the highest number (stable 0.14.0 beats beta 0.14.0-beta.3).
+// Entries with an unknown tag are skipped - one odd label does not break checking.
 func parseReleaseList(b []byte) (updRelease, error) {
 	var items []json.RawMessage
 	if err := json.Unmarshal(b, &items); err != nil {
@@ -287,10 +287,10 @@ func parseReleaseList(b []byte) (updRelease, error) {
 	return best, nil
 }
 
-// updSumsNames: pliki z sumami, które uznajemy, gdy asset nie ma pola digest.
+// updSumsNames: checksum files we accept when the asset has no digest field.
 var updSumsNames = []string{"SHA256SUMS", "SHA256SUMS.txt", "sha256sums.txt"}
 
-// parseSums czyta plik w formacie sha256sum ("<hex>  <nazwa>" albo "<hex> *<nazwa>").
+// parseSums reads a file in sha256sum format ("<hex>  <name>" or "<hex> *<name>").
 func parseSums(r io.Reader, name string) string {
 	sc := bufio.NewScanner(r)
 	for sc.Scan() {
@@ -305,7 +305,7 @@ func parseSums(r io.Reader, name string) string {
 	return ""
 }
 
-// ---------- stan pobierania ----------
+// ---------- download state ----------
 
 type updDownload struct {
 	State   string `json:"state"` // "" | "running" | "done" | "error"
@@ -319,8 +319,8 @@ type updDownload struct {
 // ---------- Updater ----------
 
 type Updater struct {
-	fetchMu sync.Mutex // jedno sprawdzenie naraz
-	mu      sync.Mutex // stan poniżej
+	fetchMu sync.Mutex // one check at a time
+	mu      sync.Mutex // state below
 
 	rel       *updRelease
 	checkedAt time.Time
@@ -328,37 +328,37 @@ type Updater struct {
 	lastErr   error
 	dl        updDownload
 
-	// Ustawiane przez testy; produkcyjnie zostają domyślne.
+	// Set by tests; in production the defaults stay.
 	apiURL    string
-	listURL   string // kanał beta: lista wydań
+	listURL   string // beta channel: the release list
 	dlBase    string
 	policy    dialPolicy
-	testHosts map[string]bool // host:port serwera testowego (http) — tylko w testach
+	testHosts map[string]bool // host:port of a test server (http) - tests only
 	dirFn     func() (string, error)
 	goos      string
 	goarch    string
 	version   string
 	now       func() time.Time
 
-	// kanał, z którego bierzemy wydania; zmiana kasuje cache (patrz SetChannel)
+	// the channel we take releases from; changing it clears the cache (see SetChannel)
 	channel string
 
-	// managed != "": aktualizacjami zajmuje się coś innego (dziś tylko Sparkle w koligilo.app);
-	// Updater nie robi wtedy żadnych zapytań sieciowych. Ustawiane przy tworzeniu z env.
+	// managed != "": something else handles updates (today only Sparkle in koligilo.app);
+	// the Updater then makes no network requests. Set at creation from the env.
 	managed string
 }
 
 func NewUpdater() *Updater {
 	up := &Updater{apiURL: updAPIURL, listURL: updListURL, channel: ChannelStable, dlBase: updDLBase, policy: dictDialPolicy, dirFn: downloadsDir,
 		goos: goosNow, goarch: goarchNow, version: Version, now: time.Now}
-	if os.Getenv("KOLIGILO_UPDATES") == updManagedSparkle { // tylko znana wartość; inne env nic nie zmieniają
+	if os.Getenv("KOLIGILO_UPDATES") == updManagedSparkle { // only a known value; other env values change nothing
 		up.managed = updManagedSparkle
 	}
 	return up
 }
 
-// SetChannel przełącza kanał. Wynik poprzedniego sprawdzania (inny kanał) przestaje obowiązywać:
-// cache i odmowa „nie częściej niż co 30 s” liczą się od nowa, a pobieranie w toku się nie przerywa.
+// SetChannel switches the channel. The result of the previous check (another channel) stops being valid:
+// the cache and the "no more often than every 30 s" refusal start over, and a download in progress is not interrupted.
 func (up *Updater) SetChannel(ch string) {
 	ch = normChannel(ch)
 	up.mu.Lock()
@@ -380,15 +380,15 @@ func (up *Updater) hostOK(u *url.URL, hosts map[string]bool) bool {
 	return u.Scheme == "https" && u.Port() == "" && hosts[strings.ToLower(u.Hostname())]
 }
 
-// client: bez proxy z otoczenia (kontrola adresu dotyczy bezpośredniego połączenia),
-// bez ciasteczek, przekierowania tylko na dozwolone hosty.
+// client: no proxy from the environment (the address check concerns a direct connection),
+// no cookies, redirects only to allowed hosts.
 func (up *Updater) client(hosts map[string]bool, timeout time.Duration) *http.Client {
 	tr := &http.Transport{
 		DialContext:           up.policy.dialer(15 * time.Second).DialContext,
 		TLSHandshakeTimeout:   15 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
 		DisableCompression:    true,
-		DisableKeepAlives:     true, // klient powstaje na każde żądanie; bez tego zostawiałby wiszące połączenia
+		DisableKeepAlives:     true, // the client is created per request; otherwise it would leave dangling connections
 	}
 	return &http.Client{
 		Transport: tr,
@@ -414,15 +414,15 @@ func (up *Updater) get(ctx context.Context, raw string, hosts map[string]bool, t
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "koligilo/"+up.version) // GitHub wymaga UA; nic poza wersją
+	req.Header.Set("User-Agent", "koligilo/"+up.version) // GitHub requires a UA; nothing besides the version
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
 	return up.client(hosts, timeout).Do(req)
 }
 
-// Check zwraca ostatnio znane wydanie. Bez force korzysta z cache (6 h; po błędzie 30 min);
-// z force odpytuje GitHub, ale nie częściej niż co updForceGap.
+// Check returns the last known release. Without force it uses the cache (6 h; 30 min after an error);
+// with force it queries GitHub, but no more often than every updForceGap.
 func (up *Updater) Check(ctx context.Context, force bool) (*updRelease, time.Time, error) {
 	if up.managed != "" {
 		return nil, time.Time{}, errUpdManaged
@@ -493,31 +493,31 @@ func (up *Updater) fetchRelease(ctx context.Context) (updRelease, error) {
 	return parseRelease(b)
 }
 
-// updStatus: to, co widzi panel.
+// updStatus: what the panel sees.
 type updStatus struct {
-	Managed    string      `json:"managed,omitempty"` // "sparkle": aktualizacje obsługuje aplikacja, panel nic nie proponuje
+	Managed    string      `json:"managed,omitempty"` // "sparkle": the application handles updates, the panel proposes nothing
 	Enabled    bool        `json:"enabled"`
-	Channel    string      `json:"channel"` // "stable" | "beta" (kanał, z którego sprawdzamy)
+	Channel    string      `json:"channel"` // "stable" | "beta" (the channel we check)
 	Current    string      `json:"current"`
 	Available  bool        `json:"available"`
 	Version    string      `json:"version,omitempty"`
-	Prerelease bool        `json:"prerelease,omitempty"` // oferowana wersja to beta
+	Prerelease bool        `json:"prerelease,omitempty"` // the offered version is a beta
 	Notes      string      `json:"notes,omitempty"`
 	URL        string      `json:"url,omitempty"`
 	CheckedAt  string      `json:"checked_at,omitempty"`
 	Error      string      `json:"error,omitempty"`
-	Supported  bool        `json:"supported"` // jest gotowy plik dla tego systemu
+	Supported  bool        `json:"supported"` // there is a ready file for this system
 	Asset      string      `json:"asset,omitempty"`
 	Size       int64       `json:"size,omitempty"`
-	Verified   bool        `json:"verified"` // wydanie publikuje sumę sha256
+	Verified   bool        `json:"verified"` // the release publishes a sha256 sum
 	Download   updDownload `json:"download"`
 }
 
-// Status składa odpowiedź z tego, co jest w cache (po ewentualnym sprawdzeniu).
+// Status builds the response from what is in the cache (after a possible check).
 func (up *Updater) Status(ctx context.Context, enabled, check, force bool) updStatus {
 	if up.managed != "" {
-		// Ani zapytania, ani cache: ustawienie „sprawdzaj” nie ma tu znaczenia (Enabled=false
-		// zatrzymuje też odpytywanie z panelu).
+		// Neither a request nor the cache: the "check" setting does not matter here (Enabled=false
+		// also stops polling from the panel).
 		up.mu.Lock()
 		ch := up.channel
 		up.mu.Unlock()
@@ -571,8 +571,8 @@ func updHasSums(rel *updRelease) bool {
 	return false
 }
 
-// StartDownload rusza pobieranie w tle. `version` to wersja, którą użytkownik widział w banerze
-// (musi być nadal tą z cache); bez sumy kontrolnej wymaga allowUnverified.
+// StartDownload starts the download in the background. `version` is the version the user saw in the banner
+// (it must still be the one in the cache); without a checksum it requires allowUnverified.
 func (up *Updater) StartDownload(version string, allowUnverified bool) error {
 	if up.managed != "" {
 		return errUpdManaged
@@ -632,7 +632,7 @@ func (up *Updater) assetURL(rel updRelease, name string) string {
 	return up.dlBase + "/v" + rel.Version + "/" + name
 }
 
-// wantSum ustala oczekiwaną sumę: pole digest, a bez niego plik SHA256SUMS z tego samego wydania.
+// wantSum determines the expected sum: the digest field, and without it the SHA256SUMS file from the same release.
 func (up *Updater) wantSum(ctx context.Context, rel updRelease, asset updAsset) (string, error) {
 	if asset.SHA256 != "" {
 		return asset.SHA256, nil
@@ -662,14 +662,14 @@ func (up *Updater) wantSum(ctx context.Context, rel updRelease, asset updAsset) 
 		}
 	}
 	if hadSums {
-		// Wydanie publikuje sumy, ale nie umiemy odczytać tej dla naszego pliku: to nie jest
-		// „wydanie bez sum”, więc zgoda na brak weryfikacji tego nie obejmuje.
+		// The release publishes sums, but we cannot read the one for our file: this is not a
+		// "release without sums", so consent to skipping verification does not cover it.
 		return "", errUpdSumMiss
 	}
-	return "", nil // brak sumy: wolno tylko po potwierdzeniu (sprawdzone w StartDownload)
+	return "", nil // no sum: allowed only after confirmation (checked in StartDownload)
 }
 
-// redirectRefused: czy błąd klienta to odrzucone przekierowanie (a nie zwykły brak sieci).
+// redirectRefused: whether the client error is a refused redirect (and not a plain lack of network).
 func redirectRefused(err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
@@ -759,8 +759,8 @@ func (up *Updater) download(ctx context.Context, rel updRelease, asset updAsset,
 	return final, nil
 }
 
-// downloadsDir: katalog Pobrane użytkownika. Linux: XDG_DOWNLOAD_DIR z user-dirs.dirs
-// (u polskiego użytkownika to ~/Pobrane), inaczej ~/Downloads (tworzony, gdy go nie ma).
+// downloadsDir: the user's Downloads directory. Linux: XDG_DOWNLOAD_DIR from user-dirs.dirs
+// (for a Polish user that is ~/Pobrane), otherwise ~/Downloads (created if missing).
 func downloadsDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -784,24 +784,24 @@ func downloadsDir() (string, error) {
 	return dir, nil
 }
 
-// ---------- trasy panelu (Desktop) ----------
+// ---------- panel routes (Desktop) ----------
 
 func (dk *Desktop) updateEnabled() bool { return !dk.get().NoUpdateCheck }
 
-// updateStatus: stan dla panelu po ustawieniu kanału z zapisanej konfiguracji (jedno źródło prawdy).
+// updateStatus: the state for the panel after setting the channel from the saved configuration (single source of truth).
 func (dk *Desktop) updateStatus(ctx context.Context, enabled, check, force bool) updStatus {
 	dk.upd.SetChannel(dk.get().UpdateChannel)
 	return dk.upd.Status(ctx, enabled, check, force)
 }
 
 func (dk *Desktop) updateRoutes(m *http.ServeMux) {
-	// Stan: przy włączonym sprawdzaniu odświeża cache, gdy jest stary (nie częściej niż co 6 h).
+	// State: with checking enabled it refreshes the cache when it is stale (no more often than every 6 h).
 	m.HandleFunc("GET /api/local/update", func(w http.ResponseWriter, r *http.Request) {
 		en := dk.updateEnabled()
 		writeJSON(w, 200, dk.updateStatus(r.Context(), en, en, false))
 	})
-	// „Sprawdź teraz”: świadome żądanie użytkownika, więc działa także przy wyłączonym
-	// automatycznym sprawdzaniu (ustawienie dotyczy tylko sprawdzania w tle).
+	// "Sprawdź teraz" (check now): a deliberate user request, so it works even with automatic
+	// checking disabled (the setting concerns background checking only).
 	m.HandleFunc("POST /api/local/update/check", func(w http.ResponseWriter, r *http.Request) {
 		if dk.upd.managed != "" {
 			writeJSON(w, 409, map[string]string{"error": errUpdManaged.Error()})
@@ -812,13 +812,13 @@ func (dk *Desktop) updateRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/local/update/settings", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Enabled bool    `json:"enabled"`
-			Channel *string `json:"channel"` // brak pola = bez zmiany kanału (starszy panel)
+			Channel *string `json:"channel"` // no field = channel unchanged (older panel)
 		}
 		if !readJSON(w, r, &in) {
 			return
 		}
-		// Sparkle zajmuje się aktualizacjami sam, więc „sprawdzaj” nie ma tu znaczenia; kanał ma:
-		// koligilo.app czyta go z konfiguracji przy każdym sprawdzaniu (allowedChannels).
+		// Sparkle handles updates itself, so "check" does not matter here; the channel does:
+		// koligilo.app reads it from the configuration on every check (allowedChannels).
 		if dk.upd.managed != "" && in.Channel == nil {
 			writeJSON(w, 409, map[string]string{"error": errUpdManaged.Error()})
 			return
@@ -835,20 +835,20 @@ func (dk *Desktop) updateRoutes(m *http.ServeMux) {
 			if in.Channel != nil {
 				c.UpdateChannel = normChannel(*in.Channel)
 				if c.UpdateChannel == ChannelStable {
-					c.UpdateChannel = "" // stabilny to domyślny: bez śladu w pliku
+					c.UpdateChannel = "" // stable is the default: no trace in the file
 				}
 			}
 		}); err != nil {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
-		// beta aplikacji = czytniki na kanale beta dostaną betę wtyczki od razu po następnej synchronizacji
+		// app beta = readers on the beta channel get the plugin beta right after the next sync
 		if in.Channel != nil && *in.Channel == ChannelBeta {
 			dk.beta.Poke()
 		}
 		writeJSON(w, 200, dk.updateStatus(r.Context(), in.Enabled, false, false))
 	})
-	// Pobranie po akceptacji: każdy klik w panelu to jedno pobranie jednej, widzianej wersji.
+	// Download after acceptance: every click in the panel is one download of one, seen version.
 	m.HandleFunc("POST /api/local/update/download", func(w http.ResponseWriter, r *http.Request) {
 		if dk.upd.managed != "" {
 			writeJSON(w, 409, map[string]string{"error": errUpdManaged.Error()})

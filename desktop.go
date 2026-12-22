@@ -22,27 +22,27 @@ import (
 	"time"
 )
 
-// Nagłówek, który web/app.js dokleja do każdego żądania /api/* w panelu
-// desktopowym — wymuszony przez guard() jako obrona przed CSRF (proste
-// żądania cross-site nie mogą ustawić niestandardowych nagłówków bez
-// preflightu CORS, a desktop nigdy nie odpowiada Access-Control-Allow-*,
-// więc przeglądarka nie dostanie zgody). Musi być identyczny z HDR w app.js.
+// The header that web/app.js attaches to every /api/* request in the
+// desktop panel - enforced by guard() as CSRF defense (simple
+// cross-site requests cannot set non-standard headers without
+// a CORS preflight, and the desktop never answers Access-Control-Allow-*,
+// so the browser will not get consent). Must be identical to HDR in app.js.
 const guardHeader = "X-Koligilo"
 
-// Tryb desktopowy (TASK-15): jeden proces, dwa tryby.
-//   - "local" (domyślny): ten komputer JEST serwerem — wbudowany Store w
-//     katalogu konfiguracji użytkownika, API czytników na osobnym nasłuchu
-//     (0.0.0.0:7210, tylko /api/v1/*), panel na 127.0.0.1 za guard()
-//     obsługuje /api/admin/* lokalnie, bez tokenu.
-//   - "remote" („Mój serwer”): panel + proxy /api/admin/* do zewnętrznego
-//     serwera z doklejonym tokenem administratora (dawne zachowanie).
-// Discovery UDP odpowiada czytnikom adresem serwera w obu trybach.
+// Desktop mode (TASK-15): one process, two modes.
+//   - "local" (default): this computer IS the server - an embedded Store in
+//     the user's configuration directory, the reader API on a separate listener
+//     (0.0.0.0:7210, only /api/v1/*), the panel on 127.0.0.1 behind guard()
+//     serves /api/admin/* locally, without a token.
+//   - "remote" ("Mój serwer", my server): the panel + a /api/admin/* proxy to an external
+//     server with the administrator token attached (the former behavior).
+// UDP discovery answers readers with the server address in both modes.
 
 const (
 	DiscoveryPort     = 47470
 	DesktopPort       = 47471
 	DevicePort        = 7210
-	DefaultRendezvous = "https://koligilo.sypian.ski" // jak DEFAULT_RENDEZVOUS w main.lua
+	DefaultRendezvous = "https://koligilo.sypian.ski" // like DEFAULT_RENDEZVOUS in main.lua
 	discoveryAsk      = "koligilo?"
 	ModeLocal         = "local"
 	ModeRemote        = "remote"
@@ -50,14 +50,14 @@ const (
 
 type LocalConfig struct {
 	Mode       string `json:"mode,omitempty"`   // "local" | "remote"
-	Chosen     bool   `json:"chosen,omitempty"` // użytkownik przeszedł kreator
+	Chosen     bool   `json:"chosen,omitempty"` // the user went through the wizard
 	Server     string `json:"server"`
 	AdminToken string `json:"admin_token"`
-	PublicURL  string `json:"public_url,omitempty"` // tryb komputera: adres dla czytników nadpisany w panelu
-	// TASK-76: użytkownik wyłączył sprawdzanie nowych wersji aplikacji (domyślnie włączone).
+	PublicURL  string `json:"public_url,omitempty"` // desktop mode: the address for readers overridden in the panel
+	// TASK-76: the user turned off checking for new app versions (on by default).
 	NoUpdateCheck bool `json:"no_update_check,omitempty"`
-	// TASK-98: kanał aktualizacji aplikacji i (przez nią) wtyczek na czytnikach: "" / "stable" albo "beta".
-	// Czyta go też koligilo.app (Sparkle: dozwolony kanał „beta”), więc nazwa pola jest częścią kontraktu.
+	// TASK-98: the update channel for the app and (through it) the plugins on readers: "" / "stable" or "beta".
+	// Also read by koligilo.app (Sparkle: the allowed "beta" channel), so the field name is part of the contract.
 	UpdateChannel string `json:"update_channel,omitempty"`
 }
 
@@ -66,25 +66,25 @@ type Desktop struct {
 	cfg  LocalConfig
 	path string
 
-	// wbudowany serwer — otwarty zawsze, żeby przełączać tryb bez restartu
+	// embedded server - always open, so the mode can be switched without a restart
 	st       *Store
 	gal      *Gallery
-	adminMux http.Handler // Server z trustAdmin — WYŁĄCZNIE za guard() na 127.0.0.1
-	devMux   http.Handler // osobny Server bez zaufania admina, odfiltrowany do /api/v1/*
+	adminMux http.Handler // Server with trustAdmin - ONLY behind guard() on 127.0.0.1
+	devMux   http.Handler // a separate Server without admin trust, filtered down to /api/v1/*
 	devAddr  string
 	devPort  int
 	devUp    bool
 	devErr   string
-	beta     *betaPlugin // wtyczka beta dla czytników na kanale beta (TASK-98)
-	upd      *Updater    // sprawdzanie i pobieranie nowych wersji aplikacji (TASK-76)
-	fb       *Feedback   // formularz uwag w panelu (TASK-93)
-	moving   bool        // trwają przenosiny — czytniki dostają 503 zamiast zapisu, który by zginął
-	// ostatnie pytanie czytnika przez wykrywanie w LAN (UDP) — do podpowiedzi o zaporze:
-	// UDP dociera, a synchronizacja (TCP) nie.
+	beta     *betaPlugin // the beta plugin for readers on the beta channel (TASK-98)
+	upd      *Updater    // checking and downloading new app versions (TASK-76)
+	fb       *Feedback   // the feedback form in the panel (TASK-93)
+	moving   bool        // migration in progress - readers get 503 instead of a write that would be lost
+	// the last reader query through LAN discovery (UDP) - for a firewall hint:
+	// UDP gets through, but sync (TCP) does not.
 	discAt   time.Time
 	discPeer string
-	// public_url zewnętrznego serwera w trybie „Mój serwer” (TASK-84), pamiętany na
-	// potrzeby odpowiedzi na wykrywanie w LAN (pętla UDP nie może czekać na sieć)
+	// public_url of the external server in "Mój serwer" mode (TASK-84), remembered for
+	// the needs of answering LAN discovery (the UDP loop cannot wait for the network)
 	remPub     string
 	remPubFor  string
 	remPubAt   time.Time
@@ -99,11 +99,11 @@ func configPath() string {
 	return filepath.Join(d, "koligilo", "config.json")
 }
 
-// defaultDataDir: dane wbudowanego serwera obok config.json, w formacie serve --data.
+// defaultDataDir: the embedded server's data next to config.json, in the serve --data format.
 func defaultDataDir() string { return filepath.Join(filepath.Dir(configPath()), "dane") }
 
-// load czyta config.json i migruje starą konfigurację: kto miał wpisany
-// zewnętrzny serwer, zostaje w trybie „Mój serwer” (nic nie przełącza się samo).
+// load reads config.json and migrates the old configuration: whoever had an
+// external server set stays in "Mój serwer" mode (nothing switches by itself).
 func (dk *Desktop) load() {
 	dk.path = configPath()
 	if b, err := os.ReadFile(dk.path); err == nil {
@@ -142,20 +142,20 @@ func (dk *Desktop) update(f func(c *LocalConfig)) error {
 
 func (dk *Desktop) mode() string { return dk.get().Mode }
 
-// NewDesktop otwiera wbudowany serwer w katalogu data i buduje oba routery.
-// devListen to adres nasłuchu API czytników (np. ":7210"); sam nasłuch
-// startuje w startDevices().
+// NewDesktop opens the embedded server in the data directory and builds both routers.
+// devListen is the reader API listen address (e.g. ":7210"); the listener itself
+// starts in startDevices().
 func NewDesktop(data, devListen, rendezvous string) (*Desktop, error) {
 	dk := &Desktop{devAddr: devListen, upd: NewUpdater(), fb: NewFeedback()}
 	dk.load()
-	st, _, err := OpenStore(data) // token admina zbędny: panel lokalny jest zaufany
+	st, _, err := OpenStore(data) // admin token unnecessary: the local panel is trusted
 	if err != nil {
 		return nil, err
 	}
 	dk.st, dk.gal = st, NewGallery(st)
 	rv := NewRendezvous()
 	if rendezvous == "" {
-		rendezvous = DefaultRendezvous // tam czytniki otwierają sesje parowania kodem
+		rendezvous = DefaultRendezvous // readers open code-pairing sessions there
 	}
 	rvc := rvClient{self: rv, remote: strings.TrimRight(rendezvous, "/")}
 	dk.beta = newBetaPlugin(data)
@@ -169,9 +169,9 @@ func NewDesktop(data, devListen, rendezvous string) (*Desktop, error) {
 	return dk, nil
 }
 
-// deviceOnly: nasłuch w sieci przepuszcza WYŁĄCZNIE API czytników. Panel,
-// statyki i /api/admin/* są tu 404 (AC4) — niezależnie od tego, że ta
-// instancja Server i tak wymaga tokenu administratora.
+// deviceOnly: the network listener lets through ONLY the reader API. The panel,
+// static files and /api/admin/* are 404 here (AC4) - regardless of the fact that this
+// Server instance requires an administrator token anyway.
 func (dk *Desktop) deviceOnly(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -190,9 +190,9 @@ func (dk *Desktop) deviceOnly(h http.Handler) http.Handler {
 			writeJSON(w, 503, map[string]string{"error": "koligilo przenosi dane — spróbuj za chwilę"})
 			return
 		}
-		// „Mój serwer”: lokalny magazyn nie przyjmuje synchronizacji (czytniki
-		// nie mogą rozjechać się na dwa miejsca). Po przenosinach przepuszczamy
-		// tylko to, co idzie przez Server.device — a ono odpowie 410 z nowym adresem.
+		// "Mój serwer": the local store does not accept sync (readers
+		// must not diverge into two places). After migration we let through
+		// only what goes through Server.device - and it will answer 410 with the new address.
 		if mode != ModeLocal {
 			viaDevice := p == "/api/v1/sync" || strings.HasPrefix(p, "/api/v1/plugins")
 			if dk.st.MovedTo() == "" || !viaDevice {
@@ -204,8 +204,8 @@ func (dk *Desktop) deviceOnly(h http.Handler) http.Handler {
 	})
 }
 
-// startDevices uruchamia nasłuch API czytników, jeśli jeszcze nie działa.
-// Raz uruchomiony zostaje — o zachowaniu decyduje tryb (deviceOnly).
+// startDevices starts the reader API listener if it is not running yet.
+// Once started it stays - behavior is decided by the mode (deviceOnly).
 func (dk *Desktop) startDevices() {
 	dk.mu.Lock()
 	defer dk.mu.Unlock()
@@ -224,9 +224,9 @@ func (dk *Desktop) startDevices() {
 	go newHTTPServer(dk.devMux).Serve(ln)
 }
 
-// readerListenErr (TASK-84): nasłuch czytników próbował wystartować i nie wstał
-// (port zajęty itd.). Adres z publicURL wskazywałby wtedy port, pod którym słucha
-// ktoś inny — a obcy koligilo odpowie 401 i czytnik skasuje token.
+// readerListenErr (TASK-84): the reader listener tried to start and did not come up
+// (port in use etc.). The address from publicURL would then point at a port where
+// someone else is listening - and a foreign koligilo will answer 401 and the reader will delete its token.
 func (dk *Desktop) readerListenErr() error {
 	dk.mu.Lock()
 	defer dk.mu.Unlock()
@@ -236,11 +236,11 @@ func (dk *Desktop) readerListenErr() error {
 	return errors.New("nasłuch dla czytników nie działa: " + dk.devErr)
 }
 
-// remoteReaderURL (tryb „Mój serwer”, TASK-84): adres serwera dla czytnika. Czytnik
-// ma dostać public_url serwera — adres, pod którym serwer widzi się sam — a nie
-// adres, którym łączy się z nim panel (Tailscale, tunel, localhost); c.Server tylko,
-// gdy serwer public_url nie zna. fresh=true pyta serwer od razu (kabel); inaczej
-// bierze pamięć podręczną i odświeża ją w tle (wykrywanie w LAN).
+// remoteReaderURL ("Mój serwer" mode, TASK-84): the server address for the reader. The reader
+// should get the server's public_url - the address under which the server sees itself - and not
+// the address the panel uses to reach it (Tailscale, tunnel, localhost); c.Server only
+// when the server does not know public_url. fresh=true asks the server immediately (cable); otherwise
+// it takes the cache and refreshes it in the background (LAN discovery).
 func (dk *Desktop) remoteReaderURL(c LocalConfig, fresh bool) (string, error) {
 	dk.mu.Lock()
 	same := dk.remPubFor == c.Server
@@ -248,7 +248,7 @@ func (dk *Desktop) remoteReaderURL(c LocalConfig, fresh bool) (string, error) {
 	busy := dk.remPubBusy
 	dk.mu.Unlock()
 	if !same {
-		pub = "" // pamięć dotyczy innego serwera
+		pub = "" // the cache concerns a different server
 	}
 	switch {
 	case fresh:
@@ -256,7 +256,7 @@ func (dk *Desktop) remoteReaderURL(c LocalConfig, fresh bool) (string, error) {
 			pub = p
 		}
 	case !known && !busy:
-		go dk.refreshRemotePublic(c) // do czasu odpowiedzi: ostatnia znana wartość albo c.Server
+		go dk.refreshRemotePublic(c) // until the response: the last known value or c.Server
 	}
 	cand := pub
 	if cand == "" {
@@ -269,8 +269,8 @@ func (dk *Desktop) remoteReaderURL(c LocalConfig, fresh bool) (string, error) {
 	return u, nil
 }
 
-// refreshRemotePublic pobiera public_url z /api/admin/state zewnętrznego serwera
-// (krótki limit czasu, bez przekierowań — niesie token admina) i zapamiętuje go.
+// refreshRemotePublic fetches public_url from the external server's /api/admin/state
+// (short timeout, no redirects - it carries the admin token) and remembers it.
 func (dk *Desktop) refreshRemotePublic(c LocalConfig) (string, bool) {
 	dk.mu.Lock()
 	dk.remPubBusy = true
@@ -298,8 +298,8 @@ func (dk *Desktop) refreshRemotePublic(c LocalConfig) (string, bool) {
 	return pub, ok
 }
 
-// publicURL: adres wbudowanego serwera dla czytników — nadpisany w panelu
-// albo wykryty (prywatny adres karty LAN, potem Tailscale 100.x).
+// publicURL: the embedded server's address for readers - overridden in the panel
+// or detected (the private address of a LAN card, then Tailscale 100.x).
 func (dk *Desktop) publicURL() string {
 	if c := dk.get(); c.PublicURL != "" {
 		return c.PublicURL
@@ -319,15 +319,15 @@ func (dk *Desktop) urlFor(ip string) string {
 
 var tailscaleNet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
 
-// ifAddr: adres IPv4 interfejsu wraz z nazwą (do odsiewania kart wirtualnych).
+// ifAddr: an interface's IPv4 address together with its name (for filtering out virtual cards).
 type ifAddr struct {
 	net  *net.IPNet
 	name string
 }
 
-// virtualIfaceMarks: fragmenty nazw kart, które nie są siecią, w której stoi
-// czytnik (WSL/Hyper-V „vEthernet”, VirtualBox, VMware, Docker, mostki libvirt…).
-// Karta z takim adresem prywatnym jest ostatnią deską ratunku, nie pierwszym wyborem.
+// virtualIfaceMarks: fragments of card names that are not the network the
+// reader is on (WSL/Hyper-V "vEthernet", VirtualBox, VMware, Docker, libvirt bridges...).
+// A card with such a private address is a last resort, not the first choice.
 var virtualIfaceMarks = []string{
 	"vethernet", "hyper-v", "virtualbox", "vbox", "vmware", "vmnet", "wsl",
 	"docker", "veth", "br-", "virbr", "podman", "pseudo", "isatap", "teredo",
@@ -343,7 +343,7 @@ func virtualIface(name string) bool {
 	return false
 }
 
-// localIPv4s zbiera adresy IPv4 działających interfejsów (bez loopbacku).
+// localIPv4s collects the IPv4 addresses of running interfaces (without loopback).
 func localIPv4s() []ifAddr {
 	var out []ifAddr
 	ifs, _ := net.Interfaces()
@@ -361,8 +361,8 @@ func localIPv4s() []ifAddr {
 	return out
 }
 
-// routeIP: adres, z którego system wychodziłby w świat (karta z trasą domyślną).
-// UDP „connect” nie wysyła żadnego pakietu — tylko pyta tablicę tras.
+// routeIP: the address the system would use to reach the world (the card with the default route).
+// UDP "connect" sends no packet - it only queries the routing table.
 func routeIP() net.IP {
 	c, err := net.Dial("udp4", "192.0.2.1:9")
 	if err != nil {
@@ -375,12 +375,12 @@ func routeIP() net.IP {
 	return nil
 }
 
-// lanIP wybiera adres IPv4 tego komputera dla czytnika: najpierw z podsieci
-// pytającego czytnika (discovery), potem prywatny adres prawdziwej karty LAN
-// (najchętniej tej z trasą domyślną), dopiero potem Tailscale, a na końcu
-// prywatny adres karty wirtualnej. Czytnik w sieci domowej zwykle nie ma
-// Tailscale, więc adres 100.x byłby dla niego nieosiągalny; kto czyta przez
-// Tailscale, wpisuje adres w panelu („Adres dla czytników”).
+// lanIP picks this computer's IPv4 address for the reader: first from the subnet of
+// the asking reader (discovery), then the private address of a real LAN card
+// (preferably the one with the default route), only then Tailscale, and last
+// the private address of a virtual card. A reader on a home network usually has no
+// Tailscale, so a 100.x address would be unreachable for it; whoever reads through
+// Tailscale types the address in the panel ("Adres dla czytników", the address for readers).
 func lanIP(peer net.IP) string {
 	return pickIP(localIPv4s(), peer, routeIP())
 }
@@ -433,11 +433,11 @@ func normalizeServer(s string) (string, error) {
 	return s, nil
 }
 
-// adminHTTPClient (TASK-68.4): klient do zapytań, które niosą token
-// administratora. Nie idzie za przekierowaniami: Go zdejmuje Authorization
-// tylko przy zmianie hosta, więc przekierowanie https→http na ten sam host
-// wysłałoby token jawnym tekstem. Odpowiedź 3xx wraca do wołającego, który
-// zamienia ją na komunikat (redirectError).
+// adminHTTPClient (TASK-68.4): the client for requests that carry the
+// administrator token. It does not follow redirects: Go strips Authorization
+// only when the host changes, so an https->http redirect to the same host
+// would send the token in clear text. A 3xx response goes back to the caller, who
+// turns it into a message (redirectError).
 func adminHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
@@ -446,10 +446,10 @@ func adminHTTPClient(timeout time.Duration) *http.Client {
 
 func redirectStatus(code int) bool { return code >= 300 && code <= 399 }
 
-// redirectError: serwer odpowiedział przekierowaniem (np. nginx http→https) —
-// mówimy, dokąd, i prosimy o wpisanie tego adresu zamiast śledzić je po cichu.
-// path to ścieżka żądania; odcinamy ją z adresu docelowego, żeby podpowiedzieć
-// sam adres serwera.
+// redirectError: the server answered with a redirect (e.g. nginx http->https) -
+// we say where to, and ask to enter that address instead of silently following it.
+// path is the request path; we cut it off the target address to suggest
+// just the server address.
 func redirectError(resp *http.Response, path string) error {
 	loc := resp.Header.Get("Location")
 	if loc == "" {
@@ -466,7 +466,7 @@ func redirectError(resp *http.Response, path string) error {
 	return fmt.Errorf("serwer przekierowuje na %s — wpisz w panelu ten adres serwera", clip(target, 200))
 }
 
-// checkServer sprawdza adres i token, zwracając czytelny komunikat dla człowieka.
+// checkServer checks the address and token, returning a human-readable message.
 func checkServer(server, token string) error {
 	c := adminHTTPClient(8 * time.Second)
 	resp, err := c.Get(server + "/api/v1/ping")
@@ -496,8 +496,8 @@ func checkServer(server, token string) error {
 	return nil
 }
 
-// remoteDo: żądanie do zewnętrznego serwera z tokenem administratora.
-// Przekierowanie nie jest śledzone (adminHTTPClient) — wraca jako błąd.
+// remoteDo: a request to the external server with the administrator token.
+// A redirect is not followed (adminHTTPClient) - it comes back as an error.
 func remoteDo(method, server, token, path, ctype string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequest(method, server+path, body)
 	if err != nil {
@@ -551,7 +551,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 	m.HandleFunc("GET /api/local/config", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, dk.configView())
 	})
-	// „Mój serwer”: sprawdź adres i token, przełącz panel na proxy.
+	// "Mój serwer": check the address and token, switch the panel to proxy.
 	m.HandleFunc("POST /api/local/config", func(w http.ResponseWriter, r *http.Request) {
 		var in LocalConfig
 		if !readJSON(w, r, &in) {
@@ -573,7 +573,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 		}
 		writeJSON(w, 200, map[string]bool{"ok": true})
 	})
-	// Przełączenie trybu bez restartu i bez ruszania danych lokalnych.
+	// Switching the mode without a restart and without touching local data.
 	m.HandleFunc("POST /api/local/mode", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Mode string `json:"mode"`
@@ -596,7 +596,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 		}
 		writeJSON(w, 200, dk.configView())
 	})
-	// dawne „Zmień serwer”: zapomnij zewnętrzny serwer, wróć do trybu komputera
+	// the former "Zmień serwer" (change server): forget the external server, return to desktop mode
 	m.HandleFunc("POST /api/local/disconnect", func(w http.ResponseWriter, r *http.Request) {
 		dk.update(func(c *LocalConfig) {
 			*c = LocalConfig{Mode: ModeLocal, Chosen: true, PublicURL: c.PublicURL, NoUpdateCheck: c.NoUpdateCheck, UpdateChannel: c.UpdateChannel}
@@ -612,8 +612,8 @@ func (dk *Desktop) Routes() *http.ServeMux {
 		u := ""
 		if strings.TrimSpace(in.URL) != "" {
 			var err error
-			// ta sama reguła co we wtyczce (TASK-84): adresu, którego czytnik nie przyjmie,
-			// nie zapisujemy — inaczej parowanie kończyłoby się sierotą
+			// the same rule as in the plugin (TASK-84): an address the reader will not accept
+			// is not saved - otherwise pairing would end in an orphan
 			if u, err = readerURLOK(in.URL); err != nil {
 				writeJSON(w, 400, map[string]string{"error": err.Error()})
 				return
@@ -622,7 +622,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 		dk.update(func(c *LocalConfig) { c.PublicURL = u })
 		writeJSON(w, 200, dk.configView())
 	})
-	// kopia danych tego komputera (niezależnie od trybu)
+	// a copy of this computer's data (regardless of mode)
 	m.HandleFunc("GET /api/local/export", func(w http.ResponseWriter, r *http.Request) {
 		var buf bytes.Buffer
 		if err := ExportArchive(dk.st, &buf); err != nil {
@@ -638,8 +638,8 @@ func (dk *Desktop) Routes() *http.ServeMux {
 	dk.usbRoutes(m)
 	dk.updateRoutes(m)
 	dk.feedbackRoutes(m)
-	// /api/admin/*: w trybie komputera obsługuje je wbudowany serwer, w trybie
-	// „Mój serwer” proxy — przeglądarka nie zna tokenu, dokleja go ten proces.
+	// /api/admin/*: in desktop mode the embedded server handles it, in "Mój serwer"
+	// mode a proxy - the browser does not know the token, this process attaches it.
 	m.HandleFunc("/api/admin/", func(w http.ResponseWriter, r *http.Request) {
 		c := dk.get()
 		if c.Mode == ModeLocal {
@@ -657,13 +657,13 @@ func (dk *Desktop) Routes() *http.ServeMux {
 			orig(req)
 			req.Host = target.Host
 			req.Header.Set("Authorization", "Bearer "+c.AdminToken)
-			// Nasz nagłówek-obrona i ciasteczka przeglądarki to sprawa
-			// wyłącznie tej strony proxy — serwer ich nie potrzebuje.
+			// Our defense header and the browser's cookies are a matter
+			// of this proxy side only - the server does not need them.
 			req.Header.Del(guardHeader)
 			req.Header.Del("Cookie")
 		}
-		// Nagłówki bezpieczeństwa ustawia ten proces (withSecurityHeaders) —
-		// te same z serwera dublowałyby się w odpowiedzi.
+		// Security headers are set by this process (withSecurityHeaders) -
+		// the same ones from the server would be duplicated in the response.
 		p.ModifyResponse = func(res *http.Response) error {
 			for k := range securityHeaders {
 				res.Header.Del(k)
@@ -676,7 +676,7 @@ func (dk *Desktop) Routes() *http.ServeMux {
 		p.ServeHTTP(w, r)
 	})
 	sub, _ := fs.Sub(webFS, "web")
-	// "/" bez metody: "GET /" koliduje w ServeMux (Go 1.22+) z "/api/admin/"
+	// "/" without a method: "GET /" collides in ServeMux (Go 1.22+) with "/api/admin/"
 	m.Handle("/", http.FileServerFS(sub))
 	return m
 }
@@ -687,11 +687,11 @@ func (dk *Desktop) setMoving(v bool) {
 	dk.mu.Unlock()
 }
 
-// moveOut: komputer → własny serwer. Eksport lokalnego stanu, import na
-// serwerze, potem lokalny magazyn odpowiada czytnikom 410 {moved_to}.
-// Na czas przenosin API czytników daje 503 — zapis w tym oknie by zginął,
-// a przedwczesne 410 skierowałoby czytnik na serwer, który go jeszcze nie zna
-// (401 = plugin kasuje token).
+// moveOut: the computer -> your own server. Export the local state, import on
+// the server, then the local store answers readers with 410 {moved_to}.
+// During migration the reader API gives 503 - a write in that window would be lost,
+// and a premature 410 would send the reader to a server that does not know it yet
+// (401 = the plugin deletes its token).
 func (dk *Desktop) moveOut(server, token string, replace bool) (ImportSummary, int, error) {
 	srv, err := normalizeServer(server)
 	if err == nil {
@@ -726,8 +726,8 @@ func (dk *Desktop) moveOut(server, token string, replace bool) (ImportSummary, i
 		}
 		return ImportSummary{}, resp.StatusCode, errors.New(out.Error)
 	}
-	// Czytniki kierujemy pod adres, pod którym serwer sam się widzi (public_url),
-	// a gdy go nie zna — pod adres podany w panelu.
+	// We direct readers to the address under which the server sees itself (public_url),
+	// and when it does not know it - to the address given in the panel.
 	moved := srv
 	if resp, err := remoteDo("GET", srv, token, "/api/admin/state", "", nil); err == nil {
 		var st struct {
@@ -743,12 +743,12 @@ func (dk *Desktop) moveOut(server, token string, replace bool) (ImportSummary, i
 		return ImportSummary{}, 500, err
 	}
 	dk.update(func(c *LocalConfig) { c.Mode, c.Chosen, c.Server, c.AdminToken = ModeRemote, true, srv, token })
-	dk.startDevices() // przekierowania 410 ktoś musi wydawać
+	dk.startDevices() // someone has to issue the 410 redirects
 	return out.Imported, 200, nil
 }
 
-// moveHere: własny serwer → komputer. Import eksportu z serwera do lokalnego
-// magazynu, potem serwer przekierowuje czytniki na adres tego komputera.
+// moveHere: your own server -> the computer. Import the export from the server into the local
+// store, then the server redirects readers to this computer's address.
 func (dk *Desktop) moveHere(replace bool) (ImportSummary, int, error) {
 	c := dk.get()
 	if c.Mode != ModeRemote || c.Server == "" {
@@ -762,12 +762,12 @@ func (dk *Desktop) moveHere(replace bool) (ImportSummary, int, error) {
 	if _, err := checkMoveURL(pub); err != nil {
 		return ImportSummary{}, 409, errors.New("nie znam adresu tego komputera w sieci — wpisz go w polu „Adres dla czytników”")
 	}
-	// Na czas eksportu serwer odpowiada czytnikom 503 (TASK-70) — zapis w tym
-	// oknie nie wejdzie do eksportu i zginąłby po przekierowaniu czytników.
-	// Starszy serwer nie zna tej trasy (404/405): przenosimy jak dawniej.
+	// During the export the server answers readers with 503 (TASK-70) - a write in that
+	// window would not get into the export and would be lost after readers are redirected.
+	// An older server does not know this route (404/405): we migrate as before.
 	remoteMoving(c.Server, c.AdminToken, true)
 	defer func() {
-		if dk.get().Mode != ModeLocal { // przenosiny nie doszły do końca: serwer znów działa
+		if dk.get().Mode != ModeLocal { // migration did not finish: the server works again
 			remoteMoving(c.Server, c.AdminToken, false)
 		}
 	}()
@@ -798,8 +798,8 @@ func (dk *Desktop) moveHere(replace bool) (ImportSummary, int, error) {
 	return sum, 200, nil
 }
 
-// remoteMoving włącza/wyłącza na serwerze stan „przenoszę” (najlepszym
-// wysiłkiem: błąd nie przerywa przenosin, serwer i tak sam go wygasi).
+// remoteMoving turns the "migrating" state on/off on the server (best
+// effort: an error does not abort the migration, the server expires it itself anyway).
 func remoteMoving(server, token string, on bool) {
 	b, _ := json.Marshal(map[string]bool{"on": on})
 	if resp, err := remoteDo("POST", server, token, "/api/admin/moving", "application/json", bytes.NewReader(b)); err == nil {
@@ -840,9 +840,9 @@ func moveReply(w http.ResponseWriter, sum ImportSummary, code int, err error) {
 	writeJSON(w, 200, map[string]any{"ok": true, "imported": sum})
 }
 
-// discovery: czytnik rozgłasza "koligilo?" na DiscoveryPort, my odpowiadamy
-// "koligilo;<adres serwera>" — w trybie komputera adresem tego komputera
-// z podsieci czytnika, w trybie „Mój serwer” adresem zewnętrznego serwera.
+// discovery: the reader broadcasts "koligilo?" on DiscoveryPort, we answer
+// "koligilo;<server address>" - in desktop mode with this computer's address
+// from the reader's subnet, in "Mój serwer" mode with the external server's address.
 func (dk *Desktop) discovery() {
 	pc, err := net.ListenPacket("udp4", fmt.Sprintf(":%d", DiscoveryPort))
 	if err != nil {
@@ -856,7 +856,7 @@ func (dk *Desktop) discovery() {
 			if errors.Is(err, net.ErrClosed) {
 				return
 			}
-			time.Sleep(200 * time.Millisecond) // trwały błąd gniazda nie może kręcić pętli na 100% procesora
+			time.Sleep(200 * time.Millisecond) // a persistent socket error must not spin the loop at 100% CPU
 			continue
 		}
 		if strings.TrimSpace(string(buf[:n])) != discoveryAsk {
@@ -880,9 +880,9 @@ func (dk *Desktop) noteDiscovery(addr net.Addr) {
 	dk.mu.Unlock()
 }
 
-// discoveryAnswer: adres do odpowiedzi na wykrywanie w LAN albo "" (bez odpowiedzi —
-// czytnik przejdzie na kod). Odpowiadamy tylko adresem, który wtyczka przyjmie
-// (readerURLOK), i nie odpowiadamy, gdy nasłuch czytników nie działa (TASK-84).
+// discoveryAnswer: the address to answer LAN discovery with, or "" (no answer -
+// the reader will fall back to a code). We answer only with an address the plugin will accept
+// (readerURLOK), and we do not answer when the reader listener is not running (TASK-84).
 func (dk *Desktop) discoveryAnswer(addr net.Addr) string {
 	c := dk.get()
 	var u string
@@ -924,8 +924,8 @@ func (dk *Desktop) discoveryAnswer(addr net.Addr) string {
 
 type desktopOpts struct {
 	port       int    // panel (127.0.0.1)
-	devListen  string // API czytników (np. ":7210")
-	data       string // dane wbudowanego serwera
+	devListen  string // reader API (e.g. ":7210")
+	data       string // the embedded server's data
 	rendezvous string
 	open       bool
 }
@@ -933,7 +933,7 @@ type desktopOpts struct {
 func runDesktop(o desktopOpts) error {
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", o.port))
 	if err != nil {
-		// już działa (drugie uruchomienie) — po prostu otwórz przeglądarkę
+		// already running (second launch) - just open the browser
 		if o.open {
 			openURL(fmt.Sprintf("http://127.0.0.1:%d/", o.port))
 		}
@@ -961,20 +961,20 @@ func runDesktop(o desktopOpts) error {
 	return newHTTPServer(guard(o.port, dk.Routes())).Serve(ln)
 }
 
-// guard opakowuje mux panelu desktopowego obroną przed CSRF i DNS rebindingiem.
-// Nasłuchujemy tylko na 127.0.0.1, ale to nie wystarcza: dowolna strona w tej
-// samej przeglądarce może wysłać żądanie na 127.0.0.1:<port>, a DNS rebinding
-// (domena, której A-record zmienia się na 127.0.0.1 po pierwszym rozwiązaniu)
-// omija nawet ograniczenie CORS same-origin dla odczytów. Dlatego sprawdzamy:
-//   - Host: musi dosłownie wskazywać ten port na loopbacku — obcy Host (rebinding)
-//     odrzucamy nawet dla GET;
-//   - dla /api/*: musi być obecny nagłówek guardHeader — proste żądania cross-site
-//     (formularz, <img>, <script src>) nie mogą go ustawić bez preflightu CORS,
-//     a my nigdy nie odpowiadamy Access-Control-Allow-*, więc przeglądarka nie
-//     puści takiego żądania z innej strony;
-//   - dla metod innych niż GET/HEAD: musi być obecny i zgodny nagłówek Origin —
-//     blokuje to również proste żądania POST (multipart/form-urlencoded), które
-//     preflightu nie wymagają.
+// guard wraps the desktop panel's mux with CSRF and DNS-rebinding defense.
+// We listen only on 127.0.0.1, but that is not enough: any page in the same
+// browser can send a request to 127.0.0.1:<port>, and DNS rebinding
+// (a domain whose A record changes to 127.0.0.1 after the first resolution)
+// bypasses even the same-origin CORS restriction for reads. So we check:
+//   - Host: must literally point at this port on loopback - a foreign Host (rebinding)
+//     is rejected even for GET;
+//   - for /api/*: the guardHeader header must be present - simple cross-site requests
+//     (form, <img>, <script src>) cannot set it without a CORS preflight,
+//     and we never answer Access-Control-Allow-*, so the browser will not
+//     let such a request through from another page;
+//   - for methods other than GET/HEAD: a matching Origin header must be present -
+//     this also blocks simple POST requests (multipart/form-urlencoded) that
+//     need no preflight.
 func guard(port int, h http.Handler) http.Handler {
 	p := strconv.Itoa(port)
 	hosts := map[string]bool{
@@ -999,8 +999,8 @@ func guard(port int, h http.Handler) http.Handler {
 			forbid(w)
 			return
 		}
-		// TASK-68.4: panel nigdy nie ładuje /api/* w ramce ani jako osadzonego
-		// obiektu (ramki podglądu to srcdoc), więc taka nawigacja to cudza strona.
+		// TASK-68.4: the panel never loads /api/* in a frame or as an embedded
+		// object (preview frames are srcdoc), so such navigation is somebody else's page.
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			switch r.Header.Get("Sec-Fetch-Dest") {
 			case "iframe", "frame", "embed", "object":
