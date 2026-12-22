@@ -1,17 +1,17 @@
 package main
 
-// Formularz uwag w aplikacji (TASK-93; skill fidbek-wdroz, kontrakt ~/konfig/dev/feedback/kontrakt.md).
+// Feedback form in the app (TASK-93; skill fidbek-wdroz, contract ~/konfig/dev/feedback/kontrakt.md).
 //
-// Panel nie wysyła zgłoszenia sam: fidbekilo wpuszcza CORS tylko z sypian.ski, a poza tym wymaga
-// proof-of-work. Robi to proces koligilo na komputerze (trasa tylko w panelu za guard(), jak
-// aktualizacje): pobiera wyzwanie, liczy SHA-256 i wysyła zgłoszenie na STAŁY adres
-// https://sypian.ski/fidbek/api (adresu nie da się podać z panelu, więc to nie jest otwarte proxy).
-// Połączenia przechodzą dictDialPolicy (tylko publiczny internet), bez proxy z otoczenia i bez
-// przekierowań. Wysyłka zawsze wynika z kliknięcia „Wyślij”; nic nie idzie w tle.
+// The panel does not send the report itself: fidbekilo allows CORS only from sypian.ski, and it also requires
+// proof-of-work. The koligilo process on the desktop does it (a route only in the panel behind guard(), like
+// updates): it fetches the challenge, computes SHA-256 and sends the report to a FIXED address
+// https://sypian.ski/fidbek/api (the address cannot be supplied from the panel, so this is not an open proxy).
+// Connections go through dictDialPolicy (public internet only), without an environment proxy and without
+// redirects. Sending always results from a click on "Wyślij" (Send); nothing goes in the background.
 //
-// Prywatność: do zgłoszenia trafia wyłącznie to, co użytkownik widzi w formularzu — treść, rodzaj,
-// opcjonalny kontakt oraz (za zgodą) wersja aplikacji, system (nazwa i architektura, bez wersji
-// systemu, modelu i nazw) i nazwa widoku panelu. Zgłoszenie publiczne to publiczne issue na GitHubie.
+// Privacy: the report contains only what the user sees in the form -- the text, the kind,
+// an optional contact and (with consent) the app version, the system (name and architecture, without the system
+// version, model and names) and the panel view name. A public report is a public issue on GitHub.
 
 import (
 	"bytes"
@@ -32,18 +32,18 @@ import (
 
 const (
 	fbBase       = "https://sypian.ski/fidbek/api"
-	fbApp        = "koligilo" // klucz w routes.json fidbekilo
+	fbApp        = "koligilo" // key in fidbekilo's routes.json
 	fbMinText    = 3
 	fbMaxText    = 4000
 	fbMaxContact = 200
-	fbMaxBits    = 26 // fidbekilo żąda dziś 18; wyżej uznajemy odpowiedź za podejrzaną
+	fbMaxBits    = 26 // fidbekilo currently requires 18; above that we treat the response as suspicious
 	fbTimeout    = 45 * time.Second
 	fbGitHubURL  = "https://github.com/sypianski/"
 )
 
 var fbViewRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_./-]{0,63}$`)
 
-// fbError niesie kod HTTP odpowiedzi panelowi; Error() to polski komunikat (tłumaczony w writeJSON).
+// fbError carries the HTTP code of the response to the panel; Error() is a Polish message (translated in writeJSON).
 type fbError struct {
 	status int
 	msg    string
@@ -68,38 +68,38 @@ func errFbRejected(code int) *fbError {
 	return &fbError{502, fmt.Sprintf("serwer uwag odrzucił zgłoszenie (HTTP %d)", code)}
 }
 
-// Feedback wysyła uwagi do fidbekilo. Pola poza mu służą testom.
+// Feedback sends feedback to fidbekilo. Fields beyond it serve the tests.
 type Feedback struct {
 	base    string
 	policy  dialPolicy
 	version string
 	goos    string
 	goarch  string
-	mu      sync.Mutex // jedna wysyłka naraz (PoW to praca procesora, a serwer i tak ma limity)
+	mu      sync.Mutex // one send at a time (PoW is CPU work, and the server has limits anyway)
 }
 
 func NewFeedback() *Feedback {
 	return &Feedback{base: fbBase, policy: dictDialPolicy, version: Version, goos: goosNow, goarch: goarchNow}
 }
 
-// fbInput to to, co przychodzi z formularza w panelu.
+// fbInput is what comes from the form in the panel.
 type fbInput struct {
-	Kind    string `json:"kind"`    // blad | pomysl | inne
-	Text    string `json:"text"`    // 3–4000 znaków
-	Contact string `json:"contact"` // opcjonalny; nigdy do treści publicznego issue (to robi fidbekilo)
-	Private bool   `json:"private"` // true: tylko do autora, bez publicznego issue
-	Diag    bool   `json:"diag"`    // dołącz wersję aplikacji, system i nazwę widoku
-	View    string `json:"view"`    // id widoku panelu (np. "urzadzenia"); tylko razem z Diag
-	Lang    string `json:"-"`       // język panelu (pl|en), z nagłówka X-Koligilo-Lang
+	Kind    string `json:"kind"`    // blad | pomysl | inne (bug | idea | other)
+	Text    string `json:"text"`    // 3-4000 characters
+	Contact string `json:"contact"` // optional; never into the public issue text (fidbekilo does that)
+	Private bool   `json:"private"` // true: to the author only, no public issue
+	Diag    bool   `json:"diag"`    // attach the app version, system and view name
+	View    string `json:"view"`    // panel view id (e.g. "urzadzenia"); only together with Diag
+	Lang    string `json:"-"`       // panel language (pl|en), from the X-Koligilo-Lang header
 }
 
 type fbResult struct {
 	OK      bool   `json:"ok"`
 	Private bool   `json:"private"`
-	URL     string `json:"url,omitempty"` // adres publicznego issue (tylko github.com/sypianski/…)
+	URL     string `json:"url,omitempty"` // public issue address (only github.com/sypianski/...)
 }
 
-// osLabel: nazwa systemu i architektura, bez wersji systemu (nie identyfikuje użytkownika).
+// osLabel: system name and architecture, without the system version (does not identify the user).
 func (f *Feedback) osLabel() string {
 	name := map[string]string{"darwin": "macOS", "windows": "Windows", "linux": "Linux"}[f.goos]
 	if name == "" {
@@ -108,7 +108,7 @@ func (f *Feedback) osLabel() string {
 	return name + " " + f.goarch
 }
 
-// report składa treść zgłoszenia wg kontraktu (bez pow).
+// report assembles the report body per the contract (without pow).
 func (f *Feedback) report(in fbInput) (map[string]any, error) {
 	text := strings.TrimSpace(in.Text)
 	switch n := utf8.RuneCountInString(text); {
@@ -160,12 +160,12 @@ func (f *Feedback) client() *http.Client {
 	return &http.Client{
 		Transport: tr,
 		Timeout:   fbTimeout,
-		// Przekierowanie nie jest „sukcesem”: treść zgłoszenia nie ma iść pod inny adres.
+		// A redirect is not a "success": the report content must not go to another address.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
-// Send wysyła zgłoszenie: wyzwanie → PoW → POST /uwagi.
+// Send sends the report: challenge -> PoW -> POST /uwagi.
 func (f *Feedback) Send(ctx context.Context, in fbInput) (fbResult, error) {
 	rep, err := f.report(in)
 	if err != nil {
@@ -238,7 +238,7 @@ func (f *Feedback) do(ctx context.Context, cl *http.Client, method, path string,
 	if err != nil {
 		return 0, nil, errFbProto
 	}
-	req.Header.Set("User-Agent", "koligilo/"+f.version) // nic poza wersją
+	req.Header.Set("User-Agent", "koligilo/"+f.version) // nothing but the version
 	req.Header.Set("Accept", "application/json")
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -255,7 +255,7 @@ func (f *Feedback) do(ctx context.Context, cl *http.Client, method, path string,
 	return resp.StatusCode, b, nil
 }
 
-// fbChallengeOK: wyzwanie to krótki napis ASCII `<id>.<ts>.<bits>.<hmac>`; obcych znaków nie doklejamy do niczego.
+// fbChallengeOK: the challenge is a short ASCII string `<id>.<ts>.<bits>.<hmac>`; we append foreign characters to nothing.
 func fbChallengeOK(c string) bool {
 	if c == "" || len(c) > 512 {
 		return false
@@ -268,8 +268,8 @@ func fbChallengeOK(c string) bool {
 	return true
 }
 
-// solvePoW szuka najmniejszego counter, dla którego SHA-256(challenge + ":" + counter) ma co najmniej
-// bits początkowych zerowych bitów (ten sam algorytm co web/pow-client.js fidbekilo).
+// solvePoW looks for the smallest counter for which SHA-256(challenge + ":" + counter) has at least
+// bits leading zero bits (the same algorithm as fidbekilo's web/pow-client.js).
 func solvePoW(ctx context.Context, challenge string, bits int) (uint64, error) {
 	prefix := []byte(challenge + ":")
 	buf := make([]byte, 0, len(prefix)+20)
@@ -302,10 +302,10 @@ func leadingZeroBits(d []byte) int {
 	return n
 }
 
-// ---------- trasa panelu (Desktop) ----------
+// ---------- panel route (Desktop) ----------
 
 func (dk *Desktop) feedbackRoutes(m *http.ServeMux) {
-	// Co dokładnie pójdzie w zgłoszeniu za zgodą „Dołącz wersję i system” — panel pokazuje to przed wysłaniem.
+	// What exactly goes into the report with the consent "Dołącz wersję i system" (attach version and system) -- the panel shows this before sending.
 	m.HandleFunc("GET /api/local/feedback", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"version": dk.fb.version, "system": dk.fb.osLabel()})
 	})

@@ -18,22 +18,22 @@ import (
 	"time"
 )
 
-// Przenosiny danych między serwerami (TASK-15): komputer ↔ własny serwer.
+// Data migration between servers (TASK-15): desktop <-> own server.
 //
-// Archiwum to tar.gz:
+// The archive is a tar.gz:
 //   manifest.json          {"format":1,"koligilo":"0.4.0","created":"…"}
-//   state.json             urządzenia (z hashami tokenów), wartości, wtyczki
-//   plugins/<sha256>.zip   magazyn wtyczek (nazwa = suma bajtów, sprawdzana przy imporcie)
-//   fonts/<sha256>         magazyn czcionek (TASK-36; to samo, bez rozszerzenia)
-//   gallery.json, gallery-updates.json   cache galerii (opcjonalne)
+//   state.json             devices (with token hashes), values, plugins
+//   plugins/<sha256>.zip   plugin store (name = byte sum, verified on import)
+//   fonts/<sha256>         font store (TASK-36; same, without extension)
+//   gallery.json, gallery-updates.json   gallery cache (optional)
 //
-// Tokeny urządzeń leżą w state.json jako hashe, więc przechodzą bez zmian:
-// czytnik dalej wysyła ten sam token, tylko pod nowy adres. Hash tokenu
-// administratora NIE jest eksportowany — cel zachowuje własny.
+// Device tokens are in state.json as hashes, so they pass unchanged:
+// the reader keeps sending the same token, only to the new address. The administrator
+// token hash is NOT exported -- the target keeps its own.
 
 const (
 	transferFormat  = 1
-	transferMaxSize = 512 << 20 // łącznie po rozpakowaniu
+	transferMaxSize = 512 << 20 // total after unpacking
 )
 
 var galleryFiles = []string{"gallery.json", "gallery-updates.json"}
@@ -50,7 +50,7 @@ type ImportSummary struct {
 	Plugins int `json:"plugins"`
 }
 
-// errNotEmpty: cel ma już dane, a nie poproszono o nadpisanie.
+// errNotEmpty: the target already has data and overwrite was not requested.
 type errNotEmpty struct{ have ImportSummary }
 
 func (e *errNotEmpty) Error() string {
@@ -64,12 +64,12 @@ func (st *Store) summary() ImportSummary {
 	return ImportSummary{len(st.S.Devices), len(st.S.Values), len(st.S.Plugins)}
 }
 
-// ExportArchive zapisuje stan w formacie przenosin.
+// ExportArchive writes the state in the migration format.
 func ExportArchive(st *Store, w io.Writer) error {
 	st.mu.Lock()
 	c := st.S
 	c.AdminHash, c.MovedTo = "", ""
-	c.Dicts = nil // słowniki są duże i wracają z katalogu — nie jadą w archiwum przenosin (PC-020)
+	c.Dicts = nil // dictionaries are large and come back from the catalog -- they do not travel in the migration archive (PC-020)
 	stateJSON, err := json.MarshalIndent(&c, "", "  ")
 	shas := make([]string, 0, len(st.S.Plugins))
 	for sha := range st.S.Plugins {
@@ -130,8 +130,8 @@ func ExportArchive(st *Store, w io.Writer) error {
 	return gz.Close()
 }
 
-// readArchive rozpakowuje archiwum do pamięci i sprawdza jego spójność,
-// zanim cokolwiek dotknie dysku.
+// readArchive unpacks the archive into memory and checks its consistency
+// before anything touches the disk.
 func readArchive(r io.Reader) (*State, map[string][]byte, map[string][]byte, map[string][]byte, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
@@ -172,7 +172,7 @@ func readArchive(r io.Reader) (*State, map[string][]byte, map[string][]byte, map
 	if err := json.Unmarshal(files["state.json"], &s); err != nil {
 		return nil, nil, nil, nil, errors.New("state.json w archiwum uszkodzony")
 	}
-	fillStateMaps(&s) // TASK-68.4: archiwum z `"groups": null` itp. nie może potem wywrócić serwera
+	fillStateMaps(&s) // TASK-68.4: an archive with `"groups": null` etc. must not bring the server down later
 	plugins := map[string][]byte{}
 	for name, b := range files {
 		if !strings.HasPrefix(name, "plugins/") {
@@ -231,12 +231,12 @@ func writeAtomic(p string, b []byte) error {
 	return nil
 }
 
-// ImportArchive zastępuje urządzenia, wartości, wtyczki (z listą wtyczek
-// wspólnych), czcionki i ulubione stanem z archiwum.
-// Bez replace odmawia, gdy cel ma już dane (chyba że cel sam jest
-// „przeniesiony” — wtedy jego dane są nieaktualne z definicji). Przed
-// zapisem robi kopię <dane>/.pre-import-<czas>/. Hash tokenu administratora
-// celu zostaje; MovedTo jest czyszczone (to teraz jest serwer właściwy).
+// ImportArchive replaces devices, values, plugins (with the list of shared
+// plugins), fonts and favorites with the state from the archive.
+// Without replace it refuses when the target already has data (unless the target itself is
+// "moved" -- then its data is stale by definition). Before
+// writing it makes a copy in <data>/.pre-import-<time>/. The target's administrator
+// token hash stays; MovedTo is cleared (this is now the live server).
 func ImportArchive(st *Store, gal *Gallery, r io.Reader, replace bool) (ImportSummary, error) {
 	s, plugins, fonts, galFiles, err := readArchive(r)
 	if err != nil {
@@ -257,7 +257,7 @@ func ImportArchive(st *Store, gal *Gallery, r io.Reader, replace bool) (ImportSu
 			}
 		}
 	}
-	// Wtyczki adresowane treścią — dopisujemy, starych nie kasujemy (kopia).
+	// Content-addressed plugins -- we add, we do not delete old ones (backup).
 	if err := os.MkdirAll(st.pluginDir(), 0o700); err != nil {
 		return ImportSummary{}, err
 	}
@@ -304,9 +304,9 @@ func ImportArchive(st *Store, gal *Gallery, r io.Reader, replace bool) (ImportSu
 	return sum, err
 }
 
-// importedSharedPlugins (TASK-68.4, PC-017): wtyczki wspólne z archiwum — tylko
-// pozycje wskazujące zaakceptowaną wersję tego samego katalogu, która przyjechała
-// w archiwum (readArchive pilnuje, że każda wersja z state.json ma swój ZIP).
+// importedSharedPlugins (TASK-68.4, PC-017): shared plugins from the archive -- only
+// entries pointing to an approved version of the same directory that arrived
+// in the archive (readArchive ensures that every version from state.json has its ZIP).
 func importedSharedPlugins(s *State) map[string]string {
 	out := map[string]string{}
 	for dir, sha := range s.SharedPlugins {
@@ -320,7 +320,7 @@ func importedSharedPlugins(s *State) map[string]string {
 	return out
 }
 
-// reload wczytuje cache galerii z dysku od nowa (po imporcie).
+// reload reloads the gallery cache from disk (after an import).
 func (g *Gallery) reload() {
 	g.mu.Lock()
 	g.cache = galleryCache{}
@@ -332,8 +332,8 @@ func (g *Gallery) reload() {
 	g.updMu.Unlock()
 }
 
-// checkMoveURL: dokąd wolno przekierować czytniki — tylko http(s) z hostem,
-// bez danych logowania w adresie.
+// checkMoveURL: where readers may be redirected -- only http(s) with a host,
+// without credentials in the address.
 func checkMoveURL(s string) (string, error) {
 	s = strings.TrimRight(strings.TrimSpace(s), "/")
 	u, err := url.Parse(s)
@@ -343,7 +343,7 @@ func checkMoveURL(s string) (string, error) {
 	return s, nil
 }
 
-// --- HTTP (API administratora) ---
+// --- HTTP (administrator API) ---
 
 func (s *Server) transferRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/admin/export", s.admin(s.adminExport))
@@ -352,13 +352,13 @@ func (s *Server) transferRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/admin/moving", s.admin(s.adminMoving))
 }
 
-// movingTTL: jak długo serwer odpowiada czytnikom 503 po `moving: true`, jeśli
-// komputer nie zdąży (albo nie zdoła) tego wyłączyć. Przenosiny to sekundy.
+// movingTTL: how long the server answers readers 503 after `moving: true`, if the
+// desktop fails to (or cannot) turn it off. A migration takes seconds.
 const movingTTL = 10 * time.Minute
 
-// adminMoving (TASK-70) włącza/wyłącza stan „przenoszę”: API czytników daje
-// 503, żeby zapis z czytnika nie trafił do danych już pobranych przez komputer
-// (moveHere) i nie zginął. Wygasa samo po movingTTL.
+// adminMoving (TASK-70) turns the "moving" state on/off: the reader API returns
+// 503, so that a write from a reader does not land in data already fetched by the desktop
+// (moveHere) and get lost. Expires by itself after movingTTL.
 func (s *Server) adminMoving(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		On bool `json:"on"`
@@ -385,8 +385,8 @@ func (s *Server) adminExport(w http.ResponseWriter, r *http.Request) {
 	w.Write(buf.Bytes())
 }
 
-// adminImport: ciało to surowe archiwum (application/gzip). ?replace=1
-// potwierdza nadpisanie istniejących danych.
+// adminImport: the body is the raw archive (application/gzip). ?replace=1
+// confirms overwriting existing data.
 func (s *Server) adminImport(w http.ResponseWriter, r *http.Request) {
 	body := http.MaxBytesReader(w, r.Body, transferMaxSize)
 	sum, err := ImportArchive(s.st, s.gal, body, r.URL.Query().Get("replace") == "1")
@@ -402,7 +402,7 @@ func (s *Server) adminImport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "imported": sum})
 }
 
-// adminMoved ustawia albo (pusty moved_to) czyści przekierowanie czytników.
+// adminMoved sets or (empty moved_to) clears the redirect of readers.
 func (s *Server) adminMoved(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		MovedTo string `json:"moved_to"`
@@ -422,6 +422,6 @@ func (s *Server) adminMoved(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	s.st.SetMoving(0) // przenosiny skończone: odpowiada już 410 (albo zwykła praca)
+	s.st.SetMoving(0) // migration finished: it already answers 410 (or does normal work)
 	writeJSON(w, 200, map[string]string{"moved_to": u})
 }

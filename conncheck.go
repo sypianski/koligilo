@@ -18,29 +18,29 @@ import (
 	"time"
 )
 
-// „Sprawdź połączenie” (TASK-31): serwer loguje się na konto tak, jak zrobi to czytnik, i oddaje
-// wynik. Testuje WYŁĄCZNIE zapisane konta (adres, login i hasło biorą się ze stanu serwera, nie z
-// formularza), więc panel nie może użyć serwera do odpytania dowolnego adresu ani wyciągnąć
-// zapisanego sekretu: komunikat zawiera tylko wynik, bez haseł i bez adresów z danymi logowania.
+// "Sprawdź połączenie" ("Check connection", TASK-31): the server logs in to an account the way a reader would, and returns
+// the result. It tests ONLY saved accounts (address, login and password come from the server state, not from
+// the form), so the panel cannot use the server to query an arbitrary address or extract a
+// saved secret: the message contains only the result, without passwords or addresses with credentials.
 //
-// Niepowodzenie testu to wynik (HTTP 200, ok=false), a nie błąd żądania. Kod 409 oznacza, że
-// konta nie ma (jeszcze nie zapisano albo zniknęło po stronie serwera).
+// A failed test is a result (HTTP 200, ok=false), not a request error. Code 409 means that
+// the account does not exist (not saved yet, or it vanished on the server side).
 //
-// Adres konta mógł jednak przyjść z czytnika (synchronizacja grup), więc na serwerze
-// (koligilo serve) połączenia idą przez connServePolicy z netguard.go: bez loopbacku,
-// link-local (metadane chmury), adresów nieokreślonych, multicastu i broadcastu —
-// sprawdzane PO rozwiązaniu DNS. W trybie komputera (trustAdmin) blokady nie ma.
-// Komunikaty o błędach sieci nie zawierają adresu ani portu (netReason).
+// The account address may, however, have come from a reader (group sync), so on the server
+// (koligilo serve) connections go through connServePolicy from netguard.go: without loopback,
+// link-local (cloud metadata), unspecified addresses, multicast and broadcast --
+// checked AFTER DNS resolution. In desktop mode (trustAdmin) there is no blocking.
+// Network error messages contain neither the address nor the port (netReason).
 
-const defaultKosyncServer = "https://sync.koreader.rocks:443" // jak w kosync.koplugin
+const defaultKosyncServer = "https://sync.koreader.rocks:443" // as in kosync.koplugin
 
-// Domyślne wtyczki Rosetta (rosetta_config.lua), gdy konto nie ma własnego adresu lub modelu.
+// Rosetta plugin defaults (rosetta_config.lua) when the account has no address or model of its own.
 const (
 	defaultRosettaURL   = "https://openrouter.ai/api/v1/chat/completions"
 	defaultRosettaModel = "google/gemini-2.5-flash"
 )
 
-// Zmienne tylko po to, żeby testy mogły je skrócić.
+// Variables only so that tests can shorten them.
 var checkTimeout = 10 * time.Second
 
 type checkResult struct {
@@ -59,9 +59,9 @@ func (s *Server) connRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /api/admin/accounts/target/{which}/test", s.admin(s.withConnPolicy(s.targetTest)))
 }
 
-// connPolicy: tryb komputera (panel lokalny za guard(), trustAdmin) łączy się z czym
-// chce — kosync na localhost jest tam legalny; serwer (koligilo serve) nie łączy się
-// z adresami samego siebie (connServePolicy + adresy jego interfejsów).
+// connPolicy: desktop mode (local panel behind guard(), trustAdmin) connects to whatever it
+// wants -- kosync on localhost is legitimate there; the server (koligilo serve) does not connect
+// to its own addresses (connServePolicy + its interface addresses).
 func (s *Server) connPolicy() dialPolicy {
 	if s.trustAdmin {
 		return nil
@@ -69,7 +69,7 @@ func (s *Server) connPolicy() dialPolicy {
 	return connServePolicyNow()
 }
 
-// withConnPolicy wkłada politykę do kontekstu żądania; checkClient i checkFTP biorą ją stamtąd.
+// withConnPolicy puts the policy into the request context; checkClient and checkFTP take it from there.
 func (s *Server) withConnPolicy(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		h(w, r.WithContext(withDialPolicy(r.Context(), s.connPolicy())))
@@ -131,8 +131,8 @@ func (s *Server) cloudTest(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Rosetta (TASK-51): adres, model i klucz tylko z zapisanego stanu (jak czyta je wtyczka:
-// ai_api_key, a w starszych wersjach api_key; puste adres/model = domyślne wtyczki).
+// Rosetta (TASK-51): address, model and key only from the saved state (as the plugin reads them:
+// ai_api_key, and api_key in older versions; empty address/model = the plugin defaults).
 func (s *Server) rosettaTest(w http.ResponseWriter, r *http.Request) {
 	key := s.getString(rosettaFile + "ai_api_key")
 	if key == "" {
@@ -152,7 +152,7 @@ func (s *Server) rosettaTest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, checkRosetta(r.Context(), base, model, key))
 }
 
-// Cel statystyk/słowniczka (TASK-51): konto i folder z zapisanego celu w settings.reader.lua.
+// Statistics/vocabulary-builder target (TASK-51): the account and folder from the saved target in settings.reader.lua.
 func (s *Server) targetTest(w http.ResponseWriter, r *http.Request) {
 	which := r.PathValue("which")
 	if _, ok := syncTargets[which]; !ok {
@@ -174,11 +174,11 @@ func (s *Server) targetTest(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// --- wspólne ---
+// --- shared ---
 
-// Klient testu NIE idzie za przekierowaniami: nagłówki (x-auth-key) i ciało POST (client_secret,
-// hasło) mogłyby trafić na inny host. Przekierowanie to wynik testu, nie powód do dalszej drogi.
-// Adres połączenia sprawdza polityka z kontekstu (dialPolicyFrom; brak = polityka serwera).
+// The test client does NOT follow redirects: headers (x-auth-key) and the POST body (client_secret,
+// password) could end up on another host. A redirect is a test result, not a reason to go further.
+// The connection address is checked by the policy from the context (dialPolicyFrom; none = server policy).
 func checkClient(ctx context.Context) *http.Client {
 	p := dialPolicyFrom(ctx)
 	tr := &http.Transport{}
@@ -186,9 +186,9 @@ func checkClient(ctx context.Context) *http.Client {
 		tr = dt.Clone()
 	}
 	tr.DialContext = p.dialer(checkTimeout).DialContext
-	tr.DisableKeepAlives = true // klient jest jednorazowy — nie zostawiamy otwartych połączeń
+	tr.DisableKeepAlives = true // the client is single-use -- we leave no open connections behind
 	if p != nil {
-		// Przez proxy z otoczenia Control widziałby adres proxy, nie celu.
+		// Through an environment proxy, Control would see the proxy address, not the target.
 		tr.Proxy = nil
 	}
 	return &http.Client{
@@ -204,9 +204,9 @@ func redirected(code int) checkResult {
 	return fail("Serwer przekierował żądanie (HTTP %d) — nie idę za przekierowaniami, żeby nie wysłać haseł na inny adres. Podaj adres docelowy (np. https zamiast http albo ścieżkę z końcowym „/”).", code)
 }
 
-// netReason: powód błędu sieci jednym z kilku stałych napisów — bez adresu, portu i danych
-// logowania z URL-a. err.Error() zdradzałby np. „dial tcp 10.0.0.5:22: connection refused”,
-// a z takich odpowiedzi panel robiłby skaner portów sieci serwera.
+// netReason: the cause of a network error as one of a few fixed strings -- without the address, port and
+// credentials from the URL. err.Error() would reveal e.g. "dial tcp 10.0.0.5:22: connection refused",
+// and the panel would turn such responses into a port scanner of the server's network.
 func netReason(err error) string {
 	var (
 		ne   net.Error
@@ -252,7 +252,7 @@ func readBody(resp *http.Response) []byte {
 
 // --- kosync ---
 
-// GET /users/auth z loginem i md5 hasła (tak robi kosync.koplugin): 200 = dane przyjęte, 401 = odrzucone.
+// GET /users/auth with the login and the md5 of the password (as kosync.koplugin does): 200 = credentials accepted, 401 = rejected.
 func checkKosync(ctx context.Context, server, user, key string) checkResult {
 	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(server, "/")+"/users/auth", nil)
 	if err != nil {
@@ -280,7 +280,7 @@ func checkKosync(ctx context.Context, server, user, key string) checkResult {
 
 // --- Wallabag ---
 
-// Token OAuth (grant password): to samo żądanie, od którego zaczyna wtyczka Wallabag.
+// OAuth token (password grant): the same request the Wallabag plugin starts with.
 func checkWallabag(ctx context.Context, server, clientID, clientSecret, user, pass string) checkResult {
 	form := url.Values{"grant_type": {"password"}, "client_id": {clientID}, "client_secret": {clientSecret},
 		"username": {user}, "password": {pass}}
@@ -317,7 +317,7 @@ func checkWallabag(ctx context.Context, server, clientID, clientSecret, user, pa
 
 // --- Dropbox ---
 
-// Odświeżenie tokenu: jeśli Dropbox wydaje token dostępu, App key, secret i refresh token są dobre.
+// Token refresh: if Dropbox issues an access token, the app key, secret and refresh token are good.
 func checkDropbox(ctx context.Context, key, secret, refresh string) checkResult {
 	if key == "" || secret == "" || refresh == "" {
 		return fail("Konto Dropbox jest niekompletne — połącz je ponownie (Edytuj).")
@@ -374,7 +374,7 @@ func propfind(ctx context.Context, target, user, pass string) (int, error) {
 	return resp.StatusCode, nil
 }
 
-// PROPFIND (Depth 0) na adres konta, a gdy konto ma folder startowy, także na niego: 207 = jest.
+// PROPFIND (Depth 0) on the account address, and when the account has a start folder, on it too: 207 = exists.
 func checkWebDAV(ctx context.Context, address, folder, user, pass string) checkResult {
 	if address == "" {
 		return fail("Konto nie ma adresu serwera.")
@@ -397,7 +397,7 @@ func checkWebDAV(ctx context.Context, address, folder, user, pass string) checkR
 	case isRedirect(code):
 		return redirected(code)
 	case code == 404 && folder != "":
-		// adres może być dobry, a brakować samego folderu — odróżniamy, żeby nie szukać winy w haśle
+		// the address may be fine while the folder itself is missing -- we tell them apart so as not to blame the password
 		if c2, err := propfind(ctx, base, user, pass); err == nil && (c2 == 207 || c2 == 200) {
 			return fail("Logowanie działa, ale folderu „/%s” nie ma na serwerze.", folder)
 		}
@@ -405,8 +405,8 @@ func checkWebDAV(ctx context.Context, address, folder, user, pass string) checkR
 	return fail("Serwer odpowiedział HTTP %d — sprawdź adres (WebDAV zwykle kończy się ścieżką, np. /dav/Koofr).", code)
 }
 
-// Folder celu (statystyki/słowniczek): PROPFIND Depth 0 wprost na folder. Odróżnia zły login, brak
-// folderu i zły adres serwera. Pusty folder to korzeń konta.
+// Target folder (statistics/vocabulary builder): PROPFIND Depth 0 directly on the folder. Distinguishes a wrong login, a missing
+// folder and a wrong server address. An empty folder means the account root.
 func checkWebDAVFolder(ctx context.Context, address, folder, user, pass string) checkResult {
 	if address == "" {
 		return fail("Konto nie ma adresu serwera.")
@@ -436,10 +436,10 @@ func checkWebDAVFolder(ctx context.Context, address, folder, user, pass string) 
 	return fail("Serwer odpowiedział HTTP %d — sprawdź adres konta (WebDAV zwykle kończy się ścieżką, np. /dav/Koofr).", code)
 }
 
-// --- Rosetta (API zgodne z OpenAI) ---
+// --- Rosetta (OpenAI-compatible API) ---
 
-// Jedno krótkie żądanie chat/completions z nagłówkiem Bearer, jak w rosetta_ai.lua. Odpowiedzi
-// dostawcy nie przepisujemy do komunikatu (mogłaby zawierać fragment klucza) — tylko kod i wniosek.
+// One short chat/completions request with a Bearer header, as in rosetta_ai.lua. We do not copy the
+// provider's response into the message (it could contain part of the key) -- only the code and the conclusion.
 func checkRosetta(ctx context.Context, endpoint, model, key string) checkResult {
 	if u, err := url.Parse(endpoint); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fail("Adres API jest nieprawidłowy (oczekiwany https://…/chat/completions).")
@@ -487,14 +487,14 @@ func checkRosetta(ctx context.Context, endpoint, model, key string) checkResult 
 
 // --- FTP ---
 
-// Zwykły FTP (FTPS i SFTP nie są obsługiwane, tak jak w KOReaderze): połączenie, USER, PASS, QUIT. Bez listowania i bez sprawdzania folderu.
+// Plain FTP (FTPS and SFTP are not supported, as in KOReader): connect, USER, PASS, QUIT. No listing and no folder check.
 func checkFTP(ctx context.Context, address, user, pass string) checkResult {
 	u, err := url.Parse(address)
 	if err != nil || u.Host == "" {
 		return fail("Adres FTP jest nieprawidłowy (oczekiwany ftp://serwer).")
 	}
 	if ftpBadText(user) || ftpBadText(pass) {
-		// PrintfLine nie filtruje CR/LF: login „jan\r\nDELE x” wysłałby serwerowi drugą komendę.
+		// PrintfLine does not filter CR/LF: a login "jan\r\nDELE x" would send the server a second command.
 		return fail("Login lub hasło FTP zawiera znak nowej linii albo bajt zerowy — popraw konto (Edytuj).")
 	}
 	host := u.Host
@@ -539,7 +539,7 @@ func checkFTP(ctx context.Context, address, user, pass string) checkResult {
 	return fail("Serwer FTP odpowiedział kodem %d.", code)
 }
 
-// ftpBadText: znaki, które w linii komendy FTP kończą albo ucinają komendę.
+// ftpBadText: characters that end or cut off a command in an FTP command line.
 func ftpBadText(s string) bool { return strings.ContainsAny(s, "\r\n\x00") }
 
 func ftpErr(err error) string {

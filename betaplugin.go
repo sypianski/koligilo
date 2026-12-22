@@ -18,33 +18,33 @@ import (
 	"time"
 )
 
-// Wtyczka beta dla czytników (TASK-98).
+// Beta plugin for readers (TASK-98).
 //
-// Czytnik może wybrać kanał beta w swoim menu (zgoda tylko na czytniku, jak PC-004/PC-019) i zgłasza to
-// serwerowi parametrem `update_channel=beta`. Serwer, który sam jest wydaniem stabilnym, nie ma betaplugin
-// w binarce, więc pobiera go z GitHuba: ten sam stały adres wydań, te same hosty i ta sama kontrola adresu
-// co aktualizacja aplikacji (Updater), plik `koligilo.koplugin.zip` z najnowszego wydania (z betami),
-// suma sha256 z wydania (pole digest albo SHA256SUMS; bez sumy plik jest odrzucany — to kod, więc bez
-// wyjątku „pobierz bez weryfikacji”), rozmiar do 2 MB i walidacja zawartości ZIP-a. Dopiero potem
-// serwer podaje go czytnikowi pod /koligilo.koplugin.beta.zip. Instalację nadal potwierdza wyłącznie czytnik,
-// w oknie z numerami wersji, a przed podmianą sprawdza sumę i strukturę po swojej stronie.
+// A reader can choose the beta channel in its menu (consent only on the reader, like PC-004/PC-019) and reports this to the
+// server with the parameter `update_channel=beta`. A server that is itself a stable release has no beta plugin
+// in its binary, so it fetches it from GitHub: the same fixed release address, the same hosts and the same address check
+// as the app update (Updater), the file `koligilo.koplugin.zip` from the latest release (including betas),
+// the sha256 sum from the release (the digest field or SHA256SUMS; without a sum the file is rejected -- it is code, so no
+// "download without verification" exception), size up to 2 MB and validation of the ZIP contents. Only then
+// does the server serve it to the reader at /koligilo.koplugin.beta.zip. The installation is still confirmed solely by the reader,
+// in a window with version numbers, and before replacing it checks the sum and structure on its own side.
 
 const (
 	betaAsset   = "koligilo.koplugin.zip"
 	betaZipPath = "/koligilo.koplugin.beta.zip"
-	betaMaxZip  = 2 << 20  // jak Sync.SELF_MAX_ZIP we wtyczce
-	betaMaxUnz  = 16 << 20 // limit rozpakowania (wtyczka waży kilkaset KB)
+	betaMaxZip  = 2 << 20  // as Sync.SELF_MAX_ZIP in the plugin
+	betaMaxUnz  = 16 << 20 // unpack limit (the plugin weighs a few hundred KB)
 	betaMaxFile = 400
-	betaPokeGap = time.Minute      // nie częściej niż co tyle uruchamiamy sprawdzanie
-	betaWait    = 6 * time.Second  // tyle czeka pierwsza synchronizacja, gdy serwer nie ma jeszcze bety
-	betaRunMax  = 10 * time.Minute // zabezpieczenie: pobieranie nie trwa dłużej
+	betaPokeGap = time.Minute      // we start a check no more often than this
+	betaWait    = 6 * time.Second  // how long the first sync waits when the server does not yet have a beta
+	betaRunMax  = 10 * time.Minute // safeguard: a download does not last longer
 )
 
 var errBetaZip = errors.New("plik wtyczki z wydania ma nieoczekiwaną zawartość")
 
 type betaPlugin struct {
-	dir func() (string, error) // <dane>/selfupdate
-	up  *Updater               // klient wydań na kanale beta
+	dir func() (string, error) // <data>/selfupdate
+	up  *Updater               // release client on the beta channel
 
 	mu        sync.Mutex
 	zip       []byte
@@ -53,14 +53,14 @@ type betaPlugin struct {
 	checkedAt time.Time
 	lastErr   string
 	lastPoke  time.Time
-	running   chan struct{} // zamykany po zakończeniu trwającego sprawdzania; nil = nic nie trwa
+	running   chan struct{} // closed when the running check finishes; nil = nothing running
 }
 
-// newBetaPlugin: katalog roboczy to <dane>/selfupdate; ostatnio pobrany plik (jeśli jest i jest poprawny)
-// wraca z dysku, żeby restart serwera nie czekał na GitHub.
+// newBetaPlugin: the working directory is <data>/selfupdate; the last downloaded file (if present and valid)
+// comes back from disk, so a server restart does not wait for GitHub.
 func newBetaPlugin(dataDir string) *betaPlugin {
 	up := NewUpdater()
-	up.managed = "" // serwer nie zna Sparkle; beta wtyczki nie zależy od aplikacji
+	up.managed = "" // the server does not know Sparkle; the plugin beta does not depend on the app
 	up.channel = ChannelBeta
 	bp := &betaPlugin{up: up}
 	dir := filepath.Join(dataDir, "selfupdate")
@@ -98,14 +98,14 @@ func (bp *betaPlugin) loadDisk(dir string) {
 	}
 }
 
-// betaStatus: to, co widzi panel (stan serwera, nie czytnika).
+// betaStatus: what the panel sees (the server's state, not the reader's).
 type betaStatus struct {
 	Version   string `json:"version,omitempty"`
 	CheckedAt string `json:"checked_at,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
 
-// Status: nil, gdy serwer nigdy nie próbował pobrać bety (żaden czytnik jej nie chciał).
+// Status: nil when the server never tried to fetch the beta (no reader wanted it).
 func (bp *betaPlugin) Status() *betaStatus {
 	if bp == nil {
 		return nil
@@ -122,7 +122,7 @@ func (bp *betaPlugin) Status() *betaStatus {
 	return st
 }
 
-// Info to wskazanie dla czytnika w formacie `self_update` (jak selfUpdateInfo), nil gdy beta nie jest pobrana.
+// Info is the pointer for the reader in the `self_update` format (like selfUpdateInfo), nil when the beta is not downloaded.
 func (bp *betaPlugin) Info() map[string]any {
 	if bp == nil {
 		return nil
@@ -144,9 +144,9 @@ func (bp *betaPlugin) bytes() []byte {
 	return bp.zip
 }
 
-// Poke uruchamia w tle sprawdzenie nowej bety (najwyżej raz na betaPokeGap, jedno naraz; samo
-// sprawdzanie wydań ma jeszcze własny cache Updatera: 6 h, po błędzie 30 min). Zwraca kanał, który
-// zamyka się po zakończeniu trwającego sprawdzania (nil, gdy nic nie trwa).
+// Poke starts a check for a new beta in the background (at most once per betaPokeGap, one at a time; the
+// release check itself also has the Updater's own cache: 6 h, 30 min after an error). Returns a channel that
+// closes when the running check finishes (nil when nothing is running).
 func (bp *betaPlugin) Poke() <-chan struct{} {
 	if bp == nil {
 		return nil
@@ -174,7 +174,7 @@ func (bp *betaPlugin) Poke() <-chan struct{} {
 	return done
 }
 
-// WaitFirst: pierwsza prośba o betę czeka chwilę na pierwsze pobranie (potem synchronizacje nie czekają).
+// WaitFirst: the first request for the beta waits briefly for the first download (later syncs do not wait).
 func (bp *betaPlugin) WaitFirst(done <-chan struct{}) {
 	if bp == nil || done == nil || bp.Info() != nil {
 		return
@@ -185,8 +185,8 @@ func (bp *betaPlugin) WaitFirst(done <-chan struct{}) {
 	}
 }
 
-// refresh: jedno sprawdzenie i ewentualne pobranie. Błędy zostają w stanie (panel je pokazuje),
-// a poprzednia, poprawna beta dalej jest podawana.
+// refresh: one check and possibly a download. Errors stay in the state (the panel shows them),
+// and the previous valid beta keeps being served.
 func (bp *betaPlugin) refresh(ctx context.Context) {
 	fail := func(err error) {
 		bp.mu.Lock()
@@ -211,7 +211,7 @@ func (bp *betaPlugin) refresh(ctx context.Context) {
 		bp.mu.Unlock()
 		return
 	}
-	// nie cofamy się do starszej wersji niż ta, którą już mamy (np. GitHub chwilowo bez najnowszego wydania)
+	// we do not go back to an older version than the one we already have (e.g. GitHub briefly lacking the latest release)
 	if have != "" && !versionNewer(rel.Version, have) {
 		return
 	}
@@ -224,7 +224,7 @@ func (bp *betaPlugin) refresh(ctx context.Context) {
 		fail(errBetaZip)
 		return
 	}
-	// to kod uruchamiany na czytniku: bez sumy z wydania nie pobieramy (żadnego „bez weryfikacji”)
+	// this is code that runs on the reader: without a sum from the release we do not download (no "without verification")
 	want, err := bp.up.wantSum(ctx, *rel, asset)
 	if err != nil {
 		fail(err)
@@ -262,7 +262,7 @@ func (bp *betaPlugin) refresh(ctx context.Context) {
 	bp.zip, bp.sha, bp.version = b, got, rel.Version
 	bp.lastErr, bp.checkedAt = "", time.Now()
 	bp.mu.Unlock()
-	// zostaje tylko ta wersja
+	// only this version stays
 	if dir, derr := bp.dir(); derr == nil {
 		ents, _ := os.ReadDir(dir)
 		for _, e := range ents {
@@ -273,9 +273,9 @@ func (bp *betaPlugin) refresh(ctx context.Context) {
 	}
 }
 
-// checkPluginZip: ZIP z jednym katalogiem koligilo.koplugin, kompletem plików wtyczki i wersją z _meta.lua
-// równą wersji wydania. Odrzuca zip-slip, dowiązania, ścieżki bezwzględne i bomby rozpakowania.
-// Czytnik robi te kontrole jeszcze raz po swojej stronie (Sync.selfUpdateInfo i instalator).
+// checkPluginZip: a ZIP with one koligilo.koplugin directory, the complete set of plugin files and the version from _meta.lua
+// equal to the release version. Rejects zip-slip, symlinks, absolute paths and decompression bombs.
+// The reader repeats these checks on its own side (Sync.selfUpdateInfo and the installer).
 func checkPluginZip(b []byte, wantVersion string) error {
 	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil || len(zr.File) == 0 || len(zr.File) > betaMaxFile {
@@ -321,10 +321,10 @@ func checkPluginZip(b []byte, wantVersion string) error {
 	return nil
 }
 
-// selfUpdateFor wybiera wskazanie dla czytnika wg jego kanału.
-//   - kanał stabilny: wyłącznie wtyczka z binarki serwera; jeśli sama jest betą (serwer w wersji beta),
-//     czytnik na stabilnym nie dostaje nic — jego wybór ma być uszanowany;
-//   - kanał beta: nowsza z dwóch — wbudowanej i pobranej z wydań (przy remisie wbudowana).
+// selfUpdateFor picks the pointer for a reader according to its channel.
+//   - stable channel: only the plugin from the server binary; if that is itself a beta (a beta-version server),
+//     a reader on stable gets nothing -- its choice is to be respected;
+//   - beta channel: the newer of the two -- the built-in one and the one downloaded from releases (built-in on a tie).
 func (s *Server) selfUpdateFor(beta bool) map[string]any {
 	emb := selfUpdateInfo()
 	embVer, _ := emb["version"].(string)

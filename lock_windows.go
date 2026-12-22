@@ -8,11 +8,11 @@ import (
 	"syscall"
 )
 
-// errSharingViolation = ERROR_SHARING_VIOLATION (32); stałej nie ma w pakiecie syscall.
+// errSharingViolation = ERROR_SHARING_VIOLATION (32); the constant is missing from the syscall package.
 const errSharingViolation = syscall.Errno(32)
 
-// openLockFile na Windowsie: plik otwarty BEZ współdzielenia (dwMode 0) —
-// drugi proces dostaje ERROR_SHARING_VIOLATION. Bez zależności od x/sys.
+// openLockFile on Windows: the file is opened WITHOUT sharing (dwMode 0) --
+// a second process gets ERROR_SHARING_VIOLATION. No dependency on x/sys.
 func openLockFile(path string) (*os.File, error) {
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
@@ -29,4 +29,4 @@ func openLockFile(path string) (*os.File, error) {
 	return os.NewFile(uintptr(h), path), nil
 }
 
-func lockFile(f *os.File) error { return nil } // wyłączność daje już openLockFile
+func lockFile(f *os.File) error { return nil } // exclusivity is already provided by openLockFile

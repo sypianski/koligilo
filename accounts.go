@@ -14,14 +14,14 @@ import (
 	"time"
 )
 
-// Konta wpisywane w panelu: kosync, Wallabag, konta w chmurze (Dropbox,
-// WebDAV, FTP) oraz to, gdzie statystyki i słowniczek synchronizują bazę.
-// Panel zapisuje je jako zwykłe wspólne wartości (literały Lua) — czytniki
-// odbierają je tak samo, jak zmiany z innego urządzenia, więc plugin nie
-// wymaga żadnej osobnej obsługi.
+// Accounts entered in the panel: kosync, Wallabag, cloud accounts (Dropbox,
+// WebDAV, FTP) and where statistics and the vocabulary builder sync their database.
+// The panel saves them as ordinary shared values (Lua literals) -- readers
+// receive them the same way as changes from another device, so the plugin
+// needs no separate handling.
 //
-// Hasła nigdy nie wracają do przeglądarki: GET zwraca tylko has_password.
-// Puste pole hasła przy zapisie = „zostaw dotychczasowe”.
+// Passwords never go back to the browser: GET returns only has_password.
+// An empty password field on save = "keep the existing one".
 
 const (
 	kosyncFile   = "settings/kosync.lua|settings."
@@ -31,13 +31,13 @@ const (
 	rosettaFile  = "settings/rosetta.lua|"
 )
 
-// Cele synchronizacji baz: kopia konta z chmury + folder (pole url).
+// Database sync targets: a copy of the cloud account + a folder (the url field).
 var syncTargets = map[string]string{
 	"statystyki": readerFile + "|statistics.sync_server",
 	"slowniczek": readerFile + "|vocabulary_builder.server",
 }
 
-// Adres wymiany kodu OAuth Dropboxa (zmienna — podmieniana w testach).
+// Dropbox OAuth code-exchange URL (a variable -- replaced in tests).
 var dropboxTokenURL = "https://api.dropboxapi.com/oauth2/token"
 
 func (s *Server) accountRoutes(m *http.ServeMux) {
@@ -56,7 +56,7 @@ func (s *Server) accountRoutes(m *http.ServeMux) {
 	m.HandleFunc("DELETE /api/admin/accounts/rosetta", s.admin(s.rosettaDelete))
 }
 
-// --- odczyt wartości ---
+// --- reading values ---
 
 func (s *Server) getString(id string) string {
 	if v := s.st.Get(id); v != nil {
@@ -69,13 +69,13 @@ func (s *Server) getString(id string) string {
 	return ""
 }
 
-// Poniższe gettery zwracają wskaźnik: nil, gdy wartości nie ma ALBO ma inny
-// typ niż oczekiwany (np. stary KOReader trzyma sync_forward jako liczbę
-// enuma 1..3, nie jako bool — pomylenie typu przy odczycie kiedyś nadpisałoby
-// je literałem złego typu przy najbliższym zapisie z panelu). Front-end
-// odróżnia „nie skonfigurowane” (null) od realnej wartości i wysyła do PUT
-// tylko pola, które użytkownik faktycznie zmienił — reszta zostaje wskaźnikiem
-// nil (json: pole nieobecne), a setXxxPtr poniżej wtedy niczego nie rusza.
+// The getters below return a pointer: nil when the value is absent OR has a different
+// type than expected (e.g. old KOReader keeps sync_forward as an
+// enum number 1..3, not as a bool -- confusing the type on read once would overwrite
+// it with a literal of the wrong type on the next save from the panel). The front end
+// distinguishes "not configured" (null) from a real value and sends to PUT
+// only the fields the user actually changed -- the rest stays a nil pointer
+// (json: field absent), and setXxxPtr below then touches nothing.
 
 func (s *Server) getBoolPtr(id string) *bool {
 	if v := s.st.Get(id); v != nil {
@@ -111,10 +111,10 @@ func (s *Server) getStringPtr(id string) *string {
 	return nil
 }
 
-// getNumStrPtr: liczba jako napis do pola tekstowego w panelu — najkrótszy
-// zapis, który wczyta się z powrotem na tę samą liczbę (numLua, 17 cyfr do
-// bajtowej zgodności z Sync.serialize, pokazywałby np. 0.3 jako
-// 0.29999999999999999). nil, gdy wartości nie ma albo ma inny typ.
+// getNumStrPtr: a number as a string for a text field in the panel -- the shortest
+// form that reads back as the same number (numLua, 17 digits for
+// byte-for-byte parity with Sync.serialize, would show e.g. 0.3 as
+// 0.29999999999999999). nil when the value is absent or has a different type.
 func (s *Server) getNumStrPtr(id string) *string {
 	if v := s.st.Get(id); v != nil {
 		if x, err := decodeLua(*v); err == nil {
@@ -127,9 +127,9 @@ func (s *Server) getNumStrPtr(id string) *string {
 	return nil
 }
 
-// setXxxPtr: v == nil → pole nieobecne w JSON, użytkownik go nie dotknął —
-// NIE dotykamy zapisanej wartości. Inaczej zapisujemy (pusty napis = usuń,
-// wraca do domyślnej KOReadera; to jedyny sposób na świadome wyczyszczenie).
+// setXxxPtr: v == nil -> field absent in JSON, the user did not touch it --
+// we do NOT touch the stored value. Otherwise we write (empty string = delete,
+// falls back to the KOReader default; this is the only way to clear deliberately).
 
 func setStringPtr(set map[string]*string, id string, v *string) {
 	if v == nil {
@@ -148,7 +148,7 @@ func setBoolPtr(set map[string]*string, id string, v *bool) {
 	}
 }
 
-// setIntPtr: jak setBoolPtr, ale z walidacją zakresu enuma [min, max].
+// setIntPtr: like setBoolPtr, but with range validation of the enum [min, max].
 func setIntPtr(w http.ResponseWriter, set map[string]*string, id string, v *int, min, max int, what string) bool {
 	if v == nil {
 		return true
@@ -161,8 +161,8 @@ func setIntPtr(w http.ResponseWriter, set map[string]*string, id string, v *int,
 	return true
 }
 
-// setNumStrPtr: pole liczbowe wpisywane jako tekst — nil = nie dotykaj,
-// pusty napis = usuń, inaczej sparsuj i zapisz jako liczbę.
+// setNumStrPtr: a numeric field entered as text -- nil = do not touch,
+// empty string = delete, otherwise parse and store as a number.
 func setNumStrPtr(w http.ResponseWriter, set map[string]*string, id string, v *string, what string) bool {
 	if v == nil {
 		return true
@@ -226,13 +226,13 @@ func str(m map[string]any, k string) string {
 func lit(v any) *string {
 	s, err := encodeLua(v)
 	if err != nil {
-		panic(err) // tylko napisy i tabele napisów — nie może się zdarzyć
+		panic(err) // only strings and tables of strings -- cannot happen
 	}
 	return &s
 }
 
-// KOReader nadpisuje w pamięci zapisane konto Dropbox krótkotrwałym tokenem
-// (password) i flagą username=true. Takie konto nie nadaje się do przeniesienia.
+// KOReader overwrites a stored Dropbox account in memory with a short-lived token
+// (password) and the flag username=true. Such an account is unfit for transfer.
 func sessionToken(m map[string]any) bool {
 	return str(m, "type") == "dropbox" && m["username"] == true
 }
@@ -248,7 +248,7 @@ type cloudView struct {
 	Folder   string `json:"folder"`
 	HasPass  bool   `json:"has_password"`
 	HasApp   bool   `json:"has_app_secret,omitempty"`
-	Broken   bool   `json:"broken,omitempty"` // krótkotrwały token zamiast refresh tokenu
+	Broken   bool   `json:"broken,omitempty"` // short-lived token instead of a refresh token
 }
 
 func viewCloud(m map[string]any) cloudView {
@@ -342,12 +342,12 @@ func (s *Server) accountsGet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) kosyncPut(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Server, Username, Password string
-		// Wskaźniki: pole nieobecne w JSON zostawia dotychczasową wartość —
-		// nie kasuje jej samym zapisem loginu/hasła. Formularz w web/app.js
-		// wysyła tylko to, co użytkownik faktycznie zmienił (patrz getBoolPtr
-		// wyżej). sync_forward/sync_backward to enum kosync.koplugin
-		// SYNC_STRATEGY (1=Prompt, 2=Silent, 3=Disable), checksum_method to
-		// enum CHECKSUM_METHOD (0=Binary, 1=Filename) — NIE bool/string.
+		// Pointers: a field absent in JSON keeps the existing value --
+		// saving the login/password alone does not delete it. The form in web/app.js
+		// sends only what the user actually changed (see getBoolPtr
+		// above). sync_forward/sync_backward are the kosync.koplugin enum
+		// SYNC_STRATEGY (1=Prompt, 2=Silent, 3=Disable), checksum_method is the
+		// enum CHECKSUM_METHOD (0=Binary, 1=Filename) -- NOT bool/string.
 		AutoSync       *bool `json:"auto_sync"`
 		SyncForward    *int  `json:"sync_forward"`
 		SyncBackward   *int  `json:"sync_backward"`
@@ -366,14 +366,14 @@ func (s *Server) kosyncPut(w http.ResponseWriter, r *http.Request) {
 		srv = "https://" + srv
 	}
 	set := map[string]*string{kosyncFile + "username": lit(in.Username)}
-	// pusty adres = domyślny serwer KOReadera (sync.koreader.rocks)
+	// empty address = the default KOReader server (sync.koreader.rocks)
 	if srv == "" {
 		set[kosyncFile+"custom_server"] = nil
 	} else {
 		set[kosyncFile+"custom_server"] = lit(srv)
 	}
 	if in.Password != "" {
-		// KOReader nie trzyma hasła, tylko jego md5 (userkey) — robimy to samo
+		// KOReader does not store the password, only its md5 (userkey) -- we do the same
 		sum := md5.Sum([]byte(in.Password))
 		set[kosyncFile+"userkey"] = lit(hex.EncodeToString(sum[:]))
 	} else if s.getString(kosyncFile+"userkey") == "" {
@@ -409,8 +409,8 @@ func (s *Server) wallabagPut(w http.ResponseWriter, r *http.Request) {
 		ClientSecret string `json:"client_secret"`
 		Username     string `json:"username"`
 		Password     string `json:"password"`
-		// Wskaźniki: pole nieobecne w JSON zostawia dotychczasową wartość
-		// (patrz komentarz w kosyncPut) — formularz wysyła tylko zmienione.
+		// Pointers: a field absent in JSON keeps the existing value
+		// (see the comment in kosyncPut) -- the form sends only what changed.
 		FilterTag        *string `json:"filter_tag"`
 		IgnoreTags       *string `json:"ignore_tags"`
 		AutoTags         *string `json:"auto_tags"`
@@ -467,18 +467,18 @@ func (s *Server) wallabagDelete(w http.ResponseWriter, r *http.Request) {
 	s.saveSet(w, set)
 }
 
-// --- konta w chmurze ---
+// --- cloud accounts ---
 
 type cloudIn struct {
-	Index    int    `json:"index"` // -1 = nowe konto
+	Index    int    `json:"index"` // -1 = new account
 	Type     string `json:"type"`
 	Name     string `json:"name"`
 	Folder   string `json:"folder"`
 	Address  string `json:"address"` // WebDAV/FTP
 	Username string `json:"username"`
 	Password string `json:"password"`
-	// Dropbox: własna aplikacja (app key + secret) i refresh token —
-	// podany wprost albo wymieniany tu z jednorazowego kodu autoryzacji.
+	// Dropbox: own app (app key + secret) and a refresh token --
+	// given directly or exchanged here from a one-time authorization code.
 	AppKey       string `json:"app_key"`
 	AppSecret    string `json:"app_secret"`
 	RefreshToken string `json:"refresh_token"`
@@ -524,8 +524,8 @@ func (s *Server) cloudSave(w http.ResponseWriter, r *http.Request) {
 		items[in.Index] = acc
 	}
 	set := map[string]*string{cloudID: lit(items)}
-	// Statystyki i słowniczek trzymają WŁASNĄ kopię konta — odświeżamy ją,
-	// żeby zmiana hasła czy tokenu nie zostawiła ich ze starymi danymi.
+	// Statistics and the vocabulary builder keep their OWN copy of the account -- we refresh it
+	// so that a password or token change does not leave them with stale data.
 	if old != nil {
 		for _, id := range syncTargets {
 			t := s.targetByID(id)
@@ -555,8 +555,8 @@ func withFolder(acc map[string]any, folder string) map[string]any {
 	return c
 }
 
-// buildCloud składa wpis cs_servers w formacie KOReadera. Nieznane pola
-// starego wpisu zostają (np. dodane przez nowszy KOReader).
+// buildCloud assembles a cs_servers entry in the KOReader format. Unknown fields
+// of the old entry are kept (e.g. added by a newer KOReader).
 func buildCloud(in cloudIn, old map[string]any) (map[string]any, error) {
 	acc := map[string]any{}
 	for k, v := range old {
@@ -593,7 +593,7 @@ func buildCloud(in cloudIn, old map[string]any) (map[string]any, error) {
 		}
 		if tok != "" {
 			acc["password"] = tok
-			delete(acc, "username") // zdejmujemy ewentualną flagę sesji KOReadera
+			delete(acc, "username") // strip any KOReader session flag
 		} else if str(old, "password") == "" || sessionToken(old) {
 			return nil, errors.New("połącz konto z Dropboxem (kod autoryzacji) albo wklej refresh token")
 		}
@@ -611,7 +611,7 @@ func buildCloud(in cloudIn, old map[string]any) (map[string]any, error) {
 		if in.Password != "" {
 			acc["password"] = in.Password
 		} else if _, ok := acc["password"]; !ok {
-			acc["password"] = "" // FTP bywa anonimowy
+			acc["password"] = "" // FTP may be anonymous
 		}
 		acc["url"] = normFolder(in.Folder, "/")
 	default:
@@ -620,7 +620,7 @@ func buildCloud(in cloudIn, old map[string]any) (map[string]any, error) {
 	return acc, nil
 }
 
-// normFolder: "/a/b" bez końcowego ukośnika; katalog główny jako root.
+// normFolder: "/a/b" without a trailing slash; the root directory as root.
 func normFolder(f, root string) string {
 	f = strings.Trim(strings.TrimSpace(f), "/")
 	if f == "" {
@@ -674,17 +674,17 @@ func (s *Server) cloudDelete(w http.ResponseWriter, r *http.Request) {
 			items = append(items, m)
 		}
 	}
-	// Cele (statystyki/słowniczek) zostają: mają własną kopię konta i nadal
-	// działają — panel pokaże je jako „konto spoza listy”.
+	// Targets (statistics/vocabulary builder) stay: they have their own copy of the account and
+	// keep working -- the panel will show them as "konto spoza listy" (an account outside the list).
 	s.saveSet(w, map[string]*string{cloudID: lit(items)})
 }
 
-// --- katalogi OPDS (settings/opds.lua|servers) ---
+// --- OPDS catalogs (settings/opds.lua|servers) ---
 //
-// Wpis KOReadera: {title, url, username?, password?, raw_names?, sync?} oraz pola
-// lokalne (sync_dir, last_download). Panel zna tylko title/url/username/password;
-// reszta wpisu zostaje nietknięta. downloads/pending_syncs/settings nie wchodzą
-// do katalogu, więc tu ich nie ma.
+// A KOReader entry: {title, url, username?, password?, raw_names?, sync?} plus local
+// fields (sync_dir, last_download). The panel knows only title/url/username/password;
+// the rest of the entry is left untouched. downloads/pending_syncs/settings are not part
+// of the catalog, so they are not here.
 
 type opdsView struct {
 	Title    string `json:"title"`
@@ -723,16 +723,16 @@ func (s *Server) opdsList() ([]map[string]any, error) {
 }
 
 type opdsIn struct {
-	Index    int    `json:"index"` // -1 = nowy katalog
+	Index    int    `json:"index"` // -1 = new catalog
 	Title    string `json:"title"`
 	URL      string `json:"url"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
-// buildOpds składa wpis katalogu. Nieznane i lokalne pola starego wpisu zostają;
-// puste hasło = bez zmian; wyczyszczony login zdejmuje też hasło (hasło bez loginu
-// nic nie daje). Zmiana adresu zeruje last_download, jak w KOReaderze.
+// buildOpds assembles a catalog entry. Unknown and local fields of the old entry are kept;
+// an empty password = unchanged; a cleared login also drops the password (a password without a login
+// is useless). Changing the address resets last_download, as in KOReader.
 func buildOpds(in opdsIn, old map[string]any) (map[string]any, error) {
 	e := map[string]any{}
 	for k, v := range old {
@@ -747,7 +747,7 @@ func buildOpds(in opdsIn, old map[string]any) (map[string]any, error) {
 		return nil, errors.New("podaj adres katalogu")
 	}
 	if !strings.Contains(raw, "://") {
-		raw = "http://" + raw // jak KOReader przy ręcznym dodawaniu
+		raw = "http://" + raw // as KOReader does on manual add
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
@@ -827,7 +827,7 @@ func (s *Server) opdsDelete(w http.ResponseWriter, r *http.Request) {
 	s.saveSet(w, map[string]*string{opdsID: lit(items)})
 }
 
-// --- statystyki i słowniczek ---
+// --- statistics and vocabulary builder ---
 
 func (s *Server) targetPut(w http.ResponseWriter, r *http.Request) {
 	id, ok := syncTargets[r.PathValue("which")]
@@ -868,16 +868,16 @@ func (s *Server) targetDelete(w http.ResponseWriter, r *http.Request) {
 	s.saveSet(w, map[string]*string{id: nil})
 }
 
-// --- Rosetta (klucze API tłumaczenia) ---
+// --- Rosetta (translation API keys) ---
 //
-// Wtyczka zna klucz pod dwiema nazwami w zależności od wersji (ai_api_key —
-// nowszy, api_key — starszy) — zapisujemy w obie, żeby działało niezależnie
-// od tego, której wersji używa dany czytnik.
+// The plugin knows the key under two names depending on version (ai_api_key --
+// newer, api_key -- older) -- we write both so it works regardless
+// of which version a given reader uses.
 
 func (s *Server) rosettaPut(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		// Wskaźniki: pole nieobecne w JSON zostawia dotychczasową wartość —
-		// formularz wysyła tylko to, co użytkownik zmienił (patrz kosyncPut).
+		// Pointers: a field absent in JSON keeps the existing value --
+		// the form sends only what the user changed (see kosyncPut).
 		AiBaseURL     *string `json:"ai_base_url"`
 		AiModel       *string `json:"ai_model"`
 		AiMaxTokens   *string `json:"ai_max_tokens"`
@@ -914,7 +914,7 @@ func (s *Server) rosettaDelete(w http.ResponseWriter, r *http.Request) {
 	s.saveSet(w, set)
 }
 
-// --- pomocnicze ---
+// --- helpers ---
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {

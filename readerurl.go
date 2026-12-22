@@ -10,13 +10,13 @@ import (
 	"time"
 )
 
-// Adres serwera, który dostaje czytnik (TASK-84). Wtyczka przyjmuje go wyłącznie
-// przez Sync.pairServerURL (= Sync.movedURL bez starego adresu, sync.lua); Go
-// musi stosować DOKŁADNIE tę samą regułę przy zapisie „Adresu dla czytników”,
-// przed założeniem urządzenia (kod, kabel) i w odpowiedzi na wykrywanie w LAN.
-// Inaczej panel mówi „Połączono”, a czytnik odrzuca adres i zostaje urządzenie-
-// sierota. Zgodność obu stron pilnują te same przypadki w readerurl_test.go
-// i w tests/sync_test.lua.
+// The server address that a reader receives (TASK-84). The plugin accepts it only
+// through Sync.pairServerURL (= Sync.movedURL without the old address, sync.lua); Go
+// must apply EXACTLY the same rule when saving the "Adres dla czytników" (address for readers),
+// before creating a device (code, cable) and in the response to LAN discovery.
+// Otherwise the panel says "Połączono" (connected) while the reader rejects the address and an orphan
+// device remains. Consistency of both sides is guarded by the same cases in readerurl_test.go
+// and tests/sync_test.lua.
 
 var (
 	readerURLRe  = regexp.MustCompile(`^(https?)://([A-Za-z0-9.\-]+)(.*)$`)
@@ -25,8 +25,8 @@ var (
 	readerIPv4Re = regexp.MustCompile(`^([0-9]+)\.([0-9]+)\.[0-9]+\.[0-9]+$`)
 )
 
-// readerPrivateHost: lustro private_host z sync.lua (host małymi literami) —
-// tam http jest dopuszczalne, bo token nie wychodzi otwartym tekstem do internetu.
+// readerPrivateHost: a mirror of private_host from sync.lua (host in lowercase) --
+// http is acceptable there because the token does not go in clear text to the internet.
 func readerPrivateHost(host string) bool {
 	host = strings.ToLower(host)
 	if host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".ts.net") {
@@ -47,8 +47,8 @@ func readerPrivateHost(host string) bool {
 
 var errReaderURL = errors.New("czytnik przyjmuje tylko adres https://host[:port][/ścieżka] (http:// tylko w sieci domowej, Tailscale albo .local), bez loginu, zapytania i znaków spoza ASCII")
 
-// readerURLOK zwraca adres w postaci, którą zapisze czytnik (bez końcowych „/”),
-// albo błąd, gdy wtyczka by go odrzuciła.
+// readerURLOK returns the address in the form the reader will store (without trailing "/"),
+// or an error when the plugin would reject it.
 func readerURLOK(s string) (string, error) {
 	s = strings.TrimRight(strings.TrimSpace(s), "/")
 	if len(s) > 300 {
@@ -76,14 +76,14 @@ func readerURLOK(s string) (string, error) {
 	return s, nil
 }
 
-// readerURLErr: komunikat dla panelu, gdy skonfigurowany adres nie nadaje się dla czytników.
+// readerURLErr: a message for the panel when the configured address is unsuitable for readers.
 func readerURLErr(pub string, err error) error {
 	return fmt.Errorf("adres dla czytników %s nie nadaje się: %w", pub, err)
 }
 
-// readerURL: adres serwera dla czytników albo błąd mówiący, co poprawić. Tryb
-// komputera (pubFn) zgłasza też niedziałający nasłuch czytników (pubErr): adres
-// wskazywałby port, pod którym słucha ktoś inny.
+// readerURL: the server address for readers or an error saying what to fix. Desktop
+// mode (pubFn) also reports a non-working reader listener (pubErr): the address
+// would point to a port where someone else is listening.
 func (s *Server) readerURL() (string, error) {
 	if s.pubErr != nil {
 		if err := s.pubErr(); err != nil {
@@ -104,10 +104,10 @@ func (s *Server) readerURL() (string, error) {
 	return u, nil
 }
 
-// serveRendezvous: punkt kontaktowy dla `koligilo serve` (TASK-84). Wtyczka
-// domyślnie otwiera sesję kodu w DefaultRendezvous, więc serwer też musi tam
-// szukać kodów — chyba że sam jest tym punktem (public-url na jego hoście) albo
-// podano --rendezvous self. "" = ten serwer.
+// serveRendezvous: the rendezvous point for `koligilo serve` (TASK-84). The plugin
+// by default opens a code session at DefaultRendezvous, so the server must also
+// look for codes there -- unless it is that point itself (public-url on its host) or
+// --rendezvous self was given. "" = this server.
 func serveRendezvous(flagVal, public string) string {
 	f := strings.TrimRight(strings.TrimSpace(flagVal), "/")
 	switch {
@@ -130,6 +130,6 @@ func sameHost(a, b string) bool {
 	return strings.EqualFold(ua.Hostname(), ub.Hostname())
 }
 
-// remotePublicCacheTTL: jak długo pamiętamy public_url zewnętrznego serwera
-// (tryb „Mój serwer”) na potrzeby odpowiedzi na wykrywanie w LAN.
+// remotePublicCacheTTL: how long we remember the external server's public_url
+// ("Mój serwer" mode) for answering LAN discovery.
 const remotePublicCacheTTL = time.Minute

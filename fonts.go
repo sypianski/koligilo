@@ -16,24 +16,24 @@ import (
 	"time"
 )
 
-// Magazyn czcionek (TASK-36, PC-018). Czcionka to dane, nie kod, więc — inaczej
-// niż przy wtyczkach (PC-004) — czytnik nie pyta o każdą zmianę. Zostaje to,
-// co chroni przed nadużyciem: zgoda wyłącznie z czytnika
-// (?fonts_allowed=1 w GET /api/v1/sync), pliki adresowane sha256, twarde limity
-// i walidacja nazwy oraz nagłówka pliku.
+// Font store (TASK-36, PC-018). A font is data, not code, so -- unlike with
+// plugins (PC-004) -- the reader does not ask about every change. What remains
+// is what guards against abuse: consent only from the reader
+// (?fonts_allowed=1 in GET /api/v1/sync), sha256-addressed files, hard limits
+// and validation of the name and the file header.
 //
-// Pliki leżą w <dane>/fonts/<sha256> (bez rozszerzenia; nazwę i typ trzyma
-// FontFile). Ten sam plik wgrany drugi raz daje ten sam sha.
+// Files live in <data>/fonts/<sha256> (no extension; the name and type are kept
+// in FontFile). The same file uploaded a second time yields the same sha.
 
 const (
-	fontMaxSize  = 40 << 20 // jeden plik (duże CJK mają 15–25 MB)
-	fontMaxCount = 300      // zaakceptowanych wersji w magazynie (czekające z czytników mają własne limity)
+	fontMaxSize  = 40 << 20 // one file (large CJK fonts are 15-25 MB)
+	fontMaxCount = 300      // approved versions in the store (pending ones from readers have their own limits)
 )
 
-// Limity czcionek z czytników czekających na akceptację (TASK-68.4). Rodzina to
-// zwykle 4 pliki po 0,1–1 MB, więc 20 plików / 200 MB na czytnik mieści kilka
-// rodzin albo parę dużych krojów CJK; globalnie 60 / 400 MB. Czekające nie
-// zabierają miejsca w fontMaxCount, więc nie blokują dodawania z panelu i katalogu.
+// Limits for fonts from readers awaiting approval (TASK-68.4). A family is
+// usually 4 files of 0.1-1 MB, so 20 files / 200 MB per reader fits a few
+// families or a couple of large CJK faces; globally 60 / 400 MB. Pending ones
+// do not take room in fontMaxCount, so they do not block adding from the panel and catalog.
 const (
 	devPendingFontsMax     = 20
 	devPendingFontBytesMax = 200 << 20
@@ -43,31 +43,31 @@ const (
 
 type FontFile struct {
 	SHA256    string    `json:"sha256"`
-	File      string    `json:"file"` // nazwa pliku na czytniku, np. "Charis-Regular.ttf"
+	File      string    `json:"file"` // file name on the reader, e.g. "Charis-Regular.ttf"
 	Size      int64     `json:"size"`
-	Source    string    `json:"source"`               // upload | urządzenie
-	SourceRef string    `json:"source_ref,omitempty"` // nazwa (ID) urządzenia
-	Approved  bool      `json:"approved"`             // czcionka z urządzenia czeka na admina
+	Source    string    `json:"source"`               // upload | device
+	SourceRef string    `json:"source_ref,omitempty"` // name (ID) of the device
+	Approved  bool      `json:"approved"`             // a font from a device awaits the admin
 	Added     time.Time `json:"added"`
-	Dev       string    `json:"dev,omitempty"`    // TASK-68.4: ID czytnika, który wysłał plik (limity czekających)
-	Active    bool      `json:"active,omitempty"` // tylko w odpowiedzi: ta wersja trafia na czytniki
-	Family    string    `json:"family,omitempty"` // tylko w odpowiedzi: rodzina (fontFamilyName)
+	Dev       string    `json:"dev,omitempty"`    // TASK-68.4: ID of the reader that sent the file (limits on pending ones)
+	Active    bool      `json:"active,omitempty"` // response only: this version goes to the readers
+	Family    string    `json:"family,omitempty"` // response only: the family (fontFamilyName)
 }
 
-// InstalledFont — wpis inwentarza czcionek zarządzanych przez koligilo na czytniku.
+// InstalledFont -- an inventory entry of fonts managed by koligilo on the reader.
 type InstalledFont struct {
 	File   string `json:"file"`
 	SHA256 string `json:"sha256"`
 }
 
-// FontReport — pole "fonts" w POST /api/v1/sync.
+// FontReport -- the "fonts" field in POST /api/v1/sync.
 type FontReport struct {
 	Installed []InstalledFont `json:"installed"`
 }
 
 var fontNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._+()\-]{0,95}\.(?i:ttf|otf|ttc|otc)$`)
 
-// checkFontName: nazwa pliku bez ścieżki, tylko bezpieczne znaki i rozszerzenie czcionki.
+// checkFontName: a file name without a path, only safe characters and a font extension.
 func checkFontName(name string) error {
 	if !fontNameRe.MatchString(name) || strings.Contains(name, "..") {
 		return errors.New("zła nazwa pliku czcionki — dozwolone litery, cyfry, spacja i . _ + ( ) -, rozszerzenie .ttf, .otf, .ttc albo .otc")
@@ -75,7 +75,7 @@ func checkFontName(name string) error {
 	return nil
 }
 
-// checkFontData sprawdza nagłówek (sfnt: TrueType, OpenType/CFF, kolekcja) i zgodność z rozszerzeniem.
+// checkFontData checks the header (sfnt: TrueType, OpenType/CFF, collection) and consistency with the extension.
 func checkFontData(name string, b []byte) error {
 	if len(b) > fontMaxSize {
 		return fmt.Errorf("plik większy niż %d MB", fontMaxSize>>20)
@@ -107,22 +107,22 @@ func (st *Store) fontPath(sha string) string { return filepath.Join(st.fontDir()
 
 type badFont struct{ error }
 
-// AddFont waliduje i zapisuje plik. Ten sam sha → istniejąca wersja (bez zmiany nazwy).
+// AddFont validates and stores the file. The same sha -> the existing version (name unchanged).
 func (st *Store) AddFont(raw []byte, file, source, ref string) (*FontFile, error) {
 	return st.addFont(raw, file, source, ref, "")
 }
 
-// AddDeviceFont: czcionka wysłana przez czytnik d — czeka na akceptację w panelu
-// i podlega limitom czekających (TASK-68.4).
+// AddDeviceFont: a font sent by reader d -- it awaits approval in the panel
+// and is subject to the pending limits (TASK-68.4).
 func (st *Store) AddDeviceFont(raw []byte, file string, d *Device) (*FontFile, error) {
 	st.mu.Lock()
-	ref, id := fmt.Sprintf("%s (%s)", d.Name, d.ID), d.ID // d.Name zmienia Rename pod zamkiem
+	ref, id := fmt.Sprintf("%s (%s)", d.Name, d.ID), d.ID // d.Name is changed by Rename under the lock
 	st.mu.Unlock()
 	return st.addFont(raw, file, SrcDevice, ref, id)
 }
 
-// checkFontRoomLocked: czy jest miejsce na nową wersję. Czekające z czytnika
-// liczą się osobno (per czytnik i globalnie), pozostałe do fontMaxCount. Pod st.mu.
+// checkFontRoomLocked: is there room for a new version. Pending ones from a reader
+// are counted separately (per reader and globally), the rest toward fontMaxCount. Under st.mu.
 func (st *Store) checkFontRoomLocked(pending bool, devID string, size int64) error {
 	var approved, n, dn int
 	var total, dtotal int64
@@ -175,7 +175,7 @@ func (st *Store) addFont(raw []byte, file, source, ref, devID string) (*FontFile
 		return nil, err
 	}
 	st.mu.Unlock()
-	// Plik adresowany treścią — zapis poza zamkiem jest bezpieczny.
+	// The file is content-addressed -- writing outside the lock is safe.
 	if err := os.MkdirAll(st.fontDir(), 0o700); err != nil {
 		return nil, err
 	}
@@ -196,14 +196,14 @@ func (st *Store) addFont(raw []byte, file, source, ref, devID string) (*FontFile
 		c := *v
 		return &c, nil
 	}
-	// równoległe wysyłki mogły zająć miejsce, kiedy zapisywaliśmy plik
+	// parallel uploads may have taken the room while we were writing the file
 	if err := st.checkFontRoomLocked(pending, devID, size); err != nil {
 		if created {
 			os.Remove(p)
 		}
 		return nil, err
 	}
-	// Plik mógł zniknąć, jeśli równoległa wysyłka tej samej treści odbiła się od limitu.
+	// The file may have vanished if a parallel upload of the same content bounced off the limit.
 	if _, err := os.Stat(p); err != nil {
 		if err := writeAtomic(p, raw); err != nil {
 			return nil, err
@@ -218,9 +218,9 @@ func (st *Store) addFont(raw []byte, file, source, ref, devID string) (*FontFile
 	return &c, st.saveLocked()
 }
 
-// activeFontsLocked: dla każdej nazwy pliku najnowsza zaakceptowana wersja.
-// Nazwy porównujemy bez wielkości liter (TASK-70): na FAT/exFAT i w macOS
-// „Foo.ttf” i „foo.ttf” to jeden plik, więc na czytnik nie mogą trafić oba.
+// activeFontsLocked: for each file name, the newest approved version.
+// Names are compared case-insensitively (TASK-70): on FAT/exFAT and in macOS
+// "Foo.ttf" and "foo.ttf" are one file, so both must not reach the reader.
 func (st *Store) activeFontsLocked() map[string]*FontFile {
 	act := map[string]*FontFile{}
 	for _, v := range st.S.Fonts {
@@ -236,7 +236,7 @@ func (st *Store) activeFontsLocked() map[string]*FontFile {
 	return act
 }
 
-// ListFonts: wszystkie wersje; Active oznacza tę, która trafia na czytniki.
+// ListFonts: all versions; Active marks the one that goes to the readers.
 func (st *Store) ListFonts() []FontFile {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -274,8 +274,8 @@ func (st *Store) ApproveFont(sha string) (*FontFile, error) {
 	return &c, nil
 }
 
-// DeleteFont usuwa wersję z magazynu; czytniki, które ją mają, usuną plik przy
-// następnej synchronizacji (o ile nie ma nowszej wersji tej samej nazwy).
+// DeleteFont removes a version from the store; readers that have it will delete the file at
+// the next sync (unless there is a newer version of the same name).
 func (st *Store) DeleteFont(sha string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -290,8 +290,8 @@ func (st *Store) DeleteFont(sha string) error {
 	return nil
 }
 
-// FontTarget zwraca stan docelowy czcionek urządzenia i zapamiętuje, czy
-// czytnik zgłosił zgodę. Zgoda pochodzi wyłącznie z żądania czytnika.
+// FontTarget returns the device's target font state and remembers whether the
+// reader reported consent. Consent comes solely from the reader's request.
 func (st *Store) FontTarget(d *Device, allowed bool) []FontFile {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -313,7 +313,7 @@ func (st *Store) FontTarget(d *Device, allowed bool) []FontFile {
 	return out
 }
 
-// ReportFonts zapisuje inwentarz czcionek zarządzanych przez koligilo.
+// ReportFonts stores the inventory of fonts managed by koligilo.
 func (st *Store) ReportFonts(d *Device, rep *FontReport) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -329,12 +329,12 @@ func (st *Store) ReportFonts(d *Device, rep *FontReport) error {
 		inv = append(inv, InstalledFont{File: f.File, SHA256: f.SHA256})
 	}
 	sort.Slice(inv, func(i, j int) bool { return inv[i].File < inv[j].File })
-	d.FontInventory = inv // nowe slice'y, nie modyfikacja w miejscu
+	d.FontInventory = inv // new slices, no in-place modification
 	d.FontReportAt = &now
 	return st.saveLocked()
 }
 
-// FontForDevice: ścieżka pliku, o ile urządzenie ma zgodę, a wersja jest zaakceptowana.
+// FontForDevice: the file path, provided the device has consent and the version is approved.
 func (st *Store) FontForDevice(d *Device, sha string) (string, int) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -351,11 +351,11 @@ func (st *Store) FontForDevice(d *Device, sha string) (string, int) {
 	return st.fontPath(sha), 200
 }
 
-// fontFamilyName to rodzina pliku, wspólna dla panelu i filtra czytników.
-// Katalog zapisuje nazwę rodziny w SourceRef; reszta dostaje ją z nazwy pliku
-// (początek przed pierwszym „-”, „_” jako spacja). Ta sama reguła jest w
-// web/app.js (fontFamily) — zmieniaj obie naraz. Nie czytamy tabeli `name`
-// z pliku: panel i serwer musiałyby się zgadzać co do każdego dziwnego kroju.
+// fontFamilyName is the family of a file, shared by the panel and the reader filter.
+// The catalog stores the family name in SourceRef; the rest get it from the file name
+// (the part before the first "-", "_" as a space). The same rule is in
+// web/app.js (fontFamily) -- change both together. We do not read the `name` table
+// from the file: the panel and server would have to agree on every odd face.
 func fontFamilyName(f *FontFile) string {
 	if f.Source == SrcCatalog && f.SourceRef != "" {
 		return f.SourceRef
@@ -379,10 +379,10 @@ func (d *Device) fontOff(family string) bool {
 
 const fontsOffMax = 200
 
-// SetFontFamily włącza albo wyłącza rodzinę dla czytnika (devID "*" = wszystkie).
-// Wyłączenie wyrzuca jej pliki ze stanu docelowego, więc czytnik usunie je przy
-// następnej synchronizacji (tylko te z manifestu koligilo). Wyłączyć można
-// wyłącznie rodzinę, która jest w magazynie.
+// SetFontFamily enables or disables a family for a reader (devID "*" = all).
+// Disabling drops its files from the target state, so the reader removes them at the
+// next sync (only those in the koligilo manifest). Only a family
+// that is in the store can be disabled.
 func (st *Store) SetFontFamily(devID, family string, on bool) error {
 	family = strings.TrimSpace(family)
 	if family == "" || len(family) > 100 || strings.ContainsAny(family, "\x00\n\r") {
@@ -434,8 +434,8 @@ func (st *Store) SetFontFamily(devID, family string, on bool) error {
 	return st.saveLocked()
 }
 
-// FontStored: ścieżka pliku z magazynu, o ile wersja jest zapisana (bez względu
-// na akceptację i zgodę czytnika — to widok administratora).
+// FontStored: the file path from the store, provided the version is stored (regardless
+// of approval and reader consent -- this is the administrator's view).
 func (st *Store) FontStored(sha string) (string, bool) {
 	if !shaRe.MatchString(sha) {
 		return "", false
@@ -487,10 +487,10 @@ func (s *Server) fontDownload(w http.ResponseWriter, r *http.Request, d *Device)
 	http.ServeContent(w, r, sha, time.Time{}, f)
 }
 
-// adminFontFile oddaje bajty zapisanej czcionki do podglądu w panelu (próbka
-// kroju). W odróżnieniu od fontDownload nie wymaga zgody czytnika ani
-// akceptacji: admin ma prawo obejrzeć także to, co jeszcze czeka na decyzję.
-// Plik jest adresowany sha256, więc treść pod danym adresem się nie zmienia.
+// adminFontFile returns the bytes of a stored font for preview in the panel (a typeface
+// sample). Unlike fontDownload it requires neither reader consent nor
+// approval: the admin may also view what still awaits a decision.
+// The file is sha256-addressed, so the content at a given address does not change.
 func (s *Server) adminFontFile(w http.ResponseWriter, r *http.Request) {
 	sha := r.PathValue("sha")
 	p, ok := s.st.FontStored(sha)
@@ -511,8 +511,8 @@ func (s *Server) adminFontFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminFontAssign: {"device": "<id>" | "*", "family": "Literata", "on": false}.
-// Przydział to tylko filtr stanu docelowego; zgodę na czcionki nadal daje
-// wyłącznie czytnik (PC-018).
+// An assignment is only a target-state filter; consent for fonts is still given
+// solely by the reader (PC-018).
 func (s *Server) adminFontAssign(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Device string `json:"device"`
@@ -550,9 +550,9 @@ func fontError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// deviceFontUpload: czytnik wysyła czcionkę ze swojego katalogu fonts/ (surowe
-// ciało, nazwa w ?file=). Wersja trafia jako niezaakceptowana — dopóki admin
-// jej nie zatwierdzi w panelu, nie jest dystrybuowana na inne czytniki.
+// deviceFontUpload: the reader sends a font from its fonts/ directory (raw
+// body, name in ?file=). The version arrives unapproved -- until the admin
+// approves it in the panel, it is not distributed to other readers.
 func (s *Server) deviceFontUpload(w http.ResponseWriter, r *http.Request, d *Device) {
 	r.Body = http.MaxBytesReader(w, r.Body, fontMaxSize+1<<10)
 	raw, err := io.ReadAll(r.Body)
@@ -571,8 +571,8 @@ func (s *Server) adminFonts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"fonts": s.st.ListFonts()})
 }
 
-// adminFontUpload: multipart, pole "file"; nazwa pliku z nagłówka części
-// (bez ścieżki) albo z pola "name", gdy panel chce ją zmienić.
+// adminFontUpload: multipart, field "file"; the file name from the part header
+// (without a path) or from the "name" field when the panel wants to change it.
 func (s *Server) adminFontUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, fontMaxSize+1<<20)
 	f, hdr, err := r.FormFile("file")
@@ -624,7 +624,7 @@ func (s *Server) adminFontDelete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// fontsWire — pole "fonts" w GET /api/v1/sync.
+// fontsWire -- the "fonts" field in GET /api/v1/sync.
 func fontsWire(vs []FontFile) []map[string]any {
 	out := []map[string]any{}
 	for _, v := range vs {

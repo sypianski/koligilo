@@ -6,53 +6,53 @@ import (
 	"strings"
 )
 
-// Mapowanie przycisków gamepada dla wtyczki KOPad (TASK-25, TASK-26, TASK-27;
-// decyzje PC-010, PC-011, PC-012, PC-014). Jedyna wspólna wartość pliku
-// settings/kopad.lua to `padmap`:
+// Gamepad button mapping for the KOPad plugin (TASK-25, TASK-26, TASK-27;
+// decisions PC-010, PC-011, PC-012, PC-014). The only shared value of the file
+// settings/kopad.lua is `padmap`:
 //
 //	padmap = {
 //	    version = 1,
-//	    layouts = { <układ> = { <kontrolka> = "<rola>" } },  -- fizyczny przycisk → rola
-//	    actions = { <rola> = "<akcja>" },                    -- rola → akcja w czytaniu
-//	    quick = { <zestaw> = { <kierunek> = "<akcja>" } },   -- koło pod prawą gałką
+//	    layouts = { <layout> = { <control> = "<role>" } },   -- physical button -> role
+//	    actions = { <role> = "<action>" },                   -- role -> action while reading
+//	    quick = { <set> = { <direction> = "<action>" } },    -- wheel under the right stick
 //	}
 //
-// `actions` (PC-014) jest opcjonalne i addytywne w version 1: dotyczy roli, nie
-// kontrolki, więc jest wspólne dla wszystkich układów, a stara wtyczka kopad
-// po prostu je pomija.
+// `actions` (PC-014) is optional and additive in version 1: it applies to a role, not to a
+// control, so it is shared by all layouts, and an old kopad plugin
+// simply ignores it.
 //
-// `quick` (PC-021, kopad TASK-26) też jest opcjonalne i addytywne: koło szybkich
-// akcji pod prawą gałką, dwa zestawy — `reading` (czytanie, EPUB i PDF) i `files`
-// (przeglądarka plików). Zestaw obecny w wartości ZASTĘPUJE wbudowany w całości:
-// kierunek, którego nie wymienia, jest pusty. `x_modifier` nie może być w kole, a
-// `files` przyjmuje tylko akcje działające bez otwartej książki.
+// `quick` (PC-021, kopad TASK-26) is also optional and additive: a quick-action
+// wheel under the right stick, two sets -- `reading` (reading, EPUB and PDF) and `files`
+// (file browser). A set present in the value REPLACES the built-in one entirely:
+// a direction it does not list is empty. `x_modifier` cannot be in the wheel, and
+// `files` accepts only actions that work without an open book.
 //
-// Słownik (układy, kontrolki fizyczne, role, akcje) jest kontraktem z wtyczką kopad
-// (padmap.lua w ~/projekti/koreader-kopad) i z panelem (web/padmap.js) —
-// zmiana wymaga zmiany we wszystkich trzech miejscach; zgodność z panelem
-// pilnuje TestPadmapVocabularyMatchesPanel. Wtyczka tylko ostrzega i pomija
-// to, czego nie rozumie; serwer jest ostrzejszy i takiej wartości nie przyjmie,
-// żeby panel nie zapisał czegoś, co czytniki będą po cichu ignorować.
+// The vocabulary (layouts, physical controls, roles, actions) is a contract with the kopad plugin
+// (padmap.lua in ~/projekti/koreader-kopad) and with the panel (web/padmap.js) --
+// a change requires a change in all three places; consistency with the panel
+// is guarded by TestPadmapVocabularyMatchesPanel. The plugin only warns and skips
+// what it does not understand; the server is stricter and will not accept such a value,
+// so that the panel does not save something the readers would silently ignore.
 
-// padmapID — ID wartości (wpis Key w grupie kopad).
+// padmapID -- the value ID (a Key entry in the kopad group).
 const padmapID = kopadFile + "|padmap"
 
 const padmapVersion = 1
 
-// Kolejność jak w interfejsie (valve na końcu — dodany w TASK-26).
+// Order as in the interface (valve last -- added in TASK-26).
 var padmapLayouts = []string{"xbox", "playstation", "nintendo", "valve"}
 
-// Kontrolki fizyczne: pozycje SDL3 (te same na każdym padzie).
+// Physical controls: SDL3 positions (the same on every pad).
 var padmapControls = []string{
 	"south", "east", "west", "north", "back", "start",
 	"lshoulder", "rshoulder", "ltrigger", "rtrigger",
 }
 
-// Role kopad (etykiety Xbox).
+// kopad roles (Xbox labels).
 var padmapRoles = []string{"a", "b", "x", "y", "select", "start", "lb", "rb", "lt", "rt"}
 
-// Akcje roli w czytaniu (PC-014), w kolejności jak w interfejsie. Znaczenie każdej
-// opisuje padmap.lua (ACTION_ORDER) po stronie wtyczki.
+// Role actions while reading (PC-014), in the order of the interface. The meaning of each
+// is described by padmap.lua (ACTION_ORDER) on the plugin side.
 var padmapActions = []string{
 	"next_page", "prev_page", "pages_forward_10", "pages_back_10", "next_chapter",
 	"prev_chapter", "first_page", "last_page", "back_location", "forward_location",
@@ -65,17 +65,17 @@ var padmapActions = []string{
 	"frontlight_down", "screenshot", "cheat_sheet", "x_modifier", "none",
 }
 
-// Co każda rola robi w czytaniu bez nadpisania (padmap.lua DEFAULT_ACTIONS).
-// Brak B: nie ma identyfikatora akcji; od kopad TASK-11 B wraca do poprzedniego
-// miejsca (jak back_location). Start = config_menu od kopad TASK-13 (wcześniej footer_menu).
+// What each role does while reading without an override (padmap.lua DEFAULT_ACTIONS).
+// No B: there is no action identifier; since kopad TASK-11 B returns to the previous
+// location (like back_location). Start = config_menu since kopad TASK-13 (earlier footer_menu).
 var padmapDefaultActions = map[string]string{
 	"a": "sentence_select", "x": "x_modifier", "y": "highlights",
 	"lb": "prev_page", "rb": "next_page", "lt": "prev_page", "rt": "next_page",
 	"select": "top_menu", "start": "config_menu",
 }
 
-// Koło szybkich akcji (PC-021): kierunki gałki zgodnie z ruchem wskazówek zegara od
-// góry, zestawy i akcje dozwolone w przeglądarce plików (padmap.lua: QUICK_*).
+// Quick-action wheel (PC-021): stick directions clockwise from the
+// top, sets and actions allowed in the file browser (padmap.lua: QUICK_*).
 var padmapQuickDirs = []string{"up", "up_right", "right", "down_right", "down", "down_left", "left", "up_left"}
 var padmapQuickSets = []string{"reading", "files"}
 var padmapQuickFilesActions = []string{
@@ -110,11 +110,11 @@ func sortedKeys(m map[string]any) []string {
 	return out
 }
 
-// validatePadmap sprawdza literał wartości `padmap`: tabela z kluczami
-// tekstowymi, version == 1 (liczba), opcjonalne layouts z wpisami wyłącznie
-// dla znanych układów, a w nich kontrolka → rola ze słownika, oraz opcjonalne
-// actions: rola → akcja ze słownika (PC-014). Błąd jest czytelnym komunikatem
-// po polsku.
+// validatePadmap checks the literal of the `padmap` value: a table with text
+// keys, version == 1 (a number), optional layouts with entries only
+// for known layouts, and in them control -> role from the vocabulary, and optional
+// actions: role -> action from the vocabulary (PC-014). The error is a readable message
+// in Polish.
 func validatePadmap(lit string) error {
 	v, err := decodeLua(lit)
 	if err != nil {
@@ -181,8 +181,8 @@ func validatePadmapLayouts(raw any) error {
 	return nil
 }
 
-// validatePadmapActions: tabela rola → akcja, obie ze słownika. Pusta tabela jest
-// poprawna (panel jej nie zapisuje, ale nie ma powodu jej odrzucać).
+// validatePadmapActions: a role -> action table, both from the vocabulary. An empty table is
+// valid (the panel does not save it, but there is no reason to reject it).
 func validatePadmapActions(raw any) error {
 	actions, ok := raw.(map[string]any)
 	if !ok {
@@ -203,8 +203,8 @@ func validatePadmapActions(raw any) error {
 	return nil
 }
 
-// validatePadmapQuick: zestaw → kierunek → akcja (PC-021). Pusty zestaw jest
-// poprawny (koło bez akcji); „none” = pusty kierunek.
+// validatePadmapQuick: set -> direction -> action (PC-021). An empty set is
+// valid (a wheel without actions); "none" = an empty direction.
 func validatePadmapQuick(raw any) error {
 	quick, ok := raw.(map[string]any)
 	if !ok {
@@ -238,8 +238,8 @@ func validatePadmapQuick(raw any) error {
 	return nil
 }
 
-// validateValue: semantyka wartości, dla których serwer zna format (na razie
-// tylko padmap). Wywoływana po decodeLua, przy zapisie z panelu.
+// validateValue: semantics of values whose format the server knows (so far
+// only padmap). Called after decodeLua, when saving from the panel.
 func validateValue(id, lit string) error {
 	if id == padmapID {
 		return validatePadmap(lit)

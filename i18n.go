@@ -10,23 +10,23 @@ import (
 	"sync"
 )
 
-// Tłumaczenie napisów, które serwer oddaje panelowi (TASK-67.4).
+// Translation of strings the server returns to the panel (TASK-67.4).
 //
-// Polski tekst jest KLUCZEM (tak samo jak w wtyczce: plugin/…/i18n.lua).
-// Katalog angielski (enCatalog w i18n_en.go) mapuje polski napis na angielski;
-// brak wpisu = zwracany jest polski oryginał. Kod serwera nadal pisze po
-// polsku, a tłumaczenie dzieje się w dwóch miejscach:
-//   - writeJSON: wartości pod kluczami "error" i "message" odpowiedzi,
-//   - localizedCatalog/localizedCategories: Name/Description/Warning grup.
+// The Polish text is the KEY (same as in the plugin: plugin/.../i18n.lua).
+// The English catalog (enCatalog in i18n_en.go) maps a Polish string to English;
+// no entry = the Polish original is returned. Server code still writes in
+// Polish, and translation happens in two places:
+//   - writeJSON: values under the "error" and "message" keys of the response,
+//   - localizedCatalog/localizedCategories: Name/Description/Warning of the catalog groups.
 //
-// Język wynika WYŁĄCZNIE z nagłówka X-Koligilo-Lang ("en…" daje angielski;
-// inna wartość albo brak nagłówka — polski). Accept-Language jest ignorowany:
-// polski panel nie wysyła nagłówka, a przeglądarka en-* nie może mu zmienić języka. API czytników (/api/v1/*) nie jest tłumaczone.
+// The language comes SOLELY from the X-Koligilo-Lang header ("en..." gives English;
+// any other value or no header -- Polish). Accept-Language is ignored:
+// the Polish panel sends no header, and an en-* browser cannot change its language. The reader API (/api/v1/*) is not translated.
 
-// langHeader to nagłówek, którym panel mówi, w jakim języku chce komunikaty.
+// langHeader is the header by which the panel says which language it wants messages in.
 const langHeader = "X-Koligilo-Lang"
 
-// langOf zwraca "en" albo "pl" dla żądania.
+// langOf returns "en" or "pl" for a request.
 func langOf(r *http.Request) string {
 	if h := strings.ToLower(strings.TrimSpace(r.Header.Get(langHeader))); h != "" {
 		if strings.HasPrefix(h, "en") {
@@ -37,14 +37,14 @@ func langOf(r *http.Request) string {
 	return "pl"
 }
 
-// langWriter niesie język żądania do writeJSON. Powstaje wyłącznie dla języka
-// innego niż polski (po polsku odpowiedzi idą bez żadnej nakładki).
+// langWriter carries the request language to writeJSON. It is created only for a language
+// other than Polish (in Polish, responses go without any wrapper).
 type langWriter struct {
 	http.ResponseWriter
 	lang string
 }
 
-// Unwrap pozwala http.ResponseController (m.in. ReverseProxy) dojść do prawdziwego zapisu.
+// Unwrap lets http.ResponseController (incl. ReverseProxy) reach the real writer.
 func (w *langWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *langWriter) Flush() {
@@ -53,9 +53,9 @@ func (w *langWriter) Flush() {
 	}
 }
 
-// withLang owija handler: dla żądań panelu (/api/*, poza /api/v1/* czytników)
-// w języku angielskim podstawia nakładkę langWriter. Owija się jedno miejsce —
-// newHTTPServer — więc obejmuje też odpowiedzi guard() i proxy „Mój serwer”.
+// withLang wraps a handler: for panel requests (/api/*, except the readers' /api/v1/*)
+// in English it substitutes the langWriter wrapper. It is wrapped in one place --
+// newHTTPServer -- so it also covers guard() responses and the "Mój serwer" ("My server") proxy.
 func withLang(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -66,13 +66,13 @@ func withLang(h http.Handler) http.Handler {
 	})
 }
 
-// fmtVerb: czasowniki fmt w kluczach katalogu (polskie formaty z kodu).
+// fmtVerb: fmt verbs in catalog keys (Polish formats from the code).
 var fmtVerb = regexp.MustCompile(`%[sdvqw]`)
 
 type trPattern struct {
 	re *regexp.Regexp
 	en string
-	n  int // liczba czasowników (przechwyconych wartości)
+	n  int // number of verbs (captured values)
 }
 
 var (
@@ -80,9 +80,9 @@ var (
 	patList []trPattern
 )
 
-// patterns buduje (raz) wzorce z kluczy katalogu zawierających czasowniki fmt:
-// stałe części klucza są dosłowne, czasowniki łapią dowolny tekst.
-// Dłuższe klucze idą pierwsze, żeby bardziej szczegółowy wzorzec wygrywał.
+// patterns builds (once) patterns from catalog keys containing fmt verbs:
+// the constant parts of a key are literal, the verbs match any text.
+// Longer keys go first, so that a more specific pattern wins.
 func patterns() []trPattern {
 	patOnce.Do(func() {
 		keys := make([]string, 0, len(enCatalog))
@@ -101,10 +101,10 @@ func patterns() []trPattern {
 			en := enCatalog[pl]
 			n := len(fmtVerb.FindAllString(pl, -1))
 			if len(fmtVerb.FindAllString(en, -1)) != n {
-				continue // szablon angielski musi mieć tyle samo czasowników
+				continue // the English template must have the same number of verbs
 			}
 			if strings.TrimSpace(fmtVerb.ReplaceAllString(pl, "")) == "" {
-				continue // sam czasownik złapałby wszystko
+				continue // a lone verb would match everything
 			}
 			parts := fmtVerb.Split(pl, -1)
 			for i := range parts {
@@ -120,8 +120,8 @@ func patterns() []trPattern {
 	return patList
 }
 
-// tr tłumaczy polski napis na język lang. Dla "pl" (i każdego innego niż "en"),
-// pustego napisu albo napisu spoza katalogu zwraca go bez zmian.
+// tr translates a Polish string into the language lang. For "pl" (and anything other than "en"),
+// an empty string, or a string outside the catalog it returns the string unchanged.
 func tr(lang, pl string) string {
 	if lang != "en" || pl == "" {
 		return pl
@@ -136,7 +136,7 @@ func tr(lang, pl string) string {
 		}
 		i := 0
 		return fmtVerb.ReplaceAllStringFunc(p.en, func(string) string {
-			// przechwycona wartość też bywa znanym komunikatem (np. %w z błędem w środku)
+			// the captured value may itself be a known message (e.g. %w with an error inside)
 			v := tr(lang, m[1+i])
 			i++
 			return v
@@ -145,7 +145,7 @@ func tr(lang, pl string) string {
 	return pl
 }
 
-// trScripts tłumaczy listę pism z katalogu czcionek („łacina, cyrylica”) element po elemencie.
+// trScripts translates the list of scripts from the font catalog ("łacina, cyrylica") element by element.
 func trScripts(lang, s string) string {
 	if lang != "en" {
 		return s
@@ -157,8 +157,8 @@ func trScripts(lang, s string) string {
 	return strings.Join(parts, ", ")
 }
 
-// trTree: tylko wartości tekstowe pod kluczami error i message są komunikatami
-// serwera; pod innymi (name, label, preview…) bywają dane użytkownika.
+// trTree: only text values under the error and message keys are server
+// messages; under others (name, label, preview...) there may be user data.
 func trTree(n any, lang string) any {
 	switch t := n.(type) {
 	case map[string]any:
@@ -179,8 +179,8 @@ func trTree(n any, lang string) any {
 	return n
 }
 
-// translateJSON serializuje v, tłumaczy pola error/message i serializuje ponownie
-// (bez escapowania HTML; liczby przechodzą bez zmian dzięki UseNumber).
+// translateJSON serializes v, translates the error/message fields and serializes again
+// (without HTML escaping; numbers pass unchanged thanks to UseNumber).
 func translateJSON(v any, lang string) ([]byte, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {
@@ -202,13 +202,13 @@ func translateJSON(v any, lang string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// localizedCatalog zwraca KOPIĘ katalogu grup z przetłumaczonymi tekstami
-// (Name, Description, Warning). ID, kategoria, wpisy i flagi zostają bez zmian,
-// a globalny Catalog nie jest mutowany. Do walidacji i synchronizacji służy
-// nadal oryginalny Catalog.
+// localizedCatalog returns a COPY of the group catalog with translated texts
+// (Name, Description, Warning). ID, category, entries and flags stay unchanged,
+// and the global Catalog is not mutated. The original Catalog is still
+// used for validation and synchronization.
 func localizedCatalog(lang string) []Group {
 	out := make([]Group, len(Catalog))
-	for i, g := range Catalog { // g to kopia; Entries tylko współdzielone (nie zmieniamy ich)
+	for i, g := range Catalog { // g is a copy; Entries are only shared (we do not change them)
 		g.Name = tr(lang, g.Name)
 		g.Description = tr(lang, g.Description)
 		g.Warning = tr(lang, g.Warning)
@@ -217,7 +217,7 @@ func localizedCatalog(lang string) []Group {
 	return out
 }
 
-// localizedNever: lista „zostaje na urządzeniu” (TASK-73: do tej pory tylko po polsku także w panelu EN).
+// localizedNever: the "stays on the device" list (TASK-73: until now only in Polish, also in the EN panel).
 func localizedNever(lang string) []NeverItem {
 	out := make([]NeverItem, len(NeverSynced))
 	for i, n := range NeverSynced {
@@ -226,7 +226,7 @@ func localizedNever(lang string) []NeverItem {
 	return out
 }
 
-// localizedCategories: jak localizedCatalog, dla nazw kategorii.
+// localizedCategories: like localizedCatalog, for category names.
 func localizedCategories(lang string) []Category {
 	out := make([]Category, len(Categories))
 	for i, c := range Categories {

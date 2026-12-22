@@ -9,20 +9,20 @@ import (
 	"time"
 )
 
-// Kontrola adresów połączeń wychodzących (TASK-68.3).
+// Control of outgoing connection addresses (TASK-68.3).
 //
-// Sprawdzamy adres, z którym gniazdo NAPRAWDĘ się łączy — w net.Dialer.Control,
-// czyli PO rozwiązaniu DNS, osobno dla każdej próby (każdego adresu A/AAAA).
-// Kontrola nazwy hosta przed połączeniem nie wystarcza: nazwa może przy drugim
-// zapytaniu wskazać 127.0.0.1 (DNS rebinding), a przekierowania i Happy Eyeballs
-// próbują kolejnych adresów.
+// We check the address the socket REALLY connects to -- in net.Dialer.Control,
+// i.e. AFTER DNS resolution, separately for each attempt (each A/AAAA address).
+// Checking the host name before connecting is not enough: on a second
+// lookup the name may point to 127.0.0.1 (DNS rebinding), and redirects and Happy Eyeballs
+// try further addresses.
 //
-// Każde miejsce, które łączy się z adresem spoza programu, ma własną politykę
-// (listę zablokowanych zakresów): słowniki z katalogu (dictcatalog.go) blokują
-// wszystko poza publicznym internetem, a „Sprawdź połączenie” (conncheck.go)
-// tylko adresy samego serwera — patrz connServePolicy.
+// Every place that connects to an address from outside the program has its own policy
+// (a list of blocked ranges): dictionaries from the catalog (dictcatalog.go) block
+// everything except the public internet, and "Sprawdź połączenie" (conncheck.go, "Check connection")
+// blocks only the server's own addresses -- see connServePolicy.
 
-// dialPolicy: zablokowane zakresy adresów. nil = wolno wszystko.
+// dialPolicy: blocked address ranges. nil = everything allowed.
 type dialPolicy []netip.Prefix
 
 func mustPolicy(cidrs ...string) dialPolicy {
@@ -33,12 +33,12 @@ func mustPolicy(cidrs ...string) dialPolicy {
 	return p
 }
 
-// errAddrBlocked: połączenie odrzucone przez politykę (bez adresu w treści —
-// komunikat trafia do panelu, a adres zdradzałby, dokąd próbowano się dostać).
+// errAddrBlocked: connection rejected by the policy (no address in the text --
+// the message goes to the panel, and an address would reveal where it tried to reach).
 var errAddrBlocked = errors.New("adres niedozwolony")
 
-// blocked mówi, czy z tym adresem nie wolno się łączyć. Adresy IPv4 zapisane
-// jako IPv6 (::ffff:127.0.0.1) sprawdzamy jako IPv4, strefę (fe80::1%eth0) zdejmujemy.
+// blocked says whether connecting to this address is forbidden. IPv4 addresses written
+// as IPv6 (::ffff:127.0.0.1) are checked as IPv4, the zone (fe80::1%eth0) is stripped.
 func (p dialPolicy) blocked(a netip.Addr) bool {
 	if p == nil {
 		return false
@@ -55,7 +55,7 @@ func (p dialPolicy) blocked(a netip.Addr) bool {
 	return false
 }
 
-// control: net.Dialer.Control — address to już „ip:port” po rozwiązaniu DNS.
+// control: net.Dialer.Control -- address is already "ip:port" after DNS resolution.
 func (p dialPolicy) control(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
 	if err != nil || p.blocked(ap.Addr()) {
@@ -64,7 +64,7 @@ func (p dialPolicy) control(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// dialer zwraca net.Dialer z kontrolą adresu (dla nil — bez kontroli).
+// dialer returns a net.Dialer with address control (for nil -- no control).
 func (p dialPolicy) dialer(timeout time.Duration) *net.Dialer {
 	d := &net.Dialer{Timeout: timeout}
 	if p != nil {
@@ -74,11 +74,11 @@ func (p dialPolicy) dialer(timeout time.Duration) *net.Dialer {
 }
 
 var (
-	// dictDialPolicy: pobieranie słowników z katalogu łączy się WYŁĄCZNIE z publicznym
-	// internetem — nawet gdy host z listy kiedyś wskaże sieć wewnętrzną, serwer nie
-	// zrobi z tego sondy. Poza zakresami z net.IP (loopback, prywatne, link-local,
-	// multicast, nieokreślony) także CGNAT/Tailscale, zarezerwowane i zakresy
-	// tunelujące IPv4 w IPv6 (NAT64, 6to4, Teredo), którymi da się obejść listę IPv4.
+	// dictDialPolicy: downloading dictionaries from the catalog connects ONLY to the public
+	// internet -- even if a host from the list ever points to the internal network, the server will not
+	// turn that into a probe. Besides the net.IP ranges (loopback, private, link-local,
+	// multicast, unspecified) also CGNAT/Tailscale, reserved ranges and ranges
+	// tunneling IPv4 in IPv6 (NAT64, 6to4, Teredo) that could be used to bypass the IPv4 list.
 	dictDialPolicy = mustPolicy(
 		"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
 		"172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15",
@@ -87,27 +87,27 @@ var (
 		"fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8",
 	)
 
-	// connServePolicy: „Sprawdź połączenie” na serwerze (koligilo serve, VPS).
-	// Adres konta (kosync, Wallabag, WebDAV/FTP, Rosetta) mógł przyjść z czytnika
-	// przez synchronizację grup, więc nie wolno nim sięgnąć do samego serwera:
-	// loopback (usługi nasłuchujące tylko na 127.0.0.1), link-local (metadane
-	// chmury 169.254.169.254, fe80::/10; AWS ma też fd00:ec2::254), nieokreślony
-	// (0.0.0.0 i :: na Linuksie trafiają w localhost), multicast i broadcast.
+	// connServePolicy: "Sprawdź połączenie" ("Check connection") on the server (koligilo serve, VPS).
+	// An account address (kosync, Wallabag, WebDAV/FTP, Rosetta) may have come from a reader
+	// through reader-group sync, so it must not be used to reach the server itself:
+	// loopback (services listening only on 127.0.0.1), link-local (cloud
+	// metadata 169.254.169.254, fe80::/10; AWS also has fd00:ec2::254), unspecified
+	// (0.0.0.0 and :: on Linux hit localhost), multicast and broadcast.
 	//
-	// Adresy prywatne (10/8, 172.16/12, 192.168/16, fc00::/7) i CGNAT/Tailscale
-	// (100.64/10) ZOSTAJĄ dozwolone: kosync czy WebDAV w sieci domowej albo
-	// w tailnecie to zwykły przypadek, a test i tak loguje się wyłącznie zapisanym
-	// kontem i nie przepisuje odpowiedzi serwera do komunikatu.
+	// Private addresses (10/8, 172.16/12, 192.168/16, fc00::/7) and CGNAT/Tailscale
+	// (100.64/10) STAY allowed: kosync or WebDAV on a home network or
+	// in a tailnet is an ordinary case, and the test logs in only with the saved
+	// account and does not copy the server's response into the message.
 	//
-	// Tryb komputera (panel lokalny, Server.trustAdmin) nie ma żadnej blokady:
-	// kosync na localhost jest tam legalny, a panel widzi tylko ta sama maszyna.
+	// Desktop mode (local panel, Server.trustAdmin) has no blocking at all:
+	// kosync on localhost is legitimate there, and the panel is seen only by the same machine.
 	connServePolicy = mustPolicy(
 		"0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32",
 		"::/128", "::1/128", "fe80::/10", "ff00::/8", "fd00:ec2::254/128",
 	)
 )
 
-// selfAddrs: adresy interfejsów tej maszyny. Zmienna, żeby test mógł podstawić własne.
+// selfAddrs: this machine's interface addresses. A variable so a test can substitute its own.
 var selfAddrs = func() []netip.Addr {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
@@ -129,13 +129,13 @@ var selfAddrs = func() []netip.Addr {
 	return out
 }
 
-// connServePolicyNow (TASK-72): connServePolicy plus własne adresy interfejsów serwera
-// (publiczny, prywatny, Tailscale). Usługi nasłuchujące na 0.0.0.0 są osiągalne pod
-// własnym adresem tak samo jak pod loopbackiem, więc bez tego „Sprawdź połączenie”
-// dałoby się skierować na usługi samego serwera. Liczone przy każdym użyciu — adresy
-// interfejsów się zmieniają (DHCP, VPN). Skutek uboczny: kosync/WebDAV stojący na TEJ SAMEJ
-// maszynie nie przejdzie testu pod jej własnym adresem (pod nazwą widoczną z zewnątrz też
-// nie — adres ten sam); w trybie komputera polityki nie ma, więc tam to działa.
+// connServePolicyNow (TASK-72): connServePolicy plus the server's own interface addresses
+// (public, private, Tailscale). Services listening on 0.0.0.0 are reachable at
+// their own address just as at loopback, so without this "Sprawdź połączenie"
+// could be pointed at the server's own services. Computed on every use -- interface
+// addresses change (DHCP, VPN). Side effect: a kosync/WebDAV on the SAME
+// machine will not pass the test at its own address (nor under the externally visible name --
+// same address); in desktop mode there is no policy, so it works there.
 func connServePolicyNow() dialPolicy {
 	p := append(dialPolicy(nil), connServePolicy...)
 	for _, a := range selfAddrs() {
@@ -144,8 +144,8 @@ func connServePolicyNow() dialPolicy {
 	return p
 }
 
-// Polityka „Sprawdź połączenie” jedzie w kontekście żądania. Brak wpisu
-// w kontekście = polityka serwera (bezpieczniejsza), nigdy „wszystko wolno”.
+// The "Sprawdź połączenie" policy travels in the request context. A missing entry
+// in the context = the server policy (safer), never "everything allowed".
 type dialPolicyKey struct{}
 
 type dialPolicyBox struct{ p dialPolicy }

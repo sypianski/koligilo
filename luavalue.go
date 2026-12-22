@@ -9,14 +9,14 @@ import (
 	"strings"
 )
 
-// Literały Lua po stronie serwera — lustro Sync.serialize / Sync.deserialize
-// z pluginu (ten sam deterministyczny format). Potrzebne panelowi, który sam
-// zapisuje konta (kosync, Wallabag, Dropbox…) jako wspólne wartości.
+// Lua literals on the server side -- a mirror of Sync.serialize / Sync.deserialize
+// from the plugin (the same deterministic format). Needed by the panel, which itself
+// saves accounts (kosync, Wallabag, Dropbox...) as shared values.
 //
-// Mapowanie typów: string, bool, float64 (liczby), map[string]any (tabela
-// z kluczami-napisami), []any (lista 1..n). Tabele mieszane nie są potrzebne
-// do kont, więc decodeLua je odrzuca. Pusta tabela {} dekoduje się jako
-// map[string]any{} — asList traktuje ją jak pustą listę.
+// Type mapping: string, bool, float64 (numbers), map[string]any (a table
+// with string keys), []any (a 1..n list). Mixed tables are not needed
+// for accounts, so decodeLua rejects them. An empty table {} decodes as
+// map[string]any{} -- asList treats it as an empty list.
 
 func encodeLua(v any) (string, error) {
 	var b strings.Builder
@@ -60,7 +60,7 @@ func encLua(b *strings.Builder, v any, depth int) error {
 		for k := range x {
 			keys = append(keys, k)
 		}
-		sort.Strings(keys) // jak table.sort w Lua: porządek bajtowy
+		sort.Strings(keys) // like table.sort in Lua: byte order
 		b.WriteByte('{')
 		for i, k := range keys {
 			if i > 0 {
@@ -114,7 +114,7 @@ func numLua(n float64) (string, error) {
 	return fmt.Sprintf("%.17g", n), nil
 }
 
-// decodeLua czyta DOKŁADNIE format encodeLua / Sync.serialize.
+// decodeLua reads EXACTLY the encodeLua / Sync.serialize format.
 func decodeLua(s string) (v any, err error) {
 	p := &luaParser{s: s}
 	defer func() {
@@ -216,11 +216,11 @@ func (p *luaParser) value(depth int) any {
 	}
 }
 
-// number czyta liczbę DOKŁADNIE jak Sync.deserialize: wzorzec Lua
-// `^-?%d+%.?%d*[eE]?[-+]?%d*` (zachłannie, każdy człon opcjonalny poza
-// cyframi po minusie), potem tonumber. Bez `+1`, `.5`, `-.5` — wtyczka ich nie
-// przyjmie (TASK-68.4). Nieskończoność i NaN (np. `1e999`) odrzucamy: num() w
-// Sync.serialize ich nie zapisze, więc taki literał nie pochodzi z czytnika.
+// number reads a number EXACTLY like Sync.deserialize: the Lua pattern
+// `^-?%d+%.?%d*[eE]?[-+]?%d*` (greedy, every part optional except
+// the digits after the minus), then tonumber. Without `+1`, `.5`, `-.5` -- the plugin will not
+// accept them (TASK-68.4). Infinity and NaN (e.g. `1e999`) are rejected: num() in
+// Sync.serialize will not write them, so such a literal does not come from a reader.
 func (p *luaParser) number() float64 {
 	s, j := p.s, p.pos
 	digits := func() int {
@@ -316,7 +316,7 @@ func (p *luaParser) table(depth int) any {
 	return list
 }
 
-// asList: lista z literału (pusta tabela {} też jest pustą listą).
+// asList: a list from a literal (an empty table {} is also an empty list).
 func asList(v any) ([]any, bool) {
 	switch x := v.(type) {
 	case []any:

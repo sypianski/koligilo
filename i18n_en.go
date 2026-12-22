@@ -1,19 +1,19 @@
 package main
 
-// enCatalog: polski napis (klucz, DOKŁADNIE jak w kodzie) → angielski (TASK-67.4).
-// Brak wpisu = panel dostaje polski oryginał. Klucze mogą zawierać czasowniki fmt
-// (%s %d %v %q %w) — to polskie formaty z fmt.Errorf/Sprintf/fail; angielski szablon
-// musi mieć tyle samo czasowników, w tej samej kolejności (patrz patterns() w i18n.go).
-// Nazewnictwo wg docs/glosariusz-en.md. Nie tłumaczymy ID ani wpisów (Entry/Key/Prefix).
-// Test sierot (i18n_test.go) pilnuje, żeby klucz nadal występował w kodzie.
+// enCatalog: Polish string (the key, EXACTLY as in the code) -> English (TASK-67.4).
+// No entry = the panel gets the Polish original. Keys may contain fmt verbs
+// (%s %d %v %q %w) -- these are Polish formats from fmt.Errorf/Sprintf/fail; the English template
+// must have the same number of verbs, in the same order (see patterns() in i18n.go).
+// Naming per docs/glosariusz-en.md. We do not translate IDs or entries (Entry/Key/Prefix).
+// The orphan test (i18n_test.go) ensures that the key still appears in the code.
 var enCatalog = map[string]string{
-	// kategorie grup (catalog.go)
+	// group categories (catalog.go)
 	"Wygląd tekstu i ekranu": "Text and screen appearance",
 	"Czytanie i obsługa":     "Reading and controls",
 	"Konta i dane logowania": "Accounts and credentials",
 	"Wtyczki":                "Plugins",
 
-	// grupy ustawień (catalog.go): Name, Description, Warning; „KOPad” to nazwa własna, bez wpisu
+	// settings groups (catalog.go): Name, Description, Warning; "KOPad" is a proper name, no entry
 	"Wygląd tekstu": "Text appearance",
 	"Domyślne opcje dokumentu poza układem akapitu, kolumnami, rozmiarem czcionki i marginesami: tryb przeglądania i renderowania, DPI, kontrast, grubość, kerning, wbudowane style i czcionki wydawcy, obrazy. To, jak wygląda tekst po otwarciu nowej książki.": "Default document options other than paragraph layout, columns, font size and margins: view and rendering mode, DPI, contrast, weight, kerning, publisher styles and fonts, images. How text looks when you open a new book.",
 	"Układ akapitu": "Paragraph layout",
@@ -80,7 +80,7 @@ var enCatalog = map[string]string{
 	"Dostęp do modelu AI Vortpafa (adres API, model, klucz) oraz adres i token usługi vortuyo-ingest, do której każdy czytnik wysyła wyszukane słowa (wspólna baza Vortuyo).": "Access to Vortpaf's AI model (API address, model, key) and the address and token of the vortuyo-ingest service, to which every reader sends looked-up words (the shared Vortuyo database).",
 	"Klucz API i token to sekrety. Włączaj tylko między urządzeniami, którym ufasz.":                                                                                          "The API key and token are secrets. Turn this on only between readers you trust.",
 
-	// lista „zostaje na urządzeniu” (NeverSynced, TASK-73)
+	// the "stays on the device" list (NeverSynced, TASK-73)
 	"Rozdzielczość i obrót ekranu":                                                           "Screen resolution and rotation",
 	"zależą od fizycznego ekranu urządzenia":                                                 "they depend on the device's physical screen",
 	"Podświetlenie i ciepło światła":                                                         "Frontlight and warmth",
@@ -96,7 +96,7 @@ var enCatalog = map[string]string{
 	"Postęp czytania, zakreślenia, statystyki":                                              "Reading progress, highlights, statistics",
 	"mają własne, wbudowane mechanizmy (kosync, statystyki); koligilo tylko je konfiguruje": "they have their own built-in mechanisms (kosync, statistics); koligilo only configures them",
 
-	// rodziny w katalogu czcionek (fontcatalog_data.go, plik generowany): opisy
+	// families in the font catalog (fontcatalog_data.go, a generated file): descriptions
 	"Krój zaprojektowany do długiego czytania na ekranie (dla Google Play Books). Łacina, cyrylica, greka.":    "A typeface designed for long reading on screen (for Google Play Books). Latin, Cyrillic, Greek.",
 	"Neutralna, czytelna antykwa Adobe. Dobra do tekstów naukowych.":                                           "A neutral, readable Adobe serif typeface. Good for academic texts.",
 	"Klasyczna garamondowa antykwa, elegancka w druku i na dużych ekranach. Pełna łacina, greka.":              "A classic Garamond serif, elegant in print and on large screens. Full Latin, Greek.",
@@ -112,7 +112,7 @@ var enCatalog = map[string]string{
 	"Ciemna, ciepła antykwa o mocnym kolorze strony. Dobrze wygląda na e-papierze.":                            "A dark, warm serif with a strong page color. Looks good on e-paper.",
 	"Pragmatyczna antykwa ParaType o dużej rozróżnialności, dobra przy polsko-rosyjskich tekstach.":            "A pragmatic ParaType serif with high distinguishability, good for Polish-Russian texts.",
 
-	// pisma w katalogu czcionek (fontcatalog_data.go)
+	// scripts in the font catalog (fontcatalog_data.go)
 	"łacina":               "Latin",
 	"cyrylica":             "Cyrillic",
 	"greka":                "Greek",
@@ -120,7 +120,7 @@ var enCatalog = map[string]string{
 	"greka (polytoniczna)": "Greek (polytonic)",
 	"łacina (rozszerzona)": "Latin (extended)",
 
-	// serwer i konta: błędy API panelu i „Sprawdź połączenie” (server.go, store.go, desktop.go, accounts.go, conncheck.go)
+	// server and accounts: panel API errors and "Sprawdź połączenie" (server.go, store.go, desktop.go, accounts.go, conncheck.go)
 	"brak albo zły token administratora": "Missing or invalid administrator token",
 	"brak pola \"plugins\" — czy to nie jest goła mapa zamiast {\"plugins\": {…}}? Pusty zestaw wyślij jako {\"plugins\": {}}": "Missing \"plugins\" field — is this a bare map instead of {\"plugins\": {…}}? Send an empty set as {\"plugins\": {}}",
 	"zły JSON": "Invalid JSON",
@@ -163,7 +163,7 @@ var enCatalog = map[string]string{
 	"Serwer odpowiedział HTTP %d — to nie wygląda na serwer synchronizacji postępu.": "The server responded with HTTP %d — this does not look like a reading progress sync server.",
 	"Logowanie działa, ale folderu „/%s” nie ma na serwerze.":                        "Login works, but the folder “/%s” does not exist on the server.",
 
-	// serwer: punkt kontaktowy parowania (rendezvous.go)
+	// server: the pairing rendezvous point (rendezvous.go)
 	"za dużo błędnych kodów — odczekaj kilka minut":                                         "Too many wrong codes — wait a few minutes",
 	"nie ma czytnika z takim kodem — sprawdź znaki albo odśwież kod na czytniku":            "No reader with this code — check the characters or refresh the code on the reader",
 	"nie ma czytnika z takim kodem":                                                         "No reader with this code",
@@ -174,7 +174,7 @@ var enCatalog = map[string]string{
 	"brak adresu serwera albo klucza":                                                       "The server address or key is missing",
 	"punkt kontaktowy nie odpowiada: %s":                                                    "The contact point is not responding: %s",
 
-	// tryb komputera i „Mój serwer” (desktop.go, usb.go)
+	// desktop mode and "Mój serwer" (desktop.go, usb.go)
 	"to nie wygląda na adres serwera":                               "This does not look like a server address",
 	"nie mogę połączyć się z %s — sprawdź adres i internet (%v)":    "Cannot connect to %s — check the address and your internet connection (%v)",
 	"pod %s odpowiada coś, co nie jest serwerem koligilo (HTTP %d)": "Something at %s is responding, but it is not a koligilo server (HTTP %d)",
@@ -191,7 +191,7 @@ var enCatalog = map[string]string{
 	"najpierw połącz panel z serwerem": "First connect the panel to a server",
 	"nie znam adresu tego komputera w sieci — wpisz go w ustawieniach serwera („Adres dla czytników”)": "The network address of this computer is unknown — enter it in the server settings (“Address for readers”)",
 	"nieznany rodzaj czytnika": "Unknown reader type",
-	// TASK-84: adres serwera dla czytników
+	// TASK-84: the server address for readers
 	"czytnik przyjmuje tylko adres https://host[:port][/ścieżka] (http:// tylko w sieci domowej, Tailscale albo .local), bez loginu, zapytania i znaków spoza ASCII": "The reader only accepts an address https://host[:port][/path] (http:// only on a home network, Tailscale or .local), without a login, a query or non-ASCII characters",
 	"adres dla czytników %s nie nadaje się: %w":                                               "The address for readers %s cannot be used: %w",
 	"nasłuch dla czytników nie działa: %s":                                                    "The listener for readers is not running: %s",
@@ -205,7 +205,7 @@ var enCatalog = map[string]string{
 	"parowanie kablem już trwa — poczekaj na jego koniec":                                                                                             "Pairing over the cable is already in progress — wait for it to finish",
 	"nie udało się podmienić pluginu: %s":                                                                                                             "Could not replace the plugin: %s",
 
-	// przenosiny serwera: eksport i import (transfer.go)
+	// server migration: export and import (transfer.go)
 	"brak pliku wtyczki %s w magazynie: %w":                                   "Plugin file %s is missing from storage: %w",
 	"brak pliku czcionki %s w magazynie: %w":                                  "Font file %s is missing from storage: %w",
 	"to nie jest archiwum koligilo (tar.gz)":                                  "This is not a koligilo archive (tar.gz)",
@@ -221,7 +221,7 @@ var enCatalog = map[string]string{
 	"adres musi mieć postać http(s)://host[:port]":                            "The address must be in the form http(s)://host[:port]",
 	"na tym serwerze są już dane (%d urządzeń, %d wartości, %d wtyczek) — import je zastąpi; potwierdź nadpisanie": "This server already has data (%d readers, %d values, %d plugins) — the import will replace it; confirm the overwrite",
 
-	// wartości: literał Lua i padmap (luavalue.go, padmap.go)
+	// values: Lua literal and padmap (luavalue.go, padmap.go)
 	"śmieci po wartości na %d":                     "Unexpected trailing data after the value at position %d",
 	"niedomknięty napis":                           "Unterminated string",
 	"zły kod znaku":                                "Invalid character code",
@@ -259,7 +259,7 @@ var enCatalog = map[string]string{
 	"akcja \"x_modifier\" nie może być w kole szybkich akcji (quick.%s.%s)":           "The \"x_modifier\" action cannot be in the quick actions wheel (quick.%s.%s)",
 	"akcja %s nie działa w przeglądarce plików (quick.files.%s; dozwolone: %s)":       "Action %s does not work in the file browser (quick.files.%s; allowed: %s)",
 
-	// konta w panelu (accounts.go)
+	// accounts in the panel (accounts.go)
 	"podaj login konta synchronizacji postępu":                                              "Enter the login of the reading progress sync account",
 	"podaj hasło — serwer nie zna go jeszcze":                                               "Enter the password — the server does not know it yet",
 	"podaj adres serwera, client ID i login":                                                "Enter the server address, client ID and login",
@@ -286,7 +286,7 @@ var enCatalog = map[string]string{
 	"podaj klucz API — serwer nie zna go jeszcze":                                           "Enter the API key — the server does not know it yet",
 	"ten cel (statystyki albo słowniczek)":                                                  "sync target (Reading statistics or Vocabulary builder)",
 
-	// „Sprawdź połączenie” (conncheck.go)
+	// "Sprawdź połączenie" (conncheck.go)
 	"Zapisany jest tylko krótkotrwały token Dropboxa — połącz konto ponownie (Edytuj).":                                                                                                    "Only a short-lived Dropbox token is saved — reconnect the account (Edit).",
 	"Sprawdzanie folderu nie jest dla tego typu konta (%s) dostępne. Sprawdź samo konto w „Konta w chmurze” → „Sprawdź połączenie”, a folder upewnij się, że istnieje na koncie.":          "Folder checking is not available for this account type (%s). Check the account itself in “Cloud accounts” → “Check connection”, and make sure the folder exists on the account.",
 	"Serwer przekierował żądanie (HTTP %d) — nie idę za przekierowaniami, żeby nie wysłać haseł na inny adres. Podaj adres docelowy (np. https zamiast http albo ścieżkę z końcowym „/”).": "The server redirected the request (HTTP %d) — redirects are not followed so that passwords are not sent to another address. Enter the target address (e.g. https instead of http, or a path with a trailing “/”).",
@@ -332,7 +332,7 @@ var enCatalog = map[string]string{
 	"Serwer FTP odrzucił login lub hasło.":                                                                                "The FTP server rejected the login or password.",
 	"Serwer FTP odpowiedział kodem %d.":                                                                                   "The FTP server responded with code %d.",
 
-	// czcionki (fonts.go, fontcatalog.go)
+	// fonts (fonts.go, fontcatalog.go)
 	"zła nazwa pliku czcionki — dozwolone litery, cyfry, spacja i . _ + ( ) -, rozszerzenie .ttf, .otf, .ttc albo .otc": "Invalid font file name — letters, digits, spaces and . _ + ( ) - are allowed; the extension must be .ttf, .otf, .ttc or .otc",
 	"plik większy niż %d MB":                                                                    "The file is larger than %d MB",
 	"plik za krótki, żeby być czcionką":                                                         "The file is too short to be a font",
@@ -352,7 +352,7 @@ var enCatalog = map[string]string{
 	"pobieranie %s: serwer odpowiedział %d":                                   "Downloading %s failed: the server responded with %d",
 	"%s: suma sha256 pobranego pliku nie zgadza się z katalogiem — odrzucony": "%s: the sha256 checksum of the downloaded file does not match the catalog — rejected",
 
-	// słowniki (dicts.go, dictcatalog.go)
+	// dictionaries (dicts.go, dictcatalog.go)
 	"zła nazwa słownika — litery, cyfry, spacja, nawiasy i . _ + ' & , - ・ ·, do 96 znaków, bez „..” i bez kropki lub spacji na końcu": "Invalid dictionary name — letters, digits, spaces, parentheses and . _ + ' & , - ・ · are allowed, up to 96 characters, no “..” and no trailing dot or space",
 	"niedozwolona ścieżka w archiwum: %q":             "Disallowed path in the archive: %q",
 	"niedozwolona nazwa w archiwum: %q":               "Disallowed name in the archive: %q",
@@ -382,7 +382,7 @@ var enCatalog = map[string]string{
 	"pobieranie: %w":                     "Download failed: %w",
 	"pobieranie: serwer odpowiedział %d": "Download failed: the server responded with %d",
 
-	// wtyczki i galeria (plugins.go, gallery.go, gallery_tree.go)
+	// plugins and gallery (plugins.go, gallery.go, gallery_tree.go)
 	"zła nazwa katalogu wtyczki %q":                            "Invalid plugin directory name %q",
 	"koligilo.koplugin nie może być zarządzany przez koligilo": "koligilo.koplugin cannot be managed by koligilo",
 	"%s to wtyczka wbudowana w KOReadera":                      "%s is a plugin built into KOReader",
@@ -462,7 +462,7 @@ var enCatalog = map[string]string{
 	"brak katalogu centralnego":                                                              "no central directory",
 	"GitHub zwrócił niepoprawny sha commita":                                                 "GitHub returned an invalid commit sha",
 	"wtyczka ma więcej niż %d plików":                                                        "The plugin has more than %d files",
-	// aktualizacje aplikacji (selfupdate.go, TASK-76)
+	// app updates (selfupdate.go, TASK-76)
 	"nie mogę sprawdzić nowych wersji — brak połączenia z GitHubem":                "I can't check for new versions — no connection to GitHub",
 	"odpowiedź GitHuba ma nieoczekiwany format":                                    "GitHub's response has an unexpected format",
 	"najnowsze wydanie nie jest stabilne":                                          "The latest release is not a stable one",
@@ -482,16 +482,16 @@ var enCatalog = map[string]string{
 	"GitHub odpowiedział nieoczekiwanie (HTTP %d)":                                 "GitHub responded unexpectedly (HTTP %d)",
 	"nie mogę zapisać pliku w katalogu Pobrane (%v)":                               "I can't save the file in the Downloads folder (%v)",
 	"nie udało się odczytać sumy kontrolnej tego pliku z wydania — plik odrzucony": "Could not read this file's checksum from the release — file discarded",
-	// etap 2: Sparkle w koligilo.app
+	// stage 2: Sparkle in koligilo.app
 	"aktualizacjami zarządza aplikacja (Sparkle) — użyj menu „Sprawdź aktualizacje…”": "Updates are handled by the app (Sparkle) — use the “Check for Updates…” menu item",
-	// grupy czytników (readergroups.go, TASK-90)
+	// reader groups (readergroups.go, TASK-90)
 	"podaj nazwę grupy":                  "Enter a group name",
 	"za dużo grup czytników":             "Too many reader groups",
 	"grupa o takiej nazwie już istnieje": "A group with this name already exists",
 	"nieznana grupa czytników":           "Unknown reader group",
 	"nieznana grupa ustawień: %s":        "Unknown settings group: %s",
 	"grupa „%s” zawiera konta albo dane logowania i zostaje wspólna dla wszystkich czytników": "Group “%s” contains accounts or credentials and stays shared by all readers",
-	// formularz uwag w aplikacji (feedback.go, TASK-93)
+	// feedback form in the app (feedback.go, TASK-93)
 	"napisz, co się stało albo co zmienić (co najmniej 3 znaki)":                            "Write what happened or what to change (at least 3 characters)",
 	"uwaga jest za długa (najwyżej 4000 znaków)":                                            "The message is too long (4000 characters at most)",
 	"nieznany rodzaj uwagi":                                                                 "Unknown kind of message",

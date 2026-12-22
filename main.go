@@ -1,5 +1,5 @@
-// koligilo — synchronizacja ustawień KOReadera między urządzeniami.
-// Jedna binarka: `koligilo` (panel na komputerze) albo `koligilo serve` (serwer).
+// koligilo -- synchronizes KOReader settings between devices.
+// One binary: `koligilo` (panel on the desktop) or `koligilo serve` (server).
 package main
 
 import (
@@ -103,8 +103,8 @@ func main() {
 		srvHTTP.Addr = *listen
 		log.Fatal(srvHTTP.ListenAndServe())
 	case "admin-token":
-		// Token wypisywany TU, w terminalu — nie w logach usługi (journald).
-		// Też ratunek, gdy token zginął: urządzenia i ustawienia zostają.
+		// The token is printed HERE, in the terminal -- not in the service logs (journald).
+		// Also a rescue when the token is lost: devices and settings stay.
 		fs := flag.NewFlagSet("admin-token", flag.ExitOnError)
 		data := fs.String("data", "koligilo-data", "")
 		out := fs.String("out", "", "")
@@ -117,7 +117,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if *out != "" { // do pliku (0600), np. żeby przekazać go dalej bez wyświetlania
+		if *out != "" { // to a file (0600), e.g. to pass it on without displaying it
 			if err := os.WriteFile(*out, []byte(tok+"\n"), 0o600); err != nil {
 				log.Fatal(err)
 			}
@@ -136,7 +136,7 @@ func main() {
 		}
 		open := OpenStore
 		if cmd == "export" {
-			open = OpenStoreShared // odczyt: wolno przy działającym serwerze
+			open = OpenStoreShared // read-only: allowed while the server is running
 		}
 		st, _, err := open(*data)
 		if err != nil {
@@ -176,10 +176,10 @@ func main() {
 	}
 }
 
-// announceFirstAdmin: pierwszy token administratora wypisujemy tylko na
-// terminalu. Gdy stdout to potok/dziennik (systemd → journald), token trafiłby
-// do logów, więc zamiast niego idzie podpowiedź (TASK-70); hash i tak jest już
-// zapisany, a nowy token wydaje `admin-token --out`.
+// announceFirstAdmin: the first administrator token is printed only on a
+// terminal. When stdout is a pipe/journal (systemd -> journald), the token would end up
+// in the logs, so a hint is printed instead (TASK-70); the hash is already
+// saved anyway, and a new token is issued by `admin-token --out`.
 func announceFirstAdmin(w *os.File, token, data string) {
 	if fi, err := w.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
 		fmt.Fprintf(w, "\n  Pierwsze uruchomienie. Token administratora (pokazywany TYLKO RAZ):\n\n      %s\n\n  Wklej go w panelu koligilo na komputerze.\n\n", token)
@@ -188,28 +188,28 @@ func announceFirstAdmin(w *os.File, token, data string) {
 	fmt.Fprintf(w, "Pierwsze uruchomienie: token administratora nie jest wypisywany do logów. Zatrzymaj serwer i wygeneruj go: koligilo admin-token --data %s --out PLIK\n", data)
 }
 
-// newHTTPServer: serwer z limitami na wolnych klientów (slowloris). Bez
-// ReadTimeout/WriteTimeout, bo pobieranie zipów wtyczek i czcionek oraz import
-// kopii mogą trwać długo — chroni nagłówek i bezczynne połączenia.
+// newHTTPServer: a server with limits against slow clients (slowloris). No
+// ReadTimeout/WriteTimeout, because downloading plugin and font zips and importing
+// a backup can take long -- the header and idle connections are protected.
 func newHTTPServer(h http.Handler) *http.Server {
 	return &http.Server{Handler: withSecurityHeaders(withLang(h)), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 }
 
-// securityHeaders (TASK-68.4) idą na KAŻDĄ odpowiedź: panel, statyki, /api/*
-// w trybie komputera (127.0.0.1 za guard() i nasłuch czytników) oraz w `serve`.
-//   - X-Frame-Options + CSP frame-ancestors 'none': panelu nie da się osadzić
-//     w ramce obcej strony (clickjacking). Panel sam ma tylko ramki podglądu
-//     strony z `srcdoc` (web/preview.js) — dokument srcdoc nie ma własnej
-//     odpowiedzi HTTP, więc te nagłówki go nie dotyczą; nic nie ładuje ramki
-//     z adresu panelu, stąd DENY/'none', a nie SAMEORIGIN/'self'.
-//   - Pełnego CSP (default-src/script-src/style-src) celowo NIE ma: ramki
-//     srcdoc dziedziczą politykę strony, a podgląd to HTML ze stylami inline
-//     i obrazami data:, panel też ustawia style inline i używa blob:
-//     (pobieranie kopii, FontFace z bufora) — style-src 'self' by to zepsuło.
-//   - nosniff: statyki mają typy z rozszerzeń; ZIP-y, czcionki i JSON nie mogą
-//     być zinterpretowane jako skrypt/HTML.
-//   - no-referrer: odnośniki z panelu (GitHub, Dropbox) nie zdradzają adresu
-//     panelu ani ścieżki.
+// securityHeaders (TASK-68.4) go on EVERY response: panel, static files, /api/*
+// in desktop mode (127.0.0.1 behind guard() and the reader listener) and in `serve`.
+//   - X-Frame-Options + CSP frame-ancestors 'none': the panel cannot be embedded
+//     in a frame of a foreign page (clickjacking). The panel itself has only preview frames
+//     of a page from `srcdoc` (web/preview.js) -- a srcdoc document has no own
+//     HTTP response, so these headers do not apply to it; nothing loads a frame
+//     from the panel address, hence DENY/'none', not SAMEORIGIN/'self'.
+//   - A full CSP (default-src/script-src/style-src) is deliberately NOT set: srcdoc
+//     frames inherit the page policy, and the preview is HTML with inline styles
+//     and data: images, the panel also sets inline styles and uses blob:
+//     (backup download, FontFace from a buffer) -- style-src 'self' would break that.
+//   - nosniff: static files have types from their extensions; ZIPs, fonts and JSON must not
+//     be interpreted as script/HTML.
+//   - no-referrer: links from the panel (GitHub, Dropbox) do not reveal the panel
+//     address or path.
 var securityHeaders = map[string]string{
 	"X-Frame-Options":         "DENY",
 	"Content-Security-Policy": "frame-ancestors 'none'",
@@ -226,11 +226,11 @@ func withSecurityHeaders(h http.Handler) http.Handler {
 	})
 }
 
-// startGalleryTicker: okresowe odświeżanie katalogu galerii (gdy przeterminowany)
-// i sprawdzanie aktualizacji wtyczek z galerii (TASK-12) — nie od razu (żeby
-// nie palić limitu GitHub API przy każdym restarcie), tylko co 12h; „od razu” i tak sprawdza pierwszy GET z panelu.
-// active (może być nil) pozwala pominąć sprawdzenie, np. gdy komputer nie
-// jest akurat serwerem.
+// startGalleryTicker: periodic refresh of the gallery catalog (when stale)
+// and checking for gallery plugin updates (TASK-12) -- not immediately (so as
+// not to burn the GitHub API limit on every restart), only every 12h; "immediately" is done anyway by the first GET from the panel.
+// active (may be nil) lets the check be skipped, e.g. when the computer
+// is not currently a server.
 func startGalleryTicker(g *Gallery, active func() bool) {
 	go func() {
 		t := time.NewTicker(12 * time.Hour)
